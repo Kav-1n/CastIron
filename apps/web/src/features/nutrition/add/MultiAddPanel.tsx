@@ -86,15 +86,35 @@ function lineFrom(line: ParsedLine, hit: FoodHit | null): ReviewLine {
  * parser rejected are not sent; they come back as editable rows with D1's copy.
  */
 export async function resolveLines(lines: readonly ParsedLine[]): Promise<ReviewLine[]> {
+  const client = getSearchClient();
   const queries = lines.filter(isFood).map((line) => line.query);
-  const hits = queries.length > 0 ? await getSearchClient().matchLines(queries) : [];
+  const hits = queries.length > 0 ? await client.matchLines(queries) : [];
   let next = 0;
-  return lines.map((line) => {
+  const rows = lines.map((line) => {
     if (!isFood(line)) return lineFrom(line, null);
     const hit = hits[next] ?? null;
     next += 1;
     return lineFrom(line, hit);
   });
+  // If the top-1 match couldn't satisfy the requested unit (for example "200 ml milk" hitting a dry/unportioned
+  // milk variant first), check the top search results for a matching food that natively supports that unit.
+  return Promise.all(
+    rows.map(async (row) => {
+      if (row.error !== UNIT_MISMATCH_TEXT || !row.query) return row;
+      try {
+        const alt = await client.search(row.query, { limit: 8 });
+        if (!alt) return row;
+        for (const hit of alt.hits) {
+          if (hit.kind === 'meal') continue;
+          const candidate = withFood(row, hit.food);
+          if (candidate.snapshot !== null) return candidate;
+        }
+      } catch {
+        // Keep the original row if fallback search fails.
+      }
+      return row;
+    }),
+  );
 }
 
 /** Re-parses one edited row; it may become several rows, or one row with a list-level problem. */
@@ -351,7 +371,10 @@ export function MultiAdd({
           isInvalid={listError !== null}
           {...(listError ? { errorMessage: listError } : {})}
         />
-        <div className="flex flex-wrap justify-end gap-2">
+        <div
+          data-multi-add-footer=""
+          className="sticky bottom-[calc(var(--tabbar-h)+var(--safe-bottom))] z-[var(--z-sticky)] -mx-4 flex flex-wrap justify-end gap-2 border-t border-line-subtle bg-surface px-4 py-3 lg:bottom-0 lg:-mx-6 lg:px-6"
+        >
           <Button variant="ghost" onPress={onCancel}>
             Cancel
           </Button>
@@ -391,7 +414,10 @@ export function MultiAdd({
           onSelectionChange={setSection}
         />
       ) : null}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div
+        data-multi-add-footer=""
+        className="sticky bottom-[calc(var(--tabbar-h)+var(--safe-bottom))] z-[var(--z-sticky)] -mx-4 flex flex-wrap justify-end gap-2 border-t border-line-subtle bg-surface px-4 py-3 lg:bottom-0 lg:-mx-6 lg:px-6"
+      >
         <Button
           variant="ghost"
           onPress={() => {

@@ -576,7 +576,7 @@ describe('nutrition/AddFoodPage tabs', () => {
     const list = await screen.findByRole('list', { name: 'Your foods' });
     expect(within(list).getByText('Protein bar')).toBeInTheDocument();
     expect(within(list).getByText('Usual breakfast')).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: 'Saved meals' }));
+    await user.click(screen.getByRole('radio', { name: 'Meals' }));
     expect(
       within(screen.getByRole('list', { name: 'Your foods' })).queryByText('Protein bar'),
     ).toBeNull();
@@ -759,5 +759,46 @@ describe('nutrition/AddFoodRoute', () => {
     } finally {
       vi.mocked(useSearch).mockReturnValue({});
     }
+  });
+});
+
+describe('AddFoodPage UX audit fixes (Q3-2-4, Q3-2-8, Q3-2-9, Q3-2-13, Q3-2-17)', () => {
+  it('lays out Quick Add macros 3-across from 360 px so the submit button stays above the iPhone tab bar (Q3-2-4)', () => {
+    render(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+    const protein = screen.getByRole('textbox', { name: 'Protein (g)' });
+    const grid = protein.closest('.grid');
+    expect(grid?.className).toContain('min-[360px]:grid-cols-3');
+    expect(grid?.className).not.toContain('min-[420px]:grid-cols-3');
+  });
+
+  it('keeps the Add Food heading wrapping (not truncated) and lets users switch target meal section in the header (Q3-2-8, Q3-2-13)', () => {
+    render(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+    const heading = screen.getByRole('heading', { name: /^Add to / });
+    expect(heading.className).not.toMatch(/\btruncate\b/);
+    expect(screen.getByRole('button', { name: /Meal section/i })).toBeInTheDocument();
+  });
+
+  it('shows persistent Search and Scan above tabs on Recent, switches to results on type, and offers Create custom food on no-results (Q3-2-9)', async () => {
+    const user = userEvent.setup();
+    searchMock.mockResolvedValueOnce({ query: 'zzz_none', hits: [], total: 0 });
+    render(<AddFoodPage day={DAY} search={{ tab: 'recent' }} />);
+    const searchBox = screen.getByRole('searchbox', { name: 'Search foods' });
+    expect(searchBox).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Scan a barcode' })).toBeInTheDocument();
+    await user.type(searchBox, 'zzz_none');
+    expect(await screen.findByText(noMatchesText('zzz_none'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create custom food' })).toBeInTheDocument();
+  });
+
+  it('pins Multi-Add "Add all" in a sticky bottom bar above --tabbar-h (Q3-2-17)', async () => {
+    const user = userEvent.setup();
+    render(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+    await user.click(screen.getByRole('radio', { name: 'Multi-Add' }));
+    await user.type(screen.getByRole('textbox', { name: 'Foods' }), '150 g chicken');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    const addAll = await screen.findByRole('button', { name: /^Add all \(1\)/ });
+    const footer = addAll.closest('[data-multi-add-footer]');
+    expect(footer?.className).toContain('sticky');
+    expect(footer?.className).toContain('var(--tabbar-h)');
   });
 });

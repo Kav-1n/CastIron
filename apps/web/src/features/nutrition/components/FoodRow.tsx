@@ -25,21 +25,23 @@ export interface FoodRowProps {
   readonly badges?: ReactNode;
   /** Opens the serving picker. Without it the row is text only. */
   readonly onOpen?: () => void;
+  /** Highlights the active item in a desktop master-detail list (Q3-2-15). */
+  readonly isSelected?: boolean;
   readonly onLog: () => void;
   readonly isLogDisabled?: boolean;
 }
 
-/** "180 g · 297 kcal", or "180 g · P 26 g · C 0 g · F 3 g" in numbers-light. */
+/** "180 g · 297 kcal · P 26 g · C 0 g · F 3 g", or without energy in numbers-light. */
 export function foodDetail(
   snapshot: NutritionSnapshot,
   energyUnit: EnergyUnit,
   numbersLight: boolean,
 ): string {
   const amount = amountText(snapshot);
-  const value = numbersLight
-    ? macroLine(snapshot.totals, true)
-    : (entryEnergy(snapshot, energyUnit)?.text ?? macroLine(snapshot.totals, true));
-  return [amount, value].filter((part) => part !== '').join(' · ');
+  const macros = macroLine(snapshot.totals, true);
+  if (numbersLight) return [amount, macros].filter((part) => part !== '').join(' · ');
+  const energy = entryEnergy(snapshot, energyUnit)?.text ?? '';
+  return [amount, energy, macros].filter((part) => part !== '').join(' · ');
 }
 
 /** "Log 180 grams Chicken breast, grilled to Lunch". */
@@ -57,20 +59,23 @@ export function FoodRow({
   logLabel: plusLabel,
   badges,
   onOpen,
+  isSelected = false,
   onLog,
   isLogDisabled = false,
 }: FoodRowProps) {
   const body = (
     <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="line-clamp-2 min-w-0 break-words font-medium text-fg">{name}</span>
-        <ProvenancePill source={source} />
-        {badges}
+      <span className="line-clamp-2 min-w-0 break-words hyphens-auto font-medium text-fg">
+        {name}
       </span>
       {brand ? (
         <span className="break-words text-[length:var(--text-sm)] text-fg-muted">{brand}</span>
       ) : null}
-      <span className="text-[length:var(--text-sm)] text-fg-muted">{detail}</span>
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[length:var(--text-sm)] text-fg-muted">
+        <ProvenancePill source={source} />
+        {badges}
+        {detail ? <span className="tabular-nums">{detail}</span> : null}
+      </span>
       {subtitle ? (
         <span className="text-[length:var(--text-sm)] text-fg-muted">{subtitle}</span>
       ) : null}
@@ -81,12 +86,13 @@ export function FoodRow({
       {onOpen ? (
         <AriaButton
           onPress={onOpen}
-          className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center rounded-[var(--radius-md)] px-2 py-1.5 hover:bg-surface-interactive data-[pressed]:bg-surface-selected"
+          {...(isSelected ? { 'aria-current': 'page' as const } : {})}
+          className={`flex min-h-11 min-w-0 flex-1 cursor-pointer items-center rounded-[var(--radius-md)] px-1 py-1.5 hover:bg-surface-interactive data-[pressed]:bg-surface-selected sm:px-2 ${isSelected ? 'bg-surface-selected' : ''}`.trim()}
         >
           {body}
         </AriaButton>
       ) : (
-        <div className="flex min-h-11 min-w-0 flex-1 items-center px-2 py-1.5">{body}</div>
+        <div className="flex min-h-11 min-w-0 flex-1 items-center px-1 py-1.5 sm:px-2">{body}</div>
       )}
       <IconButton
         aria-label={plusLabel}

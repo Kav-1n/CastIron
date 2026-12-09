@@ -303,3 +303,30 @@ describe('nutrition/add quickAdd uses core quickAddEntry', () => {
     expect(result.ok && result.energyDerived).toBe(true);
   });
 });
+
+describe('nutrition/add multiAdd whole-count portions (Q3-2-17)', () => {
+  it('prefers a whole/medium portion over "1 cup, mashed" for bare counts like "1 banana"', () => {
+    const banana = catalogLoggable({
+      key: 'usda:173944',
+      fdcId: 173944,
+      source: 'sr',
+      name: 'Bananas, raw',
+      aliases: [],
+      category: 'Fruits',
+      basis: 'g',
+      nutrients: { energyKcal: 89 },
+      portions: [
+        { label: '1 cup, mashed', amount: 225 },
+        { label: '1 cup, sliced', amount: 150 },
+        { label: '1 medium (7" to 7-7/8" long)', amount: 118 },
+        { label: '1 large (8" to 8-7/8" long)', amount: 136 },
+      ],
+    });
+    const parsed = food('1 banana');
+    expect(choiceFor(banana, parsed.amount)).toEqual({
+      qty: 1,
+      unit: 'portion',
+      portionLabel: '1 medium (7" to 7-7/8" long)',
+    });
+  });
+});

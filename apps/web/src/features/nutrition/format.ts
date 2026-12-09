@@ -53,10 +53,13 @@ export function amountText(
       return `${qty} fl oz`;
     case 'serving':
       return entry.qty === 1 ? '1 serving' : `${qty} servings`;
-    case 'portion':
-      return entry.qty === 1
-        ? (entry.portionLabel ?? '1 portion')
-        : `${qty} × ${entry.portionLabel ?? 'portion'}`;
+    case 'portion': {
+      const label = entry.portionLabel ?? 'portion';
+      if (entry.qty === 1) {
+        return /^\d/u.test(label) ? label : `1 ${label}`;
+      }
+      return `${qty} × ${label}`;
+    }
   }
 }
 

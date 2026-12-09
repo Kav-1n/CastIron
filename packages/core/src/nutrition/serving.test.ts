@@ -343,3 +343,71 @@ describe('macroEnergyKcal', () => {
     expect(macroEnergyKcal({})).toBeNull();
   });
 });
+
+describe('portion-derived volume conversion (Q3-2-17)', () => {
+  it('derives gPerMl from an unqualified volume portion on a g-basis food and logs in ml/floz', () => {
+    const almondMilk = catalogLoggable({
+      key: 'usda:174832',
+      fdcId: 174832,
+      source: 'sr',
+      name: 'Beverages, almond milk, unsweetened, shelf stable',
+      aliases: [],
+      category: 'Beverages',
+      basis: 'g',
+      nutrients: { energyKcal: 15, proteinG: 0.4, carbsG: 1.31, fatG: 0.96 },
+      portions: [{ label: '1 cup', amount: 262 }],
+    });
+    expect(almondMilk.gPerMl).toBeCloseTo(262 / 240, 5);
+    expect(servingOptionsFor(almondMilk).map((o) => o.unit)).toContain('ml');
+    const snap = buildSnapshot(almondMilk, { qty: 200, unit: 'ml', portionLabel: null });
+    expect(snap).not.toBeNull();
+    expect(snap?.resolvedQty).toBeCloseTo((200 * 262) / 240, 4);
+    expect(snap?.totals.energyKcal).toBeCloseTo((((200 * 262) / 240) * 15) / 100, 3);
+  });
+
+  it('derives gPerMl from tablespoon or fluid-ounce portions, never from qualified solid portions or assumed density', () => {
+    const oliveOil = catalogLoggable({
+      key: 'usda:171413',
+      fdcId: 171413,
+      source: 'sr',
+      name: 'Oil, olive',
+      aliases: [],
+      category: 'Fats and Oils',
+      basis: 'g',
+      nutrients: { energyKcal: 884, fatG: 100 },
+      portions: [{ label: '1 tablespoon', amount: 13.5 }],
+    });
+    expect(oliveOil.gPerMl).toBeCloseTo(13.5 / 15, 5);
+
+    // Solid foods with qualified portions ("1 cup, mashed") or no volume portions never assume a density.
+    const banana = catalogLoggable({
+      key: 'usda:173944',
+      fdcId: 173944,
+      source: 'sr',
+      name: 'Bananas, raw',
+      aliases: [],
+      category: 'Fruits',
+      basis: 'g',
+      nutrients: { energyKcal: 89 },
+      portions: [
+        { label: '1 cup, mashed', amount: 225 },
+        { label: '1 medium', amount: 118 },
+      ],
+    });
+    expect(banana.gPerMl).toBeNull();
+    expect(buildSnapshot(banana, { qty: 200, unit: 'ml', portionLabel: null })).toBeNull();
+
+    const plainSoy = catalogLoggable({
+      key: 'usda:999',
+      fdcId: 999,
+      source: 'foundation',
+      name: 'Soy milk, plain',
+      aliases: [],
+      category: 'Beverages',
+      basis: 'g',
+      nutrients: { energyKcal: 33 },
+      portions: [],
+    });
+    expect(plainSoy.gPerMl).toBeNull();
+  });
+});

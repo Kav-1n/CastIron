@@ -26,6 +26,9 @@ describe('nutrition/format amounts', () => {
     expect(amountText({ ...base, qty: 1, unit: 'serving' })).toBe('1 serving');
     expect(amountText({ ...base, qty: 1.5, unit: 'serving' })).toBe('1.5 servings');
     expect(amountText({ ...base, qty: 1, unit: 'portion', portionLabel: '1 cup' })).toBe('1 cup');
+    expect(amountText({ ...base, qty: 1, unit: 'portion', portionLabel: 'serving' })).toBe(
+      '1 serving',
+    );
     expect(amountText({ ...base, qty: 2, unit: 'portion', portionLabel: '1 cup' })).toBe(
       '2 × 1 cup',
     );
