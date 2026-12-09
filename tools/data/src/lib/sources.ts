@@ -12,6 +12,12 @@ export const PinnedSource = z.looseObject({
   filename: z.string().min(1),
   url: z.url(),
   sha256: Sha256Hex,
+  /**
+   * Other digests accepted for the same file: copies of the same byte count that the upstream server sends
+   * under the same name. Add one only after checking that the copy holds the same entries as the pinned one
+   * (names, sizes and CRC-32s), and record that check in `sha256AlternatesNote`.
+   */
+  sha256Alternates: z.array(Sha256Hex).optional(),
   bytes: z.int().positive(),
   license: z.string().min(1),
   retrievedAt: Day,
@@ -64,10 +70,15 @@ export const MAX_DOWNLOAD_ATTEMPTS = 3;
 type Verification =
   { ok: true } | { ok: false; bytes: number; sha256: string | undefined; reasons: string[] };
 
+/** The digests accepted for `source`: the pinned one first, then its listed alternates. */
+export function acceptedDigests(source: PinnedSource): string[] {
+  return [source.sha256, ...(source.sha256Alternates ?? [])];
+}
+
 /**
- * Checks `filePath` against the pinned byte count and SHA-256 of `source`. The only digest accepted is
- * the one pinned in sources.json. `sha256` in a failure is set whenever the file was hashed (always for a
- * download, and for a cached file only when its byte count matched).
+ * Checks `filePath` against the pinned byte count and SHA-256 of `source`. The only digests accepted are
+ * the ones pinned in sources.json (`sha256` and `sha256Alternates`). `sha256` in a failure is set whenever
+ * the file was hashed (always for a download, and for a cached file only when its byte count matched).
  */
 async function verifyFile(
   filePath: string,
@@ -81,8 +92,9 @@ async function verifyFile(
     if (!alwaysHash) return { ok: false, bytes: size, sha256: undefined, reasons };
   }
   const sha256 = await sha256File(filePath);
-  if (sha256 !== source.sha256) {
-    reasons.push(`SHA-256 mismatch: expected ${source.sha256}, got ${sha256}`);
+  const accepted = acceptedDigests(source);
+  if (!accepted.includes(sha256)) {
+    reasons.push(`SHA-256 mismatch: expected ${accepted.join(' or ')}, got ${sha256}`);
   }
   return reasons.length === 0 ? { ok: true } : { ok: false, bytes: size, sha256, reasons };
 }
@@ -146,7 +158,7 @@ export async function ensureCachedSource(
   throw new Error(
     `Download of ${id} (${source.url}) failed verification ${MAX_DOWNLOAD_ATTEMPTS} times. ` +
       `${(last?.reasons ?? []).join('; ')}. ` +
-      `Expected SHA-256 ${source.sha256}, received ${received}. ` +
+      `Expected SHA-256 ${acceptedDigests(source).join(' or ')}, received ${received}. ` +
       'The upstream server sent a different file than the one pinned in tools/data/sources.json; ' +
       'run the build again later, or check the pin if the release changed.',
   );

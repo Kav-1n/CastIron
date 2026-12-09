@@ -35,7 +35,7 @@ USDA FoodData Central stays public domain (CC0 1.0).
   - `FoodData_Central_foundation_food_csv_2026-10-29.zip` (`4,209,875` bytes, SHA-256 `c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a`)
   - `FoodData_Central_sr_legacy_food_csv_2018-04.zip` (`6,074,592` bytes, SHA-256 `b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0`)
   - `FoodData_Central_survey_food_csv_2024-10-31.zip` (`3,325,692` bytes, SHA-256 `5ccc25ec2777a8982fbb61378a42f415316173eb11e48c9a8ba4cb19f5a4f29c`)
-  - `FoodData_Central_branded_food_csv_2026-10-29.zip` (`451,954,262` bytes, SHA-256 `17f1e52ea91854d8c6c266487597bf1dd6ce63441bfe27c9e61f64e2768440c7`)
+  - `FoodData_Central_branded_food_csv_2026-10-29.zip` (`451,954,262` bytes, SHA-256 `17f1e52ea91854d8c6c266487597bf1dd6ce63441bfe27c9e61f64e2768440c7`; also accepted: `8083c1ee3d64d34b2ce5339bfca691b5c46cc675e51a938a64cb7c7eb9eab5e5`, a second copy that the USDA server sends under the same name, with the same entries and CRC-32s and only other entry timestamps, checked 2026-12-09; see `sha256AlternatesNote` in `tools/data/sources.json`)
 - **Castiron curation (`tools/data/aliases.csv`):** Hand-authored search aliases for common staple foods, dedicated to the public domain under **CC0 1.0 Universal** (ADR-0006 §1).
 
 ### 2. Open Food Facts (ODbL 1.0 / DbCL 1.0)

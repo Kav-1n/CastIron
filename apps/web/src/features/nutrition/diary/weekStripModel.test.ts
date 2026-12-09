@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DayTargets, NutritionDay } from '@/db';
 import { addDays } from '@/lib/dates';
-import { buildWeekStrip, type TargetRangeEntry } from './weekStrip';
+import { buildWeekStrip, type TargetRangeEntry } from './weekStripModel';
 
 function makeDaily(
   day: string,
@@ -49,7 +49,7 @@ function makeTarget(day: string, energyKcal: number, proteinG: number): TargetRa
   };
 }
 
-describe('nutrition/diary/weekStrip', () => {
+describe('nutrition/diary/weekStripModel', () => {
   const today = '2026-12-07';
 
   it('builds 7 days ending at day, distinguishes not logged from 0, partial sums, per-day targets, and kcal/kJ above-target differences', () => {
