@@ -11,8 +11,8 @@ import { useSyncStatus } from '@/sync';
 import { Banner } from '@/ui/Banner';
 import { PageHeader } from '@/ui/PageHeader';
 import { OFFLINE_FLOW_BANNER_COPY } from '../errors';
-import { readAccountIdentitySnapshot } from '../data';
-import { clearSignOutIntent, markSignOutIntent } from '../signOutIntent';
+import { useAccountIdentity } from '../data';
+import { clearSignOutIntent } from '../signOutIntent';
 import { isAccountFlow, type AccountFlow } from '../flowIds';
 import { RecoverFlow, SigninFlow, SignupFlow } from './AuthFlows';
 import {
@@ -59,20 +59,14 @@ export function AccountFlowPage() {
   }, []);
 
   const rawFlow = typeof rawParams['flow'] === 'string' ? rawParams['flow'] : '';
-  const signOutFlowOpen = rawFlow === 'signout';
 
-  // While the sign-out flow is open, a sign-out that follows is the user's own; `/account` then shows the calm
-  // signed-out card instead of the session-ended warning (Q3-1s-4). Leaving the flow still signed in, or with the
-  // account removed from the device, drops the mark.
+  // `SignOutFlow` marks a sign-out the user chose once it succeeds (Q3-1s-4, B16-SYNC m-4). Signed in on any flow page
+  // (sign-in, sign-up and recover end signed in here, before they move on), that sign-out is over: drop the mark so a
+  // later session the server ends shows its warning again.
+  const signedIn = useAccountIdentity()?.signedIn === true;
   useEffect(() => {
-    if (!signOutFlowOpen) return undefined;
-    markSignOutIntent();
-    return () => {
-      void readAccountIdentitySnapshot().then((identity) => {
-        if (identity?.signedIn !== false) clearSignOutIntent();
-      });
-    };
-  }, [signOutFlowOpen]);
+    if (signedIn) clearSignOutIntent();
+  }, [signedIn]);
 
   if (!isAccountFlow(rawFlow)) {
     return null;

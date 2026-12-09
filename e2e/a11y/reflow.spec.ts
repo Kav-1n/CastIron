@@ -224,12 +224,7 @@ test.describe('Q4 target size & reflow', () => {
     const allIssues: TargetIssue[] = [];
     for (const route of MAIN_ROUTES(today)) {
       await gotoAndWaitForHeading(page, route);
-      const found = await collectSmallTargets(page, route);
-      // Exclude the single tracked defect Q4-BUG-2 (covered by its own test.fixme below)
-      const filtered = found.filter(
-        (item) => !(item.route === '/account' && /Forgot passphrase/i.test(item.label)),
-      );
-      allIssues.push(...filtered);
+      allIssues.push(...(await collectSmallTargets(page, route)));
     }
 
     expect(
@@ -238,10 +233,9 @@ test.describe('Q4 target size & reflow', () => {
     ).toEqual([]);
   });
 
-  // Q4-BUG-2: On /account at 390x844, the standalone "Forgot passphrase? Use recovery kit" link
-  // measures 230x17 px, failing the 44x44 px design rule (D1; WCAG 2.5.8 AA probably passes via
-  // the spacing exception; owner: B8).
-  test.fixme('Q4-BUG-2: /account "Forgot passphrase? Use recovery kit" link meets 44x44 px target size at 390x844', async ({
+  // Q4-BUG-2 (fixed in B16-SYNC): on /account at 390x844 the standalone "Forgot passphrase? Use recovery kit" link
+  // measured 230x17 px, under the 44x44 px design rule (D1). It now has a 44 px row.
+  test('Q4-BUG-2: /account "Forgot passphrase? Use recovery kit" link meets 44x44 px target size at 390x844', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -251,6 +245,7 @@ test.describe('Q4 target size & reflow', () => {
     const box = await link.boundingBox();
     expect(box).not.toBeNull();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
   });
 
   test('zero horizontal scroll at 320x568 (WCAG 1.4.10) across every main screen', async ({

@@ -11,7 +11,7 @@ import {
   createRouter,
   Outlet,
 } from '@tanstack/react-router';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deleteDatabase, ensureMeta, fillBootSnapshot, openDb } from '@/db';
@@ -21,7 +21,7 @@ import { accountStatusLine } from './AccountPage';
 import { resetDatabaseRemovedForTests } from './data';
 import { OFFLINE_FLOW_BANNER_COPY } from './errors';
 import { createAccountRoutes } from './routes';
-import { clearSignOutIntent } from './signOutIntent';
+import { clearSignOutIntent, markSignOutIntent } from './signOutIntent';
 
 const USER_ID = '01950000-0000-7000-8000-0000000000aa';
 
@@ -161,6 +161,110 @@ describe('/account states (Q3-1s)', () => {
     syncMod.setSyncStatus({ state: 'signedOut', pending: 0, lastSyncAt: null, message: null });
     expect(await screen.findByText('Signed out — local data is safe')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Sign in again' }).length).toBeGreaterThan(0);
+  }, 30_000);
+
+  it('B16-SYNC m-4: a 401 while the sign-out flow is open keeps the session-ended warning on /account', async () => {
+    await seed(true);
+    mockSummary();
+    syncMod.setSyncStatus({ state: 'upToDate', pending: 0, lastSyncAt: Date.now(), message: null });
+    const signOut = vi.spyOn(syncMod, 'signOut');
+    const router = createTestRouter('/account/signout');
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign out' })).toBeVisible();
+
+    // A 401 ends the session while the flow is open; the user goes back without signing out.
+    const db = await openDb();
+    await db.syncState.put({
+      key: 'identity',
+      value: {
+        userId: USER_ID,
+        username: 'lifter',
+        deviceName: 'Phone',
+        dekGen: 1,
+        signedIn: false,
+      },
+    });
+    act(() => {
+      syncMod.setSyncStatus({ state: 'signedOut', pending: 0, lastSyncAt: null, message: null });
+    });
+    await router.navigate({ to: '/account' });
+
+    const main = screen.getByRole('main');
+    expect(await within(main).findByText('Signed out — local data is safe')).toBeInTheDocument();
+    expect(within(main).getAllByRole('button', { name: 'Sign in again' }).length).toBeGreaterThan(
+      0,
+    );
+    expect(within(main).queryByText("You're signed out")).toBeNull();
+    expect(window.sessionStorage.getItem('castiron.signOutIntent')).toBeNull();
+    expect(signOut).not.toHaveBeenCalled();
+  }, 30_000);
+
+  it('B16-SYNC m-4: opening and leaving the sign-out flow without signing out leaves no mark', async () => {
+    await seed(true);
+    mockSummary();
+    syncMod.setSyncStatus({ state: 'upToDate', pending: 0, lastSyncAt: Date.now(), message: null });
+    const router = createTestRouter('/account/signout');
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign out' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: /^Sign out$/ })).toBeEnabled();
+    expect(window.sessionStorage.getItem('castiron.signOutIntent')).toBeNull();
+
+    // Away from the account pages, so no `/account` render clears anything.
+    await router.navigate({ to: '/data' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your data' })).toBeVisible();
+    expect(window.sessionStorage.getItem('castiron.signOutIntent')).toBeNull();
+  }, 30_000);
+
+  it('B16-SYNC m-4: signing in again on an account flow page drops the mark of an earlier sign-out', async () => {
+    await seed(false);
+    markSignOutIntent();
+    syncMod.setSyncStatus({ state: 'signedOut', pending: 0, lastSyncAt: null, message: null });
+    render(<RouterProvider router={createTestRouter('/account/signin')} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+    expect(window.sessionStorage.getItem('castiron.signOutIntent')).toBe('1');
+
+    // Sign-in, sign-up and recover all end with the identity signed in while their flow page is open.
+    const db = await openDb();
+    await db.syncState.put({
+      key: 'identity',
+      value: {
+        userId: USER_ID,
+        username: 'lifter',
+        deviceName: 'Phone',
+        dekGen: 1,
+        signedIn: true,
+      },
+    });
+    await vi.waitFor(() => {
+      expect(window.sessionStorage.getItem('castiron.signOutIntent')).toBeNull();
+    });
+  }, 30_000);
+
+  it('B16-SYNC fix round (finding 3): a sign-out that removes all data never sets the sign-out mark', async () => {
+    await seed(true);
+    mockSummary();
+    syncMod.setSyncStatus({ state: 'upToDate', pending: 0, lastSyncAt: Date.now(), message: null });
+    const signOut = vi.spyOn(syncMod, 'signOut').mockImplementation(async (opts) => {
+      if (opts.removeData) await deleteDatabase();
+      syncMod.resetSyncStatusForTests();
+      return { ok: true, serverSignedOut: true };
+    });
+    // `/account` also clears the mark once no account is left, so watch the writes, not only the end state.
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const user = userEvent.setup();
+    render(<RouterProvider router={createTestRouter('/account/signout')} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign out' })).toBeVisible();
+    await user.click(screen.getByRole('radio', { name: /Remove all data from this device/ }));
+    await user.click(screen.getByRole('button', { name: /^Sign out$/ }));
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Remove all data from this device?',
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Sign out & remove data' }));
+
+    expect(await screen.findByText('Signed out and removed local data')).toBeInTheDocument();
+    expect(signOut).toHaveBeenCalledWith({ removeData: true });
+    expect(setItem.mock.calls.filter(([key]) => key === 'castiron.signOutIntent')).toEqual([]);
+    expect(window.sessionStorage.getItem('castiron.signOutIntent')).toBeNull();
   }, 30_000);
 
   it('Q3-1s-5: offline shows the offline banner, a reason beside the disabled "Sync now", and an offline status line', async () => {

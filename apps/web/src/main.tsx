@@ -8,6 +8,7 @@ import { router } from '@/app/router';
 // imports reach, once a lazy chunk uses it. (`sideEffects` in package.json also lets it skip unused re-exports.)
 import { DbEventBanner } from '@/db/DbEventBanner';
 import { loadCatalog } from '@/db/catalogStatus';
+import { onCaughtError } from '@/lib/caughtErrors';
 import { initInstallPrompt } from '@/lib/installPrompt';
 import { initTheme } from '@/lib/theme';
 import { ErrorState } from '@/ui/Feedback';
@@ -23,7 +24,8 @@ if (!container) throw new Error('Missing #root element');
 if (import.meta.env.PROD) registerServiceWorker();
 
 // Until boot finishes, only the database banner renders: a blocked open waits for other windows to close.
-const root = createRoot(container);
+// `onCaughtError` logs a failed lazy card once, not once per boundary it passes (K72).
+const root = createRoot(container, { onCaughtError });
 root.render(
   <StrictMode>
     <DbEventBanner />

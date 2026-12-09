@@ -24,6 +24,7 @@ import {
   type LockManagerLike,
 } from './engine.ts';
 import { SYNC_LOCK } from './lock.ts';
+import { getFlag, setFlag, STATE } from './state.ts';
 import { getSyncStatus, resetSyncStatusForTests } from './status.ts';
 import { createTransport } from './transport.ts';
 import { createFakeLocks, type FakeLocks } from './test/locks.ts';
@@ -401,6 +402,126 @@ describe('stop aborts the request in flight (K42)', () => {
     await engine.stop();
     expect(requests(PULL)).toBeGreaterThan(before);
     expect(getSyncStatus().state).toBe('upToDate');
+  });
+});
+
+describe('backoff after a Merge left pending and after a run that throws (B16-SYNC)', () => {
+  /** Real-time bound of one {@link until} wait; the test timeout is 20 s. */
+  const UNTIL_MS = 10_000;
+  /**
+   * Settles promise chains and fake-indexeddb until `done` holds or {@link UNTIL_MS} of real time pass (no timers
+   * advance). WebCrypto and fake-indexeddb take no fixed number of turns, so a turn count is no bound under load.
+   * `performance` is not faked, and `vi.waitFor` is not used because it advances fake timers (the backoff delays).
+   */
+  async function until(done: () => boolean, info?: () => string): Promise<void> {
+    const deadline = performance.now() + UNTIL_MS;
+    while (!done() && performance.now() < deadline) await settle();
+    expect(done(), info?.()).toBe(true);
+  }
+
+  it('backs off exponentially while every run ends with the Merge flag set again (nit 1)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    // Something sets `firstSyncPending` again after a run's pull has finished the Merge: here, the push response of
+    // the first two runs. The second run gets a new record to push when its pull answers (the first run's record is
+    // on the server by then, so the Merge queues nothing).
+    let hits = 0;
+    let added = false;
+    const flagged = await makeDevice(server, 'flagged', {
+      wrapFetch: (inner) => async (url, init) => {
+        const response = await inner(url, init);
+        if (url.startsWith(PULL) && hits === 1 && !added) {
+          added = true;
+          await put('waterLogs', water(), flagged.db);
+        }
+        if (url.startsWith(PUSH) && hits < 2) {
+          hits += 1;
+          await setFlag(flagged.db, STATE.firstSyncPending, true);
+        }
+        return response;
+      },
+    });
+    await signUpDirect(flagged, 'flagged-lifter');
+    await put('waterLogs', water(), flagged.db);
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    // The harness has no `dirty` subscription, so no debounce timer shares these delays.
+    const backoffs = (): unknown[] =>
+      timers.mock.calls
+        .map(([, delay]) => delay)
+        .filter(
+          (delay) => typeof delay === 'number' && delay >= BACKOFF_BASE_MS && delay !== INTERVAL_MS,
+        );
+    const trace = (): string =>
+      `hits ${String(hits)}, ${getSyncStatus().state}, timers ${JSON.stringify(timers.mock.calls.map((c) => c[1]))}`;
+
+    const engine = engineFor(flagged);
+    engine.start();
+    await until(() => backoffs().length === 1, trace);
+    expect(getSyncStatus().state).toBe('retrying');
+    expect(backoffs()).toEqual([BACKOFF_BASE_MS]);
+
+    // The retry finishes the Merge (and pushes its queued records), and the flag is set again: the next wait doubles.
+    await vi.advanceTimersByTimeAsync(BACKOFF_BASE_MS);
+    await until(() => backoffs().length === 2, trace);
+    expect(backoffs()).toEqual([BACKOFF_BASE_MS, BACKOFF_BASE_MS * 2]);
+
+    // No third hit: that retry ends up to date, and the backoff resets.
+    await vi.advanceTimersByTimeAsync(BACKOFF_BASE_MS * 2);
+    await until(() => getSyncStatus().state === 'upToDate');
+    await engine.stop();
+    expect(hits).toBe(2);
+    expect(await getFlag(flagged.db, STATE.firstSyncPending)).toBe(false);
+    expect(backoffs()).toEqual([BACKOFF_BASE_MS, BACKOFF_BASE_MS * 2]);
+    await disposeDevices([flagged]);
+  });
+
+  it('leaves no retry timer when a run throws after stop() (nit 2)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    // An object, so the checks below are not narrowed to the initial `null`: the run sets it.
+    const stop: { promise: Promise<void> | null } = { promise: null };
+    const engine: Engine = engineFor(device, {
+      crypto: () => {
+        // stop() resigns at once (timers cleared, no longer leader) and then waits for this run to end.
+        stop.promise ??= engine.stop();
+        throw new Error('boom');
+      },
+    });
+    await put('waterLogs', water(), device.db);
+    engine.start();
+    await until(() => stop.promise !== null);
+    await stop.promise;
+
+    expect(pendingLogEntries().some((e) => e.code === 'engine.runFailed')).toBe(true);
+    expect(engine.isLeader()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('arms no retry when stop() lands while a failure awaits its status write (fix round, finding 1)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    // The pull answers 500, so `fail()` awaits `publish()` (which counts the outbox) and then schedules a retry.
+    // stop() lands inside that count: after the request, before the retry is scheduled.
+    let served = false;
+    server.intercept((request) => {
+      if (request.path !== PULL) return null;
+      served = true;
+      return errorResponse('server_error');
+    });
+    const stop: { promise: Promise<void> | null } = { promise: null };
+    const engine: Engine = engineFor(device);
+    const count = device.db.outbox.count.bind(device.db.outbox);
+    vi.spyOn(device.db.outbox, 'count').mockImplementation(() => {
+      if (served) stop.promise ??= engine.stop();
+      return count();
+    });
+    engine.start();
+    await until(() => stop.promise !== null);
+    await stop.promise;
+
+    expect(engine.isLeader()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    const pulls = requests(PULL);
+    await vi.advanceTimersByTimeAsync(BACKOFF_MAX_MS * 2);
+    await settle();
+    expect(requests(PULL)).toBe(pulls);
   });
 });
 
