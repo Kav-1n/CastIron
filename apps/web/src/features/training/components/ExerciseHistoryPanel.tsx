@@ -81,8 +81,14 @@ export function ExerciseHistoryPanel({
 
   if (statsState.status === 'loading' || statsState.status === 'computing') {
     return (
-      <div className={`flex flex-col gap-3 ${className}`.trim()}>
-        <LoadingSkeleton lines={3} label="Loading exercise history" />
+      // One text line high, like the empty state below (the usual first answer), so the cards under this
+      // panel do not move when the stats arrive (TR-1 CLS at 1440x900 after NAV-D put this panel first).
+      <div className={`flex flex-col gap-1 ${className}`.trim()}>
+        <LoadingSkeleton
+          lines={1}
+          label="Loading exercise history"
+          className="min-h-[1lh] w-full justify-center text-[length:var(--text-sm)]"
+        />
       </div>
     );
   }
