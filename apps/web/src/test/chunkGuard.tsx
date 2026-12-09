@@ -144,6 +144,4 @@ export async function expectSurfacedAfterGrace(
   expect(await screen.findByRole(role)).toBeInTheDocument();
   // Never more than one automatic retry.
   expect(importFailures).toBe(2);
-  // Let the lazy component swap in its fresh `lazy()` (a 0 ms timeout), as it does before a real "Try again".
-  await advance(10);
 }

@@ -173,24 +173,28 @@ export function retryableLazy<M extends { readonly default: ComponentType<never>
 
   interface BoundaryState {
     readonly error: Error | null;
-    readonly failed: Lazy | null;
     readonly relayed: boolean;
   }
 
   class ChunkBoundary extends Component<{ readonly props: P }, BoundaryState> {
-    override state: BoundaryState = { error: null, failed: null, relayed: false };
+    override state: BoundaryState = { error: null, relayed: false };
+
+    // The lazy this boundary started with. A swap made by another instance's failure must not
+    // change what a mounted boundary renders (a new type would remount its card and import the
+    // chunk again); a remount (the host's "Try again", a reset key) picks up the fresh lazy.
+    private readonly lazy: Lazy = current;
 
     static getDerivedStateFromError(error: unknown): Partial<BoundaryState> {
       if (error instanceof RelayedChunkError) return { error: error.chunkError, relayed: true };
-      return { error: asError(error), failed: current, relayed: false };
+      return { error: asError(error), relayed: false };
     }
 
     override render(): ReactNode {
-      const { error, failed, relayed } = this.state;
+      const { error, relayed } = this.state;
       // Committed and swapped: hand the failure to the host's error boundary.
       if (error && relayed) throw error;
-      if (error && failed) return createElement(ErrorRelay, { error, failed });
-      return createElement(current, this.props.props);
+      if (error) return createElement(ErrorRelay, { error, failed: this.lazy });
+      return createElement(this.lazy, this.props.props);
     }
   }
 

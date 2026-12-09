@@ -1,4 +1,4 @@
-import { Component, Suspense, type ReactNode } from 'react';
+import { Component, Suspense, useState, type ReactNode } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -176,6 +176,84 @@ describe('lib/quietLazy (K36 unload guard & retryable lazy)', () => {
 
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a mounted instance on its own lazy when another instance fails and swaps in a fresh one (R1F)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    function Counter({ label, crash }: { readonly label: string; readonly crash: boolean }) {
+      const [count, setCount] = useState(0);
+      if (crash) throw new Error('Card render failed');
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setCount((c) => c + 1);
+          }}
+        >
+          {label} {count}
+        </button>
+      );
+    }
+    const load = vi.fn(() => Promise.resolve({ default: Counter }));
+    const LazyCard = retryableLazy(load);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+
+    function Page() {
+      const [crash, setCrash] = useState(false);
+      const [, setRenders] = useState(0);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setCrash((c) => !c);
+            }}
+          >
+            Toggle crash
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRenders((n) => n + 1);
+            }}
+          >
+            Re-render
+          </button>
+          <CardBoundary>
+            <Suspense fallback={<p>Loading first</p>}>
+              <LazyCard label="First" crash={crash} />
+            </Suspense>
+          </CardBoundary>
+          <CardBoundary>
+            <Suspense fallback={<p>Loading second</p>}>
+              <LazyCard label="Second" crash={false} />
+            </Suspense>
+          </CardBoundary>
+        </>
+      );
+    }
+
+    render(<Page />);
+    await user.click(await screen.findByRole('button', { name: 'Second 0' }));
+    expect(screen.getByRole('button', { name: 'Second 1' })).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    // The first card fails: its boundary swaps in a fresh lazy and the host shows its error card.
+    await user.click(screen.getByRole('button', { name: 'Toggle crash' }));
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+
+    // The second card stays on the lazy it started with: no remount (its count survives), no new import.
+    await user.click(screen.getByRole('button', { name: 'Re-render' }));
+    expect(screen.getByRole('button', { name: 'Second 1' })).toBeInTheDocument();
+    expect(screen.queryByText('Loading second')).not.toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    // "Try again" remounts the first card's boundary, which picks up the fresh lazy and imports again.
+    await user.click(screen.getByRole('button', { name: 'Toggle crash' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'First 0' })).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'Second 1' })).toBeInTheDocument();
   });
 
   it('retries at most once: a failed re-import rejects after its own grace, with no third import', async () => {
