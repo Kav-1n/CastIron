@@ -353,4 +353,21 @@ describe('nutrition/EntryEditSheet (NU-2)', () => {
       carbsG: 1.375,
     });
   });
+
+  it('pins Delete and Save in a sticky footer, accepts 12-hour AM/PM time, and uses concise Day labels (Q3-2-11)', async () => {
+    const user = userEvent.setup();
+    renderSheet(record({}));
+    const sheet = await screen.findByTestId('entry-sheet');
+    const saveBtn = within(sheet).getByRole('button', { name: 'Save' });
+    expect(saveBtn.closest('[data-entry-sheet-footer]')?.className).toContain('sticky');
+
+    const time = within(sheet).getByRole('textbox', { name: 'Time' });
+    await user.clear(time);
+    await user.type(time, '1:30 PM');
+    await user.tab();
+    expect(time).toHaveValue('13:30');
+
+    const dayBtn = within(sheet).getByRole('button', { name: /Day/ });
+    expect(dayBtn.textContent).not.toMatch(/Sunday, December/);
+  });
 });

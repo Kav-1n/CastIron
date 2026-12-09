@@ -125,13 +125,14 @@ test('[ON-1] [ON-2] [ON-3] [TG-1] [TD-1] [PG-3] fresh install onboarding creates
     await expect(nutritionCard).toContainText('kcal left');
 
     // Toggle between Remaining and Consumed view on Today (TD-1)
-    const toggle = nutritionCard.getByRole('button', { name: 'Show remaining' });
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    const remainingRadio = nutritionCard.getByRole('radio', { name: 'Remaining' });
+    const consumedRadio = nutritionCard.getByRole('radio', { name: 'Consumed' });
+    await expect(remainingRadio).toBeChecked();
+    await consumedRadio.click();
+    await expect(consumedRadio).toBeChecked();
     await expect(nutritionCard).toContainText(`/ ${targetKcalText} kcal`);
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await remainingRadio.click();
+    await expect(remainingRadio).toBeChecked();
 
     // First session from Full Body 3-day is ready to start on Today (PG-3)
     await expect(page.getByText(/Full Body 3-day/i).first()).toBeVisible({ timeout: 15_000 });

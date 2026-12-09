@@ -5,14 +5,15 @@
  * makes no request of its own (ADR-0008 option 1).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { ChevronLeft } from 'lucide-react';
 import { useSettings } from '@/db';
 import { formatDayHeading, type Day } from '@/lib/dates';
 import { readBooleanStorage, writeBooleanStorage } from '@/lib/storage';
 import { Button, IconButton } from '@/ui/Button';
 import { sectionAt, sectionName, type DiarySection } from '../data';
-import { DiaryErrorBoundary } from '../diary/DiaryPage';
+import { DiaryErrorBoundary } from '../diary/DiaryErrorBoundary';
+import { ADD_TABS, type AddTab } from '../routes';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { AskSteps } from './AskStep';
@@ -32,6 +33,13 @@ import { PhotoStep } from './PhotoStep';
 import { PrivacyNotice } from './PrivacyNotice';
 import { parseAskAiSearch, type AskAiSearch } from './routes';
 import { usePhoto } from './usePhoto';
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    /** Which Add Food tab opened Ask your AI so Back / Not now returns focus there. */
+    askAiReturnTab?: AddTab;
+  }
+}
 
 export interface AskAiPageProps {
   readonly day: Day;
@@ -53,6 +61,7 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
   const sectionId: string | null = askedSection ?? (timeline ? null : sectionNow);
   const where = sectionName(sections, sectionId);
   const dayLabel = formatDayHeading(day, { today, style: 'long' });
+  const headerDayLabel = day === today ? 'Today' : formatDayHeading(day, { today, style: 'short' });
   const toastWhere = day === today ? where : `${where}, ${dayLabel}`;
 
   const photo = usePhoto();
@@ -88,12 +97,22 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
     };
   }, [noticeOpen]);
 
-  const addHref = (): string =>
-    `/food/${day}/add?${sectionId === null ? '' : `section=${encodeURIComponent(sectionId)}&`}tab=quick`;
+  const rawReturnTab = useLocation({ select: (location) => location.state.askAiReturnTab });
+  const returnTab: AddTab =
+    rawReturnTab === undefined
+      ? 'quick'
+      : (ADD_TABS as readonly string[]).includes(rawReturnTab)
+        ? rawReturnTab
+        : 'search';
+  const addHref = (tab: AddTab = 'quick'): string =>
+    `/food/${day}/add?${sectionId === null ? '' : `section=${encodeURIComponent(sectionId)}&`}tab=${tab}`;
+  const goBackToAdd = (): void => {
+    void navigate({ href: addHref(returnTab), replace: true, state: { focusAskAi: true } });
+  };
   const goToQuick = (
     state: { readonly focusAskAi: true } | { readonly quickMode: 'multi' },
   ): void => {
-    void navigate({ href: addHref(), replace: true, state });
+    void navigate({ href: addHref('quick'), replace: true, state });
   };
 
   const HeadingTag = isDesktop ? 'h2' : 'h1';
@@ -102,12 +121,7 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
     <SectionHeadingLevelContext value={isDesktop ? 3 : 2}>
       <div className="flex min-h-full flex-col" data-testid="ask-ai-page">
         <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5">
-          <IconButton
-            aria-label={BACK_LABEL}
-            onPress={() => {
-              goToQuick({ focusAskAi: true });
-            }}
-          >
+          <IconButton aria-label={BACK_LABEL} onPress={goBackToAdd}>
             <ChevronLeft aria-hidden="true" className="size-5" />
           </IconButton>
           <div className="flex min-w-0 flex-1 flex-col">
@@ -115,12 +129,12 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
               ref={heading}
               tabIndex={-1}
               data-ask-ai-heading
-              className="m-0 min-w-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none"
+              className="m-0 min-w-0 break-words text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none"
             >
               {PAGE_HEADING}
             </HeadingTag>
-            <p className="m-0 min-w-0 truncate text-[length:var(--text-sm)] text-fg-muted">
-              {sectionLine(where, dayLabel)}
+            <p className="m-0 min-w-0 break-words text-[length:var(--text-sm)] text-fg-muted">
+              {sectionLine(where, headerDayLabel)}
             </p>
           </div>
         </header>
@@ -129,6 +143,7 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
           <PhotoStep
             photo={photo}
             total={total}
+            isPrimary={review === null && photo.state.status !== 'ready'}
             onDescribe={() => {
               goToQuick({ quickMode: 'multi' });
             }}
@@ -143,6 +158,7 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
           <PasteStep
             index={total}
             total={total}
+            isPrimary={review === null && photo.state.status === 'ready'}
             onFound={(answer) => {
               setReview((current) => ({ answer, seq: (current?.seq ?? 0) + 1 }));
             }}
@@ -185,7 +201,7 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
           }}
           onNotNow={() => {
             setNoticeOpen(false);
-            goToQuick({ focusAskAi: true });
+            goBackToAdd();
           }}
         />
       </div>

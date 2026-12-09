@@ -52,16 +52,74 @@ export const SERVING_PORTION_LABEL = 'serving';
 const validDensity = (value: number | null | undefined): number | null =>
   value != null && Number.isFinite(value) && value > 0 ? value : null;
 
+const VOLUME_PORTION_RE =
+  /^(\d+(?:\.\d+)?(?:\s*\/\s*\d+)?)\s*(fl\.?\s*oz|fluid\s+ounces?|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?|cups?|tbsp|tablespoons?|tsp|teaspoons?)$/iu;
+
+function parseSimpleFraction(raw: string): number {
+  const parts = raw.split('/');
+  if (parts.length === 2) {
+    const num = Number(parts[0]?.trim());
+    const den = Number(parts[1]?.trim());
+    return Number.isFinite(num) && Number.isFinite(den) && den > 0 ? num / den : NaN;
+  }
+  return Number(raw);
+}
+
+/**
+ * Converts a household volume unit to millilitres using US FDA nutrition-labeling metric equivalents
+ * (21 CFR 101.9(b)(5)(viii)): 1 cup = 8 fl oz = 240 ml, 1 fl oz = 30 ml, 1 tbsp = 15 ml, 1 tsp = 5 ml.
+ * Keeping every household volume unit in one consistent table matches USDA FoodData Central portions and
+ * `multiAdd.ts` (`cup: 240, tbsp: 15, tsp: 5`). Note: direct volume conversions (`flOzToMl`, 29.5735 ml)
+ * in `resolveQuantity` / `snapshotDensity` remain US customary (~1.4% below the 30 ml label value).
+ */
+function unitToMl(rawUnit: string): number | null {
+  const u = rawUnit.toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ');
+  if (u === 'ml' || u.startsWith('millilit')) return 1;
+  if (u === 'l' || u.startsWith('lit')) return 1000;
+  if (u === 'fl oz' || u === 'floz' || u === 'fluid ounce' || u === 'fluid ounces') return 30;
+  if (u === 'cup' || u === 'cups') return 240;
+  if (u === 'tbsp' || u === 'tablespoon' || u === 'tablespoons') return 15;
+  if (u === 'tsp' || u === 'teaspoon' || u === 'teaspoons') return 5;
+  return null;
+}
+
+/**
+ * Derives g/ml strictly from a g-basis food's own unqualified volume portion (for example "1 cup = 262 g" or
+ * "1 tablespoon = 13.5 g"). Qualified solid portions ("1 cup, mashed") and foods without volume portions return
+ * null — density is never assumed.
+ */
+export function densityFromPortions(
+  basisUnit: NutrientBasis['unit'],
+  portions: readonly Portion[],
+): number | null {
+  if (basisUnit !== 'g') return null;
+  for (const portion of portions) {
+    if (!Number.isFinite(portion.amount) || portion.amount <= 0) continue;
+    const match = VOLUME_PORTION_RE.exec(portion.label.trim());
+    if (!match) continue;
+    const count = parseSimpleFraction(match[1] ?? '');
+    const unitMl = unitToMl(match[2] ?? '');
+    if (!Number.isFinite(count) || count <= 0 || unitMl === null) continue;
+    const density = validDensity(portion.amount / (count * unitMl));
+    if (density !== null) return density;
+  }
+  return null;
+}
+
 /** A generic USDA catalog food (`usda:<fdcId>`). */
 export function catalogLoggable(food: CatalogFood): LoggableFood {
+  const portions = food.portions.map((portion) => ({
+    label: portion.label,
+    amount: portion.amount,
+  }));
   return {
     foodKey: food.key,
     source: 'usda',
     name: food.name,
     brand: null,
     per: { amount: 100, unit: food.basis, nutrients: { ...food.nutrients } },
-    portions: food.portions.map((portion) => ({ label: portion.label, amount: portion.amount })),
-    gPerMl: validDensity(food.gPerMl),
+    portions,
+    gPerMl: validDensity(food.gPerMl) ?? densityFromPortions(food.basis, portions),
   };
 }
 
@@ -89,14 +147,18 @@ export function upcLoggable(gtin14: string, food: UpcFood): LoggableFood {
 export function customLoggable(
   food: Pick<CustomFood, 'id' | 'name' | 'brand' | 'per' | 'portions' | 'gPerMl'>,
 ): LoggableFood {
+  const portions = food.portions.map((portion) => ({
+    label: portion.label,
+    amount: portion.amount,
+  }));
   return {
     foodKey: `custom:${food.id}`,
     source: 'custom',
     name: food.name,
     brand: food.brand,
     per: { amount: food.per.amount, unit: food.per.unit, nutrients: { ...food.per.nutrients } },
-    portions: food.portions.map((portion) => ({ label: portion.label, amount: portion.amount })),
-    gPerMl: validDensity(food.gPerMl),
+    portions,
+    gPerMl: validDensity(food.gPerMl) ?? densityFromPortions(food.per.unit, portions),
   };
 }
 
@@ -157,7 +219,7 @@ export function snapshotLoggable(
       label: portion.label,
       amount: portion.amount,
     })),
-    gPerMl: snapshotDensity(snapshot),
+    gPerMl: snapshotDensity(snapshot) ?? densityFromPortions(snapshot.per.unit, snapshot.portions),
   };
 }
 

@@ -258,4 +258,32 @@ describe('ui/MiniBarChart', () => {
     expect(within(table).getByText('8200 kg')).toBeInTheDocument();
     await expectNoAxe(container);
   });
+
+  it('isolates the bar plot stacking context and keeps target ticks below --z-sticky (Q3-2-7)', () => {
+    const { container } = render(
+      <MiniBarChart
+        title="Energy"
+        headingLevel="none"
+        summary="2 days"
+        columns={{ label: 'Day', value: 'Energy', target: 'Target' }}
+        formatValue={(v) => `${String(v)} kcal`}
+        bars={[
+          {
+            id: 'd1',
+            shortLabel: 'Mon',
+            fullLabel: 'Mon',
+            value: 1800,
+            target: 2000,
+            href: '/food/2026-12-01',
+            ariaLabel: 'Mon: 1800 kcal',
+          },
+        ]}
+      />,
+    );
+    const tick = container.querySelector('[data-target-tick]');
+    expect(tick).not.toBeNull();
+    expect(tick?.className).toContain('z-[1]');
+    expect(tick?.className).not.toMatch(/\bz-10\b/);
+    expect(tick?.parentElement?.className).toContain('isolate');
+  });
 });

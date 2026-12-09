@@ -85,4 +85,30 @@ test.describe('Add food', () => {
     });
     await expect(page.getByRole('button', { name: /^Edit Spinach/ })).toBeVisible();
   });
+
+  test('[Q3-2-9][Q3-2-17] persistent search from Recent works in one step, offers Create custom food on no-results, and Multi-Add resolves 200 ml milk and 1 banana', async ({
+    page,
+  }) => {
+    await page.goto(`/food/${today}/add?tab=recent`);
+    // Q3-2-9: Search foods is pinned above the tabs so searching from Recent needs no tab-switch tap.
+    const search = page.getByRole('searchbox', { name: 'Search foods' });
+    await expect(search).toBeVisible({ timeout: 15_000 });
+    await search.fill('zzqqxxj');
+    await expect(page.getByRole('heading', { name: /No local matches/ })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByRole('button', { name: 'Create custom food' })).toBeVisible();
+
+    // Q3-2-17: Multi-Add resolves 200 ml milk and 1 banana cleanly without unit-mismatch failure.
+    await page.goto(`/food/${today}/add?tab=quick`);
+    await page.getByRole('radio', { name: 'Multi-Add' }).click();
+    await page.getByRole('textbox', { name: 'Foods' }).fill('80 g oats\n200 ml milk\n1 banana');
+    await page.getByRole('button', { name: 'Review' }).click();
+    const review = page.getByRole('list', { name: 'Foods to review' });
+    await expect(review).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: /^Add all \(3\)/ })).toBeEnabled({
+      timeout: 15_000,
+    });
+    await expect(review).not.toContainText(/1 cup, mashed/i);
+  });
 });

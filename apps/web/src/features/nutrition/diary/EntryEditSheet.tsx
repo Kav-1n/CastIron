@@ -87,7 +87,7 @@ function DetailFields({ details, onChange, today, showErrors }: DetailFieldsProp
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
         <TextField
           label="Time"
-          description="24-hour, for example 13:30"
+          description="For example 13:30 or 1:30 PM"
           value={details.time}
           onChange={(time) => {
             onChange({ ...details, time });
@@ -103,7 +103,7 @@ function DetailFields({ details, onChange, today, showErrors }: DetailFieldsProp
           label="Day"
           options={nearbyDays(details.day, true).map((item) => ({
             id: item,
-            label: formatDayHeading(item, { today, style: 'long' }),
+            label: formatDayHeading(item, { today, style: 'short' }),
           }))}
           selectedKey={details.day}
           onSelectionChange={(day) => {
@@ -273,7 +273,10 @@ function FoodEntryEditor({
         />
       ) : null}
       <DetailFields details={details} onChange={setDetails} today={today} showErrors={showErrors} />
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div
+        data-entry-sheet-footer=""
+        className="sticky -bottom-4 z-[var(--z-sticky)] -mx-5 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle bg-surface-overlay px-5 py-3 pb-[max(0.75rem,var(--safe-bottom))]"
+      >
         <SecondaryActions
           onDelete={onDelete}
           isDisabled={isReadOnly}
@@ -339,6 +342,7 @@ function QuickEntryEditor({
       initial={quickDraftOf(entry, energyUnit, locale)}
       submitLabel="Save"
       autoFocus={false}
+      stickyFooter
       onSubmit={save}
       extraFields={
         <DetailFields

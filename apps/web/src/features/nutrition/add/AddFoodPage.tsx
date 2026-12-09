@@ -7,7 +7,7 @@
  */
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { ListPlus, ScanBarcode, X } from 'lucide-react';
+import { ListPlus, ScanBarcode, Sparkles, X } from 'lucide-react';
 import {
   buildSnapshot,
   customLoggable,
@@ -28,6 +28,7 @@ import { Banner } from '@/ui/Banner';
 import { Button, IconButton } from '@/ui/Button';
 import { EmptyState, ErrorState, LoadingSkeleton } from '@/ui/Feedback';
 import { SegmentedControl } from '@/ui/RadioGroup';
+import { Select } from '@/ui/Select';
 import { Tab, TabList, TabPanel, Tabs } from '@/ui/Tabs';
 import { SearchInput } from '@/ui/TextField';
 import { announcePolite, pushToast } from '@/ui/Toast';
@@ -62,7 +63,7 @@ import { LIBRARY_COPY } from '../library/copy';
 import { barcodeFromFoodKey } from '../library/foods/barcode';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
-import { DiaryErrorBoundary } from '../diary/DiaryPage';
+import { DiaryErrorBoundary } from '../diary/DiaryErrorBoundary';
 import { ASK_AI_BUTTON_NAME, ASK_AI_BUTTON_TEXT } from '../ask-ai/copy';
 import { LINK_BUTTON_CLASSES } from '../ask-ai/linkButton';
 import { MultiAdd } from './MultiAddPanel';
@@ -82,6 +83,10 @@ export const LIST_LIMIT = 20;
 export const SEARCH_UNAVAILABLE_TEXT =
   "Search isn't available right now. Recent, Mine and Quick still work.";
 const CANT_LOG_TEXT = "This food can't be logged at that amount. Open it to pick another.";
+
+/** Matches `Button` (`variant="soft"`, `size="md"`) so the Search-tab Ask AI link pairs cleanly with Scan. */
+const SEARCH_ASK_AI_LINK_CLASSES =
+  'inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer select-none items-center justify-center gap-2 rounded-[8px] border border-transparent bg-accent-soft px-4 text-[length:var(--text-base)] font-semibold text-accent-text no-underline motion-safe:transition-colors duration-[var(--duration-instant)] hover:brightness-95 active:brightness-90';
 
 /** The two modes of the Quick tab (`screens/food.md` Route 3). */
 type QuickMode = 'quick' | 'multi';
@@ -220,109 +225,31 @@ function RowList({ label, children }: { readonly label: string; readonly childre
   );
 }
 
-function SearchTab({
-  urlQuery,
-  onQueryCommit,
+function SearchResultsBody({
+  trimmed,
+  shown,
+  failed,
   context,
   onQuickAdd,
+  onCreateFood,
   onMultiAdd,
-  onScan,
   fallbackReturnTo,
-  inputHost,
 }: {
-  /** The URL's `q`. */
-  readonly urlQuery: string;
-  /** Writes a settled query to the URL's `q` (an empty string removes it). */
-  readonly onQueryCommit: (query: string) => void;
-  readonly context: ListContext;
-  readonly onQuickAdd: () => void;
-  readonly onMultiAdd: () => void;
-  /** Opens the barcode scanner (B5b-1). */
-  readonly onScan: () => void;
-  /** This page's own address, for "Fix → save as my food" on an Open Food Facts result. */
-  readonly fallbackReturnTo: string;
-  readonly inputHost: React.RefObject<HTMLDivElement | null>;
-}) {
-  const catalog = useCatalogStatus();
-  // A query that was answered while the catalog loaded runs again when the catalog is ready (K65).
-  const { prepare } = useCatalogSearchGateFor(catalog);
-  // The box text, the URL `q` it was typed over (`base`) and the `q` last written from it (`written`). While the URL
-  // still shows one of those, the box keeps what was typed; a `q` from elsewhere (back/forward, a link) replaces it.
-  const [draft, setDraft] = useState({ text: urlQuery, base: urlQuery, written: urlQuery });
-  const query = urlQuery === draft.base || urlQuery === draft.written ? draft.text : urlQuery;
-  const [result, setResult] = useState<{
+  readonly trimmed: string;
+  readonly shown: {
     readonly query: string;
     readonly hits: SearchHit[];
     readonly total: number;
-  } | null>(null);
-  const [failed, setFailed] = useState(false);
-  const trimmed = query.trim();
-  const scanHost = useRef<HTMLSpanElement | null>(null);
-
-  // Closing the scanner by going back lands here again: the Scan button takes focus back.
-  useEffect(() => {
-    if (takeScanFocusBack()) scanHost.current?.querySelector('button')?.focus();
-  }, []);
-
-  useEffect(() => {
-    if (trimmed === '') return;
-    let live = true;
-    const timer = window.setTimeout(() => {
-      const client = getSearchClient();
-      prepare(client);
-      client
-        .search(trimmed, { limit: SEARCH_LIMIT })
-        .then((next) => {
-          // null: a newer query replaced this one, so there is nothing to show or report.
-          if (!live || next === null) return;
-          // The client answers a crashed or missing worker with an empty result and sets `failed`.
-          if (client.failed) {
-            setFailed(true);
-            return;
-          }
-          if (next.query !== trimmed) return;
-          setFailed(false);
-          setResult({ query: next.query, hits: next.hits, total: next.total });
-          announcePolite(next.total === 0 ? noMatchesText(trimmed) : foundText(next.total));
-        })
-        .catch(() => {
-          if (live) setFailed(true);
-        });
-    }, SEARCH_DEBOUNCE_MS);
-    return () => {
-      live = false;
-      window.clearTimeout(timer);
-    };
-  }, [trimmed, prepare]);
-
-  useEffect(() => {
-    const next = trimmed.length <= SEARCH_PARAM_MAX ? trimmed : '';
-    if (next === urlQuery) return;
-    const timer = window.setTimeout(() => {
-      setDraft((current) => ({ ...current, written: next }));
-      onQueryCommit(next);
-    }, QUERY_URL_DELAY_MS);
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [trimmed, urlQuery, onQueryCommit]);
-
-  const shown = trimmed !== '' && result?.query === trimmed ? result : null;
-
+  } | null;
+  readonly failed: boolean;
+  readonly context: ListContext;
+  readonly onQuickAdd: () => void;
+  readonly onCreateFood: () => void;
+  readonly onMultiAdd: () => void;
+  readonly fallbackReturnTo: string;
+}) {
   return (
     <div className="flex flex-col gap-3">
-      {catalog.status === 'loading' ? <Banner variant="info">{CATALOG_LOADING_TEXT}</Banner> : null}
-      <div ref={inputHost} data-food-search>
-        <SearchInput
-          label="Search foods"
-          placeholder="Chicken, oats, my recipes…"
-          value={query}
-          onChange={(text) => {
-            setDraft((current) => ({ text, base: urlQuery, written: current.written }));
-          }}
-          autoFocus
-        />
-      </div>
       <div className="flex flex-wrap gap-2">
         <Button
           variant="soft"
@@ -332,17 +259,6 @@ function SearchTab({
         >
           Add several at once
         </Button>
-        <span ref={scanHost} className="contents">
-          <Button
-            variant="soft"
-            size="sm"
-            aria-label={SCAN_TRIGGER_LABEL}
-            leadingIcon={<ScanBarcode aria-hidden="true" className="size-4" />}
-            onPress={onScan}
-          >
-            {SCAN_TRIGGER}
-          </Button>
-        </span>
       </div>
       {failed ? <Banner variant="warning">{SEARCH_UNAVAILABLE_TEXT}</Banner> : null}
       {trimmed === '' ? (
@@ -359,13 +275,18 @@ function SearchTab({
           title={noMatchesText(trimmed)}
           description={
             context.numbersLight
-              ? 'Try fewer words or another spelling, or quick add macros.'
-              : 'Try fewer words or another spelling, or quick add the energy and macros.'
+              ? 'Try fewer words or another spelling, create a custom food, or quick add macros.'
+              : 'Try fewer words or another spelling, create a custom food, or quick add calories and macros.'
           }
           action={
-            <Button variant="secondary" onPress={onQuickAdd}>
-              Quick add
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="secondary" onPress={onCreateFood}>
+                Create custom food
+              </Button>
+              <Button variant="ghost" onPress={onQuickAdd}>
+                Quick add
+              </Button>
+            </div>
           }
         />
       ) : (
@@ -403,6 +324,7 @@ function UsageTab(props: {
   readonly kind: 'recent' | 'frequent';
   readonly sectionId: string | null;
   readonly context: ListContext;
+  readonly syncWorker: boolean;
   readonly onSearch: () => void;
 }) {
   const [attempt, setAttempt] = useState(0);
@@ -423,16 +345,18 @@ function UsageList({
   kind,
   sectionId,
   context,
+  syncWorker,
   onSearch,
   onRetry,
 }: {
   readonly kind: 'recent' | 'frequent';
   readonly sectionId: string | null;
   readonly context: ListContext;
+  readonly syncWorker: boolean;
   readonly onSearch: () => void;
   readonly onRetry: () => void;
 }) {
-  const usage = useFoodUsage();
+  const usage = useFoodUsage(syncWorker);
   const [now] = useState(() => Date.now());
   const rows = useMemo(() => {
     if (!usage.value) return undefined;
@@ -574,9 +498,9 @@ function MineTab({ context }: { readonly context: ListContext }) {
         aria-label="Show"
         options={[
           { value: 'all', label: 'All' },
-          { value: 'custom', label: 'Custom foods' },
+          { value: 'custom', label: 'Foods' },
           { value: 'recipes', label: 'Recipes' },
-          { value: 'meals', label: 'Saved meals' },
+          { value: 'meals', label: 'Meals' },
         ]}
         value={filter}
         onChange={setFilter}
@@ -606,7 +530,11 @@ function MineTab({ context }: { readonly context: ListContext }) {
       ) : count === 0 ? (
         <EmptyState
           title="Nothing saved here yet"
-          description="To save a meal, select entries in the diary, then choose Save as meal."
+          description={
+            filter === 'meals'
+              ? 'To save a meal, select entries in the diary, then choose Save as meal.'
+              : 'Create custom foods and recipes in Food library, or select diary entries to save a meal.'
+          }
         />
       ) : (
         <RowList label="Your foods">
@@ -634,9 +562,11 @@ function MineTab({ context }: { readonly context: ListContext }) {
 export interface AddFoodPageProps {
   readonly day: Day;
   readonly search: AddFoodSearch;
+  /** True when mounted directly in the desktop `/food/$day` default split pane (Q3-2-8). */
+  readonly embedded?: boolean;
 }
 
-export function AddFoodPage({ day, search }: AddFoodPageProps) {
+export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps) {
   const navigate = useNavigate();
   const today = useCurrentDay();
   const settings = useSettings();
@@ -645,8 +575,14 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
   const energyUnit = settings.units.energy;
   const numbersLight = settings.wellbeing.numbersLight;
 
-  const askedSection =
-    search.section && sections.some((s) => s.id === search.section) ? search.section : null;
+  const [embeddedSection, setEmbeddedSection] = useState<string | null>(null);
+  const [embeddedTab, setEmbeddedTab] = useState<AddTab>(search.tab ?? 'recent');
+  const [searchActivated, setSearchActivated] = useState(!embedded);
+  const askedSection = embedded
+    ? embeddedSection
+    : search.section && sections.some((s) => s.id === search.section)
+      ? search.section
+      : null;
   const timeline = settings.diary.mode === 'timeline' && askedSection === null;
   // The section for the time of day is fixed when the page opens; a `?section=` (the diary's Add food on desktop,
   // while this pane stays mounted) always wins, so the page never logs into a section the URL no longer names.
@@ -658,12 +594,34 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
   const toastWhere = (id: string | null) =>
     day === today ? sectionName(sections, id) : `${sectionName(sections, id)}, ${dayLabel}`;
 
-  const tab: AddTab = search.tab ?? 'search';
+  const urlQuery = embedded ? '' : (search.q ?? '');
+  const catalog = useCatalogStatus();
+  // A query that was answered while the catalog loaded runs again when the catalog is ready (K65).
+  const { prepare } = useCatalogSearchGateFor(catalog);
+  const [draft, setDraft] = useState({ text: urlQuery, base: urlQuery, written: urlQuery });
+  const query = urlQuery === draft.base || urlQuery === draft.written ? draft.text : urlQuery;
+  const trimmed = query.trim();
+  const [searchResult, setSearchResult] = useState<{
+    readonly query: string;
+    readonly hits: SearchHit[];
+    readonly total: number;
+  } | null>(null);
+  const [searchFailed, setSearchFailed] = useState(false);
+
+  const [typedTab, setTypedTab] = useState<AddTab | null>(null);
+  const baseTab: AddTab = embedded ? embeddedTab : (search.tab ?? 'search');
+  const tab: AddTab = typedTab ?? baseTab;
   const [openPicker, setPicking] = useState<Picking | null>(null);
   const picking = openPicker?.sectionId === sectionId ? openPicker : null;
   const [pending, setPending] = useState(false);
   const inputHost = useRef<HTMLDivElement | null>(null);
+  const scanHost = useRef<HTMLSpanElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
+
+  // Closing the scanner by going back lands here again: the Scan button takes focus back.
+  useEffect(() => {
+    if (takeScanFocusBack()) scanHost.current?.querySelector('button')?.focus();
+  }, []);
 
   // Quick tab mode: router state `{ quickMode: 'multi' }` (Search's shortcut, B5c's "Describe instead") opens
   // Multi-Add with its text box focused. The user's own toggle wins until the next navigation.
@@ -679,19 +637,42 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
   const chooseMode = (mode: QuickMode): void => {
     setModeChoice({ mode, key: stateKey });
   };
-  // `{ focusAskAi: true }` (Ask your AI's Not now and Back) puts focus on the Ask AI link when the Quick tab opens.
+  // `{ focusAskAi: true }` (Ask your AI's Not now and Back) restores focus to the Ask AI link on the return tab
+  // and scrolls it into view after route scroll restoration settles (Q3F-2 M3, N2).
   const askAiLink = useRef<HTMLAnchorElement | null>(null);
   const focusAskAi = locationState.focusAskAi === true;
   useEffect(() => {
-    if (focusAskAi) askAiLink.current?.focus();
+    if (!focusAskAi) return;
+    const link = askAiLink.current;
+    if (!link) return;
+    link.focus();
+    let frame2 = 0;
+    const frame1 = window.requestAnimationFrame(() => {
+      frame2 = window.requestAnimationFrame(() => {
+        if (!link.isConnected) return;
+        link.focus();
+        if (typeof link.scrollIntoView === 'function') {
+          link.scrollIntoView({ block: 'center' });
+        }
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(frame1);
+      window.cancelAnimationFrame(frame2);
+    };
   }, [focusAskAi, stateKey]);
 
   const closeHref = search.returnTo ?? `/food/${day}`;
   const askAiHref = `/food/${day}/ask-ai${sectionId === null ? '' : `?section=${encodeURIComponent(sectionId)}`}`;
   const addHref = useCallback(
-    (next: { readonly q?: string | undefined; readonly tab?: AddTab | undefined }): string => {
+    (next: {
+      readonly q?: string | undefined;
+      readonly tab?: AddTab | undefined;
+      readonly section?: string | undefined;
+    }): string => {
       const params = new URLSearchParams();
-      if (search.section) params.set('section', search.section);
+      const targetSection = next.section !== undefined ? next.section : search.section;
+      if (targetSection) params.set('section', targetSection);
       if (search.returnTo) params.set('returnTo', search.returnTo);
       if (next.q) params.set('q', next.q);
       if (next.tab) params.set('tab', next.tab);
@@ -700,26 +681,53 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
     },
     [day, search.section, search.returnTo],
   );
-  const setTab = (next: AddTab): void => {
+  const setTab = useCallback(
+    (next: AddTab): void => {
+      setPicking(null);
+      setTypedTab(null);
+      if (embedded) {
+        setEmbeddedTab(next);
+        return;
+      }
+      void navigate({ href: addHref({ q: search.q, tab: next }), replace: true });
+    },
+    [addHref, embedded, navigate, search.q],
+  );
+  const setSection = (nextSection: string): void => {
     setPicking(null);
-    void navigate({ href: addHref({ q: search.q, tab: next }), replace: true });
+    if (embedded) {
+      setEmbeddedSection(nextSection);
+      return;
+    }
+    void navigate({
+      href: addHref({ section: nextSection, q: search.q, tab }),
+      replace: true,
+    });
   };
   const searchTab = search.tab;
   const commitQuery = useCallback(
     (q: string): void => {
-      void navigate({ href: addHref({ q, tab: searchTab }), replace: true });
+      if (embedded) return;
+      const nextTab = q !== '' ? 'search' : searchTab;
+      void navigate({ href: addHref({ q, tab: nextTab }), replace: true });
     },
-    [navigate, addHref, searchTab],
+    [navigate, addHref, embedded, searchTab],
   );
   const openScan = (): void => {
     const params = new URLSearchParams();
-    if (search.section) params.set('section', search.section);
+    if (sectionId) params.set('section', sectionId);
     const text = params.toString();
     markScanOpener();
     void navigate({ href: `/food/${day}/scan${text === '' ? '' : `?${text}`}` });
   };
   const openMultiAdd = (): void => {
     setPicking(null);
+    setTypedTab(null);
+    if (embedded) {
+      setEmbeddedTab('quick');
+      chooseMode('multi');
+      return;
+    }
     void navigate({
       href: addHref({ q: search.q, tab: 'quick' }),
       replace: true,
@@ -727,8 +735,55 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
     });
   };
 
+  useEffect(() => {
+    if (trimmed === '') return;
+    let live = true;
+    const timer = window.setTimeout(() => {
+      const client = getSearchClient();
+      prepare(client);
+      client
+        .search(trimmed, { limit: SEARCH_LIMIT })
+        .then((next) => {
+          // null: a newer query replaced this one, so there is nothing to show or report.
+          if (!live || next === null) return;
+          // The client answers a crashed or missing worker with an empty result and sets `failed`.
+          if (client.failed) {
+            setSearchFailed(true);
+            return;
+          }
+          if (next.query !== trimmed) return;
+          setSearchFailed(false);
+          setSearchResult({ query: next.query, hits: next.hits, total: next.total });
+          announcePolite(next.total === 0 ? noMatchesText(trimmed) : foundText(next.total));
+        })
+        .catch(() => {
+          if (live) setSearchFailed(true);
+        });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [trimmed, prepare]);
+
+  useEffect(() => {
+    if (embedded) return;
+    const next = trimmed.length <= SEARCH_PARAM_MAX ? trimmed : '';
+    if (next === urlQuery) return;
+    const timer = window.setTimeout(() => {
+      setDraft((current) => ({ ...current, written: next }));
+      commitQuery(next);
+    }, QUERY_URL_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [trimmed, urlQuery, commitQuery, embedded]);
+
+  const shownSearch = trimmed !== '' && searchResult?.query === trimmed ? searchResult : null;
+
   useDiaryCommand((command) => {
     if (command !== 'focusSearch') return false;
+    setSearchActivated(true);
     if (tab !== 'search') setTab('search');
     window.setTimeout(() => inputHost.current?.querySelector('input')?.focus(), 0);
     return true;
@@ -849,160 +904,254 @@ export function AddFoodPage({ day, search }: AddFoodPageProps) {
       />
     );
   } else {
+    const fallbackReturnTo = addHref({ q: trimmed || search.q, tab });
+    const createCustomHref = `/food/library/foods/new?name=${encodeURIComponent(trimmed)}&returnTo=${encodeURIComponent(fallbackReturnTo)}`;
     body = (
-      // React Aria marks the Tabs root data-focus-visible while any field inside has keyboard focus, and the global
-      // focus rule would then ring the whole panel; the focused control keeps its own ring.
-      <Tabs
-        className="outline-none"
-        selectedKey={tab}
-        onSelectionChange={(key) => {
-          setTab(String(key) as AddTab);
-        }}
-      >
-        <TabList aria-label="Ways to add food">
-          {ADD_TABS.map((id) => (
-            <Tab key={id} id={id}>
-              {TAB_LABEL[id]}
-            </Tab>
-          ))}
-        </TabList>
-        <TabPanel id="search" className="pt-3">
-          <SearchTab
-            urlQuery={search.q ?? ''}
-            onQueryCommit={commitQuery}
-            context={context}
-            inputHost={inputHost}
-            onQuickAdd={() => {
-              setTab('quick');
+      <div className="flex flex-col gap-3">
+        {catalog.status === 'loading' && (tab === 'search' || trimmed !== '') ? (
+          <Banner variant="info">{CATALOG_LOADING_TEXT}</Banner>
+        ) : null}
+        <div className="flex flex-wrap items-end gap-2">
+          <div
+            ref={inputHost}
+            data-food-search
+            className="min-w-[min(100%,220px)] flex-1"
+            onFocusCapture={() => {
+              setSearchActivated(true);
             }}
-            onMultiAdd={openMultiAdd}
-            onScan={openScan}
-            fallbackReturnTo={addHref({ q: search.q, tab: search.tab })}
-          />
-        </TabPanel>
-        <TabPanel id="recent" className="pt-3">
-          <UsageTab
-            kind="recent"
-            sectionId={sectionId}
-            context={context}
-            onSearch={() => {
-              setTab('search');
-            }}
-          />
-        </TabPanel>
-        <TabPanel id="frequent" className="pt-3">
-          <UsageTab
-            kind="frequent"
-            sectionId={sectionId}
-            context={context}
-            onSearch={() => {
-              setTab('search');
-            }}
-          />
-        </TabPanel>
-        <TabPanel id="mine" className="pt-3">
-          <MineTab context={context} />
-        </TabPanel>
-        <TabPanel id="quick" className="flex flex-col gap-4 pt-3">
-          <div className="flex flex-wrap items-center gap-2" data-quick-mode-row>
-            <SegmentedControl<QuickMode>
-              aria-label="Quick add mode"
-              options={[
-                { value: 'quick', label: 'Quick Add' },
-                { value: 'multi', label: 'Multi-Add' },
-              ]}
-              value={quickMode}
-              onChange={chooseMode}
-            />
-            <a
-              ref={askAiLink}
-              href={askAiHref}
-              aria-label={ASK_AI_BUTTON_NAME}
-              className={LINK_BUTTON_CLASSES}
-              data-ask-ai-link
-              onClick={(event) => {
-                // A plain click goes through the router; a modified click keeps the browser's own link behaviour.
-                if (
-                  event.button !== 0 ||
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey
-                )
-                  return;
-                event.preventDefault();
-                void navigate({ href: askAiHref });
+          >
+            <SearchInput
+              label="Search foods"
+              placeholder="Chicken, oats, my recipes…"
+              value={query}
+              onChange={(text) => {
+                setSearchActivated(true);
+                setDraft((current) => ({ text, base: urlQuery, written: current.written }));
+                if (text.trim() !== '' && tab !== 'search') {
+                  setTypedTab('search');
+                }
               }}
-            >
-              {ASK_AI_BUTTON_TEXT}
-            </a>
+              autoFocus={!embedded && tab === 'search' && !focusAskAi}
+            />
           </div>
-          {quickMode === 'multi' ? (
-            <MultiAdd
-              key={sectionId ?? ''}
-              sections={pickerSections}
-              sectionId={sectionId}
-              energyUnit={energyUnit}
-              numbersLight={numbersLight}
-              autoFocus={chosen === null}
-              onCancel={() => {
-                chooseMode('quick');
+          <div className="flex flex-wrap items-center gap-2" data-search-actions>
+            <span ref={scanHost} className="shrink-0">
+              <Button
+                variant="soft"
+                aria-label={SCAN_TRIGGER_LABEL}
+                leadingIcon={<ScanBarcode aria-hidden="true" className="size-4" />}
+                onPress={openScan}
+              >
+                {SCAN_TRIGGER}
+              </Button>
+            </span>
+            {tab !== 'quick' ? (
+              <a
+                ref={askAiLink}
+                href={askAiHref}
+                aria-label={ASK_AI_BUTTON_NAME}
+                className={SEARCH_ASK_AI_LINK_CLASSES}
+                data-ask-ai-link
+                onClick={(event) => {
+                  if (
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  void navigate({ href: askAiHref, state: { askAiReturnTab: tab } });
+                }}
+              >
+                <Sparkles aria-hidden="true" className="size-4" />
+                {ASK_AI_BUTTON_TEXT}
+              </a>
+            ) : null}
+          </div>
+        </div>
+        {/* React Aria marks the Tabs root data-focus-visible while any field inside has keyboard focus, and the global
+            focus rule would then ring the whole panel; the focused control keeps its own ring. */}
+        <Tabs
+          className="outline-none"
+          selectedKey={tab}
+          onSelectionChange={(key) => {
+            const next = String(key) as AddTab;
+            if (next !== 'search' && trimmed !== '') {
+              setDraft((current) => ({ text: '', base: urlQuery, written: current.written }));
+            }
+            setTab(next);
+          }}
+        >
+          <TabList aria-label="Ways to add food">
+            {ADD_TABS.map((id) => (
+              <Tab key={id} id={id}>
+                {TAB_LABEL[id]}
+              </Tab>
+            ))}
+          </TabList>
+          <TabPanel id="search" className="pt-3">
+            <SearchResultsBody
+              trimmed={trimmed}
+              shown={shownSearch}
+              failed={searchFailed}
+              context={context}
+              onQuickAdd={() => {
+                setDraft((current) => ({ text: '', base: urlQuery, written: current.written }));
+                setTab('quick');
               }}
-              onSubmit={(snapshots, id) =>
-                log(
-                  snapshots.map((snapshot) => ({
-                    snapshot,
-                    placement: placement(
-                      id,
-                      needsCheckLabel(snapshot.source, snapshot.per)
-                        ? { flags: { checkLabel: true } }
-                        : {},
-                    ),
-                  })),
-                  id,
-                )
-              }
+              onCreateFood={() => {
+                void navigate({ href: createCustomHref });
+              }}
+              onMultiAdd={openMultiAdd}
+              fallbackReturnTo={fallbackReturnTo}
             />
-          ) : (
-            <QuickAddForm
-              key={sectionId ?? ''}
-              sections={pickerSections}
+          </TabPanel>
+          <TabPanel id="recent" className="pt-3">
+            <UsageTab
+              kind="recent"
               sectionId={sectionId}
-              energyUnit={energyUnit}
-              numbersLight={numbersLight}
-              isPending={pending}
-              onSubmit={({ snapshot, energyDerived, sectionId: id }) =>
-                log([{ snapshot, placement: placement(id, { flags: { energyDerived } }) }], id)
-              }
+              context={context}
+              syncWorker={searchActivated || tab === 'search'}
+              onSearch={() => {
+                setSearchActivated(true);
+                setTab('search');
+              }}
             />
-          )}
-        </TabPanel>
-      </Tabs>
+          </TabPanel>
+          <TabPanel id="frequent" className="pt-3">
+            <UsageTab
+              kind="frequent"
+              sectionId={sectionId}
+              context={context}
+              syncWorker={searchActivated || tab === 'search'}
+              onSearch={() => {
+                setSearchActivated(true);
+                setTab('search');
+              }}
+            />
+          </TabPanel>
+          <TabPanel id="mine" className="pt-3">
+            <MineTab context={context} />
+          </TabPanel>
+          <TabPanel id="quick" className="flex flex-col gap-4 pt-3">
+            <div className="flex flex-wrap items-center gap-2" data-quick-mode-row>
+              <SegmentedControl<QuickMode>
+                aria-label="Quick add mode"
+                options={[
+                  { value: 'quick', label: 'Quick Add' },
+                  { value: 'multi', label: 'Multi-Add' },
+                ]}
+                value={quickMode}
+                onChange={chooseMode}
+              />
+              <a
+                ref={askAiLink}
+                href={askAiHref}
+                aria-label={ASK_AI_BUTTON_NAME}
+                className={LINK_BUTTON_CLASSES}
+                data-ask-ai-link
+                onClick={(event) => {
+                  // A plain click goes through the router; a modified click keeps the browser's own link behaviour.
+                  if (
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  void navigate({ href: askAiHref });
+                }}
+              >
+                {ASK_AI_BUTTON_TEXT}
+              </a>
+            </div>
+            {quickMode === 'multi' ? (
+              <MultiAdd
+                sections={pickerSections}
+                sectionId={sectionId}
+                onSectionChange={(next) => {
+                  if (next !== null) setSection(next);
+                }}
+                energyUnit={energyUnit}
+                numbersLight={numbersLight}
+                autoFocus={chosen === null}
+                onCancel={() => {
+                  chooseMode('quick');
+                }}
+                onSubmit={(snapshots, id) =>
+                  log(
+                    snapshots.map((snapshot) => ({
+                      snapshot,
+                      placement: placement(
+                        id,
+                        needsCheckLabel(snapshot.source, snapshot.per)
+                          ? { flags: { checkLabel: true } }
+                          : {},
+                      ),
+                    })),
+                    id,
+                  )
+                }
+              />
+            ) : (
+              <QuickAddForm
+                sections={pickerSections}
+                sectionId={sectionId}
+                onSectionChange={(next) => {
+                  if (next !== null) setSection(next);
+                }}
+                energyUnit={energyUnit}
+                numbersLight={numbersLight}
+                isPending={pending}
+                onSubmit={({ snapshot, energyDerived, sectionId: id }) =>
+                  log([{ snapshot, placement: placement(id, { flags: { energyDerived } }) }], id)
+                }
+              />
+            )}
+          </TabPanel>
+        </Tabs>
+      </div>
     );
   }
 
   return (
     <div className="flex min-h-full flex-col" data-testid="add-food-page">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center justify-between gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5">
-        <HeadingTag
-          ref={heading}
-          tabIndex={-1}
-          data-add-food-heading
-          className="m-0 min-w-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none"
-        >
-          {title}
-          {day === today ? null : (
-            <span className="font-normal text-fg-muted">{` · ${dayLabel}`}</span>
+      <header className="sticky top-0 max-lg:static [@media(max-height:700px)]:static z-[var(--z-sticky)] flex flex-col gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5">
+        <div className="flex items-start justify-between gap-2">
+          <HeadingTag
+            ref={heading}
+            tabIndex={-1}
+            data-add-food-heading
+            className="m-0 min-w-0 break-words text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none"
+          >
+            {title}
+            {day === today ? null : (
+              <span className="font-normal text-fg-muted">{` · ${dayLabel}`}</span>
+            )}
+          </HeadingTag>
+          {embedded ? null : (
+            <IconButton
+              aria-label="Close Add food"
+              onPress={() => {
+                void navigate({ href: closeHref });
+              }}
+            >
+              <X aria-hidden="true" className="size-5" />
+            </IconButton>
           )}
-        </HeadingTag>
-        <IconButton
-          aria-label="Close Add food"
-          onPress={() => {
-            void navigate({ href: closeHref });
-          }}
-        >
-          <X aria-hidden="true" className="size-5" />
-        </IconButton>
+        </div>
+        {pickerSections.length > 0 && !picking && tab !== 'quick' ? (
+          <Select
+            label="Meal section"
+            options={pickerSections.map((item) => ({ id: item.id, label: item.name }))}
+            selectedKey={sectionId}
+            onSelectionChange={setSection}
+          />
+        ) : null}
       </header>
       <div className="flex flex-col gap-3 px-4 py-3 lg:px-6">{body}</div>
     </div>

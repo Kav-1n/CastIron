@@ -36,13 +36,19 @@ function optionFromKey(key: string): ServingOption {
   return { unit: key as ServingOption['unit'], portionLabel: null };
 }
 
-/** What a unit option reads as: "g", "fl oz", "serving", or the portion's own label. */
-export function optionLabel(option: ServingOption): string {
+/** What a unit option reads as: "g", "fl oz", "serving", or the portion's label with its gram/ml weight (Q3-2-23). */
+export function optionLabel(option: ServingOption, food?: LoggableFood): string {
   switch (option.unit) {
     case 'floz':
       return 'fl oz';
-    case 'portion':
-      return option.portionLabel ?? 'portion';
+    case 'portion': {
+      const label = option.portionLabel ?? 'portion';
+      if (!food || (food.per.unit !== 'g' && food.per.unit !== 'ml')) return label;
+      if (/\b\d+(?:\.\d+)?\s*(?:g|ml)\b/iu.test(label)) return label;
+      const portion = food.portions.find((item) => item.label === option.portionLabel);
+      if (!portion || !Number.isFinite(portion.amount) || portion.amount <= 0) return label;
+      return `${label} (${formatQty(Math.round(portion.amount))} ${food.per.unit})`;
+    }
     default:
       return option.unit;
   }
@@ -178,7 +184,10 @@ export function ServingFields({
         />
         <Select
           label="Unit"
-          options={draft.options.map((item) => ({ id: optionKey(item), label: optionLabel(item) }))}
+          options={draft.options.map((item) => ({
+            id: optionKey(item),
+            label: optionLabel(item, draft.food),
+          }))}
           selectedKey={optionKey(option)}
           onSelectionChange={draft.setOption}
         />

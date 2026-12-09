@@ -77,7 +77,9 @@ test.describe('@q3-2-extra missing food states', () => {
     const rowButton = page.getByTestId('food-row').first().getByRole('button').first();
     await expect(rowButton).toBeVisible({ timeout: 20_000 });
     await rowButton.click();
-    await expect(page.getByRole('button', { name: /^Add to / })).toBeVisible({ timeout: 10_000 });
+    await expect(
+      page.getByTestId('add-food-page').getByRole('button', { name: /^Add to / }),
+    ).toBeVisible({ timeout: 10_000 });
     await settle(page);
     await shoot(
       page,

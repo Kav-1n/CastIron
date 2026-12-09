@@ -5,9 +5,10 @@
  */
 import type { DailyTargets, EnergyUnit } from '@castiron/core/schema';
 import { formatEnergy, formatMacro, formatNumber } from '@/lib/format';
-import { ToggleButton } from '@/ui/ToggleButton';
+import { SegmentedControl } from '@/ui/RadioGroup';
 import { EnergyRing, MeterBar, type MacroTone } from '@/ui/Progress';
-import type { NutrientSum, SummaryKey } from '../format';
+import { keepUnit, type NutrientSum, type SummaryKey } from '../format';
+import { NoBreakUnits } from './NoBreakUnits';
 
 export interface MacroSummaryProps {
   readonly totals: Readonly<Record<SummaryKey, NutrientSum>>;
@@ -88,7 +89,7 @@ const BARS: readonly {
 ];
 
 function grams(value: number): string {
-  return formatMacro(value);
+  return keepUnit(formatMacro(value));
 }
 
 function macroSubtext(
@@ -114,7 +115,7 @@ export function MacroSummary({
     return (
       <div data-testid="macro-summary" className={`flex flex-col gap-1 ${className}`.trim()}>
         <p className="text-[length:var(--text-lg)] font-semibold text-fg">
-          {totalsLine(totals, energyUnit, numbersLight)}
+          <NoBreakUnits text={totalsLine(totals, energyUnit, numbersLight)} />
         </p>
         <p className="text-[length:var(--text-sm)] text-fg-muted">
           Targets are off. Showing totals only.
@@ -138,64 +139,60 @@ export function MacroSummary({
         }
     : {
         value: energyParts(energy, energyUnit).value,
-        label: `/ ${formatEnergy(target, energyUnit)}`,
+        label: `/ ${keepUnit(formatEnergy(target, energyUnit))}`,
       };
 
+  const displayControl = onShowRemainingChange ? (
+    <SegmentedControl<'remaining' | 'consumed'>
+      aria-label="Macro display"
+      options={[
+        { value: 'remaining', label: 'Remaining' },
+        { value: 'consumed', label: 'Consumed' },
+      ]}
+      value={showRemaining ? 'remaining' : 'consumed'}
+      onChange={(next) => {
+        onShowRemainingChange(next === 'remaining');
+      }}
+    />
+  ) : null;
+
   return (
-    <div
-      data-testid="macro-summary"
-      className={`flex flex-col gap-4 sm:flex-row sm:items-center ${className}`.trim()}
-    >
-      {numbersLight ? null : (
-        <div className="flex flex-col items-center gap-2">
-          <EnergyRing
-            consumed={energy}
-            target={target}
-            centerValue={ring.value}
-            centerLabel={ring.label}
-            ariaLabel={energyRingLabel(energy, target, energyUnit)}
-          />
-          {onShowRemainingChange ? (
-            <ToggleButton
-              isSelected={showRemaining}
-              onChange={onShowRemainingChange}
-              className="min-h-11"
-            >
-              Show remaining
-            </ToggleButton>
-          ) : null}
-        </div>
-      )}
-      <div className={`flex flex-1 flex-col ${numbersLight ? 'gap-4' : 'gap-3'}`}>
-        {/* Numbers-light hides energy only: Fiber stays with the macros (D1 `content.md` §3.3). */}
-        {BARS.map((bar, index) => {
-          const value = totals[bar.key].sum;
-          const goal = targets[bar.key];
-          const hero = numbersLight && index === 0;
-          const subtext = macroSubtext(value, goal, showRemaining);
-          return (
-            <MeterBar
-              key={bar.key}
-              label={bar.label}
-              value={value}
-              maxValue={goal}
-              tone={bar.tone}
-              valueText={`${formatNumber(Math.round(value))} / ${grams(goal)}`}
-              {...(subtext ? { subtext } : {})}
-              className={hero ? 'text-[length:var(--text-lg)]' : ''}
+    <div data-testid="macro-summary" className={`flex flex-col gap-3 ${className}`.trim()}>
+      <div className="flex flex-col gap-3 min-[360px]:flex-row min-[360px]:items-center">
+        {numbersLight ? null : (
+          <div className="flex shrink-0 flex-col items-center gap-2">
+            <EnergyRing
+              consumed={energy}
+              target={target}
+              centerValue={ring.value}
+              centerLabel={ring.label}
+              ariaLabel={energyRingLabel(energy, target, energyUnit)}
             />
-          );
-        })}
-        {numbersLight && onShowRemainingChange ? (
-          <ToggleButton
-            isSelected={showRemaining}
-            onChange={onShowRemainingChange}
-            className="min-h-11 self-start"
-          >
-            Show remaining
-          </ToggleButton>
-        ) : null}
+          </div>
+        )}
+        <div className={`flex min-w-0 flex-1 flex-col ${numbersLight ? 'gap-3' : 'gap-2'}`}>
+          {/* Numbers-light hides energy only: Fiber stays with the macros (D1 `content.md` §3.3). */}
+          {BARS.map((bar, index) => {
+            const value = totals[bar.key].sum;
+            const goal = targets[bar.key];
+            const hero = numbersLight && index === 0;
+            const subtext = macroSubtext(value, goal, showRemaining);
+            return (
+              <MeterBar
+                key={bar.key}
+                label={bar.label}
+                value={value}
+                maxValue={goal}
+                tone={bar.tone}
+                valueText={`${formatNumber(Math.round(value))} / ${grams(goal)}`}
+                {...(subtext ? { subtext } : {})}
+                className={hero ? 'text-[length:var(--text-lg)]' : ''}
+              />
+            );
+          })}
+        </div>
       </div>
+      {displayControl ? <div className="flex justify-end">{displayControl}</div> : null}
     </div>
   );
 }

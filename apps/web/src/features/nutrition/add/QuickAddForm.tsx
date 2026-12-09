@@ -35,6 +35,7 @@ export interface QuickAddSubmit {
 export interface QuickAddFormProps {
   readonly sections: readonly DiarySection[];
   readonly sectionId: string | null;
+  readonly onSectionChange?: (sectionId: string | null) => void;
   readonly energyUnit: EnergyUnit;
   readonly numbersLight: boolean;
   readonly locale?: string;
@@ -52,6 +53,8 @@ export interface QuickAddFormProps {
   readonly extraFields?: ReactNode;
   /** More buttons at the start of the button row, for example Delete. */
   readonly secondaryActions?: ReactNode;
+  /** Pin the action row to the bottom of a scrolling Sheet body (`EntryEditSheet`, Q3-2-11). */
+  readonly stickyFooter?: boolean;
 }
 
 export function energyFieldLabel(unit: EnergyUnit): string {
@@ -61,6 +64,7 @@ export function energyFieldLabel(unit: EnergyUnit): string {
 export function QuickAddForm({
   sections,
   sectionId,
+  onSectionChange,
   energyUnit,
   numbersLight,
   locale,
@@ -73,6 +77,7 @@ export function QuickAddForm({
   mode = 'add',
   extraFields,
   secondaryActions,
+  stickyFooter = false,
 }: QuickAddFormProps) {
   const [draft, setDraft] = useState<QuickAddDraft>(initial);
   // Editing keeps the entry where it is, including "No section" for a Timeline entry; adding defaults to a section.
@@ -80,6 +85,12 @@ export function QuickAddForm({
   const [section, setSection] = useState<string | null>(
     withNone ? null : (sectionId ?? sections[0]?.id ?? null),
   );
+  // Keep local section aligned if the parent changes `sectionId` without remounting and dropping typed inputs (Q3F-2 F6).
+  const [prevSectionId, setPrevSectionId] = useState<string | null>(sectionId);
+  if (sectionId !== prevSectionId) {
+    setPrevSectionId(sectionId);
+    setSection(withNone ? null : (sectionId ?? sections[0]?.id ?? null));
+  }
   const [submitted, setSubmitted] = useState(false);
   const options = { energyUnit, numbersLight, ...(locale ? { locale } : {}) };
   const result = checkQuickAdd(draft, options);
@@ -123,7 +134,7 @@ export function QuickAddForm({
 
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-3"
       aria-label="Quick add"
       noValidate
       onSubmit={(event) => {
@@ -161,7 +172,7 @@ export function QuickAddForm({
           </p>
         </div>
       )}
-      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-3">
         <TextField
           label="Protein (g)"
           inputMode="decimal"
@@ -198,12 +209,21 @@ export function QuickAddForm({
           options={sectionPickerOptions(sections, withNone)}
           selectedKey={section ?? (withNone ? NO_SECTION_KEY : null)}
           onSelectionChange={(key) => {
-            setSection(sectionIdOfKey(key));
+            const next = sectionIdOfKey(key);
+            setSection(next);
+            onSectionChange?.(next);
           }}
         />
       ) : null}
       {extraFields}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div
+        {...(stickyFooter ? { 'data-entry-sheet-footer': '' } : {})}
+        className={
+          stickyFooter
+            ? 'sticky -bottom-4 z-[var(--z-sticky)] -mx-5 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle bg-surface-overlay px-5 py-3 pb-[max(0.75rem,var(--safe-bottom))]'
+            : 'flex flex-wrap items-center justify-end gap-2'
+        }
+      >
         {secondaryActions}
         <span className="mr-auto hidden text-[length:var(--text-xs)] text-fg-muted min-[700px]:inline">
           {`Ctrl+Enter or ⌘+Enter to ${mode === 'edit' ? 'save' : 'add'}`}

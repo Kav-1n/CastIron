@@ -60,20 +60,22 @@ export function EditorShell({
 
 export function NotFoundPanel({ onBack }: { readonly onBack: () => void }) {
   return (
-    <EmptyState
-      title={LIBRARY_COPY.notFoundTitle}
-      description={LIBRARY_COPY.notFoundBody}
-      action={
-        <Button
-          variant="secondary"
-          onPress={() => {
-            // A press event must not reach `onBack` (an editor's close takes an optional path).
-            onBack();
-          }}
-        >
-          {LIBRARY_COPY.backToLibrary}
-        </Button>
-      }
-    />
+    <div className="px-4 py-6 lg:px-0">
+      <EmptyState
+        title={LIBRARY_COPY.notFoundTitle}
+        description={LIBRARY_COPY.notFoundBody}
+        action={
+          <Button
+            variant="secondary"
+            onPress={() => {
+              // A press event must not reach `onBack` (an editor's close takes an optional path).
+              onBack();
+            }}
+          >
+            {LIBRARY_COPY.backToLibrary}
+          </Button>
+        }
+      />
+    </div>
   );
 }

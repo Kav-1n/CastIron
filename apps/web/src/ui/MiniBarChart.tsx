@@ -282,14 +282,14 @@ function BarSlot({
         </span>
       ) : null}
       <div
-        className="relative flex w-full items-end justify-center border-b border-line-subtle"
+        className="relative isolate flex w-full items-end justify-center border-b border-line-subtle"
         style={{ height: plotHeight }}
       >
         {target != null && Number.isFinite(target) && target > 0 && scaleMax > 0 ? (
           <span
             aria-hidden="true"
             data-target-tick=""
-            className="pointer-events-none absolute inset-x-0.5 z-10 h-0 border-t-2 border-fg forced-colors:border-[CanvasText]"
+            className="pointer-events-none absolute inset-x-0.5 z-[1] h-0 border-t-2 border-fg forced-colors:border-[CanvasText]"
             style={{ bottom: pct(target, scaleMax, 4, 98) }}
           />
         ) : null}

@@ -85,7 +85,7 @@ export function BulkBar({ selected, day, today, sections, onDone }: BulkBarProps
       role="region"
       aria-label="Selected foods"
       data-testid="bulk-bar"
-      className="sticky bottom-[calc(var(--tabbar-height,0px)+0.5rem)] z-10 flex flex-wrap items-center gap-2 rounded-[var(--radius-lg)] border border-line bg-surface-raised p-2 shadow-[var(--shadow-md)]"
+      className="sticky bottom-[calc(var(--tabbar-h)+var(--safe-bottom)+0.5rem)] z-[var(--z-sticky)] mx-2 flex flex-wrap items-center gap-2 rounded-[var(--radius-lg)] border border-line bg-surface-raised p-2 shadow-[var(--shadow-md)] lg:bottom-4 lg:mx-4"
     >
       <span className="px-2 font-medium text-fg" aria-live="polite">
         {`${formatNumber(count)} selected`}

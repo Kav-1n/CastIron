@@ -7,11 +7,12 @@ import { Button as AriaButton } from 'react-aria-components/Button';
 import { Ellipsis, Plus } from 'lucide-react';
 import type { EnergyUnit } from '@castiron/core/schema';
 import { formatTimeOfDay, type Day } from '@/lib/dates';
-import { IconButton } from '@/ui/Button';
+import { Button, IconButton } from '@/ui/Button';
 import { ActionMenu } from '@/ui/Menu';
 import { Checkbox } from '@/ui/Switch';
 import type { DiaryEntryRecord, DiarySection } from '../data';
 import { EntryBadges, entryBadgeKinds } from '../components/EntryBadges';
+import { NoBreakUnits } from '../components/NoBreakUnits';
 import {
   amountText,
   entryEnergy,
@@ -137,8 +138,11 @@ function EntryRow({
   const amount = amountText(entry);
   const time = formatTimeOfDay(entry.loggedAt);
   const energy = numbersLight ? null : entryEnergy(entry, energyUnit);
-  const macros = numbersLight ? macroLine(entry.totals, true) : '';
-  const detail = [amount, showTime ? time : ''].filter((part) => part !== '');
+  const entryMacros = macroLine(entry.totals, true);
+  const macros = numbersLight ? entryMacros : '';
+  const detail = [amount, showTime ? time : '', !numbersLight ? entryMacros : ''].filter(
+    (part) => part !== '',
+  );
   // The row's name is its visible text (WCAG 2.5.3 label in name), led by a hidden verb; separators are hidden.
   const verb = isSelecting ? (isSelected ? 'Deselect' : 'Select') : 'Edit';
 
@@ -160,9 +164,9 @@ function EntryRow({
           if (isSelecting) onToggleSelected(entry.id, !isSelected);
           else onOpenEntry(entry, event.target as HTMLElement);
         }}
-        className="flex min-h-11 min-w-0 flex-1 cursor-default items-center gap-3 rounded-[var(--radius-md)] px-2 py-2 text-left data-[hovered]:bg-surface-interactive data-[pressed]:bg-surface-selected"
+        className="flex min-h-11 min-w-0 flex-1 flex-wrap cursor-default items-center justify-between gap-x-3 gap-y-1 rounded-[var(--radius-md)] px-2 py-2 text-left data-[hovered]:bg-surface-interactive data-[pressed]:bg-surface-selected"
       >
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-[min(100%,140px)] flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="line-clamp-2 break-words text-[length:var(--text-base)] text-fg">
               <span className="sr-only">{verb}</span> {entry.name}
@@ -176,7 +180,7 @@ function EntryRow({
                   {index > 0 ? <span aria-hidden="true">{' · '}</span> : null}
                   {index > 0 ? <span className="sr-only">,</span> : null}
                   {index > 0 ? ' ' : null}
-                  {part}
+                  <NoBreakUnits text={part} />
                 </span>
               ))}
             </span>
@@ -185,7 +189,7 @@ function EntryRow({
         <span className="flex shrink-0 flex-col items-end gap-0.5">
           {energy ? (
             <span className="text-[length:var(--text-sm)] font-medium tabular-nums text-fg">
-              {energy.text}
+              <NoBreakUnits text={energy.text} />
             </span>
           ) : null}
           {energy?.marker ? (
@@ -193,7 +197,7 @@ function EntryRow({
           ) : null}
           {macros !== '' ? (
             <span className="text-[length:var(--text-sm)] tabular-nums text-fg-muted">
-              {macros}
+              <NoBreakUnits text={macros} />
             </span>
           ) : null}
         </span>
@@ -223,19 +227,20 @@ export function EntryList({
     return (
       <section
         aria-labelledby={`timeline-${day}`}
-        className="flex flex-col gap-1"
+        data-ui="card"
+        className="flex flex-col gap-1 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
         data-testid="diary-timeline"
       >
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <h2
             id={`timeline-${day}`}
             tabIndex={-1}
             data-section-heading="timeline"
-            className="text-[length:var(--text-base)] font-semibold text-fg outline-none"
+            className="flex min-w-0 flex-wrap items-baseline gap-x-2 break-words text-[length:var(--text-base)] font-semibold text-fg outline-none"
           >
-            By time
-            <span className="ms-2 font-normal text-fg-muted">
-              {sectionTotal(list, energyUnit, numbersLight)}
+            <span>By time</span>
+            <span className="font-normal tabular-nums text-fg-muted">
+              <NoBreakUnits text={sectionTotal(list, energyUnit, numbersLight)} />
             </span>
           </h2>
           <IconButton
@@ -274,25 +279,26 @@ export function EntryList({
           <section
             key={group.key}
             aria-labelledby={headingId}
-            className="flex flex-col gap-1"
+            data-ui="card"
+            className="flex flex-col gap-1 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
             data-diary-section={group.key}
           >
-            <div className="flex items-center justify-between gap-2 border-b border-line-subtle pb-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line-subtle pb-1">
               <h2
                 id={headingId}
                 tabIndex={-1}
                 data-section-heading={group.key}
-                className="text-[length:var(--text-base)] font-semibold text-fg outline-none"
+                className="flex min-w-0 flex-wrap items-baseline gap-x-2 break-words text-[length:var(--text-base)] font-semibold text-fg outline-none"
               >
-                {group.name}
+                <span>{group.name}</span>
                 {total !== '' ? (
-                  <span className="ms-2 font-normal tabular-nums text-fg-muted">
+                  <span className="font-normal tabular-nums text-fg-muted">
                     <span className="sr-only">, total </span>
-                    {total}
+                    <NoBreakUnits text={total} />
                   </span>
                 ) : null}
               </h2>
-              <div className="flex items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1">
                 {isOther ? null : (
                   <IconButton
                     aria-label={`Add food to ${group.name}`}
@@ -326,9 +332,35 @@ export function EntryList({
               </div>
             </div>
             {group.entries.length === 0 ? (
-              <p className="px-2 py-2 text-[length:var(--text-sm)] text-fg-tertiary">
-                Nothing logged yet
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-2">
+                <p className="m-0 text-[length:var(--text-sm)] text-fg-tertiary">
+                  Nothing logged yet
+                </p>
+                {isOther ? null : (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Log food to ${group.name}`}
+                      onPress={() => {
+                        onAddToSection(group.sectionId);
+                      }}
+                    >
+                      Log food
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Copy yesterday's ${group.name}`}
+                      onPress={() => {
+                        onSectionAction(group, 'copyYesterday');
+                      }}
+                    >
+                      Copy yesterday
+                    </Button>
+                  </div>
+                )}
+              </div>
             ) : (
               <ul className="flex flex-col">
                 {group.entries.map((entry) => (

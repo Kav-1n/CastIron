@@ -38,6 +38,8 @@ function presetText(
 
 export interface WaterPanelProps {
   readonly day: string;
+  /** The current calendar day; when set and different from `day`, labels omit "today". */
+  readonly today?: string;
   readonly logs: readonly WaterLogRecord[] | undefined;
   readonly settings: SettingsValue;
   readonly targetMl: number | null;
@@ -48,6 +50,7 @@ export interface WaterPanelProps {
 
 export function WaterPanel({
   day,
+  today,
   logs,
   settings,
   targetMl,
@@ -80,11 +83,17 @@ export function WaterPanel({
     }
   };
 
+  const isToday = today === undefined || day === today;
   const totalText = formatVolume(total, display);
   return (
     <section
       aria-labelledby={`water-${day}`}
-      className="flex flex-col gap-3"
+      data-ui={compact ? undefined : 'card'}
+      className={
+        compact
+          ? 'flex flex-col gap-3'
+          : 'flex flex-col gap-3 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]'
+      }
       data-testid="water-panel"
     >
       <div className="flex items-center gap-2">
@@ -98,14 +107,16 @@ export function WaterPanel({
       </div>
       {targetMl !== null && targetMl > 0 ? (
         <MeterBar
-          label="Water today"
+          label={isToday ? 'Water today' : 'Water'}
           value={total}
           maxValue={targetMl}
           valueText={`${totalText} of ${formatVolume(targetMl, display)}`}
           tone="water"
         />
       ) : (
-        <p className="text-[length:var(--text-sm)] text-fg-muted">{`${totalText} today`}</p>
+        <p className="text-[length:var(--text-sm)] text-fg-muted">
+          {isToday ? `${totalText} today` : totalText}
+        </p>
       )}
       <div className="flex flex-wrap gap-2">
         {settings.diary.waterPresets.map((preset, index) => (
@@ -121,7 +132,7 @@ export function WaterPanel({
           </Button>
         ))}
         <Button
-          variant="ghost"
+          variant="secondary"
           onPress={(event) => {
             setOpener(event.target as HTMLElement);
             setCustomOpen(true);

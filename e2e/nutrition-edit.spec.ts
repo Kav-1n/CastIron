@@ -64,6 +64,16 @@ for (const phone of [false, true]) {
       const sheet = page.getByRole('dialog', { name: OATS.name });
       await expect(sheet).toBeVisible();
 
+      if (phone) {
+        // Q3-2-11: Delete and Save stay visible in a sticky footer on 390x844 without scrolling.
+        const saveBox = await sheet.getByRole('button', { name: 'Save' }).boundingBox();
+        const deleteBox = await sheet.getByRole('button', { name: 'Delete' }).boundingBox();
+        expect(saveBox).not.toBeNull();
+        expect(deleteBox).not.toBeNull();
+        expect((saveBox?.y ?? 999) + (saveBox?.height ?? 0)).toBeLessThanOrEqual(PHONE.height);
+        expect((deleteBox?.y ?? 999) + (deleteBox?.height ?? 0)).toBeLessThanOrEqual(PHONE.height);
+      }
+
       await sheet.getByRole('textbox', { name: 'Amount' }).fill('100');
       await sheet.getByRole('button', { name: /Breakfast/ }).click();
       await page.getByRole('option', { name: 'Lunch', exact: true }).click();

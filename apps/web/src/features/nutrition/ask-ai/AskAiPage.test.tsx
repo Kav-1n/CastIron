@@ -41,12 +41,17 @@ import {
 vi.setConfig({ testTimeout: 20_000 });
 
 const navigateMock = vi.hoisted(() => vi.fn());
+const routerState = vi.hoisted((): { current: Record<string, unknown> } => ({ current: {} }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useNavigate: () => navigateMock,
   useParams: vi.fn(() => ({})),
   useSearch: vi.fn(() => ({})),
+  useLocation: (options?: { readonly select?: (location: unknown) => unknown }) => {
+    const location = { state: routerState.current };
+    return options?.select ? options.select(location) : location;
+  },
 }));
 
 vi.mock('@/db', async (importOriginal) => ({
@@ -1308,5 +1313,54 @@ describe('Ask your AI: accessibility', () => {
     open({ notice: true });
     const dialog = await screen.findByRole('dialog');
     await expectAccessible(dialog);
+  });
+
+  it('wraps its heading (no truncate) and renders at most one primary button in ready and review states (Q3-2-13, Q3-2-15)', async () => {
+    const { user, container } = open();
+    const heading = screen.getByRole('heading', { level: 1, name: 'Ask your AI' });
+    expect(heading.className).not.toMatch(/\btruncate\b/);
+
+    const countPrimary = () =>
+      [...container.querySelectorAll('button')].filter((b) => b.className.includes('bg-accent'))
+        .length;
+    expect(countPrimary()).toBeLessThanOrEqual(1);
+
+    await user.click(box());
+    await user.paste(ANSWER);
+    await user.click(screen.getByRole('button', { name: 'Find foods' }));
+    await screen.findByRole('button', { name: 'Add all (3)' });
+    expect(countPrimary()).toBeLessThanOrEqual(1);
+  });
+
+  it('returns to the originating AddTab with focusAskAi and falls back to search (M1)', async () => {
+    for (const tab of ['search', 'recent', 'frequent', 'mine', 'quick'] as const) {
+      routerState.current = { askAiReturnTab: tab };
+      try {
+        const { user } = open({ notice: true });
+        await user.click(await screen.findByRole('button', { name: 'Not now' }));
+        expect(navigateMock).toHaveBeenLastCalledWith({
+          href: `/food/${DAY}/add?section=${sectionId}&tab=${tab}`,
+          replace: true,
+          state: { focusAskAi: true },
+        });
+      } finally {
+        cleanup();
+        restoreBrowser();
+        routerState.current = {};
+      }
+    }
+
+    routerState.current = { askAiReturnTab: 'not-a-tab' };
+    try {
+      const { user } = open({ notice: true });
+      await user.click(await screen.findByRole('button', { name: 'Not now' }));
+      expect(navigateMock).toHaveBeenLastCalledWith({
+        href: `/food/${DAY}/add?section=${sectionId}&tab=search`,
+        replace: true,
+        state: { focusAskAi: true },
+      });
+    } finally {
+      routerState.current = {};
+    }
   });
 });

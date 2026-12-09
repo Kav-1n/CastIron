@@ -42,6 +42,8 @@ function shortcutHint(): string {
 export interface PasteStepProps {
   readonly index: number;
   readonly total: number;
+  /** True when `Find foods` is the single primary CTA on the page (Q3-2-15). */
+  readonly isPrimary?: boolean;
   /** The number locale (decimal separator of the answer's amounts); the runtime default when unset. */
   readonly locale?: string | undefined;
   /** A successful read: the whole review is replaced. */
@@ -50,7 +52,14 @@ export interface PasteStepProps {
   readonly onDescribe: () => void;
 }
 
-export function PasteStep({ index, total, locale, onFound, onDescribe }: PasteStepProps) {
+export function PasteStep({
+  index,
+  total,
+  isPrimary = true,
+  locale,
+  onFound,
+  onDescribe,
+}: PasteStepProps) {
   const [text, setText] = useState('');
   const [problem, setProblem] = useState<AnswerProblem | null>(null);
   const [hint, setHint] = useState<string | null>(null);
@@ -144,7 +153,7 @@ export function PasteStep({ index, total, locale, onFound, onDescribe }: PasteSt
           {PASTE_BUTTON}
         </Button>
         <Button
-          variant="primary"
+          variant={isPrimary ? 'primary' : 'secondary'}
           onPress={() => {
             find(text);
           }}

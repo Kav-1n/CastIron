@@ -334,12 +334,42 @@ describe('nutrition/Today cards', () => {
   it('shows today’s nutrition and opens the diary or Add Food', async () => {
     const user = userEvent.setup();
     const { container } = render(<NutritionCard />);
-    expect(screen.getByText('Nothing logged yet today.')).toBeInTheDocument();
+    expect(screen.getByText('0 kcal logged today')).toBeInTheDocument();
+    expect(screen.queryByText(/— kcal/)).not.toBeInTheDocument();
+    expect(screen.getByText('Log your first meal to start tracking today')).toBeInTheDocument();
     await expectAccessible(container);
     await user.click(screen.getByRole('button', { name: 'Open diary' }));
     expect(navigateMock).toHaveBeenLastCalledWith({ href: `/food/${DAY}` });
     await user.click(screen.getByRole('button', { name: 'Log food' }));
     expect(navigateMock).toHaveBeenLastCalledWith({ href: `/food/${DAY}/add?tab=recent` });
+  });
+
+  it('follows screens/today.md empty states for targets-on and Numbers-light (Q3-1-18)', () => {
+    // Targets off + Numbers-light
+    settings = { ...settings, wellbeing: { ...settings.wellbeing, numbersLight: true } };
+    const first = render(<NutritionCard />);
+    expect(screen.getByText('0 g protein logged today')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Set nutrition targets' })).toBeInTheDocument();
+    expect(first.container.textContent).not.toMatch(/kcal|kJ/);
+    first.unmount();
+
+    // Targets on + standard mode
+    settings = { ...settings, wellbeing: { ...settings.wellbeing, numbersLight: false } };
+    vi.mocked(useDayTargets).mockReturnValue({
+      targets: { ...defaultTargets(), energyKcal: 2200, proteinG: 165 },
+    } as unknown as ReturnType<typeof useDayTargets>);
+    const second = render(<NutritionCard />);
+    expect(screen.getByText('0 / 2,200 kcal')).toBeInTheDocument();
+    expect(screen.getByText('Log your first meal to start tracking today')).toBeInTheDocument();
+    second.unmount();
+
+    // Targets on + Numbers-light
+    settings = { ...settings, wellbeing: { ...settings.wellbeing, numbersLight: true } };
+    const third = render(<NutritionCard />);
+    expect(screen.getByText('0 / 165 g')).toBeInTheDocument();
+    expect(screen.getByText('Log your first meal to start tracking today')).toBeInTheDocument();
+    expect(third.container.textContent).not.toMatch(/kcal|kJ/);
+    third.unmount();
   });
 
   it('offers to set targets when the day has none, and saves the remaining toggle', async () => {
@@ -355,7 +385,9 @@ describe('nutrition/Today cards', () => {
     } as unknown as ReturnType<typeof useDayTargets>);
     render(<NutritionCard />);
     expect(screen.queryByRole('link', { name: 'Set nutrition targets' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show remaining' }));
+    await user.click(
+      screen.getByRole('radio', { name: settings.diary.showRemaining ? 'Consumed' : 'Remaining' }),
+    );
     await waitFor(() => {
       expect(lastDiary()?.showRemaining).toBe(!settings.diary.showRemaining);
     });
@@ -416,7 +448,7 @@ describe('nutrition/Today cards', () => {
     expect(screen.queryByRole('status', { name: "Loading today's nutrition" })).toBeNull();
     deriveOk = true;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(screen.getByText('Nothing logged yet today.')).toBeInTheDocument();
+    expect(screen.getByText('Log your first meal to start tracking today')).toBeInTheDocument();
     spy.mockRestore();
   });
 });
