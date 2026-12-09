@@ -295,7 +295,8 @@ test.describe('[NAV-D] one tap to exercise history and P2 back links', () => {
     await page.goto(`/train/programs/${PROGRAM_ID}`);
 
     const dialog = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
-    const routineRows = () => page.locator('ol > li');
+    const routineRows = () =>
+      page.getByRole('region', { name: /^Program routines/ }).locator('ol > li');
 
     // 1. Clean program opens the exercise at once with no dialog
     const cleanBench = page.getByRole('link', { name: 'Barbell Bench Press', exact: true });
@@ -356,7 +357,7 @@ test.describe('[NAV-D] one tap to exercise history and P2 back links', () => {
       timeout: 15_000,
     });
 
-    // 4. Remove works in reshaped row and Enter on a link opens the guard dialog
+    // 4. Remove works; Enter focuses inside dialog, Escape & Keep editing return focus to link
     await page.goto(`/train/programs/${PROGRAM_ID}`);
     await expect(routineRows()).toHaveCount(2, { timeout: 20_000 });
     await page.getByRole('button', { name: 'Remove Lower A from program' }).click();
@@ -367,30 +368,92 @@ test.describe('[NAV-D] one tap to exercise history and P2 back links', () => {
     await benchAfterRemove.focus();
     await page.keyboard.press('Enter');
     await expect(dialog).toBeVisible();
+    const focusedOnEnter = await page.evaluate(() =>
+      Boolean(document.activeElement?.closest('[role="alertdialog"]')),
+    );
+    expect(focusedOnEnter).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(benchAfterRemove).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    const focusedOnSecondEnter = await page.evaluate(() =>
+      Boolean(document.activeElement?.closest('[role="alertdialog"]')),
+    );
+    expect(focusedOnSecondEnter).toBe(true);
     await dialog.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(benchAfterRemove).toBeFocused();
     await expect(routineRows()).toHaveCount(1);
 
-    // 5. Template preview form also guards links once edited
-    await page.goto('/train/programs/new?template=upperLower4');
-    const progName = page.getByRole('textbox', { name: 'Program name' });
-    await expect(progName).toBeVisible({ timeout: 20_000 });
-    await progName.fill('Custom Upper / Lower');
-    const previewLink = page
-      .getByRole('list', { name: /exercises$/i })
-      .first()
-      .getByRole('link')
-      .first();
-    const previewHref = await previewLink.getAttribute('href');
-    await previewLink.click();
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: 'Discard changes' }).click();
-    await expect(page).toHaveURL(
-      new RegExp(`${previewHref?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
-      { timeout: 15_000 },
-    );
-    await expect(page.getByRole('heading', { name: 'History & PRs' })).toBeVisible({
-      timeout: 15_000,
-    });
+    // 5. Template preview form guards links after editing schedule, weekday, date, deload, or name
+    const templateEdits: readonly {
+      readonly label: string;
+      readonly apply: () => Promise<void>;
+    }[] = [
+      {
+        label: 'schedule',
+        apply: async () => {
+          await page.getByRole('radio', { name: 'Rotation', exact: true }).click();
+        },
+      },
+      {
+        label: 'weekday',
+        apply: async () => {
+          await page.getByRole('button', { name: 'Wed', exact: true }).click();
+        },
+      },
+      {
+        label: 'startDate',
+        apply: async () => {
+          await page.getByLabel('Start date', { exact: true }).fill('2027-01-04');
+        },
+      },
+      {
+        label: 'deload',
+        apply: async () => {
+          await page.getByRole('button', { name: /Scheduled deload/i }).click();
+          await page.getByRole('option', { name: 'Off', exact: true }).click();
+        },
+      },
+      {
+        label: 'name',
+        apply: async () => {
+          await page.getByRole('textbox', { name: 'Program name' }).fill('Custom Upper / Lower');
+        },
+      },
+    ];
+
+    for (let i = 0; i < templateEdits.length; i++) {
+      const edit = templateEdits[i];
+      await page.goto('/train/programs/new?template=upperLower4');
+      await expect(page.getByRole('textbox', { name: 'Program name' })).toBeVisible({
+        timeout: 20_000,
+      });
+      await edit?.apply();
+      const previewLink = page
+        .getByRole('list', { name: /exercises$/i })
+        .first()
+        .getByRole('link')
+        .first();
+      const previewHref = await previewLink.getAttribute('href');
+      await previewLink.click();
+      await expect(dialog).toBeVisible();
+      if (i < templateEdits.length - 1) {
+        await dialog.getByRole('button', { name: 'Keep editing' }).click();
+        await expect(dialog).toBeHidden();
+      } else {
+        await dialog.getByRole('button', { name: 'Discard changes' }).click();
+        await expect(page).toHaveURL(
+          new RegExp(`${previewHref?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
+          { timeout: 15_000 },
+        );
+        await expect(page.getByRole('heading', { name: 'History & PRs' })).toBeVisible({
+          timeout: 15_000,
+        });
+      }
+    }
   });
 
   test('Progress recent PR rows link to /progress/exercise/$id, work by keyboard, and pass axe', async ({
