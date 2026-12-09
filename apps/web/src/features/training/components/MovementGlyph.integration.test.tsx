@@ -141,7 +141,9 @@ describe('Movement glyph badges (UI-glyphs)', () => {
         />
       </RouterHost>,
     );
-    await screen.findByRole('heading', { name: 'Cable Pushdown Variant' });
+    await screen.findByText('Custom');
+    // Q3-3-18: the page header carries the name, so the hero no longer repeats it as a heading.
+    expect(screen.queryByRole('heading', { name: 'Cable Pushdown Variant' })).toBeNull();
     const badge = await screen.findByTestId('exercise-glyph-badge');
     expect(badge.className).toContain('h-[56px] w-[56px]');
     expect(badge.querySelector('svg')?.getAttribute('data-glyph')).toBe('extension');

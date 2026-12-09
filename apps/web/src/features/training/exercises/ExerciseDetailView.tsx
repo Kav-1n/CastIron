@@ -147,11 +147,10 @@ export function ExerciseDetailView({ exercise, onEdited }: ExerciseDetailViewPro
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-3">
           <ExerciseGlyphBadge exercise={exercise} size={56} />
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="m-0 min-w-0 text-[length:var(--text-xl)] font-bold leading-tight tracking-[var(--tracking-tight)] text-fg wrap-anywhere">
-                {exercise.name}
-              </h2>
+          {/* The page header carries the name; the hero keeps the disc, the badges and the aliases only, so the
+              title is not repeated (Q3-3-18). */}
+          <div className="flex min-w-0 flex-col justify-center gap-1 self-center">
+            <div className="flex flex-wrap items-center gap-2 empty:hidden">
               {exercise.isCustom ? (
                 <span className="inline-flex items-center rounded-[var(--radius-full)] border border-line-subtle bg-accent-soft px-2.5 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
                   Custom
