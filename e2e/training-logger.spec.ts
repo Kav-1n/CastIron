@@ -631,6 +631,8 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
  * profile has 12 exercises, including a Seated Cable Row whose previous set is 68.75×10.
  */
 test.describe('Q3F-3a logger and finish fixes (TR-3, TR-9, PR-2, PL-6)', () => {
+  // Each test seeds a full profile and several run axe; on WebKit under a loaded server they take 45–60 s.
+  test.describe.configure({ timeout: 120_000 });
   const ACTIVE_PATH = `/train/workout/${IDS.activeWorkout}`;
 
   async function openLogger(
@@ -642,18 +644,6 @@ test.describe('Q3F-3a logger and finish fixes (TR-3, TR-9, PR-2, PL-6)', () => {
     await startSession(page, { profile, theme: 'dark' });
     await page.goto(ACTIVE_PATH);
     await settle(page);
-  }
-
-  /** Clicks Finish and, when undone sets raise the guard, confirms it; ends with the summary sheet open. */
-  async function finishThroughGuard(page: Page): Promise<void> {
-    await page.getByRole('button', { name: 'Finish', exact: true }).click();
-    const guard = page.getByRole('alertdialog');
-    const summary = page.getByRole('dialog', { name: 'Workout complete' });
-    await expect(guard.or(summary).first()).toBeVisible({ timeout: 10_000 });
-    if (await guard.isVisible()) {
-      await guard.getByRole('button', { name: 'Finish workout' }).click();
-    }
-    await expect(summary).toBeVisible({ timeout: 15_000 });
   }
 
   test('[TR-3] Q3-3-2 the number pad keeps the edited set in view and names the set and field', async ({
@@ -825,7 +815,7 @@ test.describe('Q3F-3a logger and finish fixes (TR-3, TR-9, PR-2, PL-6)', () => {
       await page.evaluate(() => {
         (window as unknown as { __shifts: number[] }).__shifts = [];
       });
-      await finishThroughGuard(page);
+      await finishWorkout(page);
       await settle(page, { ready: false });
       // Every shift counts, user input or not: the K40 probe summed them all.
       const total = await page.evaluate(() =>
@@ -841,7 +831,7 @@ test.describe('Q3F-3a logger and finish fixes (TR-3, TR-9, PR-2, PL-6)', () => {
     await openLogger(page, 'active', { width: 390, height: 844 });
     await setTextScale(page, 2);
     await settle(page);
-    await finishThroughGuard(page);
+    await finishWorkout(page);
     await settle(page, { ready: false });
     const widths = await page.evaluate(() => ({
       page: document.documentElement.scrollWidth,
