@@ -43,7 +43,8 @@
 - Fix (a few lines): ignore a scroll that a clamp explains, for example at the top of `onScroll`
   `const max = list.scrollWidth - list.clientWidth;` and
   `if (lastProgrammaticScroll > max + 1 && list.scrollLeft >= max - 1)`
-  `{ lastProgrammaticScroll = list.scrollLeft; return; }`, or set the latch only after `pointerdown`/`touchstart`/`wheel`/`keydown` on the list. Add a unit test: shrink the
+  `{ lastProgrammaticScroll = list.scrollLeft; return; }`, or set the latch only after
+  `pointerdown`/`touchstart`/`wheel`/`keydown` on the list. Add a unit test: shrink the
   mocked `scrollWidth`, fire `scroll`, grow it back, fire `resize`, expect the selected tab revealed.
 
 ### RR-n1 (nit): below 360 px the X is 8 px higher and no longer centred on the icon
@@ -97,7 +98,7 @@
 | `ded7073` `Tabs.tsx` | vitest `Tabs.test.tsx` | 1 failed / 3 passed (R-2: 0, expected 220) | 22.70 |
 | `ded7073` Banner + Tabs, rebuilt | ui-kit `-g "R-1\|R-2"` desktop-chromium | 2 failed (snap to 0; DOM order) | 38.71 |
 | same | ui-kit `-g "R-1\|R-2"` iphone-webkit | 2 failed (same two) | 33.96 |
-| `8a02a8b` `Dialog.tsx`, rebuilt | soft copy of the Dialog test, both engines | narrow side checks fail (above) | 31.36 |
+| `8a02a8b` `Dialog.tsx`, rebuilt | soft-assert Dialog test copy, both engines | narrow side checks fail | 31.36 |
 
 ## Commands (on `40bdf27`; Playwright `nice -n 10 --workers=1 --retries=0 --trace=off`, one spec per run)
 
