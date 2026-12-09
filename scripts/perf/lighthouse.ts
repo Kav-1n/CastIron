@@ -466,9 +466,10 @@ async function main(): Promise<void> {
       chromePath,
       manifest,
       compressionNote:
-        'Served by local Node entry (apps/server/src/node.ts) without HTTP gzip/Brotli transfer ' +
-        'compression; Cloudflare Workers Static Assets compresses responses on the wire, so JS ' +
-        'transfer bytes here reflect uncompressed payload sizes.',
+        'Served by local Node entry (apps/server/src/node.ts) with Hono compress() middleware ' +
+        '(Content-Encoding: gzip for Accept-Encoding: br, gzip; no Brotli). jsTransferBytes ' +
+        'reflects gzip-compressed wire transfer (plus headers) vs uncompressed jsResourceBytes; ' +
+        'Cloudflare Workers Static Assets may additionally negotiate Brotli in production.',
       loadStart,
       loadEnd,
       loadPeak1m: peakLoad1m,
