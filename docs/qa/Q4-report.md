@@ -12,7 +12,7 @@ A run's pass/fail counts only when started at host 1-minute load `<= 12.00` (`cu
 - **Counted budgets failed:** **0** _(plus 1 counted report-only warm-startup finding: `Q4-3`)_
 - **Loaded (report-only) budgets requiring quiet-window strict re-run:** **2** (Lighthouse LCP and Heavy-profile interactions + set persistence — both also surface genuine app defects `Q4-1` and `Q4-2` / `K68`)
 - **Highest host load at start of a counted run:** **`10.72`** (`perf:search desktop-chromium`; all counted runs started at `8.28–10.72`)
-- **Accessibility:** Static token contrast gate **480/480 PASS**, `tokens.css` byte-identical to `docs/design/tokens.css`, **3 new app defects** filed as `test.fixme()` (`Q4-BUG-1`, `Q4-BUG-2`, `Q4-BUG-3`), **1 known item** marked `test.fixme()` (`K56`).
+- **Accessibility:** Static token contrast gate **480/480 PASS**, `tokens.css` byte-identical to `docs/design/tokens.css`, **`e2e/a11y --repeat-each=3 --trace=off` PASS (`399 passed, 42 skipped, 0 failed, 0 flaky` in `48.0m` / `~16.0 min` CI time added across all 3 projects; `+147` tests, `1383 → 1530`)**, **3 new app defects** filed as `test.fixme()` (`Q4-BUG-1`, `Q4-BUG-2`, `Q4-BUG-3`), **1 known item** marked `test.fixme()` (`K56`).
 
 | Budget (PRD §9 / ARCH §16) | Target | Measured (median / p95) | Status | Load at start | Tool |
 |---|---|---|---|---|---|
