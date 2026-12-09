@@ -176,7 +176,7 @@ function RecipeForm({
               }}
               {...(errors['name'] ? { errorMessage: errors['name'] } : {})}
             />
-            <div className="grid grid-cols-1 gap-3 min-[560px]:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 min-[560px]:grid-cols-2 min-[560px]:items-end">
               <TextField
                 label={LIBRARY_COPY.servingsLabel}
                 inputMode="decimal"

@@ -1309,4 +1309,21 @@ describe('Ask your AI: accessibility', () => {
     const dialog = await screen.findByRole('dialog');
     await expectAccessible(dialog);
   });
+
+  it('wraps its heading (no truncate) and renders at most one primary button in ready and review states (Q3-2-13, Q3-2-15)', async () => {
+    const { user, container } = open();
+    const heading = screen.getByRole('heading', { level: 1, name: 'Ask your AI' });
+    expect(heading.className).not.toMatch(/\btruncate\b/);
+
+    const countPrimary = () =>
+      [...container.querySelectorAll('button')].filter((b) => b.className.includes('bg-accent'))
+        .length;
+    expect(countPrimary()).toBeLessThanOrEqual(1);
+
+    await user.click(box());
+    await user.paste(ANSWER);
+    await user.click(screen.getByRole('button', { name: 'Find foods' }));
+    await screen.findByRole('button', { name: 'Add all (3)' });
+    expect(countPrimary()).toBeLessThanOrEqual(1);
+  });
 });

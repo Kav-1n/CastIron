@@ -194,7 +194,7 @@ export function FoodFields({
 
       <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
         <legend className="mb-1 p-0 text-[length:var(--text-base)] font-semibold text-fg">
-          {per100 ? LIBRARY_COPY.per100Heading : LIBRARY_COPY.perServingHeading}
+          {per100 ? `Nutrition per 100 ${draft.unit}` : LIBRARY_COPY.perServingHeading}
         </legend>
         {numbersLight ? null : (
           <div className="flex flex-col gap-1.5">

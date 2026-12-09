@@ -43,6 +43,9 @@ export interface LibraryListProps {
   readonly today: string;
   readonly energyUnit: EnergyUnit;
   readonly numbersLight: boolean;
+  readonly selectedId?: string | null;
+  /** True when a desktop split-pane editor is open beside the list (Q3-2-15). */
+  readonly isEditing?: boolean;
   readonly onOpen: (id: string) => void;
   readonly onNew: () => void;
 }
@@ -87,6 +90,7 @@ interface RowContext {
   readonly energyUnit: EnergyUnit;
   readonly numbersLight: boolean;
   readonly disabled: boolean;
+  readonly selectedId: string | null;
   readonly run: (work: () => Promise<unknown>) => void;
   readonly onOpen: (id: string) => void;
 }
@@ -117,6 +121,7 @@ function LoggableItemRow({
       detail={snapshot ? foodDetail(snapshot, context.energyUnit, context.numbersLight) : ''}
       logLabel={snapshot ? logLabel(snapshot, where) : `Log ${record.name} to ${where}`}
       badges={record.archived ? <ArchivedBadge /> : undefined}
+      isSelected={context.selectedId === record.id}
       onOpen={() => {
         context.onOpen(record.id);
       }}
@@ -150,6 +155,7 @@ function MealItemRow({
       detail={`${foodCount(meal.items.length)} · ${totals}`}
       logLabel={`Log ${meal.name} to ${where}`}
       badges={meal.archived ? <ArchivedBadge /> : undefined}
+      isSelected={context.selectedId === meal.id}
       onOpen={() => {
         context.onOpen(meal.id);
       }}
@@ -243,10 +249,18 @@ export function LibraryList({
   today,
   energyUnit,
   numbersLight,
+  selectedId = null,
+  isEditing = false,
   onOpen,
   onNew,
 }: LibraryListProps) {
   const copy = COPY_BY_TAB[tab];
+  const foods = useLibraryRecords('customFoods');
+  const recipes = useLibraryRecords('recipes');
+  const meals = useLibraryRecords('savedMeals');
+  const records = tab === 'foods' ? foods : tab === 'recipes' ? recipes : meals;
+  const hasVisibleRecords =
+    records !== undefined && records.some((record) => showArchived || !record.archived);
   const [sectionNow] = useState<string | null>(() => sectionAt(sections, Date.now()));
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
@@ -268,16 +282,19 @@ export function LibraryList({
     energyUnit,
     numbersLight,
     disabled: pending,
+    selectedId,
     run,
     onOpen,
   };
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" onPress={onNew}>
-          {copy.newLabel}
-        </Button>
-      </div>
+      {hasVisibleRecords ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant={isEditing ? 'secondary' : 'primary'} onPress={onNew}>
+            {copy.newLabel}
+          </Button>
+        </div>
+      ) : null}
       <SearchInput label={copy.search} value={query} onChange={onQueryChange} />
       <Switch isSelected={showArchived} onChange={onShowArchivedChange}>
         {LIBRARY_COPY.showArchived}

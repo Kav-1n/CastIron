@@ -104,7 +104,10 @@ function LibraryPage({ tab, id, search }: LibraryPageProps) {
         className={`grid min-w-0 gap-6 px-0 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6 ${hideList ? '' : 'pb-6'}`}
       >
         {hideList ? null : (
-          <div className="flex min-w-0 flex-col gap-3 px-4 lg:px-0">
+          <div
+            data-library-list-pane=""
+            className="flex min-w-0 flex-col gap-3 px-4 lg:border-r lg:border-line-subtle lg:px-0 lg:pr-6"
+          >
             <Tabs
               className="outline-none"
               selectedKey={tab}
@@ -133,6 +136,8 @@ function LibraryPage({ tab, id, search }: LibraryPageProps) {
                   today={today}
                   energyUnit={settings.units.energy}
                   numbersLight={settings.wellbeing.numbersLight}
+                  selectedId={id}
+                  isEditing={editing && isDesktop}
                   onOpen={(itemId) => {
                     go(libraryHref(tab, itemId, listSearch));
                   }}

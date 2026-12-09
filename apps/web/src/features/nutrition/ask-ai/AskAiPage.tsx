@@ -53,6 +53,7 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
   const sectionId: string | null = askedSection ?? (timeline ? null : sectionNow);
   const where = sectionName(sections, sectionId);
   const dayLabel = formatDayHeading(day, { today, style: 'long' });
+  const headerDayLabel = day === today ? 'Today' : formatDayHeading(day, { today, style: 'short' });
   const toastWhere = day === today ? where : `${where}, ${dayLabel}`;
 
   const photo = usePhoto();
@@ -115,12 +116,12 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
               ref={heading}
               tabIndex={-1}
               data-ask-ai-heading
-              className="m-0 min-w-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none"
+              className="m-0 min-w-0 break-words text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none"
             >
               {PAGE_HEADING}
             </HeadingTag>
-            <p className="m-0 min-w-0 truncate text-[length:var(--text-sm)] text-fg-muted">
-              {sectionLine(where, dayLabel)}
+            <p className="m-0 min-w-0 break-words text-[length:var(--text-sm)] text-fg-muted">
+              {sectionLine(where, headerDayLabel)}
             </p>
           </div>
         </header>
@@ -129,6 +130,7 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
           <PhotoStep
             photo={photo}
             total={total}
+            isPrimary={review === null && photo.state.status !== 'ready'}
             onDescribe={() => {
               goToQuick({ quickMode: 'multi' });
             }}
@@ -143,6 +145,7 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
           <PasteStep
             index={total}
             total={total}
+            isPrimary={review === null && photo.state.status === 'ready'}
             onFound={(answer) => {
               setReview((current) => ({ answer, seq: (current?.seq ?? 0) + 1 }));
             }}
