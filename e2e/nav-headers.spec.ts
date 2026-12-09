@@ -32,6 +32,17 @@ async function openMore(page: Page): Promise<void> {
   });
 }
 
+/** The tabs whose phone title row carries the P9 "+", with their page titles. */
+const PLUS_TABS = { '/train': 'Train', '/progress': 'Progress', '/more': 'More' } as const;
+type PlusTab = keyof typeof PLUS_TABS;
+
+async function openTab(page: Page, path: PlusTab): Promise<void> {
+  await page.goto(path);
+  await expect(page.getByRole('heading', { level: 1, name: PLUS_TABS[path] })).toBeVisible({
+    timeout: 15_000,
+  });
+}
+
 test.describe('NAV-A P1: phone Food header actions', () => {
   test.beforeEach(async ({ page }) => {
     test.setTimeout(90_000);
@@ -172,13 +183,16 @@ test.describe('NAV-A Q4-BUG-3: the sync popover returns focus on Escape', () => 
   }
 });
 
-test.describe('NAV-A fit: both headers at 320 px with 200% text', () => {
-  for (const path of ['/food', '/more'] as const) {
+test.describe('NAV-A fit: the phone title rows at 320 px with 200% text', () => {
+  // The title-row controls of each header: Food's three P1 actions; More's badge, gear and P9 "+"; the P9 "+" on
+  // Train and on the Progress overview.
+  const EXPECTED_CONTROLS = { '/food': 3, '/more': 3, '/train': 1, '/progress': 1 } as const;
+  for (const path of ['/food', '/more', '/train', '/progress'] as const) {
     test(`${path} title row fits: no overflow, no overlap, 44 px targets`, async ({ page }) => {
       test.setTimeout(60_000);
       await page.setViewportSize({ width: 320, height: 568 });
       if (path === '/food') await openFood(page);
-      else await openMore(page);
+      else await openTab(page, path);
       await page.evaluate(() => {
         document.documentElement.style.fontSize = '200%';
       });
@@ -216,7 +230,7 @@ test.describe('NAV-A fit: both headers at 320 px with 200% text', () => {
           h1Clipped: h1 ? h1.scrollWidth > h1.clientWidth : true,
         };
       });
-      const expected = path === '/food' ? 3 : 2;
+      const expected = EXPECTED_CONTROLS[path];
       expect(m.controls, `${path}: header actions`).toHaveLength(expected);
       for (const c of m.controls) {
         expect.soft(c.inView, `${path}: ${c.name} inside the viewport`).toBe(true);
@@ -228,4 +242,168 @@ test.describe('NAV-A fit: both headers at 320 px with 200% text', () => {
       expect.soft(m.h1Clipped, `${path}: title not clipped`).toBe(false);
     });
   }
+});
+
+test.describe('NAV-A P9: the phone "+" and its Add sheet on Train, Progress and More', () => {
+  const plus = (page: Page) =>
+    page.locator('main header').getByRole('button', { name: 'Add', exact: true });
+  const sheet = (page: Page) => page.getByRole('dialog', { name: 'Add' });
+
+  test.beforeEach(async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(PHONE);
+  });
+
+  for (const path of Object.keys(PLUS_TABS) as PlusTab[]) {
+    test(`${path}: the "+" opens the Add sheet with Today's quick actions, then the other add actions`, async ({
+      page,
+    }) => {
+      await page.goto('/today');
+      const todayGroup = page.getByRole('group', { name: 'Quick actions' });
+      await expect(todayGroup.getByRole('button').first()).toBeVisible({ timeout: 15_000 });
+      const todayNames = await todayGroup.getByRole('button').allTextContents();
+      expect(todayNames.length).toBeGreaterThanOrEqual(5);
+
+      await openTab(page, path);
+      const button = plus(page);
+      await expect(button).toBeInViewport();
+      await expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+      await expect(button).toHaveAttribute('aria-expanded', 'false');
+      const box = await button.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+
+      await button.click();
+      const dialog = sheet(page);
+      await expect(dialog).toBeVisible({ timeout: 15_000 });
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await expect(dialog.getByRole('heading', { name: 'Add', exact: true })).toBeVisible();
+      const sheetGroup = dialog.getByRole('group', { name: 'Quick actions' });
+      expect(await sheetGroup.getByRole('button').allTextContents()).toEqual(todayNames);
+      const moreNames = (
+        await dialog
+          .getByRole('group', { name: 'More to log' })
+          .getByRole('button')
+          .allTextContents()
+      ).filter((name) => name !== 'Weekly check-in');
+      expect(moreNames).toEqual(['Log measurement', 'Add progress photo']);
+      for (const row of await dialog.getByRole('button').all()) {
+        const rowBox = await row.boundingBox();
+        expect.soft(rowBox?.height ?? 0, `row height`).toBeGreaterThanOrEqual(44);
+      }
+    });
+
+    test(`${path}: each quick action is 2 taps from the tab through the "+"`, async ({ page }) => {
+      const actions: readonly { name: string; lands: RegExp }[] = [
+        { name: 'Log food', lands: new RegExp(`/food/${today}/add\\?.*tab=recent`) },
+        { name: 'Scan barcode', lands: new RegExp(`/food/${today}/scan`) },
+        { name: 'Quick add', lands: new RegExp(`/food/${today}/add\\?.*tab=quick`) },
+        { name: 'Log weight', lands: /\/body\?sheet=weight/ },
+        { name: 'Start workout', lands: /\/train(\/workout\/[^/?]+|\?start=1)/ },
+      ];
+      for (const action of actions) {
+        await openTab(page, path);
+        let taps = 0;
+        await plus(page).click();
+        taps += 1;
+        const dialog = sheet(page);
+        await expect(dialog).toBeVisible({ timeout: 15_000 });
+        await dialog.getByRole('button', { name: action.name, exact: true }).click();
+        taps += 1;
+        // Picking an action closes the sheet first.
+        await expect(dialog).toBeHidden();
+        await expect(page, `${path} → ${action.name}`).toHaveURL(action.lands, { timeout: 15_000 });
+        expect(taps, `${path} → ${action.name}: taps`).toBe(2);
+      }
+    });
+  }
+
+  test('keyboard: Enter opens the sheet, Tab stays inside, Escape closes it and focuses the "+"', async ({
+    page,
+  }) => {
+    await openTab(page, '/more');
+    const button = plus(page);
+    await button.focus();
+    await page.keyboard.press('Enter');
+    const dialog = sheet(page);
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await expect
+      .poll(() => dialog.evaluate((el) => el.contains(document.activeElement)))
+      .toBe(true);
+    const buttons = await dialog.getByRole('button').count();
+    for (let i = 0; i < buttons + 2; i += 1) {
+      await page.keyboard.press('Tab');
+      expect(
+        await dialog.evaluate((el) => el.contains(document.activeElement)),
+        `focus inside after ${String(i + 1)} Tab presses`,
+      ).toBe(true);
+    }
+    await page.keyboard.press('Shift+Tab');
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('the Close button closes the sheet and focuses the "+"', async ({ page }) => {
+    await openTab(page, '/train');
+    const button = plus(page);
+    await button.click();
+    const dialog = sheet(page);
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    await dialog.getByRole('button', { name: 'Close Add' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+  });
+
+  test('no "+" on Today or Food, and none in the desktop title rows', async ({ page }) => {
+    await page.goto('/today');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('group', { name: 'Quick actions' })).toBeVisible();
+    await expect(page.locator('[data-phone-add]')).toHaveCount(0);
+
+    const food = await openFood(page);
+    await expect(food.getByRole('button', { name: 'Add food', exact: true })).toBeVisible();
+    await expect(page.locator('[data-phone-add]')).toHaveCount(0);
+    await expect(plus(page)).toHaveCount(0);
+
+    await page.setViewportSize(DESKTOP);
+    for (const path of Object.keys(PLUS_TABS) as PlusTab[]) {
+      await openTab(page, path);
+      await expect(plus(page), `${path}: no "+" on desktop`).toBeHidden();
+      const sidebar = page.getByRole('complementary', { name: 'Sidebar navigation' });
+      await expect(sidebar.getByRole('button', { name: /Add/ }).first()).toBeVisible();
+    }
+  });
+
+  test('the sheet fits 320 px with 200% text: no sideways scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openTab(page, '/progress');
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await plus(page).click();
+    const dialog = sheet(page);
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
+    const m = await dialog.evaluate((el) => {
+      const viewport = document.documentElement.clientWidth;
+      const overflowing = [...el.querySelectorAll<HTMLElement>('*')].filter(
+        (child) =>
+          child.scrollWidth > child.clientWidth + 1 &&
+          getComputedStyle(child).overflowX !== 'visible',
+      );
+      const r = el.getBoundingClientRect();
+      return {
+        sideways: el.scrollWidth - el.clientWidth,
+        inView: r.left >= -0.5 && r.right <= viewport + 0.5,
+        scrollers: overflowing.length,
+        page: document.documentElement.scrollWidth - viewport,
+      };
+    });
+    expect.soft(m.sideways, 'sheet sideways scroll').toBeLessThanOrEqual(0);
+    expect.soft(m.inView, 'sheet inside the viewport').toBe(true);
+    expect.soft(m.scrollers, 'scrolling boxes inside the sheet').toBe(0);
+    expect.soft(m.page, 'page sideways scroll').toBeLessThanOrEqual(0);
+  });
 });

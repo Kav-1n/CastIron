@@ -18,6 +18,7 @@ import { ListGroup, ListRowContent } from '@/ui/Card';
 import { PageHeader } from '@/ui/PageHeader';
 import { SyncBadge, getSyncBadgeCopy } from '@/ui/SyncBadge';
 import type { MoreLinkContribution, MoreLinkGroup } from './contributions';
+import { PhoneAddMenu } from './PhoneAddMenu';
 import { useAppRegistry } from './registry';
 import { ShellLink } from './Shell';
 
@@ -212,6 +213,7 @@ export function MoreHub() {
             >
               <Settings className="h-5 w-5" aria-hidden="true" />
             </Link>
+            <PhoneAddMenu />
           </div>
         }
       />

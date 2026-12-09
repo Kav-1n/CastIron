@@ -15,6 +15,7 @@ import { formatDuration, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { PageHeader } from '@/ui/PageHeader';
+import { usePhoneAddSlot } from '@/ui/PhoneAddSlot';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { pushToast } from '@/ui/Toast';
 import { startEmptyWorkout } from '../actions';
@@ -239,6 +240,7 @@ export function TrainHubPage({
   readonly sections?: readonly TrainHubSectionDescriptor[];
 } = {}) {
   const navigate = useNavigate();
+  const phoneAdd = usePhoneAddSlot();
   const activeWorkout = useActiveWorkout();
   const completedWorkouts = useCompletedWorkouts();
   const { exercises } = useAllExercises();
@@ -303,6 +305,7 @@ export function TrainHubPage({
     >
       <PageHeader
         sticky
+        {...(phoneAdd ? { status: phoneAdd, statusHideOnDesktop: true } : {})}
         title={
           <span className="inline-flex items-center gap-2">
             <Dumbbell className="h-5 w-5 shrink-0 text-accent-text" aria-hidden="true" />

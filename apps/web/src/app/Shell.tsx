@@ -32,10 +32,12 @@ import { quietChunk } from '@/lib/quietLazy';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import { BrandMark } from '@/ui/BrandMark';
 import { Button } from '@/ui/Button';
+import { PhoneAddSlotContext } from '@/ui/PhoneAddSlot';
 import { ToastRegion, dismissToast, pushToast } from '@/ui/Toast';
 import { CommandProvider, isMacPlatform, useCommandsOverlay } from './commands';
 import { ErrorBoundary } from './ErrorBoundary';
 import { isMoreTabPath } from './morePaths';
+import { PHONE_ADD_MENU } from './PhoneAddMenu';
 import { applyUpdate, setUpdateDeferred, useUpdateAvailable } from './pwa';
 import { useAppRegistry } from './registry';
 import type { SidebarSyncBadgeProps } from './SidebarSyncBadge';
@@ -591,7 +593,9 @@ function ShellFrame() {
             className={`min-w-0 flex-1 pr-[var(--safe-right)] pl-[var(--safe-left)] ${hideChrome ? 'pb-[var(--safe-bottom)]' : 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+32px+var(--floating-room,0px))] lg:pb-8'}`}
           >
             <ErrorBoundary area="route">
-              <Outlet />
+              <PhoneAddSlotContext.Provider value={PHONE_ADD_MENU}>
+                <Outlet />
+              </PhoneAddSlotContext.Provider>
             </ErrorBoundary>
           </main>
         </div>
