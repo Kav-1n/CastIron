@@ -68,6 +68,12 @@ export interface WorkoutNumberPadProps {
 const RIR_CHIPS = [0, 1, 2, 3, 4] as const;
 const RPE_CHIPS = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const;
 
+/** The pad's top bar: one row, or below a 16rem pad (K94) a grid with the label on its own full-width row. */
+const TOP_BAR = [
+  'flex items-center justify-between gap-2',
+  '@max-[16rem]:grid @max-[16rem]:grid-cols-[minmax(0,1fr)_auto] @max-[16rem]:gap-y-1',
+].join(' ');
+
 export function WorkoutNumberPad({
   isOpen,
   summary,
@@ -177,14 +183,17 @@ export function WorkoutNumberPad({
       role="group"
       aria-label="Set value keypad"
       data-ui="sheet"
-      className="fixed right-0 bottom-0 left-0 z-[var(--z-sheet)] flex flex-col gap-2.5 border-t border-line-strong bg-surface-overlay px-3 pt-2.5 pb-[max(0.75rem,var(--safe-bottom))] shadow-[var(--shadow-lg)]"
+      className="@container fixed right-0 bottom-0 left-0 z-[var(--z-sheet)] flex flex-col gap-2.5 border-t border-line-strong bg-surface-overlay px-3 pt-2.5 pb-[max(0.75rem,var(--safe-bottom))] shadow-[var(--shadow-lg)]"
     >
-      {/* Top bar */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 flex-1">
+      {/* Top bar. K94: when the pad is narrower than 16rem (large text) the label gets its own full-width row and the
+          exercise name shares the next row with the unit toggle, calculator and close buttons, so the label never wraps
+          word by word under the toggle and the pad fits a 320x568 screen at 200% text. The label column becomes
+          `contents` there so its two lines join the grid; wider pads keep the one-row look. */}
+      <div className={TOP_BAR}>
+        <div className="min-w-0 flex-1 @max-[16rem]:contents">
           <p
             data-ui="keypad-summary"
-            className="m-0 text-[length:var(--text-sm)] font-semibold text-fg"
+            className="m-0 text-[length:var(--text-sm)] font-semibold text-fg @max-[16rem]:col-span-2"
           >
             {summary}: <strong className="tabular-nums">{rawText || '—'}</strong>
             {isWeight ? ` ${unit}` : ''}
@@ -194,7 +203,7 @@ export function WorkoutNumberPad({
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5 @max-[16rem]:col-start-2">
           {isWeight ? (
             <div
               role="group"
@@ -281,8 +290,10 @@ export function WorkoutNumberPad({
         </div>
       )}
 
-      {/* 3×4 Keypad + right-column primary actions */}
-      <div className="grid grid-cols-4 gap-1.5">
+      {/* 3×4 Keypad + right-column primary actions. K82: when the pad is narrower than 16rem (large text: 390 px at
+          150%, 320 px at 125%) the actions take two of five columns and drop most of their side padding, so "Next" and
+          "Done & ✓" keep a visible gap to the key edges at 200% text. 390 and 320 px at 100% keep four columns. */}
+      <div className="grid grid-cols-4 gap-1.5 @max-[16rem]:grid-cols-5">
         <div className="col-span-3 grid grid-cols-3 gap-1.5">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
             <button
@@ -335,7 +346,7 @@ export function WorkoutNumberPad({
           </button>
         </div>
 
-        <div className="col-span-1 flex flex-col gap-1.5">
+        <div className="col-span-1 flex flex-col gap-1.5 @max-[16rem]:col-span-2">
           {allowNegative && allowDecimal ? (
             <Button
               variant="secondary"
@@ -344,12 +355,17 @@ export function WorkoutNumberPad({
               onPress={() => {
                 appendChar('±');
               }}
-              className="flex-1"
+              className="flex-1 @max-[16rem]:px-1!"
             >
               +/−
             </Button>
           ) : null}
-          <Button variant="secondary" size="md" onPress={onNextField} className="flex-1">
+          <Button
+            variant="secondary"
+            size="md"
+            onPress={onNextField}
+            className="flex-1 @max-[16rem]:px-1!"
+          >
             Next
           </Button>
           <Button
@@ -359,7 +375,7 @@ export function WorkoutNumberPad({
               onDoneAndComplete();
               opener?.focus();
             }}
-            className="flex-1"
+            className="flex-1 @max-[16rem]:px-1!"
           >
             Done &amp; ✓
           </Button>

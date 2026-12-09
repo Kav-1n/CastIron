@@ -11,13 +11,17 @@
  *   label/value rows instead of squeezing. A value never breaks inside itself ("24:16" stays one
  *   word, "1,312.5 kg" keeps its unit): in a stacked row the value wraps under its label instead
  *   (Q3-3-10).
+ * - The strip is what makes the logger header tall with large text, so it also decides whether that header may stick
+ *   (`useStickyFit`, K81): sticky while the header takes at most a third of the viewport, scrolling with the page
+ *   when it would take more (320x568 at 200% text), so the sets keep the screen.
  */
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { ExerciseId, MassUnit, TableRecord } from '@castiron/core/schema';
 import { formatDuration, formatMass, formatNumber } from '@/lib/format';
 import { CAPS_LABEL } from '../components/look';
 import type { ExerciseRecord } from '../data';
 import { KPI_COPY } from './copy';
+import { useStickyFit } from './stickyFit';
 import { useWorkoutKpiTotals } from './workoutKpis';
 
 export interface WorkoutKpiStripProps {
@@ -59,13 +63,21 @@ export function WorkoutKpiStrip({
   plannedWorkingSets,
 }: WorkoutKpiStripProps) {
   const totals = useWorkoutKpiTotals(workout, sets, exercisesById);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useStickyFit(rootRef);
   const isActive = workout.status === 'active';
   // Same formatting as the finish summary's metrics, so the figures match character for character.
   const done = formatNumber(totals.workingSetsDone);
   const total = formatNumber(Math.max(plannedWorkingSets, totals.workingSetsDone));
 
   return (
-    <div role="group" aria-label={KPI_COPY.label} className="@container" data-ui="kpi-strip">
+    <div
+      ref={rootRef}
+      role="group"
+      aria-label={KPI_COPY.label}
+      className="@container"
+      data-ui="kpi-strip"
+    >
       <dl className="m-0 flex rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised @max-[20rem]:flex-col">
         <div className={ITEM}>
           <dt className={CAPS_LABEL}>{KPI_COPY.duration}</dt>

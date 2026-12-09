@@ -960,3 +960,255 @@ test.describe('Q3F-3a logger and finish fixes (TR-3, TR-9, PR-2, PL-6)', () => {
     });
   });
 });
+
+/**
+ * B16-TRAIN: the logger with large text. K81: at 320x568 with 200% text the sticky header and its KPI strip took
+ * 434-466 px of 568 and sat over the set rows. K82: at 200% text the pad's Next and "Done & ✓" labels touched the key
+ * edges (a 76.5 px key with 32 px of padding a side).
+ */
+test.describe('B16-TRAIN logger at large text (K81, K82)', () => {
+  test.describe.configure({ timeout: 120_000 });
+  const ACTIVE_PATH = `/train/workout/${IDS.activeWorkout}`;
+
+  /**
+   * Opens the active workout with the root font at `scale` from the first paint, as iOS Dynamic Type sets it. A root
+   * font size changed after the page is drawn is not reliable in WebKit: elements already drawn can keep a stale
+   * font size (the pad's labels stayed 16 px under a 32 px root while their rem padding grew).
+   */
+  async function openAt(
+    page: Page,
+    viewport: { readonly width: number; readonly height: number },
+    scale: number,
+  ): Promise<void> {
+    await page.setViewportSize(viewport);
+    await startSession(page, { profile: 'active', theme: 'light' });
+    await page.addInitScript((value) => {
+      // WebKit runs init scripts before the parser has made <html>: apply it as soon as the element exists.
+      const apply = () => {
+        const root = document.documentElement as HTMLElement | null;
+        if (value !== 1) root?.style.setProperty('font-size', `${String(value * 100)}%`);
+      };
+      apply();
+      const observer = new MutationObserver(() => {
+        apply();
+        if (document.body as HTMLElement | null) observer.disconnect();
+      });
+      observer.observe(document, { childList: true, subtree: true });
+    }, scale);
+    await page.goto(ACTIVE_PATH);
+    await settle(page);
+    expect(
+      await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)),
+    ).toBe(16 * scale);
+  }
+
+  /** Scrolls set row `index` to the middle of the screen; returns the room under the header and the header's box. */
+  async function scrollToSet(page: Page, index: number) {
+    const row = page.locator('[data-ui="set-row"]').nth(index);
+    await row.evaluate((el) => {
+      el.scrollIntoView({ block: 'center' });
+    });
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    const at = await page.evaluate(() => {
+      const header = document.querySelector('header');
+      if (!header) return null;
+      const box = header.getBoundingClientRect();
+      return {
+        room: window.innerHeight - Math.max(0, box.bottom),
+        viewport: window.innerHeight,
+        top: box.top,
+        height: box.height,
+        position: getComputedStyle(header).position,
+        scrollY: window.scrollY,
+      };
+    });
+    if (!at) throw new Error('No logger header');
+    return at;
+  }
+
+  test('[TR-3] K81 at 320x568 with 200% text the header gives the sets the screen back', async ({
+    page,
+  }) => {
+    await openAt(page, { width: 320, height: 568 }, 2);
+    for (const index of [0, 2]) {
+      const at = await scrollToSet(page, index);
+      expect(at.room, `room for the sets at set ${String(index + 1)}`).toBeGreaterThanOrEqual(
+        at.viewport / 2,
+      );
+      // The weight cell takes the tap itself: nothing (the header) lies over it.
+      const weight = page
+        .locator('[data-ui="set-row"]')
+        .nth(index)
+        .locator('[data-cell-field="weight"]');
+      await weight.click({ trial: true, timeout: 5_000 });
+    }
+    // The totals are still on the page, one scroll up.
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
+    await expect(page.locator('[data-ui="kpi-strip"]')).toBeInViewport();
+  });
+
+  test('[TR-3] K81 at 390x844 with 100% text the header still sticks', async ({ page }) => {
+    await openAt(page, { width: 390, height: 844 }, 1);
+    const at = await scrollToSet(page, 5);
+    expect(at.scrollY).toBeGreaterThan(0);
+    expect(at.position).toBe('sticky');
+    expect(Math.abs(at.top)).toBeLessThanOrEqual(1);
+    expect(at.height).toBeLessThan(at.viewport / 3);
+  });
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 320, height: 568 },
+  ]) {
+    for (const scale of [1, 2]) {
+      const where = `${String(viewport.width)}x${String(viewport.height)} at ${String(scale * 100)}% text`;
+      test(`[TR-3] K82 the pad keeps a gap around Next and "Done & ✓" at ${where}`, async ({
+        page,
+      }, testInfo) => {
+        test.skip(testInfo.project.name !== 'iphone-webkit', 'The docked pad is the touch input.');
+        await openAt(page, viewport, scale);
+        const cell = page
+          .getByRole('region', { name: 'Barbell Bent-Over Row' })
+          .getByRole('button', { name: /weight in/i })
+          .first();
+        // Keyboard activation: before K81 the header and the tab bar can lie over the cell at 200% text.
+        await cell.focus();
+        await page.keyboard.press('Enter');
+        const pad = page.getByRole('group', { name: 'Set value keypad' });
+        await expect(pad).toBeVisible({ timeout: 10_000 });
+        await page.evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
+        const problems = await pad.evaluate((el, large) => {
+          const out: string[] = [];
+          const buttons = [...el.querySelectorAll<HTMLElement>('button')];
+          const digit = buttons.find((b) => b.textContent.trim() === '1');
+          for (const name of ['Next', 'Done & ✓']) {
+            const key = buttons.find((b) => b.textContent.trim() === name);
+            if (!key || !digit) {
+              out.push(`no ${name} key`);
+              continue;
+            }
+            const box = key.getBoundingClientRect();
+            // The text's own line boxes, not the label's span (a flex item as wide as the key's content box).
+            const lines: DOMRect[] = [];
+            const walker = document.createTreeWalker(key, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              lines.push(...[...range.getClientRects()].filter((r) => r.width > 0));
+            }
+            const left = Math.min(...lines.map((r) => r.left)) - box.left;
+            const right = box.right - Math.max(...lines.map((r) => r.right));
+            if (left < 4 || right < 4)
+              out.push(`${name} label gap ${left.toFixed(1)} / ${right.toFixed(1)} px`);
+            if (key.scrollWidth > key.clientWidth) out.push(`${name} overflows its key`);
+            // At 100% text the action column keeps the width of a digit key (the four-column look).
+            if (!large && Math.abs(box.width - digit.getBoundingClientRect().width) > 1) {
+              out.push(`${name} is ${box.width.toFixed(1)} px, a digit key is not`);
+            }
+          }
+          return out;
+        }, scale > 1);
+        expect(problems).toEqual([]);
+      });
+    }
+  }
+
+  /**
+   * K94: at 320x568 with 200% text the pad was 677 px tall with its top 109 px above the screen, and the label column
+   * beside the unit toggle was so narrow that "Set 1 · Weight: 75 kg" wrapped word by word and ran under the toggle.
+   * An iPhone SE (375x667) at 200% wrapped the label to four lines beside the toggle.
+   */
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 375, height: 667 },
+  ]) {
+    const where = `${String(viewport.width)}x${String(viewport.height)} at 200% text`;
+    test(`[TR-3] K94 the whole pad and its label fit the screen at ${where}`, async ({
+      page,
+    }, testInfo) => {
+      test.skip(testInfo.project.name !== 'iphone-webkit', 'The docked pad is the touch input.');
+      await openAt(page, viewport, 2);
+      const cell = page
+        .getByRole('region', { name: 'Barbell Bent-Over Row' })
+        .getByRole('button', { name: /weight in/i })
+        .first();
+      await cell.focus();
+      await page.keyboard.press('Enter');
+      const pad = page.getByRole('group', { name: 'Set value keypad' });
+      await expect(pad).toBeVisible({ timeout: 10_000 });
+      const label = pad.locator('[data-ui="keypad-summary"]');
+      await expect(label).toBeVisible();
+      await expect(label).toHaveText(/^Set \d+ · Weight: \S+ (kg|lb)$/);
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      const problems = await pad.evaluate((el) => {
+        const out: string[] = [];
+        const vh = window.innerHeight;
+        const vw = window.innerWidth;
+        const fmt = (b: DOMRect) =>
+          `${b.left.toFixed(1)},${b.top.toFixed(1)} ${b.width.toFixed(1)}x${b.height.toFixed(1)}`;
+        const inside = (b: DOMRect) =>
+          b.top >= -0.5 && b.left >= -0.5 && b.bottom <= vh + 0.5 && b.right <= vw + 0.5;
+        const sheet = el.getBoundingClientRect();
+        if (!inside(sheet))
+          out.push(`sheet ${fmt(sheet)} is not inside ${String(vw)}x${String(vh)}`);
+        const summary = el.querySelector<HTMLElement>('[data-ui="keypad-summary"]');
+        if (!summary) return [...out, 'no label'];
+        // The text's own line boxes too: a word wider than the label column overflows it (before K94, "Weight:").
+        const range = document.createRange();
+        range.selectNodeContents(summary);
+        const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+        const own = summary.getBoundingClientRect();
+        const left = Math.min(own.left, ...lines.map((r) => r.left));
+        const top = Math.min(own.top, ...lines.map((r) => r.top));
+        const box = new DOMRect(
+          left,
+          top,
+          Math.max(own.right, ...lines.map((r) => r.right)) - left,
+          Math.max(own.bottom, ...lines.map((r) => r.bottom)) - top,
+        );
+        if (!inside(box)) out.push(`label ${fmt(box)} is not inside the viewport`);
+        if (
+          summary.scrollWidth > summary.clientWidth + 0.5 ||
+          summary.scrollHeight > summary.clientHeight + 0.5
+        )
+          out.push('label is truncated');
+        const controls = [
+          el.querySelector<HTMLElement>('[role="group"][aria-label="Weight unit"]'),
+          el.querySelector<HTMLElement>('[aria-label="Open plate calculator"]'),
+          el.querySelector<HTMLElement>('[aria-label="Hide keypad"]'),
+        ];
+        for (const control of controls) {
+          if (!control) {
+            out.push('a header control is missing');
+            continue;
+          }
+          const c = control.getBoundingClientRect();
+          const overlaps =
+            box.left < c.right - 0.5 &&
+            c.left < box.right - 0.5 &&
+            box.top < c.bottom - 0.5 &&
+            c.top < box.bottom - 0.5;
+          const name = control.getAttribute('aria-label') ?? 'control';
+          if (overlaps) out.push(`label ${fmt(box)} overlaps ${name} ${fmt(c)}`);
+        }
+        for (const key of el.querySelectorAll<HTMLElement>('button')) {
+          const b = key.getBoundingClientRect();
+          const name = key.getAttribute('aria-label') ?? key.textContent.trim();
+          if (b.height < 44) out.push(`${name} is ${b.height.toFixed(1)} px tall`);
+          if (!inside(b)) out.push(`${name} ${fmt(b)} is not inside the viewport`);
+        }
+        return out;
+      });
+      expect(problems).toEqual([]);
+    });
+  }
+});

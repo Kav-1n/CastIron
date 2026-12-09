@@ -24,6 +24,15 @@ export interface NumberFieldProps extends Omit<AriaNumberFieldProps, 'className'
   readonly className?: string;
 }
 
+/** The group's frame: an inset outline (see the comment on the group). */
+const FRAME = {
+  normal: '-outline-offset-1 outline-1 outline-line-control hover:outline-line-strong',
+  invalid: '-outline-offset-2 outline-2 outline-danger',
+  state:
+    'data-[disabled]:outline-line-subtle data-[disabled]:bg-surface-sunken data-[focus-visible]:outline-2 ' +
+    'data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-focus',
+};
+
 /**
  * Narrow-field layout (LG-1). When the field is narrower than its two 44 px buttons, the group's 2 px of border and the
  * value's minimum width, the value moves onto its own full-width row and the − and + buttons share the row below it,
@@ -31,6 +40,15 @@ export interface NumberFieldProps extends Omit<AriaNumberFieldProps, 'className'
  * needs: the value's 4rem minimum (3rem when `compact`); with a unit, 5rem for the value and the unit. Wider fields keep
  * the side-by-side layout, so callers that fit look as before. Stacked, the value drops its minimum width (it has the
  * whole row), so a large text size cannot push it past the field's edge. Tailwind needs the literal class names, hence the table.
+ *
+ * A compact field with a unit (the routine editor's timed-set Duration, "s") stacks below `calc(90px+4rem)`: the
+ * value's 3rem plus about 1rem for the unit and its padding (B16-TRAIN, LG-1 review N1).
+ *
+ * Order when stacked (LG-1 review N2): the DOM, and so the accessibility tree and the VoiceOver swipe order, stays −,
+ * value, + while `order-first` draws the value above the two buttons. Kept on purpose. Tab (WCAG 2.4.3) is unaffected:
+ * React Aria gives both buttons `tabIndex=-1`, so Tab reaches only the value, and arrow keys step it. The meaning does
+ * not depend on the order (WCAG 1.3.2): each button names its field ("Decrease Pairs"). Reordering the DOM to value, −,
+ * + would make the much more common side-by-side layout read out of visual order instead.
  */
 const STACKED = {
   default: {
@@ -48,6 +66,14 @@ const STACKED = {
     button: '@max-[calc(90px+3rem)]:flex-1',
     increment: '@max-[calc(90px+3rem)]:border-l-0',
     input: '@max-[calc(90px+3rem)]:min-w-0',
+  },
+  compactUnit: {
+    group: '@max-[calc(90px+4rem)]:flex-wrap',
+    value:
+      '@max-[calc(90px+4rem)]:order-first @max-[calc(90px+4rem)]:basis-full @max-[calc(90px+4rem)]:border-b @max-[calc(90px+4rem)]:border-line-subtle',
+    button: '@max-[calc(90px+4rem)]:flex-1',
+    increment: '@max-[calc(90px+4rem)]:border-l-0',
+    input: '@max-[calc(90px+4rem)]:min-w-0',
   },
   unit: {
     group: '@max-[calc(90px+5rem)]:flex-wrap',
@@ -72,7 +98,7 @@ export function NumberField({
 }: NumberFieldProps) {
   const invalid = isInvalid ?? Boolean(errorMessage);
   const compact = size === 'compact';
-  const stacked = STACKED[compact ? 'compact' : unit ? 'unit' : 'default'];
+  const stacked = STACKED[compact ? (unit ? 'compactUnit' : 'compact') : unit ? 'unit' : 'default'];
   // With a unit, the input gives way and the unit keeps its width, so the unit never runs under the + button in a
   // narrow field (Q3-1-10). Without a unit the input keeps its minimum width, as before.
   const inputSizing = unit
@@ -96,8 +122,13 @@ export function NumberField({
           {description}
         </Text>
       ) : null}
+      {/* The frame is an inset outline, not a border, so the group is exactly as tall as its 44 px buttons, like a
+          TextField or a Button beside it (B16-TRAIN, LG-1 fix-check N1: a 1 px border made it 46 px and lifted it, and
+          its label, 2 px above its neighbours in a bottom-aligned row). An outline paints over the buttons' edges and
+          takes no room, so the buttons keep their full 44 px tap targets. The frame utilities would override the
+          global `[data-focus-visible]` ring (a base-layer rule), so the group restates that 2 px ring itself. */}
       <Group
-        className={`flex items-center overflow-hidden rounded-[8px] border bg-surface-raised ${stacked.group} ${invalid ? 'border-2 border-danger' : 'border-line-control hover:border-line-strong'} data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken`}
+        className={`flex items-center overflow-hidden rounded-[8px] bg-surface-raised ${stacked.group} ${invalid ? FRAME.invalid : FRAME.normal} ${FRAME.state}`}
       >
         <AriaButton
           slot="decrement"

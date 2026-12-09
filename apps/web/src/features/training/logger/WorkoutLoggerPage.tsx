@@ -1567,7 +1567,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
           totals stay in view while the sets scroll (UI-refresh B4). */}
       <header
         ref={headerRef}
-        className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-1.5 border-b border-line-subtle bg-surface-raised px-3 pt-[calc(var(--space-1)+var(--safe-top))] pb-1.5 lg:px-6 lg:pt-3 lg:pb-2"
+        className="sticky top-0 z-[var(--z-sticky)] data-[sticky-fit=tall]:static flex flex-col gap-1.5 border-b border-line-subtle bg-surface-raised px-3 pt-[calc(var(--space-1)+var(--safe-top))] pb-1.5 lg:px-6 lg:pt-3 lg:pb-2"
       >
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="flex min-w-0 flex-[1_1_7.5rem] items-center gap-1">

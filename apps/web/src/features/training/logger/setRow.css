@@ -213,6 +213,28 @@
   overflow: hidden;
 }
 
+/*
+ * K80: a long weight (six or more characters, e.g. "1102.5" lb or "1002.5" kg) steps down one type token per extra
+ * character and gives up half its side padding, so every digit shows in the narrow stage-0 weight column. Five
+ * characters ("102.5") keep the base size and only give up the padding (`pad`). Shorter values keep the look above.
+ * `weightLengthStep` in SetRow.tsx sets the attribute.
+ */
+.set-row-cell[data-long] {
+  padding-inline: 0.125rem;
+}
+
+.set-row-cell[data-long='sm'] {
+  font-size: var(--text-sm);
+}
+
+.set-row-cell[data-long='xs'] {
+  font-size: var(--text-xs);
+}
+
+.set-row-cell[data-long='2xs'] {
+  font-size: var(--text-2xs);
+}
+
 .set-row-cell[data-suggested='true'] {
   color: var(--text-secondary);
 }
