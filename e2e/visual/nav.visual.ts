@@ -60,13 +60,21 @@ interface Counter {
   readonly press: (key: string, step: string) => Promise<void>;
   /** Counts and pictures a tap without making it (the tap would open a system picker or download a file). */
   readonly point: (target: Locator, step: string) => Promise<void>;
+  /** Records that the job's goal is visible without a tap, and whether it needs a scroll first. */
+  readonly see: (target: Locator, step: string) => Promise<void>;
   readonly done: (end: string, note?: string) => Promise<JobRecord>;
 }
 
 const OVERLAY_ID = 'nav1-tap-overlay';
 
 async function drawOverlay(page: Page, target: Locator, n: number, label: string): Promise<void> {
-  await target.scrollIntoViewIfNeeded();
+  try {
+    await target.scrollIntoViewIfNeeded();
+  } catch {
+    // The page can re-render the element right after a route change; the locator re-resolves on retry.
+    await page.waitForTimeout(500);
+    await target.scrollIntoViewIfNeeded();
+  }
   const box = await target.boundingBox();
   if (box === null) return;
   await page.evaluate(
@@ -77,11 +85,18 @@ async function drawOverlay(page: Page, target: Locator, n: number, label: string
       root.setAttribute('aria-hidden', 'true');
       root.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;';
       const ring = document.createElement('div');
-      ring.style.cssText = `position:fixed;left:${b.x - 4}px;top:${b.y - 4}px;width:${b.width + 8}px;height:${b.height + 8}px;border:3px solid #ff2d55;border-radius:10px;box-shadow:0 0 0 3px rgba(255,255,255,.9);`;
+      ring.style.cssText = [
+        `position:fixed;left:${b.x - 4}px;top:${b.y - 4}px;width:${b.width + 8}px;height:${b.height + 8}px;`,
+        'border:3px solid #ff2d55;border-radius:10px;box-shadow:0 0 0 3px rgba(255,255,255,.9);',
+      ].join('');
       const badge = document.createElement('div');
       const top = b.y > 34 ? b.y - 30 : b.y + b.height + 6;
       const left = Math.min(Math.max(b.x - 6, 4), window.innerWidth - 220);
-      badge.style.cssText = `position:fixed;left:${left}px;top:${top}px;max-width:260px;background:#ff2d55;color:#fff;font:700 14px/1.2 system-ui,sans-serif;padding:4px 8px;border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;`;
+      badge.style.cssText = [
+        `position:fixed;left:${left}px;top:${top}px;max-width:260px;background:#ff2d55;color:#fff;`,
+        'font:700 14px/1.2 system-ui,sans-serif;padding:4px 8px;border-radius:999px;',
+        'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;',
+      ].join('');
       badge.textContent = `${num}. ${text}`;
       root.append(ring, badge);
       document.body.append(root);
@@ -158,6 +173,11 @@ function counter(
       await drawOverlay(page, target, taps, step);
       await picture();
       await clearOverlay(page);
+    },
+    see: async (target, step) => {
+      await expect(target).toBeVisible({ timeout: 30_000 });
+      const scroll = (await onScreen(target)) ? '' : ' [scroll first]';
+      steps.push(`see: ${step}${scroll}`);
     },
     press: async (key, step) => {
       typing += 1;
@@ -263,7 +283,11 @@ const ROUTES: readonly RouteSpec[] = [
   { path: '/food/library/meals', label: 'Food library: meals' },
   { path: `/food/library/meals/${IDS.meal}`, label: 'Food library: a meal' },
   { path: '/train', label: 'Train hub' },
-  { path: `/train/workout/${IDS.activeWorkout}`, label: 'Workout logger (active)', profile: 'active' },
+  {
+    path: `/train/workout/${IDS.activeWorkout}`,
+    label: 'Workout logger (active)',
+    profile: 'active',
+  },
   { path: `/train/workout/${IDS.lastWorkout}`, label: 'A past workout' },
   { path: '/train/history', label: 'Workout history' },
   { path: '/train/exercises', label: 'Exercise library' },
@@ -284,6 +308,7 @@ const ROUTES: readonly RouteSpec[] = [
   { path: '/settings', label: 'Settings' },
   { path: '/settings/general', label: 'Settings: a section' },
   { path: '/account', label: 'Account' },
+  { path: '/account/signin', label: 'Account: sign in' },
   { path: '/data', label: 'Data' },
   { path: '/about', label: 'About' },
   { path: '/about/licenses', label: 'Licenses' },
@@ -332,8 +357,18 @@ function readScreen(): Snapshot {
       firstH1 !== null &&
       (el.compareDocumentPosition(firstH1) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
       el.closest('nav[aria-label$="navigation"]') === null;
-    const looksBack = /^(‹|←|<)?\s*back\b/i.test(n) || /^‹/.test(text) || /^back to /i.test(n);
-    if (looksBack || (before && el.tagName === 'A' && mainEl?.contains(el) === true)) {
+    // Only header back links or chevron links count: no radios, tabs, toggles or list rows ("Back squat").
+    const role = el.getAttribute('role') ?? '';
+    if (role === 'radio' || role === 'tab' || el.hasAttribute('aria-pressed')) continue;
+    const inHeader = el.closest('header') !== null;
+    if (!inHeader && el.closest('li, [role="radiogroup"], [role="tablist"]') !== null) continue;
+    const backWords = /^(‹|←|<)?\s*back(\s+to\b.*)?$/i.test(n) || /^(‹|←|<)\s*\S/.test(text);
+    const chevron =
+      el.tagName === 'A' &&
+      (inHeader || before) &&
+      el.querySelector('svg path[d^="m15 18"], svg.lucide-chevron-left, svg.lucide-arrow-left') !==
+        null;
+    if (backWords || chevron) {
       back.push({
         text,
         name: n,
@@ -345,13 +380,18 @@ function readScreen(): Snapshot {
   const navs = [...document.querySelectorAll('nav')].filter(visible).map((n) => name(n));
   const landmarks = [
     ...document.querySelectorAll(
-      'header, main, nav, aside, footer, [role="banner"], [role="main"], [role="navigation"], [role="complementary"], [role="contentinfo"], [role="region"][aria-label], section[aria-label], form[aria-label]',
+      [
+        'header, main, nav, aside, footer, [role="banner"], [role="main"], [role="navigation"]',
+        '[role="complementary"], [role="contentinfo"], [role="region"][aria-label], section[aria-label]',
+        'form[aria-label]',
+      ].join(', '),
     ),
   ]
     .filter(visible)
     .map((el) => {
       const label = el.getAttribute('aria-label') ?? '';
-      return `${el.tagName.toLowerCase()}${el.getAttribute('role') !== null ? `[role=${el.getAttribute('role')}]` : ''}${label ? ` "${label}"` : ''}`;
+      const role = el.getAttribute('role');
+      return `${el.tagName.toLowerCase()}${role !== null ? `[role=${role}]` : ''}${label ? ` "${label}"` : ''}`;
     });
   const headings = [...document.querySelectorAll('h1, h2, h3')]
     .filter(visible)
@@ -362,17 +402,17 @@ function readScreen(): Snapshot {
   ]
     .filter(visible)
     .slice(0, 60)
-    .map((el) => `${el.getAttribute('role') ?? el.tagName.toLowerCase()}: ${name(el).slice(0, 70)}`);
+    .map(
+      (el) => `${el.getAttribute('role') ?? el.tagName.toLowerCase()}: ${name(el).slice(0, 70)}`,
+    );
   const floating = [...document.querySelectorAll('aside')]
     .filter((el) => visible(el) && !/sidebar/i.test(name(el)))
-    .map(
-      (el) => `${name(el).slice(0, 40)} | ${el.textContent.replace(/\s+/g, ' ').slice(0, 80)}`,
-    );
+    .map((el) => `${name(el).slice(0, 40)} | ${el.textContent.replace(/\s+/g, ' ').slice(0, 80)}`);
   return {
     url: location.pathname,
     h1: h1s.map((h) => h.textContent.replace(/\s+/g, ' ').trim()),
     back,
-    tabBar: navs.some((n) => /tab/i.test(n) || n === 'Main navigation'),
+    tabBar: navs.includes('Bottom navigation'),
     sidebar: navs.includes('Primary navigation'),
     floating,
     landmarks,
@@ -382,7 +422,12 @@ function readScreen(): Snapshot {
   };
 }
 
-async function mapRoutes(page: Page, info: TestInfo, profile: ProfileName, file: string): Promise<void> {
+async function mapRoutes(
+  page: Page,
+  info: TestInfo,
+  profile: ProfileName,
+  file: string,
+): Promise<void> {
   const out: Record<string, Snapshot & { label: string; error: string | null }> = {};
   await startSession(page, { profile, theme: 'light' });
   for (const route of ROUTES.filter((r) => (r.profile ?? 'seeded') === profile)) {
@@ -459,7 +504,9 @@ async function confirmStart(c: Counter, page: Page): Promise<void> {
     .then(() => true)
     .catch(() => false);
   if (!appeared) return;
-  const go = dialog.getByRole('button', { name: /^(Start|Start workout|Start now|Continue)\b/ }).first();
+  const go = dialog
+    .getByRole('button', { name: /^(Start|Start workout|Start now|Continue)\b/ })
+    .first();
   if (await go.isVisible().catch(() => false)) await c.tap(go, 'Start (confirmation sheet)');
 }
 
@@ -468,7 +515,11 @@ function workoutBar(page: Page): Locator {
   return page
     .getByRole('complementary', { name: /Active session/i })
     .getByRole('link')
-    .or(page.getByRole('complementary', { name: /Active session/i }).getByRole('button', { name: /Upper A|Resume|Open/ }))
+    .or(
+      page
+        .getByRole('complementary', { name: /Active session/i })
+        .getByRole('button', { name: /Upper A|Resume|Open/ }),
+    )
     .first();
 }
 
@@ -487,7 +538,12 @@ async function foodTab(c: Counter, page: Page): Promise<void> {
 }
 
 /** Taps a tab in Add Food only when it is not already the open tab (no free taps, no extra taps). */
-async function ensureTab(c: Counter, page: Page, name: string | RegExp, step: string): Promise<void> {
+async function ensureTab(
+  c: Counter,
+  page: Page,
+  name: string | RegExp,
+  step: string,
+): Promise<void> {
   const tab = page.getByRole('tab', { name }).first();
   await expect(tab).toBeVisible({ timeout: 15_000 });
   if ((await tab.getAttribute('aria-selected')) !== 'true') await c.tap(tab, step);
@@ -504,7 +560,11 @@ async function diaryAdd(c: Counter, page: Page): Promise<void> {
 }
 
 async function searchAndLog(c: Counter, page: Page): Promise<void> {
-  await c.type(page.getByRole('searchbox', { name: 'Search foods' }), 'chicken breast', 'chicken breast');
+  await c.type(
+    page.getByRole('searchbox', { name: 'Search foods' }),
+    'chicken breast',
+    'chicken breast',
+  );
   const log = page
     .getByRole('list', { name: 'Search results' })
     .getByRole('button', { name: /^Log .+ to / })
@@ -551,20 +611,48 @@ const JOBS: readonly Job[] = [
     start: '/today',
     run: async (c, page) => {
       await c.tap(navItem(page, 'Train'), 'Train (tab bar / sidebar)');
-      await c.tap(main(page).getByRole('button', { name: 'Start empty workout' }).first(), 'Start empty workout');
+      await c.tap(
+        main(page).getByRole('button', { name: 'Start empty workout' }).first(),
+        'Start empty workout',
+      );
       await confirmStart(c, page);
       await inLogger(page);
-      await c.tap(main(page).getByRole('button', { name: 'Add exercise' }).filter({ visible: true }).first(), 'Add exercise');
-      await c.type(page.getByRole('searchbox', { name: 'Search exercises' }).or(page.getByRole('textbox', { name: 'Search exercises' })).first(), 'bench press', 'bench press');
-      const pick = page.getByRole('list', { name: 'Exercises to pick' }).getByRole('button').first();
+      await c.tap(
+        main(page).getByRole('button', { name: 'Add exercise' }).filter({ visible: true }).first(),
+        'Add exercise',
+      );
+      await c.type(
+        page
+          .getByRole('searchbox', { name: 'Search exercises' })
+          .or(page.getByRole('textbox', { name: 'Search exercises' }))
+          .first(),
+        'bench press',
+        'bench press',
+      );
+      const pick = page
+        .getByRole('list', { name: 'Exercises to pick' })
+        .getByRole('button')
+        .first();
       await c.tap(pick, 'the first exercise');
-      const addBtn = page.getByRole('dialog').getByRole('button', { name: /^Add( \d+| exercise| \(\d+\))?/ }).first();
+      const addBtn = page
+        .getByRole('dialog')
+        .getByRole('button', { name: /^Add( \d+| exercise| \(\d+\))?/ })
+        .first();
       if (await addBtn.isVisible().catch(() => false)) await c.tap(addBtn, 'Add (picker)');
       await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 10_000 });
-      const check = main(page).getByRole('checkbox', { name: /^Complete Set 1/ }).first();
+      const check = main(page)
+        .getByRole('checkbox', { name: /^Complete Set 1/ })
+        .first();
       await c.tap(check, 'the set check (Set 1)');
-      await expect(main(page).getByRole('checkbox', { name: /^Mark Set 1 incomplete/ }).first()).toBeChecked({ timeout: 10_000 });
-      return { end: 'set 1 checked', note: 'weight and reps come prefilled from the last session; changing them adds taps and typing' };
+      await expect(
+        main(page)
+          .getByRole('checkbox', { name: /^Mark Set 1 incomplete/ })
+          .first(),
+      ).toBeChecked({ timeout: 10_000 });
+      return {
+        end: 'set 1 checked',
+        note: 'weight and reps come prefilled from the last session; changing them adds taps and typing',
+      };
     },
   },
   // --- Log food ----------------------------------------------------------------------------------------------
@@ -599,7 +687,10 @@ const JOBS: readonly Job[] = [
     start: '/today',
     run: async (c, page) => {
       await c.tap(quickAction(page, 'Log food'), 'Log food (quick action)');
-      await c.tap(page.getByRole('button', { name: /^Log .+ to / }).first(), '+ on the first recent food');
+      await c.tap(
+        page.getByRole('button', { name: /^Log .+ to / }).first(),
+        '+ on the first recent food',
+      );
       await added(page);
       return { end: 'Added toast' };
     },
@@ -612,7 +703,10 @@ const JOBS: readonly Job[] = [
     run: async (c, page) => {
       await diaryAdd(c, page);
       await ensureTab(c, page, 'Recent', 'the Recent tab');
-      await c.tap(page.getByRole('button', { name: /^Log .+ to / }).first(), '+ on the first recent food');
+      await c.tap(
+        page.getByRole('button', { name: /^Log .+ to / }).first(),
+        '+ on the first recent food',
+      );
       await added(page);
       return { end: 'Added toast' };
     },
@@ -632,7 +726,10 @@ const JOBS: readonly Job[] = [
         await c.tap(page.getByRole('button', { name: 'Scan a barcode' }).first(), 'Scan');
       }
       await expect(page).toHaveURL(/\/scan/, { timeout: 15_000 });
-      return { end: 'scanner open', note: isPhone(info) ? '' : 'desktop shows a Scan barcode quick action' };
+      return {
+        end: 'scanner open',
+        note: isPhone(info) ? '' : 'desktop shows a Scan barcode quick action',
+      };
     },
   },
   {
@@ -668,7 +765,11 @@ const JOBS: readonly Job[] = [
     title: 'Quick add calories, from the food diary',
     start: DAY,
     run: async (c, page) => {
-      const direct = main(page).getByRole('button', { name: /^Quick( add)?$/i }).or(main(page).getByRole('link', { name: /^Quick( add)?$/i })).filter({ visible: true }).first();
+      const direct = main(page)
+        .getByRole('button', { name: /^Quick( add)?$/i })
+        .or(main(page).getByRole('link', { name: /^Quick( add)?$/i }))
+        .filter({ visible: true })
+        .first();
       if (await direct.isVisible().catch(() => false)) {
         await c.tap(direct, 'Quick add (diary)');
       } else {
@@ -691,7 +792,10 @@ const JOBS: readonly Job[] = [
       await c.tap(quickAction(page, 'Quick add'), 'Quick add (quick action)');
       await c.tap(page.getByRole('link', { name: 'Ask AI about a meal photo' }).first(), 'Ask AI');
       await expect(page).toHaveURL(/\/ask-ai/, { timeout: 15_000 });
-      return { end: 'Ask AI open', note: 'Ask AI sits in the Quick tab; Log food opens Recent, so Quick add is the shorter way' };
+      return {
+        end: 'Ask AI open',
+        note: 'Ask AI sits in the Quick tab; Log food opens Recent, so Quick add is the shorter way',
+      };
     },
   },
   {
@@ -715,10 +819,16 @@ const JOBS: readonly Job[] = [
     start: '/today',
     run: async (c, page) => {
       await c.tap(navItem(page, 'Train'), 'Train (tab bar / sidebar)');
-      await c.tap(main(page).getByRole('button', { name: 'Start empty workout' }).first(), 'Start empty workout');
+      await c.tap(
+        main(page).getByRole('button', { name: 'Start empty workout' }).first(),
+        'Start empty workout',
+      );
       await confirmStart(c, page);
       await inLogger(page);
-      return { end: 'logger open', note: 'the Today quick action "Start workout" starts the programmed day, not an empty one' };
+      return {
+        end: 'logger open',
+        note: 'the Today quick action "Start workout" starts the programmed day, not an empty one',
+      };
     },
   },
   {
@@ -731,12 +841,19 @@ const JOBS: readonly Job[] = [
       // The hub's "My Routines" quick-start card is desktop-only (hidden below lg); phones go through the
       // Routines tile to the list, which has a Start button on each row.
       if (isPhone(info)) {
-        await c.tap(main(page).getByRole('link', { name: /^Routines/ }).first(), 'Routines (Train hub tile)');
+        await c.tap(
+          main(page)
+            .getByRole('link', { name: /^Routines/ })
+            .first(),
+          'Routines (Train hub tile)',
+        );
       }
       const row = main(page).getByRole('listitem').filter({ hasText: 'Lower A' }).first();
       await c.tap(
         row.getByRole('button', { name: /Start/ }).first(),
-        isPhone(info) ? 'Start beside Lower A (Routines list)' : 'Start beside Lower A (My Routines)',
+        isPhone(info)
+          ? 'Start beside Lower A (Routines list)'
+          : 'Start beside Lower A (My Routines)',
       );
       await confirmStart(c, page);
       await inLogger(page);
@@ -749,7 +866,22 @@ const JOBS: readonly Job[] = [
     title: "Start the program's next day, from Today",
     start: '/today',
     run: async (c, page) => {
-      await c.tap(main(page).getByRole('button', { name: 'Start Upper A' }).first(), 'Start Upper A (Today card)');
+      await c.tap(
+        main(page).getByRole('button', { name: 'Start Upper A' }).first(),
+        'Start Upper A (Today card)',
+      );
+      await confirmStart(c, page);
+      await inLogger(page);
+      return { end: 'logger open' };
+    },
+  },
+  {
+    job: 'start-program-quick-action',
+    group: 'Start a workout',
+    title: "Start the program's next day, from Today's quick actions",
+    start: '/today',
+    run: async (c, page) => {
+      await c.tap(quickAction(page, 'Start workout'), 'Start workout (quick action)');
       await confirmStart(c, page);
       await inLogger(page);
       return { end: 'logger open' };
@@ -761,7 +893,10 @@ const JOBS: readonly Job[] = [
     title: "Start the program's next day, from Train",
     start: '/train',
     run: async (c, page) => {
-      await c.tap(main(page).getByRole('button', { name: 'Start Upper A' }).first(), 'Start Upper A (Up next)');
+      await c.tap(
+        main(page).getByRole('button', { name: 'Start Upper A' }).first(),
+        'Start Upper A (Up next)',
+      );
       await confirmStart(c, page);
       await inLogger(page);
       return { end: 'logger open' };
@@ -776,7 +911,10 @@ const JOBS: readonly Job[] = [
     run: async (c, page) => {
       await c.tap(navItem(page, 'Train'), 'Train (tab bar / sidebar)');
       await c.tap(
-        main(page).getByRole('link', { name: /Lower B/ }).filter({ hasText: /working sets/ }).first(),
+        main(page)
+          .getByRole('link', { name: /Lower B/ })
+          .filter({ hasText: /working sets/ })
+          .first(),
         'Lower B (Recent workouts)',
       );
       await expect(page).toHaveURL(/\/train\/workout\//, { timeout: 15_000 });
@@ -790,7 +928,13 @@ const JOBS: readonly Job[] = [
     start: '/today',
     run: async (c, page) => {
       await foodTab(c, page);
-      await c.tap(main(page).getByRole('button', { name: /Previous day/i }).or(main(page).getByRole('link', { name: /Previous day/i })).first(), 'Previous day');
+      await c.tap(
+        main(page)
+          .getByRole('button', { name: /Previous day/i })
+          .or(main(page).getByRole('link', { name: /Previous day/i }))
+          .first(),
+        'Previous day',
+      );
       await expect(page).toHaveURL(new RegExp(`/food/${YESTERDAY}`), { timeout: 15_000 });
       return { end: 'yesterday open' };
     },
@@ -802,13 +946,51 @@ const JOBS: readonly Job[] = [
     start: '/today',
     run: async (c, page) => {
       await c.tap(navItem(page, 'Train'), 'Train (tab bar / sidebar)');
-      await c.tap(main(page).getByRole('link', { name: /^Exercises/ }).filter({ visible: true }).first(), 'Exercises');
+      await c.tap(
+        main(page)
+          .getByRole('link', { name: /^Exercises/ })
+          .filter({ visible: true })
+          .first(),
+        'Exercises',
+      );
       await c.type(main(page).getByRole('searchbox').first(), 'bench press', 'bench press');
-      await c.tap(main(page).getByRole('link', { name: /Barbell Bench Press/ }).first(), 'Barbell Bench Press');
+      await c.tap(
+        main(page)
+          .getByRole('link', { name: /Barbell Bench Press/ })
+          .first(),
+        'Barbell Bench Press',
+      );
       // Phone opens the exercise page; desktop opens it in the right-hand pane without a URL change.
-      await expect(main(page).getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({ timeout: 15_000 });
-      const prs = await main(page).getByRole('heading', { name: /personal records|history|recent sessions/i }).count();
-      return { end: 'exercise detail open', note: prs > 0 ? 'PR / history section on the detail' : 'no PR / history heading found on the detail' };
+      await expect(
+        main(page).getByRole('heading', { name: 'Barbell Bench Press' }).first(),
+      ).toBeVisible({ timeout: 15_000 });
+      await c.see(
+        main(page).getByRole('heading', { name: 'History & PRs' }).first(),
+        'History & PRs (detail)',
+      );
+      return { end: 'History & PRs section' };
+    },
+  },
+  {
+    job: 'history-exercise-from-past-workout',
+    group: 'Find history',
+    title: "An exercise's history, from a past workout",
+    start: `/train/workout/${IDS.lastWorkout}`,
+    run: async (c, page, info) => {
+      if (isPhone(info)) {
+        return {
+          end: 'past workout open',
+          note: 'none on this page at this commit: use Train > Exercises > search (history-exercise)',
+        };
+      }
+      await c.see(
+        page.getByRole('heading', { name: /— history$/ }).first(),
+        'exercise history inspector',
+      );
+      return {
+        end: 'history inspector beside the workout',
+        note: '1 tap to switch to another exercise',
+      };
     },
   },
   {
@@ -818,21 +1000,29 @@ const JOBS: readonly Job[] = [
     start: `/train/workout/${IDS.activeWorkout}`,
     profile: 'active',
     run: async (c, page) => {
-      const more = main(page).getByRole('button', { name: /More (actions|options) for Barbell Bent-Over Row|Barbell Bent-Over Row options/i }).first();
-      const name = main(page).getByRole('button', { name: /^Barbell Bent-Over Row/ }).first();
-      if (await name.isVisible().catch(() => false)) {
-        await c.tap(name, 'the exercise name');
-      } else {
-        await c.tap(more, 'the exercise ••• menu');
+      const pane = page.getByRole('heading', { name: /— history$/ }).first();
+      if (await pane.isVisible().catch(() => false)) {
+        await c.see(pane, 'exercise history inspector');
+        return {
+          end: 'history inspector beside the logger',
+          note: '1 tap to switch to another exercise',
+        };
       }
+      // Phone: no inspector. Open the exercise's ••• menu (uncounted) only to read whether it offers History.
+      const more = main(page)
+        .getByRole('button', {
+          name: /More (actions|options) for Barbell Bent-Over Row|Barbell Bent-Over Row options/i,
+        })
+        .first();
+      if (await more.isVisible().catch(() => false)) await more.click();
+      await quiet(page);
       const historyItem = await page.getByRole('menuitem', { name: /history/i }).count();
-      const historyPane = await page.getByRole('heading', { name: /— history$/ }).count();
       return {
-        end: 'whatever the tap opened (see picture)',
-        note: [
-          historyItem > 0 ? 'the menu has a History item' : 'no History item in the menu',
-          historyPane > 0 ? 'an exercise history panel is on screen' : 'no exercise history panel on screen',
-        ].join('; '),
+        end: 'exercise menu open (picture)',
+        note:
+          historyItem > 0
+            ? 'the exercise menu has a History item'
+            : 'none: no History item in the exercise menu, no history panel',
       };
     },
   },
@@ -848,7 +1038,10 @@ const JOBS: readonly Job[] = [
         await c.tap(navItem(page, 'Body'), 'Body (sidebar)');
       }
       await expect(page).toHaveURL(/\/body$/, { timeout: 15_000 });
-      return { end: 'Body page (weight trend) open', note: 'Today also shows a weight-trend card with a Body link' };
+      return {
+        end: 'Body page (weight trend) open',
+        note: 'Today also shows a weight-trend card with a Body link',
+      };
     },
   },
   // --- Other jobs --------------------------------------------------------------------------------------------
@@ -860,7 +1053,9 @@ const JOBS: readonly Job[] = [
     run: async (c, page, info) => {
       await viaMore(c, page, info, 'Targets', 'Targets & Check-in');
       await expect(page).toHaveURL(/\/targets/, { timeout: 15_000 });
-      return { end: 'Targets page open (editing fields is typing; Save is at the bottom, Q3-4-10)' };
+      return {
+        end: 'Targets page open (editing fields is typing; Save is at the bottom, Q3-4-10)',
+      };
     },
   },
   {
@@ -888,10 +1083,20 @@ const JOBS: readonly Job[] = [
         await viaMore(c, page, info, 'Body', 'Progress Photos');
       } else {
         await c.tap(navItem(page, 'Body'), 'Body (sidebar)');
-        await c.tap(main(page).getByRole('link', { name: /progress photos/i }).filter({ visible: true }).first(), 'Open progress photos');
+        await c.tap(
+          main(page)
+            .getByRole('link', { name: /progress photos/i })
+            .filter({ visible: true })
+            .first(),
+          'Open progress photos',
+        );
       }
       await expect(page).toHaveURL(/\/body\/photos/, { timeout: 15_000 });
-      const add = main(page).getByRole('button', { name: /Add photo/i }).or(main(page).getByText(/^Add photo/i)).filter({ visible: true }).first();
+      const add = main(page)
+        .getByRole('button', { name: /Add photo/i })
+        .or(main(page).getByText(/^Add photo/i))
+        .filter({ visible: true })
+        .first();
       await c.point(add, 'Add photo (opens the photo picker)');
       return { end: 'photo picker would open' };
     },
@@ -902,9 +1107,18 @@ const JOBS: readonly Job[] = [
     title: 'The weekly check-in, from Today',
     start: '/today',
     run: async (c, page) => {
-      await c.tap(main(page).getByRole('button', { name: 'Review' }).or(main(page).getByRole('link', { name: 'Review' })).first(), 'Review (check-in card)');
+      await c.tap(
+        main(page)
+          .getByRole('button', { name: 'Review' })
+          .or(main(page).getByRole('link', { name: 'Review' }))
+          .first(),
+        'Review (check-in card)',
+      );
       await expect(page).toHaveURL(/\/check-in/, { timeout: 15_000 });
-      return { end: 'check-in open', note: 'only when the check-in is due; otherwise More > Targets > check-in' };
+      return {
+        end: 'check-in open',
+        note: 'only when the check-in is due; otherwise More > Targets > check-in',
+      };
     },
   },
   {
@@ -948,7 +1162,12 @@ test.describe('@nav jobs', () => {
   for (const job of JOBS) {
     test(job.job, async ({ page }, info) => {
       await open(page, job.start, job.profile ?? 'seeded');
-      const c = counter(page, info, { job: job.job, group: job.group, title: job.title, start: job.start });
+      const c = counter(page, info, {
+        job: job.job,
+        group: job.group,
+        title: job.title,
+        start: job.start,
+      });
       const result = await job.run(c, page, info);
       await c.done(result.end, result.note ?? '');
     });
@@ -960,7 +1179,10 @@ test.describe('@nav jobs', () => {
 /* ------------------------------------------------------------------------------------------------------------ */
 
 function escapeHtml(text: string): string {
-  return text.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch] ?? ch);
+  return text.replace(
+    /[&<>"]/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch] ?? ch,
+  );
 }
 
 function buildIndex(): void {
@@ -973,17 +1195,30 @@ function buildIndex(): void {
   const order = JOBS.map((j) => j.job);
   const byJob = new Map<string, Partial<Record<Project, JobRecord>>>();
   for (const r of records) byJob.set(r.job, { ...byJob.get(r.job), [r.project]: r });
-  const scrolls = (r: JobRecord): number => r.steps.filter((s) => s.includes('[scroll first]')).length;
+  const scrolls = (r: JobRecord): number =>
+    r.steps.filter((s) => s.includes('[scroll first]')).length;
   const cell = (r: JobRecord | undefined): string =>
     r === undefined
       ? '<td>-</td>'
-      : `<td><b>${r.taps}</b>${r.typing > 0 ? ` + ${r.typing} typing` : ''}${scrolls(r) > 0 ? ` + ${scrolls(r)} scroll` : ''}</td>`;
+      : r.taps === 0 && r.note.startsWith('none')
+        ? '<td><b>none</b></td>'
+        : [
+            `<td><b>${r.taps}</b>`,
+            r.typing > 0 ? ` + ${r.typing} typing` : '',
+            scrolls(r) > 0 ? ` + ${scrolls(r)} scroll` : '',
+            '</td>',
+          ].join('');
   const rows = order
     .filter((j) => byJob.has(j))
     .map((j) => {
       const set = byJob.get(j) ?? {};
       const any = set['iphone-webkit'] ?? set['desktop-chromium'];
-      return `<tr><td>${escapeHtml(any?.group ?? '')}</td><td><a href="#${j}">${escapeHtml(any?.title ?? j)}</a></td><td>${escapeHtml(any?.start ?? '')}</td>${cell(set['iphone-webkit'])}${cell(set['desktop-chromium'])}</tr>`;
+      return [
+        `<tr><td>${escapeHtml(any?.group ?? '')}</td>`,
+        `<td><a href="#${j}">${escapeHtml(any?.title ?? j)}</a></td>`,
+        `<td>${escapeHtml(any?.start ?? '')}</td>`,
+        `${cell(set['iphone-webkit'])}${cell(set['desktop-chromium'])}</tr>`,
+      ].join('');
     })
     .join('\n');
   const sections = order
@@ -993,21 +1228,41 @@ function buildIndex(): void {
       const blocks = (['iphone-webkit', 'desktop-chromium'] as const)
         .map((p) => set[p])
         .filter((r): r is JobRecord => r !== undefined)
-        .map(
-          (r) =>
-            `<h3>${r.project}: ${r.taps} taps${r.typing > 0 ? `, ${r.typing} typing` : ''}</h3><ol>${r.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}<li>end: ${escapeHtml(r.end)}</li></ol>${r.note ? `<p>${escapeHtml(r.note)}</p>` : ''}<div class="strip ${r.project}">${r.pictures.map((src, i) => `<figure><a href="${src}"><img loading="lazy" src="${src}" alt="${escapeHtml(`${r.title}, ${r.project}, picture ${i + 1}`)}"></a><figcaption>${i + 1 <= r.taps ? `before tap ${i + 1}` : 'result'}</figcaption></figure>`).join('')}</div>`,
+        .map((r) =>
+          [
+            `<h3>${r.project}: ${r.taps} taps${r.typing > 0 ? `, ${r.typing} typing` : ''}</h3>`,
+            `<ol>${r.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}`,
+            `<li>end: ${escapeHtml(r.end)}</li></ol>`,
+            r.note ? `<p>${escapeHtml(r.note)}</p>` : '',
+            `<div class="strip ${r.project}">`,
+            r.pictures
+              .map((src, i) => {
+                const alt = escapeHtml(`${r.title}, ${r.project}, picture ${i + 1}`);
+                const caption = i + 1 <= r.taps ? `before tap ${i + 1}` : 'result';
+                const img = `<img loading="lazy" src="${src}" alt="${alt}">`;
+                return `<figure><a href="${src}">${img}</a><figcaption>${caption}</figcaption></figure>`;
+              })
+              .join(''),
+            '</div>',
+          ].join(''),
         )
         .join('');
       const title = (set['iphone-webkit'] ?? set['desktop-chromium'])?.title ?? j;
       return `<section id="${j}"><h2>${escapeHtml(title)}</h2>${blocks}</section>`;
     })
     .join('\n');
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>NAV-1 navigation review: tap counts</title>
-<style>body{font:15px/1.45 system-ui,sans-serif;margin:24px;color:#111}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}
-.strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}figure{margin:0}figure img{display:block;border:1px solid #ccc}
-.iphone-webkit img{width:195px}.desktop-chromium img{width:360px}figcaption{font-size:12px;color:#555}section{margin-top:32px}</style></head>
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>NAV-1 navigation review: tap counts</title>
+<style>body{font:15px/1.45 system-ui,sans-serif;margin:24px;color:#111}table{border-collapse:collapse}
+td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}
+.strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}figure{margin:0}
+figure img{display:block;border:1px solid #ccc}
+.iphone-webkit img{width:195px}.desktop-chromium img{width:360px}figcaption{font-size:12px;color:#555}
+section{margin-top:32px}</style></head>
 <body><main><h1>NAV-1 navigation review: tap counts</h1>
-<p>Each job runs from a cold start on the page in the Start column. Taps are counted; typing is listed separately. Each picture is taken just before the numbered tap; the outlined element is the one tapped. The report is docs/qa/NAV-1.md.</p>
+<p>Each job runs from a cold start on the page in the Start column. Taps are counted; typing is listed separately.
+Each picture is taken just before the numbered tap; the outlined element is the one tapped. "none" means the page
+offers no way to do the job. The report is docs/qa/NAV-1.md.</p>
 <table><thead><tr><th>Group</th><th>Job</th><th>Start</th><th>iPhone 390</th><th>Desktop 1440</th></tr></thead><tbody>
 ${rows}
 </tbody></table>
