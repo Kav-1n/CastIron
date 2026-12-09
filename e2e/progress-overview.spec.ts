@@ -254,6 +254,54 @@ test.describe('keyboard paths and 320 px reflow on all five Progress routes', ()
     }
   });
 
+  test('[Q3-3-28] the current tab is whole, start and end, at 390 and 320 px with 200% text', async ({
+    page,
+  }) => {
+    test.slow();
+    await seedRecords(page, fullData());
+    for (const [route, name] of [
+      ['/progress/strength', 'Strength Score'],
+      ['/progress/volume', 'Volume & Freshness'],
+      ['/progress/nutrition', 'Nutrition'],
+      ['/progress', 'Overview'],
+    ] as const) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(route);
+      const list = page.getByTestId('progress-nav').locator('ul');
+      await expect(list.getByRole('link', { name })).toHaveAttribute('aria-current', 'page', {
+        timeout: 20_000,
+      });
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      // 390 px after the text grows, then 320 px without a reload (the row narrows, the link does not change).
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        // The link lies inside the row's box; a link wider than the row starts at the row's left edge (within its
+        // 4 px padding). Polled: WebKit settles scroll snapping a frame or two after the resize.
+        await expect
+          .poll(
+            () =>
+              list.evaluate((ul) => {
+                const link = ul.querySelector('[aria-current="page"]');
+                const l = ul.getBoundingClientRect();
+                const r = link?.getBoundingClientRect();
+                if (!r) return 'no current link';
+                const inside = r.left >= l.left - 1 && r.right <= l.right + 1;
+                const wideAtStart =
+                  r.width > l.width && r.left >= l.left - 1 && r.left <= l.left + 5;
+                return inside || wideAtStart
+                  ? 'whole'
+                  : `link ${String(Math.round(r.left))}..${String(Math.round(r.right))} in row ` +
+                      `${String(Math.round(l.left))}..${String(Math.round(l.right))}`;
+              }),
+            { message: `${name} at ${String(width)} px, 200% text` },
+          )
+          .toBe('whole');
+      }
+    }
+  });
+
   test('the sub-navigation is reachable and operable by keyboard alone', async ({ page }) => {
     test.slow();
     await seedRecords(page, fullData());

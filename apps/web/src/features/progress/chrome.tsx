@@ -97,23 +97,32 @@ const NAV_LINK =
 export function SectionNav({ active }: { readonly active: ProgressSection | null }) {
   const listRef = useRef<HTMLUListElement>(null);
   // On a phone the row scrolls: bring the current screen's link into view, so "Strength Score" is never cut off at
-  // the edge. Only the row scrolls (not the page), and only when the link is outside it. It runs again when the
-  // link changes size (the web font arriving, or the user changing the text size), since that moves it.
+  // the edge. Only the row scrolls (not the page), and only when the link is not wholly inside it. It scrolls to the
+  // link's start, which is also its snap point, so WebKit's `snap-x` keeps it there (scrolling to its end snapped
+  // back to the first tab), and a link wider than the row ("Volume & Freshness" at 320 px with 200% text) shows its
+  // start. It runs again when the link or the row changes size (the web font arriving, the text size changing, or
+  // the window narrowing).
   useLayoutEffect(() => {
     const list = listRef.current;
     const link = list?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!list || !link) return;
     const reveal = () => {
+      const pad = Number.parseFloat(getComputedStyle(list).scrollPaddingLeft) || 0;
       const start =
-        link.getBoundingClientRect().left - list.getBoundingClientRect().left + list.scrollLeft;
-      const end = start + link.getBoundingClientRect().width;
-      if (start < list.scrollLeft) list.scrollLeft = start;
-      else if (end > list.scrollLeft + list.clientWidth) list.scrollLeft = end - list.clientWidth;
+        link.getBoundingClientRect().left -
+        list.getBoundingClientRect().left +
+        list.scrollLeft -
+        pad;
+      const end = start + pad + link.getBoundingClientRect().width;
+      if (Math.abs(list.scrollLeft - start) < 1) return;
+      if (start < list.scrollLeft || end > list.scrollLeft + list.clientWidth)
+        list.scrollLeft = start;
     };
     reveal();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(reveal);
     observer.observe(link);
+    observer.observe(list);
     return () => {
       observer.disconnect();
     };
@@ -124,7 +133,7 @@ export function SectionNav({ active }: { readonly active: ProgressSection | null
           each link's focus ring inside the scroller, and the negative margin keeps the first link aligned. */}
       <ul
         ref={listRef}
-        className="-m-0.5 flex list-none snap-x gap-1 overflow-x-auto p-0.5 [scrollbar-width:thin]"
+        className="-m-0.5 flex list-none snap-x scroll-px-0.5 gap-1 overflow-x-auto p-0.5 [scrollbar-width:thin]"
       >
         {SECTIONS.map((section) => {
           const current = section.id === active;
