@@ -150,7 +150,7 @@ function PhotosContent() {
       <PageHeader
         title="Progress photos"
         sticky
-        backLink={{ to: '/body', label: 'Body', showLabel: true }}
+        backLink={{ to: '/body', label: 'Body', ariaLabel: 'Back to Body', showLabel: true }}
         actions={
           <>
             <Button

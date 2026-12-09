@@ -58,7 +58,16 @@ export function TargetsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 p-4 lg:p-6">
-      <PageHeader title="Targets" />
+      <PageHeader
+        title="Targets"
+        backLink={{
+          to: '/more',
+          label: 'More',
+          ariaLabel: 'Back to More',
+          showLabel: true,
+          hideOnDesktop: true,
+        }}
+      />
       {state.status === 'loading' ? <LoadingSkeleton lines={6} label="Loading targets" /> : null}
       {state.status === 'error' ? (
         <ErrorState

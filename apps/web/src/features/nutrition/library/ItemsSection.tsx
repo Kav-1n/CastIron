@@ -14,6 +14,7 @@ import { ItemPicker } from './ItemPicker';
 
 export interface ItemsSectionProps {
   readonly heading: string;
+  readonly headingLevel?: 2 | 3;
   readonly items: readonly SnapshotItem[];
   readonly onChange: ItemsUpdate;
   readonly max: number;
@@ -40,6 +41,7 @@ const active = (): HTMLElement | null =>
 
 export function ItemsSection({
   heading,
+  headingLevel = 3,
   items,
   onChange,
   max,
@@ -76,9 +78,12 @@ export function ItemsSection({
     onChange(() => next);
   };
 
+  const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return (
     <section className="flex flex-col gap-3" aria-label={heading}>
-      <h3 className="m-0 text-[length:var(--text-base)] font-semibold text-fg">{heading}</h3>
+      <Heading className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
+        {heading}
+      </Heading>
       {items.length === 0 ? (
         <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">{emptyText}</p>
       ) : (

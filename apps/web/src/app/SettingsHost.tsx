@@ -69,7 +69,12 @@ export function SettingsHost({ sectionSlug }: SettingsHostProps) {
         <div className="flex flex-col">
           <PageHeader
             sticky
-            backLink={{ to: '/settings', label: 'Settings', showLabel: true }}
+            backLink={{
+              to: '/settings',
+              label: 'Settings',
+              ariaLabel: 'Back to Settings',
+              showLabel: true,
+            }}
             title={matched.title}
           />
           <div className="max-w-[680px] p-4">
@@ -115,7 +120,17 @@ export function SettingsHost({ sectionSlug }: SettingsHostProps) {
   if (sections.length === 0) {
     return (
       <div className="flex flex-col">
-        <PageHeader sticky title="Settings" />
+        <PageHeader
+          sticky
+          title="Settings"
+          backLink={{
+            to: '/more',
+            label: 'More',
+            ariaLabel: 'Back to More',
+            showLabel: true,
+            hideOnDesktop: true,
+          }}
+        />
       </div>
     );
   }
@@ -125,7 +140,17 @@ export function SettingsHost({ sectionSlug }: SettingsHostProps) {
   if (!isDesktop || !firstSection) {
     return (
       <div className="flex flex-col">
-        <PageHeader sticky title="Settings" />
+        <PageHeader
+          sticky
+          title="Settings"
+          backLink={{
+            to: '/more',
+            label: 'More',
+            ariaLabel: 'Back to More',
+            showLabel: true,
+            hideOnDesktop: true,
+          }}
+        />
         <div className="p-4">
           <SettingsSectionNav sections={sections} />
         </div>

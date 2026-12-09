@@ -13,15 +13,14 @@ import { isReadOnlyRecord, useSettings, type PutInput } from '@/db';
 import { formatEnergy } from '@/lib/format';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
-import { LoadingSkeleton } from '@/ui/Feedback';
 import { pushToast } from '@/ui/Toast';
 import { readDecimal } from '../../numbers';
 import { safeReturnTo, RETURN_TO_MAX } from '../../returnTo';
 import { useCurrentDay } from '../../useCurrentDay';
 import { LIBRARY_COPY } from '../copy';
 import { archiveItem, saveFoodFixingEntry, saveItem, unarchiveItem } from '../data';
-import { EditorShell, NotFoundPanel } from '../EditorShell';
-import { libraryHref } from '../href';
+import { EditorLoading, EditorShell, NotFoundPanel, type EditorHeaderConfig } from '../EditorShell';
+import { backLinkForReturnTo, libraryHref } from '../href';
 import { fitsRecord } from '../size';
 import { useLibraryRecord, useLibraryRecords } from '../useLibrary';
 import type { FoodsSearch } from '../search';
@@ -49,36 +48,49 @@ const PROBE_ID = '00000000-0000-4000-8000-000000000000';
 export interface FoodEditorProps {
   readonly id: string;
   readonly search: FoodsSearch;
+  readonly header?: EditorHeaderConfig;
   /** Leaves the editor: to `to` (a safe in-app path) or back to the list. */
   readonly onClose: (to?: string) => void;
 }
 
+const DEFAULT_FOOD_HEADER: EditorHeaderConfig = {
+  headingLevel: 1,
+  backHref: '/food/library/foods',
+  backLabel: LIBRARY_COPY.backLabel.foods,
+  backAriaLabel: LIBRARY_COPY.backAria.foods,
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-export function FoodEditor({ id, search, onClose }: FoodEditorProps) {
+export function FoodEditor({ id, search, header = DEFAULT_FOOD_HEADER, onClose }: FoodEditorProps) {
   const isNew = id === 'new';
   const stored = useLibraryRecord('customFoods', isNew ? null : id);
   if (!isNew && stored === undefined) {
-    return (
-      <div className="px-4 lg:px-0">
-        <LoadingSkeleton lines={6} />
-      </div>
-    );
+    return <EditorLoading {...header} />;
   }
   if (!isNew && stored === null) {
-    return <NotFoundPanel onBack={onClose} />;
+    return <NotFoundPanel {...header} onBack={onClose} />;
   }
-  return <FoodForm stored={isNew ? null : (stored ?? null)} search={search} onClose={onClose} />;
+  return (
+    <FoodForm
+      stored={isNew ? null : (stored ?? null)}
+      search={search}
+      header={header}
+      onClose={onClose}
+    />
+  );
 }
 
 function FoodForm({
   stored,
   search,
+  header,
   onClose,
 }: {
   readonly stored: CustomFood | null;
   readonly search: FoodsSearch;
+  readonly header: EditorHeaderConfig;
   readonly onClose: (to?: string) => void;
 }) {
   const settings = useSettings();
@@ -218,12 +230,20 @@ function FoodForm({
     onClose(stored ? undefined : (returnTo ?? undefined));
   };
 
-  const title = stored ? LIBRARY_COPY.foodEdit : LIBRARY_COPY.foodNew;
+  const title = stored ? stored.name : LIBRARY_COPY.foodNew;
+  const returnBack = !stored && returnTo ? backLinkForReturnTo(returnTo) : null;
+  const backHref = returnBack && returnTo ? returnTo : header.backHref;
+  const backLabel = returnBack ? returnBack.label : header.backLabel;
+  const backAriaLabel = returnBack ? returnBack.ariaLabel : header.backAriaLabel;
   const kj = energyUnit === 'kj';
   const tooLarge = result.fields !== null && !fits;
 
   return (
     <EditorShell
+      {...header}
+      backHref={backHref}
+      backLabel={backLabel}
+      backAriaLabel={backAriaLabel}
       title={title}
       formId={FORM_ID}
       isSaveDisabled={saving || readOnly || tooLarge}

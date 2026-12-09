@@ -3,41 +3,41 @@
  * PRD PL-5, AC-5, WB-6). Works 100% offline.
  */
 import { Link } from '@tanstack/react-router';
-import { ChevronLeft, FileText, Stethoscope } from 'lucide-react';
+import { FileText, Stethoscope } from 'lucide-react';
 import { Banner } from '@/ui/Banner';
 import { BrandMark } from '@/ui/BrandMark';
 import { Card, ListGroup, ListRowContent } from '@/ui/Card';
+import { PageHeader } from '@/ui/PageHeader';
 import { APP_VERSION, BUILD_HASH } from '../buildInfo';
 import { SETTINGS_COPY } from '../copy';
 
 export function AboutPage() {
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-3 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <Link
-          to="/more"
-          aria-label="Back to More"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-md)] text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg lg:hidden"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-        </Link>
-        <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-          About Castiron
-        </h1>
-      </header>
+      <PageHeader
+        sticky
+        title="About Castiron"
+        backLink={{
+          to: '/more',
+          label: 'More',
+          ariaLabel: 'Back to More',
+          showLabel: true,
+          hideOnDesktop: true,
+        }}
+      />
 
-      <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5 p-4 lg:p-6">
+      <div className="mx-auto flex w-full max-w-[720px] min-w-0 flex-col gap-5 p-4 lg:p-6">
         <Card>
-          <div className="flex items-start gap-4">
+          <div className="flex min-w-0 flex-wrap items-start gap-4">
             <BrandMark className="h-12 w-12 shrink-0 rounded-[12px]" />
-            <div className="flex min-w-0 flex-col gap-1">
-              <h2 className="m-0 text-[length:var(--text-xl)] font-bold tracking-tight text-fg">
+            <div className="flex min-w-[min(100%,11rem)] flex-1 flex-col gap-1">
+              <h2 className="m-0 text-[length:var(--text-xl)] font-bold tracking-tight text-fg [overflow-wrap:anywhere]">
                 Castiron v{APP_VERSION}
               </h2>
-              <p className="m-0 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] text-fg-muted">
+              <p className="m-0 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] text-fg-muted [overflow-wrap:anywhere]">
                 Build {BUILD_HASH}
               </p>
-              <p className="m-0 pt-1 text-[length:var(--text-base)] leading-relaxed text-fg-muted">
+              <p className="m-0 pt-1 text-[length:var(--text-base)] leading-relaxed text-fg-muted [overflow-wrap:anywhere]">
                 Free, private, offline-first strength training and nutrition.
               </p>
             </div>
@@ -45,7 +45,7 @@ export function AboutPage() {
         </Card>
 
         <Card title="Privacy promise">
-          <div className="flex flex-col gap-2.5 text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
+          <div className="flex min-w-0 flex-col gap-2.5 text-[length:var(--text-sm)] leading-relaxed text-fg-muted [overflow-wrap:anywhere]">
             <p className="m-0">
               <strong className="font-semibold text-fg">What the sync server can see:</strong> your
               username, how many encrypted records you store, their sizes, and when your devices
@@ -72,8 +72,10 @@ export function AboutPage() {
         </Banner>
 
         <Card title={SETTINGS_COPY.aboutLicenseTitle}>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
-            <p className="m-0 text-fg">{SETTINGS_COPY.aboutCastironLicense}</p>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
+            <p className="m-0 min-w-0 text-fg [overflow-wrap:anywhere]">
+              {SETTINGS_COPY.aboutCastironLicense}
+            </p>
             <a
               href={SETTINGS_COPY.aboutReadLicenseHref}
               target="_blank"

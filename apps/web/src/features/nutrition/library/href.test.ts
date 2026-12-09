@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { libraryHref } from './href';
+import { backLinkForReturnTo, libraryHref } from './href';
 
 describe('libraryHref', () => {
   it('is the bare tab path with no params', () => {
@@ -37,5 +37,49 @@ describe('libraryHref', () => {
         ?.split('&')
         .map((part) => part.split('=')[0]),
     ).toEqual(['q', 'archived', 'name', 'barcode', 'fixEntryId', 'returnTo']);
+  });
+});
+
+describe('backLinkForReturnTo', () => {
+  it('labels Add food, Scanner, Ask AI, and Food diary return targets', () => {
+    expect(backLinkForReturnTo('/food/2026-12-06/add?meal=breakfast')).toEqual({
+      label: 'Add food',
+      ariaLabel: 'Back to Add food',
+    });
+    expect(backLinkForReturnTo('/food/2026-12-06/scan?section=lunch')).toEqual({
+      label: 'Scanner',
+      ariaLabel: 'Back to Scanner',
+    });
+    expect(backLinkForReturnTo('/food/2026-12-06/ask-ai')).toEqual({
+      label: 'Ask AI',
+      ariaLabel: 'Back to Ask AI',
+    });
+    expect(backLinkForReturnTo('/food/2026-12-06')).toEqual({
+      label: 'Food diary',
+      ariaLabel: 'Back to Food diary',
+    });
+    expect(backLinkForReturnTo('/food')).toEqual({
+      label: 'Food diary',
+      ariaLabel: 'Back to Food diary',
+    });
+  });
+
+  it('labels food-library section return targets and falls back cleanly for other paths', () => {
+    expect(backLinkForReturnTo('/food/library/foods?q=oats')).toEqual({
+      label: 'Custom foods',
+      ariaLabel: 'Back to Custom foods',
+    });
+    expect(backLinkForReturnTo('/food/library/recipes')).toEqual({
+      label: 'Recipes',
+      ariaLabel: 'Back to Recipes',
+    });
+    expect(backLinkForReturnTo('/food/library/meals/')).toEqual({
+      label: 'Saved meals',
+      ariaLabel: 'Back to Saved meals',
+    });
+    expect(backLinkForReturnTo('/food/custom-flow?x=1#top')).toEqual({
+      label: 'Back',
+      ariaLabel: 'Back to previous page',
+    });
   });
 });

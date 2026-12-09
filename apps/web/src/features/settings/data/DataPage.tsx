@@ -3,9 +3,8 @@
  * `B8.md` deliverable 8, PRD DP-1, DP-2, DP-3). Works 100% offline with zero account.
  */
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
-import { Link } from '@tanstack/react-router';
 import type { ExerciseId } from '@castiron/core/schema';
-import { ChevronLeft, Copy, Download, FileSpreadsheet, Image, Upload } from 'lucide-react';
+import { Copy, Download, FileSpreadsheet, Image, Upload } from 'lucide-react';
 import {
   exportCsv,
   exportData,
@@ -18,6 +17,7 @@ import { formatNumber } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
+import { PageHeader } from '@/ui/PageHeader';
 import { ComboBox } from '@/ui/Select';
 import { pushToast } from '@/ui/Toast';
 import { APP_VERSION } from '../buildInfo';
@@ -395,18 +395,17 @@ export function DataPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-3 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <Link
-          to="/more"
-          aria-label="Back to More"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-md)] text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg lg:hidden"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-        </Link>
-        <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-          Export &amp; Import
-        </h1>
-      </header>
+      <PageHeader
+        sticky
+        title="Export & Import"
+        backLink={{
+          to: '/more',
+          label: 'More',
+          ariaLabel: 'Back to More',
+          showLabel: true,
+          hideOnDesktop: true,
+        }}
+      />
 
       <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-5 p-4 lg:p-6">
         <Banner variant="info">
