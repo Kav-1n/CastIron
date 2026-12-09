@@ -62,7 +62,8 @@ export function useActiveWorkoutStartGuard(
     return true;
   };
 
-  const workoutName = activeWorkout?.name ?? '';
+  // A blank name falls back to "Workout", as on the other training screens (Q3F-3b review m-2).
+  const workoutName = activeWorkout?.name.trim() || 'Workout';
   const dialog =
     activeWorkout != null ? (
       <AlertDialog

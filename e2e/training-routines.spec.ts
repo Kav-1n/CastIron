@@ -309,6 +309,84 @@ test.describe('Routine editor and Start (Q3F-3b)', () => {
     }
   });
 
+  test('[Q3F-3b M-1] collapsed set rows wrap inside their button at 390 and 320 px with 200% text', async ({
+    page,
+  }) => {
+    test.slow();
+    await seedRecords(page, TWO_ROUTINES);
+    const setRows = page.getByRole('button', { name: /^Set \d+\s?,/ });
+    for (const { width, fontSize } of [
+      { width: 390, fontSize: '100%' },
+      { width: 390, fontSize: '200%' },
+      { width: 320, fontSize: '200%' },
+    ]) {
+      const where = `${String(width)} px, ${fontSize} text`;
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/train/routines/${PUSH_ID}`);
+      await waitForCatalogReady(page);
+      await page.waitForLoadState('networkidle');
+      await expect(page.getByRole('heading', { level: 1, name: 'Push day' })).toBeVisible();
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size;
+      }, fontSize);
+      // The rows stay collapsed: this is the compact summary, not the open fields.
+      await expect(setRows).toHaveCount(2);
+      await expect(page.getByRole('button', { name: /^Set \d+\s?,/, expanded: true })).toHaveCount(
+        0,
+      );
+
+      for (const [idx, row] of (await setRows.all()).entries()) {
+        await expect(row, where).toHaveAttribute('aria-expanded', 'false');
+        await expect(row, where).toContainText('8–12 reps');
+        const removeSet = page.getByRole('button', {
+          name: new RegExp(`^Remove set ${String(idx + 1)} from `),
+        });
+        const remove = await boxOf(removeSet);
+        const geometry = await row.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          // The summary's parts are the nowrap spans of the button's last child.
+          const parts = Array.from(button.lastElementChild?.children ?? []).map((part) => {
+            const r = part.getBoundingClientRect();
+            const lineHeight = parseFloat(getComputedStyle(part).lineHeight);
+            return {
+              text: part.textContent,
+              left: r.left,
+              right: r.right,
+              top: r.top,
+              bottom: r.bottom,
+              lines: Math.round(r.height / lineHeight),
+            };
+          });
+          return {
+            button: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
+            height: box.height,
+            parts,
+          };
+        });
+        expect(geometry.parts.length, where).toBeGreaterThanOrEqual(2);
+        for (const part of geometry.parts) {
+          const what = `"${part.text}" at ${where}`;
+          // Every part of the summary stays inside its button…
+          expect(part.left, what).toBeGreaterThanOrEqual(geometry.button.left - 1);
+          expect(part.right, what).toBeLessThanOrEqual(geometry.button.right + 1);
+          expect(part.top, what).toBeGreaterThanOrEqual(geometry.button.top - 1);
+          expect(part.bottom, what).toBeLessThanOrEqual(geometry.button.bottom + 1);
+          // …and whole, on one line ("8–12 reps", "RIR 2"); a separator never starts a line.
+          expect(part.lines, what).toBe(1);
+          expect(part.text, what).not.toMatch(/^\s*·/);
+        }
+        // The button never runs under Remove set, and keeps a 44 px target.
+        expect(geometry.button.right, where).toBeLessThanOrEqual(remove.x + 1);
+        expect(geometry.height, where).toBeGreaterThanOrEqual(44);
+        expect(remove.x + remove.width, where).toBeLessThanOrEqual(width);
+      }
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, `page overflow at ${where}`).toBeLessThanOrEqual(1);
+    }
+  });
+
   test('[Q3-3-8] details, exercises, then the preview; preview pane from 1024 px; compact set rows; full-width slot name', async ({
     page,
   }) => {
