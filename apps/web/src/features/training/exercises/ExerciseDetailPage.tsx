@@ -34,7 +34,9 @@ export function ExerciseDetailPage() {
 
   return (
     <div className="flex flex-col">
-      {/* Shared header with an icon-only back link: the title wraps beside it instead of being overlapped at 200 % text (review 7c). */}
+      {/* Shared header with the one back-link style (NAV-B): chevron plus the parent's name, which truncates at 200 %
+          text while the title wraps beside or under it (review 7c). Opened from another page (the logger, Progress),
+          the back link names that page and goes back to it. */}
       <PageHeader
         sticky
         title={
@@ -48,6 +50,7 @@ export function ExerciseDetailPage() {
           to: '/train/exercises',
           label: EXERCISE_LIBRARY_COPY.backToLibraryLabel,
           ariaLabel: EXERCISE_LIBRARY_COPY.backToLibraryAria,
+          showLabel: true,
         }}
       />
 

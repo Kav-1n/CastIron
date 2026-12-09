@@ -5,8 +5,8 @@
  * Unknown, deleted, or `discarded` workout IDs render an accessible not-found state.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { Check, ChevronLeft, Clock, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { Check, ChevronLeft, Clock, Minimize2, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import {
   NOTE_MAX,
   WORKOUT_EXERCISES_MAX,
@@ -35,6 +35,7 @@ import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { AlertDialog, Sheet } from '@/ui/Dialog';
+import { safeBackHref, useBackTarget, useNavPrevious } from '@/ui/PageHeader';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { SplitPane } from '@/ui/SplitPane';
 import { TextAreaField, TextField } from '@/ui/TextField';
@@ -224,6 +225,21 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
     (workout != null && finishingWorkoutId === workout.id && !snapshotIsThisWorkout);
   const isActive = workout?.status === 'active' || keepActiveLayout;
   const readOnly = workout != null && isReadOnlyRecord('workouts', workout);
+
+  // Back (NAV-B P3/P7): the previous in-app page when there is one. Without it, an active workout minimizes to Train
+  // and a past workout goes to History, with the filters it was opened from (`from`, validated as a History path).
+  const rawSearch: unknown = useSearch({ strict: false });
+  const historyFrom = safeBackHref(
+    typeof rawSearch === 'object' && rawSearch !== null
+      ? (rawSearch as { readonly from?: unknown }).from
+      : undefined,
+    '/train/history',
+  );
+  const historyFallback = historyFrom ?? '/train/history';
+  const backTarget = useBackTarget(
+    isActive ? { to: '/train', label: 'Train' } : { to: historyFallback, label: 'History' },
+  );
+  const { previous: navPrevious, back: navBack } = useNavPrevious();
   const wakeLockHeld = useWorkoutWakeLock(isActive && settings.training.wakeLock);
   const currentDay = useCurrentDay();
 
@@ -270,6 +286,16 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   // The docked pad's measured height (0 while closed): reserved under the set list (Q3-3-2).
   const [keypadHeight, setKeypadHeight] = useState(0);
   const headerRef = useRef<HTMLElement | null>(null);
+  // The shell makes the tab bar inert while the pad is open, so a tap at the pad's edge never switches tabs and Tab
+  // never leaves the pad for the tab bar (NAV-B P7).
+  const numpadOpen = keypad !== null;
+  useEffect(() => {
+    if (!numpadOpen) return undefined;
+    document.documentElement.dataset.numpadOpen = 'true';
+    return () => {
+      delete document.documentElement.dataset.numpadOpen;
+    };
+  }, [numpadOpen]);
 
   // Finish summary, discard, delete, repeat/routine, and times dialogs.
   const repeatGuardId = useId();
@@ -812,7 +838,10 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
           },
         },
       });
-      void navigate({ to: '/train/history' });
+      // Back where the workout was opened from (History keeps its filters and scroll); a deep link replaces this
+      // entry with History, so Forward never lands on the deleted workout.
+      if (navPrevious) navBack();
+      else void navigate({ href: historyFallback, replace: true });
     } catch (err) {
       handleWriteError(err);
     }
@@ -1571,13 +1600,24 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
       >
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <div className="flex min-w-0 flex-[1_1_7.5rem] items-center gap-1">
-            <Link
-              to={isActive ? '/train' : '/train/history'}
-              aria-label={isActive ? 'Back to Train' : 'Back to History'}
-              className="-ml-2 inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-fg-muted no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover hover:text-fg"
+            {/* An active workout minimizes into the floating bar and goes back to where it was opened from; a past
+                workout goes back. The origin's name is visible, so the control says where it goes (NAV-B P7). */}
+            <a
+              href={backTarget.href}
+              onClick={backTarget.onClick}
+              aria-label={
+                isActive ? `Minimize workout, back to ${backTarget.label}` : backTarget.ariaLabel
+              }
+              data-back-source={backTarget.fromStack ? 'stack' : 'fallback'}
+              className="-ml-1 inline-flex min-h-[44px] min-w-[44px] max-w-[min(14rem,55vw)] shrink-0 items-center justify-center gap-1 rounded-[var(--radius-sm)] px-1.5 text-[length:var(--text-sm)] font-medium text-fg-muted no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover hover:text-fg"
             >
-              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-            </Link>
+              {isActive ? (
+                <Minimize2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+              ) : (
+                <ChevronLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
+              )}
+              <span className="min-w-0 truncate">{backTarget.label}</span>
+            </a>
 
             <div className="flex min-w-0 flex-1 flex-col">
               <h1 className="sr-only">{workout.name || 'Workout'}</h1>

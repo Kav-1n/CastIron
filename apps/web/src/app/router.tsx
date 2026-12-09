@@ -16,6 +16,7 @@ import { retryableLazy } from '@/lib/quietLazy';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { consumeTodayNoticeHints } from './boot';
 import { CardErrorBoundary } from './ErrorBoundary';
+import { attachNavStack } from './navStack';
 import { appRegistry, useAppRegistry, type AppRegistry } from './registry';
 import {
   guardLazyRouteComponent,
@@ -177,7 +178,7 @@ const routeTree = buildRouteTree(appRegistry);
 
 export function createAppRouter(history?: RouterHistory, registry: AppRegistry = appRegistry) {
   const tree = registry === appRegistry ? routeTree : buildRouteTree(registry);
-  return createRouter({
+  const appRouter = createRouter({
     routeTree: tree,
     defaultPreload: 'intent',
     defaultErrorComponent: RouteErrorScreen,
@@ -187,6 +188,10 @@ export function createAppRouter(history?: RouterHistory, registry: AppRegistry =
     defaultPendingMinMs: 200,
     ...(history ? { history } : {}),
   });
+  // Before RouterProvider mounts, so the stack hears every history notification before the router loads the next
+  // page (NAV-B P3). Only the browser router keeps it in sessionStorage.
+  attachNavStack(appRouter, { persist: history === undefined });
+  return appRouter;
 }
 
 export const router = createAppRouter();

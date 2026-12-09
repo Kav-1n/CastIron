@@ -6,10 +6,11 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useSyncExternalStore,
   type MouseEvent,
   type ReactNode,
 } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
+import { Link, Outlet, useLocation, useNavigate, useRouter } from '@tanstack/react-router';
 import {
   Activity,
   BookOpen,
@@ -32,10 +33,12 @@ import { quietChunk } from '@/lib/quietLazy';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import { BrandMark } from '@/ui/BrandMark';
 import { Button } from '@/ui/Button';
+import { NavBackContext, useNavPrevious } from '@/ui/PageHeader';
 import { ToastRegion, dismissToast, pushToast } from '@/ui/Toast';
 import { CommandProvider, isMacPlatform, useCommandsOverlay } from './commands';
 import { ErrorBoundary } from './ErrorBoundary';
 import { isMoreTabPath } from './morePaths';
+import { navStackFor, type NavStack } from './navStack';
 import { applyUpdate, setUpdateDeferred, useUpdateAvailable } from './pwa';
 import { useAppRegistry } from './registry';
 import type { SidebarSyncBadgeProps } from './SidebarSyncBadge';
@@ -215,6 +218,56 @@ function isPathActive(pathname: string, target: string): boolean {
   return pathname.startsWith(`${target}/`);
 }
 
+/**
+ * The tab or sidebar item a page sits under because of where it was opened from (NAV-B P6), or null for the fixed
+ * mapping. On the phone, Check-in opened from Today sits under Today and Targets opened from Progress under Progress
+ * (both sit under More otherwise). The desktop sidebar has its own Targets item, so only Check-in moves there.
+ */
+export function originTab(
+  pathname: string,
+  previousPathname: string | null,
+  surface: 'phone' | 'desktop',
+): string | null {
+  if (previousPathname === null) return null;
+  if (
+    isPathActive(pathname, '/check-in') &&
+    (previousPathname === '/today' || previousPathname === '/')
+  ) {
+    return '/today';
+  }
+  if (
+    surface === 'phone' &&
+    isPathActive(pathname, '/targets') &&
+    isPathActive(previousPathname, '/progress')
+  ) {
+    return '/progress';
+  }
+  return null;
+}
+
+const NUMPAD_FLAG = 'numpadOpen';
+
+function subscribeNumpadFlag(listener: () => void): () => void {
+  if (typeof MutationObserver === 'undefined') return () => undefined;
+  const observer = new MutationObserver(listener);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-numpad-open'],
+  });
+  return () => {
+    observer.disconnect();
+  };
+}
+
+/** True while the workout number pad is open (the logger sets `data-numpad-open` on `<html>`). */
+function useNumpadOpen(): boolean {
+  return useSyncExternalStore(
+    subscribeNumpadFlag,
+    () => document.documentElement.dataset[NUMPAD_FLAG] === 'true',
+    () => false,
+  );
+}
+
 function shouldHideChrome(pathname: string): boolean {
   return (
     pathname === '/welcome' ||
@@ -316,8 +369,15 @@ export function NotFound() {
   );
 }
 
-function DesktopSidebar({ pathname }: { readonly pathname: string }) {
+function DesktopSidebar({
+  pathname,
+  previousPathname,
+}: {
+  readonly pathname: string;
+  readonly previousPathname: string | null;
+}) {
   const { openPalette, openShortcuts } = useCommandsOverlay();
+  const origin = originTab(pathname, previousPathname, 'desktop');
   const isMac = isMacPlatform();
   const isDesktop = useIsDesktop();
 
@@ -357,7 +417,7 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
         <nav aria-label="Primary navigation" className="flex flex-col gap-1">
           {SIDEBAR_PRIMARY.map((item) => {
             const Icon = item.icon;
-            const active = isPathActive(pathname, item.to);
+            const active = origin === null ? isPathActive(pathname, item.to) : item.to === origin;
             return (
               <ShellLink
                 key={item.to}
@@ -447,20 +507,34 @@ function DesktopSidebar({ pathname }: { readonly pathname: string }) {
   );
 }
 
-function MobileTabBar({ pathname }: { readonly pathname: string }) {
+function MobileTabBar({
+  pathname,
+  previousPathname,
+}: {
+  readonly pathname: string;
+  readonly previousPathname: string | null;
+}) {
   const registry = useAppRegistry();
+  const origin = originTab(pathname, previousPathname, 'phone');
+  // While the workout number pad is open the tab bar sits under it: inert, so it is neither focusable nor tappable
+  // through the pad's edges (NAV-B P7).
+  const numpadOpen = useNumpadOpen();
 
   return (
     <nav
       aria-label="Bottom navigation"
+      inert={numpadOpen}
+      data-inert={numpadOpen ? 'true' : undefined}
       className="fixed right-0 bottom-0 left-0 z-[var(--z-nav)] flex min-h-[calc(var(--tabbar-h)+var(--safe-bottom))] overflow-x-auto border-t border-line bg-surface-raised pr-[var(--safe-right)] pb-[var(--safe-bottom)] pl-[var(--safe-left)] lg:hidden"
     >
       {MOBILE_TABS.map((item) => {
         const Icon = item.icon;
         const active =
-          item.to === '/more'
-            ? isMoreTabPath(pathname, registry.moreLinks)
-            : isPathActive(pathname, item.to);
+          origin !== null
+            ? item.to === origin
+            : item.to === '/more'
+              ? isMoreTabPath(pathname, registry.moreLinks)
+              : isPathActive(pathname, item.to);
         return (
           <ShellLink
             key={item.to}
@@ -482,8 +556,16 @@ function MobileTabBar({ pathname }: { readonly pathname: string }) {
   );
 }
 
-function ShellFrame() {
+function ShellFrame({ stack }: { readonly stack: NavStack }) {
   const location = useLocation();
+  const { previous } = useNavPrevious();
+  const previousPathname = previous?.pathname ?? null;
+  const entryKey = useSyncExternalStore(
+    stack.subscribe,
+    () => stack.getSnapshot().key,
+    () => stack.getSnapshot().key,
+  );
+  const lastPathnameRef = useRef(location.pathname);
   const registry = useAppRegistry();
   const updateAvailable = useUpdateAvailable();
   const mainRef = useRef<HTMLElement | null>(null);
@@ -530,16 +612,22 @@ function ShellFrame() {
     };
   }, []);
 
-  // Update document title and move focus to main landmark on route navigation.
+  // Update the document title; on a forward navigation to another page move focus to the main landmark and scroll to
+  // the top. Back and Forward onto a kept entry leave both to the navigation stack, which puts the scroll position
+  // and the focused element back once the page's data is drawn (NAV-B P3 b).
   useEffect(() => {
     document.title = routeDocumentTitle(pathname);
     if (initialMountRef.current) {
       initialMountRef.current = false;
       return;
     }
+    const pathChanged = lastPathnameRef.current !== pathname;
+    lastPathnameRef.current = pathname;
+    if (stack.pendingRestore()?.key === entryKey) return;
+    if (!pathChanged) return;
     mainRef.current?.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [pathname]);
+  }, [pathname, entryKey, stack]);
 
   const bannerSlots = registry.shellSlots.filter((slot) => slot.area === 'banner');
   const floatingSlots = registry.shellSlots.filter((slot) => slot.area === 'floating');
@@ -572,7 +660,9 @@ function ShellFrame() {
       </a>
 
       <div className="mx-auto flex min-h-dvh max-w-[var(--shell-max-w)]">
-        {!hideChrome ? <DesktopSidebar pathname={pathname} /> : null}
+        {!hideChrome ? (
+          <DesktopSidebar pathname={pathname} previousPathname={previousPathname} />
+        ) : null}
 
         <div className="flex min-w-0 flex-1 flex-col">
           {bannerSlots.length > 0 ? (
@@ -614,7 +704,9 @@ function ShellFrame() {
         </aside>
       ) : null}
 
-      {!hideChrome ? <MobileTabBar pathname={pathname} /> : null}
+      {!hideChrome ? (
+        <MobileTabBar pathname={pathname} previousPathname={previousPathname} />
+      ) : null}
 
       {shouldMountDeferralHost ? (
         <InertBoundary
@@ -649,12 +741,15 @@ function ShellFrame() {
 export function Shell() {
   const location = useLocation();
   const navigate = useNavigate();
+  const stack = navStackFor(useRouter());
 
   const handleNavigate = (to: string) => navigate({ href: to });
 
   return (
-    <CommandProvider pathname={location.pathname} navigate={handleNavigate}>
-      <ShellFrame />
-    </CommandProvider>
+    <NavBackContext.Provider value={stack}>
+      <CommandProvider pathname={location.pathname} navigate={handleNavigate}>
+        <ShellFrame stack={stack} />
+      </CommandProvider>
+    </NavBackContext.Provider>
   );
 }
