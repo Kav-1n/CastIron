@@ -6,8 +6,8 @@ import {
   createRouter,
   lazyRouteComponent,
   redirect,
-  useLocation,
   useNavigate,
+  useParams,
   type AnyRoute,
   type RouterHistory,
 } from '@tanstack/react-router';
@@ -78,17 +78,21 @@ function SettingsIndexRouteComponent() {
 }
 
 function SettingsSectionRouteComponent() {
-  const { pathname } = useLocation();
-  const raw = pathname.startsWith('/settings/') ? pathname.slice('/settings/'.length) : '';
-  const firstSegment = raw.split('/')[0] ?? '';
-  let slug: string | undefined;
-  if (firstSegment) {
-    try {
-      slug = decodeURIComponent(firstSegment);
-    } catch {
-      slug = firstSegment;
-    }
-  }
+  // Read the matched route's `$section` param rather than `useLocation().pathname`: while TanStack
+  // Router loads the next lazy route, `location.pathname` has already changed, so slicing the URL
+  // here dropped `sectionSlug` and briefly flashed the `/settings` index (`<h1>Settings</h1>`) over
+  // `<NotFound />` (batch-15b `axe.spec.ts:286`).
+  const rawParams: unknown = useParams({ strict: false });
+  const rawSection =
+    typeof rawParams === 'object' &&
+    rawParams !== null &&
+    'section' in rawParams &&
+    typeof rawParams.section === 'string'
+      ? rawParams.section
+      : undefined;
+  // The router has already percent-decoded the param once. Decoding it again would open the General section at
+  // `/settings/%2567eneral` instead of showing `<NotFound />`.
+  const slug = rawSection;
   return (
     <Suspense fallback={<SettingsHostFallback />}>
       <LazySettingsHost {...(slug !== undefined ? { sectionSlug: slug } : {})} />
