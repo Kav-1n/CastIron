@@ -1924,3 +1924,16 @@ Newest last. One entry per milestone: what changed, where, and verification.
   steps as a question at 22:11 (`msg_5f662f4190ea`: commit `b582e9b`, `docs/deploy-cloudflare.md` section 1 and the
   section 4 "Preview" checks on his Windows laptop, his OK and his choice on Access); Elilarasi put it on his item 1.
 - **Disk:** 17,193 MB free at 22:22.
+
+## 2026-12-09 03:55 UTC — Phase 4 paused for the VM shutdown
+- Kavin asked at 03:45 (`msg_a54ebc1f7dd0`, through Elilarasi) that all work be committed, pushed and paused because he
+  is shutting the server VM down. All nine running workers committed on their own task branches and pushed (plain
+  pushes, no merges). The resume list, with every branch tip and first step, is at the top of `docs/STATUS.md`.
+- Since 2026-12-08 22:22: WIN-1 fixed the Windows checkout (a file-name case clash and the USDA hash) at `42f749b`; the
+  private preview runs `42f749b` since 01:53 (approved at 22:39, behind Access); the Q3 audits found 117 issues (21 P1);
+  the fix rounds Q3F-1, -3a, -3b and -3c passed review, and Q3F-1k, -1s, -2, -3d and -4 are in fix rounds or
+  re-checks; Q4 is near its end.
+- Kavin's feedback (01:57-02:36) became LG-1 (stepper overlap), MM-1 (muscle map colours), NAV-1 (navigation
+  proposals) and the Ask AI part of Q3F-2. He answered the picture questions at 03:45; his answers are in the resume
+  list.
+- Disk: 15 GB free at the pause.
