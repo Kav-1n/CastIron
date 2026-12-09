@@ -365,13 +365,17 @@ export class FoodSearchEngine {
   }
 
   private readonly pendingCatalogSyncs = new Set<Promise<void>>();
+  private readonly catalogSyncByRun = new WeakMap<Promise<void>, Promise<void>>();
+  private catalogSyncStarted = 0;
+  private catalogSyncApplied = 0;
 
   /**
    * Waits until every in-flight catalog refresh triggered on this engine (including `castiron-data` messages) has
    * settled, bounded by `timeoutMs` so a hung IndexedDB read (for example after an iOS background resume) falls back
    * to the current in-memory index instead of blocking queries for the life of the tab (K65 n-5, R2F minor-1).
-   * Evicts timed-out syncs so subsequent queries do not stall again; if a slow read finishes later its `apply` still
-   * updates the index. Never rejects.
+   * Evicts timed-out syncs so subsequent queries do not stall again; if a slow read finishes later without being
+   * superseded by a newer catalog sync its `apply` still updates the index, while older out-of-order reads are dropped
+   * (R2F2 nit-1). Never rejects.
    */
   async waitForCatalogSync(timeoutMs: number = CATALOG_SYNC_WAIT_MS): Promise<void> {
     if (this.pendingCatalogSyncs.size === 0) return;
@@ -398,12 +402,32 @@ export class FoodSearchEngine {
     }
   }
 
+  /**
+   * Bounds a catalog refresh promise returned by {@link refresh} for the exposed worker API: if the IndexedDB read
+   * hangs past `timeoutMs`, evicts its tracked sync entry and rejects so the main-thread client resolves `false`
+   * without setting `failed` and subsequent queries do not double-wait in `waitForCatalogSync` (R2F2 minor-1).
+   */
+  boundCatalogRefresh(run: Promise<void>, timeoutMs: number = CATALOG_SYNC_WAIT_MS): Promise<void> {
+    const settled = this.catalogSyncByRun.get(run);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        if (settled !== undefined) this.pendingCatalogSyncs.delete(settled);
+        reject(new Error('Catalog refresh timed out'));
+      }, timeoutMs);
+    });
+    return Promise.race([run, timeout]).finally(() => {
+      clearTimeout(timer);
+    });
+  }
+
   /** Re-reads only the tables named in a `castiron-data` message. Unknown tables are ignored. */
   refresh(tables: readonly string[]): Promise<void> {
     if (!this.initialized) return Promise.resolve();
     const run = this.runRefresh(tables);
     if (tables.includes('catalogFoods')) {
       const settled = run.catch(() => undefined);
+      this.catalogSyncByRun.set(run, settled);
       this.pendingCatalogSyncs.add(settled);
       void settled.finally(() => {
         this.pendingCatalogSyncs.delete(settled);
@@ -460,7 +484,11 @@ export class FoodSearchEngine {
   }
 
   private async syncCatalog(): Promise<void> {
+    const gen = (this.catalogSyncStarted += 1);
     const rows = await this.source.listCatalogFoods();
+    // Drop a late, older snapshot if a newer catalog sync already applied (R2F2 nit-1).
+    if (gen < this.catalogSyncApplied) return;
+    this.catalogSyncApplied = gen;
     this.apply('catalog', rows.map(catalogEntry));
   }
 
@@ -608,7 +636,10 @@ export function dbSearchSource(): SearchSource {
 export function createSearchApi(engine: FoodSearchEngine): SearchApi {
   return {
     init: () => engine.init(),
-    refresh: (tables) => engine.refresh(tables),
+    refresh: (tables) => {
+      const run = engine.refresh(tables);
+      return tables.includes('catalogFoods') ? engine.boundCatalogRefresh(run) : run;
+    },
     setUsage: (usage) => engine.setUsage(usage),
     search: async (query, options) => {
       await engine.waitForCatalogSync();

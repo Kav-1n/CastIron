@@ -28,6 +28,12 @@ export interface SearchConnection {
   readonly close?: () => void;
 }
 
+/**
+ * Max time `client.refresh()` waits for the worker's re-read before resolving `false` (matches `CATALOG_SYNC_WAIT_MS`
+ * in `apps/web/src/workers/search.worker.ts`; kept local because `features/` may import only types from `workers/`).
+ */
+export const REFRESH_WAIT_MS = 4_000;
+
 /** What `createSearchClient` needs to start a worker; tests pass a fake. */
 export type SearchApiFactory = () => SearchConnection;
 
@@ -85,6 +91,7 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
   // Refreshes that have been sent and not answered yet. A query waits for them: the worker re-reads a table
   // asynchronously, and a query that overtook the re-read would answer from the old index.
   const refreshing = new Set<Promise<void>>();
+  const refreshTimers = new Set<ReturnType<typeof setTimeout>>();
   // Per-connection disposal signal for the refresh wait (`refreshesDone()`) only: resolved in `dispose()` so calls
   // waiting on an in-flight refresh wake immediately instead of hanging on a terminated worker (K65 r-3, R2F nit-1).
   // Calls parked inside `ready()` or a remote RPC are not woken (`dispose()` is test-only).
@@ -171,20 +178,33 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
     },
     refresh(tables) {
       // `guarded` never rejects, so neither does the promise kept in the set. A re-read the worker rejects (a lost
-      // IndexedDB connection) is not a crash: the index in memory is fine, so it must not set the sticky `failed`,
-      // but it resolves `false` so callers (the catalog search gate) know to retry on the next search (K65 r-2).
-      // A dead worker still trips `current.failure` in the race inside `guarded` and resolves `false`.
-      const run = guarded(
-        (remote) =>
-          Promise.resolve(remote.refresh(tables)).then(
-            () => true,
-            () => false,
-          ),
-        false,
-      );
+      // IndexedDB connection) or that hangs past `REFRESH_WAIT_MS` (R2F2 minor-1) is not a crash: the index in memory
+      // is fine, so it must not set the sticky `failed`, and it resolves `false` so callers (the catalog search gate)
+      // revert their key and retry on the next search (K65 r-2). A dead worker still trips `current.failure` in the
+      // race inside `guarded` and resolves `false`.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const run = guarded((remote) => {
+        const work = Promise.resolve(remote.refresh(tables)).then(
+          () => true,
+          () => false,
+        );
+        const timeout = new Promise<false>((resolve) => {
+          const id = setTimeout(() => {
+            refreshTimers.delete(id);
+            resolve(false);
+          }, REFRESH_WAIT_MS);
+          timer = id;
+          refreshTimers.add(id);
+        });
+        return Promise.race([work, timeout]);
+      }, false);
       const settled = run.then(() => undefined);
       refreshing.add(settled);
       void settled.finally(() => {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+          refreshTimers.delete(timer);
+        }
         refreshing.delete(settled);
       });
       return run;
@@ -193,6 +213,8 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
       // A refresh sent to the worker that is being closed may never settle; clear the set for later connections
       // (K65 n-1) and wake calls parked in the refresh wait (`refreshesDone()`, K65 r-3, R2F nit-1). Calls already
       // inside `ready()` or a remote RPC are not woken (`dispose()` is test-only).
+      for (const timer of refreshTimers) clearTimeout(timer);
+      refreshTimers.clear();
       refreshing.clear();
       resetDisposed();
       connection?.close?.();

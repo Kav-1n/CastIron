@@ -32,6 +32,7 @@ const searchedUnderByClient = new WeakMap<SearchClient, string | null>();
 
 /** Builds a search gate from an already-read `CatalogStatusValue` so callers avoid a second `meta.catalog` live query. */
 export function useCatalogSearchGateFor(
+  // Widened so `catalog.resolved === false` stays legal under strict boolean-compare lint and accepts mocks without `resolved`.
   catalog: Omit<CatalogStatusValue, 'resolved'> & { readonly resolved?: boolean },
 ): CatalogSearchGate {
   // Unresolved (`resolved === false`) -> `undefined` ("no key yet").
