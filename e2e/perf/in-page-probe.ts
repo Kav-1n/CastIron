@@ -6,32 +6,36 @@ import type { Page } from '@playwright/test';
  * `start(condition)` installs capture-phase `pointerdown`/`click` listeners to record
  * `event.timeStamp` and starts a per-frame `requestAnimationFrame` loop inside the page.
  * Once the input event arrives and `condition` becomes true, the frame callback schedules a
- * `MessageChannel` macrotask so the timestamp is captured in the next event loop turn
- * immediately after the browser finishes style, layout, and paint for that frame (avoiding
- * `setTimeout(0)`'s 4 ms clamping and completely excluding Playwright's IPC/expect round-trips).
+ * `MessageChannel` macrotask so the timestamp marks the end of the frame's main-thread rendering
+ * work (style, layout, and paint steps of "update the rendering"), before off-thread compositing
+ * and presentation on screen (avoiding `setTimeout(0)`'s 4 ms clamping and excluding Playwright's
+ * IPC/expect round-trips).
  *
- * `finish()` waits for both the in-page paint sample (`inPageMs`) and the legacy 2nd-rAF
- * boundary (`legacyMs`, plus Chromium's Event Timing `PerformanceObserver` duration) so
- * callers can report the primary metric alongside the companion comparison metric.
+ * `finish()` waits up to `IN_PAGE_WAIT_MS` (outside the measured window) for the in-page sample
+ * and returns `inPageMs: null` if the predicate never matched — never silently falling back to the
+ * legacy 2nd-rAF boundary (`legacyMs`). Callers fail the test loudly when `inPageMs === null`.
  */
+
+const IN_PAGE_WAIT_MS = 1_000;
 
 export type ProbeCondition =
   | { readonly kind: 'set-checkbox'; readonly checked: boolean }
   | { readonly kind: 'added-toast' }
   | { readonly kind: 'tab-heading'; readonly target: 'train' | 'today' }
   | { readonly kind: 'add-food-panel' }
-  | { readonly kind: 'number-pad' }
-  | { readonly kind: 'selector-text'; readonly selector: string; readonly text: string };
+  | { readonly kind: 'number-pad' };
 
 export interface ProbeSample {
-  /** Primary reported latency (Chromium: Event Timing; WebKit: in-page rAF + MessageChannel). */
-  readonly reportedMs: number;
-  /** In-page latency from `event.timeStamp` to the post-rAF `MessageChannel` paint task. */
-  readonly inPageMs: number;
+  /** Primary reported latency (Chromium: Event Timing; WebKit: in-page, or null if unmatched). */
+  readonly reportedMs: number | null;
+  /** End of frame's main-thread rendering work (rAF + MessageChannel), or null if unmatched. */
+  readonly inPageMs: number | null;
   /** Legacy latency from `event.timeStamp` to the 2nd rAF after `finish()` is called. */
   readonly legacyMs: number;
   /** Chromium Event Timing max duration, or null when unavailable. */
   readonly eventTimingMs: number | null;
+  /** Predicate kind passed to `start()`, for failure diagnostics. */
+  readonly conditionKind: ProbeCondition['kind'];
 }
 
 export interface ProbeHandle {
@@ -42,8 +46,8 @@ export interface ProbeHandle {
 interface WindowProbeState {
   eventTs: number | null;
   maxEventDuration: number | null;
-  firstFrameMs: number | null;
   inPageMs: number | null;
+  conditionKind: ProbeCondition['kind'];
   inPageDone: Promise<void>;
   resolveInPage: () => void;
   rafId: number | null;
@@ -102,11 +106,6 @@ export function createTimingProbe(page: Page, browserName: string): ProbeHandle 
                 const el = document.querySelector('[role="group"][aria-label="Set value keypad"]');
                 return isVisibleRect(el);
               }
-              case 'selector-text': {
-                const el = document.querySelector(cond.selector);
-                if (!isVisibleRect(el)) return false;
-                return el.textContent.includes(cond.text);
-              }
             }
           };
 
@@ -118,8 +117,8 @@ export function createTimingProbe(page: Page, browserName: string): ProbeHandle 
           const state: WindowProbeState = {
             eventTs: null,
             maxEventDuration: null,
-            firstFrameMs: null,
             inPageMs: null,
+            conditionKind: cond.kind,
             inPageDone,
             resolveInPage,
             rafId: null,
@@ -160,7 +159,6 @@ export function createTimingProbe(page: Page, browserName: string): ProbeHandle 
           const checkFrame = () => {
             if (state.cancelled) return;
             if (state.eventTs !== null && isSatisfied()) {
-              state.firstFrameMs = Math.max(0, performance.now() - state.eventTs);
               const channel = new MessageChannel();
               channel.port1.onmessage = () => {
                 if (state.cancelled) return;
@@ -193,7 +191,7 @@ export function createTimingProbe(page: Page, browserName: string): ProbeHandle 
     },
     finish: async () => {
       return page.evaluate(
-        (useEventTiming) =>
+        ({ useEventTiming, waitMs }) =>
           new Promise<ProbeSample>((resolve) => {
             const w = window as unknown as { __q4Probe?: WindowProbeState };
             const probe = w.__q4Probe;
@@ -212,24 +210,26 @@ export function createTimingProbe(page: Page, browserName: string): ProbeHandle 
               ? Promise.race([
                   probe.inPageDone,
                   new Promise<void>((r) => {
-                    window.setTimeout(r, 250);
+                    window.setTimeout(r, waitMs);
                   }),
                 ])
               : Promise.resolve();
 
             void Promise.all([legacyDone, inPageWait]).then(([legacyRaw]) => {
               const legacyMs = Number(legacyRaw.toFixed(2));
-              const inPageMs = Number((probe?.inPageMs ?? legacyRaw).toFixed(2));
+              const inPageMs =
+                probe && probe.inPageMs !== null ? Number(probe.inPageMs.toFixed(2)) : null;
               const eventTimingMs =
                 useEventTiming && probe && probe.maxEventDuration !== null
                   ? Number(probe.maxEventDuration.toFixed(2))
                   : null;
               const reportedMs = useEventTiming ? (eventTimingMs ?? legacyMs) : inPageMs;
+              const conditionKind = probe?.conditionKind ?? 'set-checkbox';
               probe?.cleanup();
-              resolve({ reportedMs, inPageMs, legacyMs, eventTimingMs });
+              resolve({ reportedMs, inPageMs, legacyMs, eventTimingMs, conditionKind });
             });
           }),
-        browserName === 'chromium',
+        { useEventTiming: browserName === 'chromium', waitMs: IN_PAGE_WAIT_MS },
       );
     },
   };

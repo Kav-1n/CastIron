@@ -1,25 +1,33 @@
 import { devices, type Browser, type BrowserContextOptions } from '@playwright/test';
+import { defaultConfig } from 'lighthouse';
 import { expect, test } from '../support/test';
 import { percentile, readDistManifestInfo, readHostLoad, writePerfJson } from './perf-utils';
 
 /**
- * K98 — Report-only cold `/today` cards paint measurement (`npm run perf:today-cards`).
+ * K98 — Report-only cold `/today` cards measurement (`npm run perf:today-cards`).
  *
- * Measures when each core Today card's real content (not skeleton) first paints on a fresh cold
- * profile over applied CDP throttling matching Lighthouse `scripts/perf/lighthouse.ts`:
- *   - Case A (`A-cold`): 412x823 DSF 1.75 mobile, slow 4G (562.5 ms RTT, 1474.56 Kbps down,
- *     675 Kbps up), 4x CPU slowdown.
+ * Measures when each core Today card's real content (not skeleton) reaches the end of its
+ * frame's main-thread rendering work (`rAF` + `MessageChannel`, before presentation) on a fresh
+ * cold profile over applied CDP throttling matching `scripts/perf/lighthouse.ts`:
+ *   - Case A (`A-cold`): 412x823 DSF 1.75 mobile + Lighthouse mobile UA, slow 4G (562.5 ms RTT,
+ *     1474.56 Kbps down, 675 Kbps up), 4x CPU slowdown.
  *   - Case B (`B-cold`): iPhone 15 Pro viewport/DSF/UA, same slow 4G, 1x CPU.
  *
  * Inside the page (installed via `context.addInitScript`), records:
- *   - Per-frame `rAF` + `MessageChannel` post-paint timestamp for `<h1>` and each Today card.
+ *   - Per-frame `rAF` + `MessageChannel` timestamp for `<h1>` and each Today card.
  *   - Every `largest-contentful-paint` candidate (`startTime`, `size`, selector, text).
- *   - Every `longtask` entry (`startTime`, `duration`, blocking time > 50 ms) and derived TBT.
+ *   - Every `longtask` entry (`startTime`, `duration`, blocking > 50 ms) and FCP-to-cards blocking.
  *
  * Report-only: no pass/fail budget and no effect on the release gate verdict.
  */
 
 const RUNS_PER_CASE = Math.max(1, Number(process.env.TODAY_CARDS_RUNS ?? '3'));
+
+/** Mobile user agent from the installed Lighthouse default config (Case A parity). */
+const LIGHTHOUSE_MOBILE_UA =
+  typeof defaultConfig.settings?.emulatedUserAgent === 'string'
+    ? defaultConfig.settings.emulatedUserAgent
+    : undefined;
 
 /** DevTools applied throttling matching `scripts/perf/lighthouse.ts` `buildConfig`. */
 const SLOW_4G = {
@@ -39,6 +47,8 @@ const CARD_SPECS = [
 ] as const;
 
 type CardId = (typeof CARD_SPECS)[number]['id'];
+type FcpSource = 'paint-entry' | 'heading-fallback' | 'none';
+type LcpSource = 'lcp-entry' | 'fcp-fallback';
 
 interface LcpCandidateRecord {
   readonly startTimeMs: number;
@@ -65,15 +75,19 @@ interface InPageCapture {
 
 interface SingleColdRun {
   readonly run: number;
+  readonly visitWallMs: number;
   readonly finalUrl: string;
   readonly fcpMs: number;
+  readonly fcpSource: FcpSource;
   readonly lcpMs: number;
+  readonly lcpSource: LcpSource;
   readonly lcpElement: string;
+  readonly lcpIsHeading: boolean;
   readonly headingPaintedMs: number;
   readonly firstCardPaintedMs: number;
   readonly allCardsPaintedMs: number;
   readonly cardsPaintedMs: Record<CardId, number>;
-  readonly tbtMs: number;
+  readonly blockingFcpToCardsMs: number;
   readonly totalLongTaskBlockingMs: number;
   readonly longTaskCount: number;
   readonly lcpCandidates: readonly LcpCandidateRecord[];
@@ -88,22 +102,22 @@ function median(values: readonly number[]): number {
   return Number((((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2).toFixed(2));
 }
 
-function computeTbt(
+function computeBlocking(
   longTasks: readonly LongTaskRecord[],
   fcpMs: number,
   endMs: number,
-): { readonly tbtMs: number; readonly totalBlockingMs: number } {
-  let tbt = 0;
+): { readonly blockingFcpToCardsMs: number; readonly totalBlockingMs: number } {
+  let windowBlocking = 0;
   let total = 0;
   for (const t of longTasks) {
     total += t.blockingMs;
     const taskEnd = t.startTimeMs + t.durationMs;
     if (taskEnd > fcpMs && t.startTimeMs < endMs) {
-      tbt += t.blockingMs;
+      windowBlocking += t.blockingMs;
     }
   }
   return {
-    tbtMs: Number(tbt.toFixed(2)),
+    blockingFcpToCardsMs: Number(windowBlocking.toFixed(2)),
     totalBlockingMs: Number(total.toFixed(2)),
   };
 }
@@ -114,6 +128,7 @@ async function runSingleColdVisit(
   variant: 'A' | 'B',
   runIndex: number,
 ): Promise<SingleColdRun> {
+  const visitStart = Date.now();
   const iphone = devices['iPhone 15 Pro'];
   const cpuRate = variant === 'A' ? 4 : 1;
   const contextOptions: BrowserContextOptions =
@@ -124,6 +139,7 @@ async function runSingleColdVisit(
           deviceScaleFactor: 1.75,
           isMobile: true,
           hasTouch: true,
+          ...(LIGHTHOUSE_MOBILE_UA !== undefined ? { userAgent: LIGHTHOUSE_MOBILE_UA } : {}),
           serviceWorkers: 'block',
         }
       : {
@@ -152,10 +168,10 @@ async function runSingleColdVisit(
         };
 
         const cards: Record<string, number | null> = {};
-        const pendingPaint: Record<string, boolean> = {};
+        const pendingRender: Record<string, boolean> = {};
         for (const s of specs) {
           cards[s.id] = null;
-          pendingPaint[s.id] = false;
+          pendingRender[s.id] = false;
         }
         let headingPending = false;
 
@@ -186,10 +202,10 @@ async function runSingleColdVisit(
           return `${parent}${tag}${cls}`;
         };
 
-        const scheduleAfterPaint = (onPaint: (ms: number) => void) => {
+        const scheduleAfterFrame = (onRendered: (ms: number) => void) => {
           const ch = new MessageChannel();
           ch.port1.onmessage = () => {
-            onPaint(Number(performance.now().toFixed(2)));
+            onRendered(Number(performance.now().toFixed(2)));
           };
           ch.port2.postMessage(null);
         };
@@ -272,7 +288,7 @@ async function runSingleColdVisit(
             const h1 = document.querySelector('h1');
             if (h1 && isVisible(h1) && h1.textContent.trim().length > 0) {
               headingPending = true;
-              scheduleAfterPaint((ms) => {
+              scheduleAfterFrame((ms) => {
                 state.headingPaintedMs = ms;
               });
             }
@@ -282,9 +298,9 @@ async function runSingleColdVisit(
           for (const spec of specs) {
             if (state.cards[spec.id] !== null) continue;
             remaining += 1;
-            if (!pendingPaint[spec.id] && isCardReady(spec.title)) {
-              pendingPaint[spec.id] = true;
-              scheduleAfterPaint((ms) => {
+            if (!pendingRender[spec.id] && isCardReady(spec.title)) {
+              pendingRender[spec.id] = true;
+              scheduleAfterFrame((ms) => {
                 state.cards[spec.id] = ms;
                 if (specs.every((s) => state.cards[s.id] !== null)) {
                   state.allDone = true;
@@ -315,17 +331,40 @@ async function runSingleColdVisit(
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
 
     await page.goto('/today', { waitUntil: 'domcontentloaded', timeout: 60_000 });
-    await page.waitForFunction(
-      () => {
-        const w = window as unknown as {
-          __k98?: { allDone: boolean; headingPaintedMs: number | null };
-        };
-        return Boolean(w.__k98?.allDone && w.__k98.headingPaintedMs !== null);
-      },
-      undefined,
-      { timeout: 60_000 },
-    );
-    // Allow any trailing paint/LCP/longtask entries after the last card paints to flush.
+    try {
+      await page.waitForFunction(
+        () => {
+          const w = window as unknown as {
+            __k98?: { allDone: boolean; headingPaintedMs: number | null };
+          };
+          return Boolean(w.__k98?.allDone && w.__k98.headingPaintedMs !== null);
+        },
+        undefined,
+        { timeout: 60_000 },
+      );
+    } catch (err) {
+      const diag = await page
+        .evaluate(() => {
+          const w = window as unknown as {
+            __k98?: { cards: Record<string, number | null>; headingPaintedMs: number | null };
+          };
+          return w.__k98
+            ? { cards: { ...w.__k98.cards }, headingPaintedMs: w.__k98.headingPaintedMs }
+            : null;
+        })
+        .catch(() => null);
+      if (diag) {
+        const missing = CARD_SPECS.filter((s) => diag.cards[s.id] === null).map((s) => s.id);
+        if (missing.length > 0) {
+          throw new Error(`K98: cards never ready: ${missing.join(', ')}`, { cause: err });
+        }
+        if (diag.headingPaintedMs === null) {
+          throw new Error('K98: heading never ready', { cause: err });
+        }
+      }
+      throw err;
+    }
+    // Allow any trailing paint/LCP/longtask entries after the last card renders to flush.
     await page.waitForTimeout(500);
 
     const capture = await page.evaluate(() => {
@@ -340,6 +379,11 @@ async function runSingleColdVisit(
       };
     });
 
+    const missingAfter = CARD_SPECS.filter((s) => capture.cards[s.id] === null).map((s) => s.id);
+    if (missingAfter.length > 0) {
+      throw new Error(`K98: cards never ready: ${missingAfter.join(', ')}`);
+    }
+
     const cardsPaintedMs = {} as Record<CardId, number>;
     for (const spec of CARD_SPECS) {
       cardsPaintedMs[spec.id] = capture.cards[spec.id] ?? 0;
@@ -347,23 +391,46 @@ async function runSingleColdVisit(
     const cardTimes = Object.values(cardsPaintedMs);
     const firstCardPaintedMs = Number(Math.min(...cardTimes).toFixed(2));
     const allCardsPaintedMs = Number(Math.max(...cardTimes).toFixed(2));
-    const fcpMs = capture.fcpMs ?? capture.headingPaintedMs ?? 0;
+
+    let fcpMs: number;
+    let fcpSource: FcpSource;
+    if (capture.fcpMs !== null) {
+      fcpMs = capture.fcpMs;
+      fcpSource = 'paint-entry';
+    } else if (capture.headingPaintedMs !== null) {
+      fcpMs = capture.headingPaintedMs;
+      fcpSource = 'heading-fallback';
+    } else {
+      fcpMs = 0;
+      fcpSource = 'none';
+    }
+
     const lastLcp = capture.lcpCandidates.at(-1);
-    const lcpMs = lastLcp?.startTimeMs ?? fcpMs;
+    const lcpMs = lastLcp ? lastLcp.startTimeMs : fcpMs;
+    const lcpSource: LcpSource = lastLcp ? 'lcp-entry' : 'fcp-fallback';
     const lcpElement = lastLcp ? `${lastLcp.selector} (${lastLcp.text})` : '(none)';
-    const { tbtMs, totalBlockingMs } = computeTbt(capture.longTasks, fcpMs, allCardsPaintedMs);
+    const lcpIsHeading = lastLcp?.tagName === 'h1';
+    const { blockingFcpToCardsMs, totalBlockingMs } = computeBlocking(
+      capture.longTasks,
+      fcpMs,
+      allCardsPaintedMs,
+    );
 
     return {
       run: runIndex,
+      visitWallMs: Date.now() - visitStart,
       finalUrl: page.url(),
       fcpMs,
+      fcpSource,
       lcpMs,
+      lcpSource,
       lcpElement,
+      lcpIsHeading,
       headingPaintedMs: capture.headingPaintedMs ?? fcpMs,
       firstCardPaintedMs,
       allCardsPaintedMs,
       cardsPaintedMs,
-      tbtMs,
+      blockingFcpToCardsMs,
       totalLongTaskBlockingMs: totalBlockingMs,
       longTaskCount: capture.longTasks.length,
       lcpCandidates: capture.lcpCandidates,
@@ -383,6 +450,14 @@ function summarizeCase(variant: 'A' | 'B', runs: readonly SingleColdRun[]) {
     perCardP95[spec.id] = percentile(vals, 95);
   }
   const mid = runs[Math.floor(runs.length / 2)] ?? runs[0];
+  const nonHeadingLcpRuns = runs
+    .filter((r) => !r.lcpIsHeading)
+    .map((r) => ({
+      run: r.run,
+      lcpMs: r.lcpMs,
+      size: r.lcpCandidates.at(-1)?.size ?? 0,
+      lcpElement: r.lcpElement,
+    }));
   return {
     id: `${variant}-cold`,
     label:
@@ -392,13 +467,14 @@ function summarizeCase(variant: 'A' | 'B', runs: readonly SingleColdRun[]) {
     cpuSlowdownMultiplier: variant === 'A' ? 4 : 1,
     runs,
     median: {
+      visitWallMs: Math.round(median(runs.map((r) => r.visitWallMs))),
       fcpMs: median(runs.map((r) => r.fcpMs)),
       lcpMs: median(runs.map((r) => r.lcpMs)),
       headingPaintedMs: median(runs.map((r) => r.headingPaintedMs)),
       firstCardPaintedMs: median(runs.map((r) => r.firstCardPaintedMs)),
       allCardsPaintedMs: median(runs.map((r) => r.allCardsPaintedMs)),
       cardsPaintedMs: perCardMedian,
-      tbtMs: median(runs.map((r) => r.tbtMs)),
+      blockingFcpToCardsMs: median(runs.map((r) => r.blockingFcpToCardsMs)),
       totalLongTaskBlockingMs: median(runs.map((r) => r.totalLongTaskBlockingMs)),
     },
     p95: {
@@ -413,6 +489,8 @@ function summarizeCase(variant: 'A' | 'B', runs: readonly SingleColdRun[]) {
       cardsPaintedMs: perCardP95,
     },
     lcpElement: mid?.lcpElement ?? '(none)',
+    nonHeadingLcpCount: nonHeadingLcpRuns.length,
+    nonHeadingLcpRuns,
   };
 }
 
@@ -444,10 +522,16 @@ test.describe('K98 Cold /today cards paint (report-only)', () => {
       throttling: {
         method: 'CDP Network.emulateNetworkConditions + Emulation.setCPUThrottlingRate',
         ...SLOW_4G,
+        caseAUserAgent: LIGHTHOUSE_MOBILE_UA ?? '(chromium default)',
       },
       cardPaintMethod:
-        'In-page init script: per-frame rAF check for card heading + body without [role="status"] ' +
-        'skeleton, then MessageChannel post-paint task',
+        'In-page init script: per-frame rAF check for card heading + body without ' +
+        '[role="status"] skeleton, then MessageChannel task marking the end of that frame\'s ' +
+        'main-thread rendering work, before presentation',
+      blockingMetricNote:
+        'blockingFcpToCardsMs sums long-task blocking (> 50 ms) overlapping [fcpMs, ' +
+        'allCardsPaintedMs] (distinct from Lighthouse FCP-to-TTI TBT); totalLongTaskBlockingMs ' +
+        'includes pre-FCP long tasks.',
       manifest: readDistManifestInfo(),
       loadStart,
       loadEnd,
@@ -463,13 +547,26 @@ test.describe('K98 Cold /today cards paint (report-only)', () => {
       console.log(
         `  [${c.id}] FCP=${String(m.fcpMs)}ms | LCP=${String(m.lcpMs)}ms (${c.lcpElement}) | ` +
           `h1=${String(m.headingPaintedMs)}ms | firstCard=${String(m.firstCardPaintedMs)}ms | ` +
-          `allCards=${String(m.allCardsPaintedMs)}ms | TBT=${String(m.tbtMs)}ms`,
+          `allCards=${String(m.allCardsPaintedMs)}ms | blocking=${String(m.blockingFcpToCardsMs)}ms ` +
+          `(total=${String(m.totalLongTaskBlockingMs)}ms) | wall=${String(m.visitWallMs)}ms/visit`,
       );
       console.log(
         `    cards med (ms): nutrition=${String(m.cardsPaintedMs.nutrition)} ` +
           `water=${String(m.cardsPaintedMs.water)} training=${String(m.cardsPaintedMs.training)} ` +
           `weightTrend=${String(m.cardsPaintedMs.weightTrend)} progress=${String(m.cardsPaintedMs.progress)}`,
       );
+      if (c.nonHeadingLcpCount > 0) {
+        const desc = c.nonHeadingLcpRuns
+          .map(
+            (r) =>
+              `run#${String(r.run)} ${String(r.lcpMs)}ms (${String(r.size)}px2) ${r.lcpElement}`,
+          )
+          .join('; ');
+        console.log(
+          `    FLAG [${c.id}]: ${String(c.nonHeadingLcpCount)}/${String(c.runs.length)} ` +
+            `run(s) had non-h1 LCP: ${desc}`,
+        );
+      }
     }
     console.log(`  raw JSON: ${outPath}`);
 
