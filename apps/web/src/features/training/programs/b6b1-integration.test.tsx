@@ -153,6 +153,11 @@ function renderTrainingApp(initialPath: string) {
     }),
     createRoute({
       getParentRoute: () => root,
+      path: '/train/exercises/$id',
+      component: () => <h1>Exercise Detail</h1>,
+    }),
+    createRoute({
+      getParentRoute: () => root,
       path: '/train/history',
       component: () => <h1>History</h1>,
     }),
@@ -1872,5 +1877,106 @@ describe('B6b-1 PG-8 integration: onboarding, Adapt for <gym>, Start sheet, Adap
     }
     expect(await screen.findByText('Could not start workout.')).toBeInTheDocument();
     qaSpy.mockRestore();
+  });
+
+  it('[NAV-D] links exercise names in routines and program days, orders History & PRs first, and uses P2 back links', async () => {
+    const user = userEvent.setup();
+    const benchCat = fixtureCatalog.exercises.find(
+      (e) => e.id === 'fx:Barbell_Bench_Press_-_Medium_Grip',
+    );
+    const bench = catalogRowToExercise(benchCat as CatalogExercise);
+    const r = await put('routines', {
+      id: makeUuid(960),
+      name: 'Upper Nav Test',
+      folder: '',
+      notes: '',
+      archived: false,
+      exercises: [
+        {
+          key: makeUuid(961),
+          exerciseId: bench.id,
+          supersetGroup: null,
+          restSec: null,
+          notes: '',
+          sets: [
+            {
+              kind: 'working',
+              reps: { min: 8, max: 12 },
+              load: null,
+              rir: 2,
+              durationSec: null,
+              distance: null,
+            },
+          ],
+          progression: { rule: 'double', increment: null },
+        },
+      ],
+    });
+    const prog = await put('programs', {
+      id: makeUuid(962),
+      name: 'Program Nav Test',
+      templateId: null,
+      routineIds: [r.id],
+      schedule: { type: 'rotation' },
+      startDay: todayDay(),
+      endedDay: null,
+      active: true,
+      deloadEveryWeeks: null,
+      schemeState: {},
+    });
+
+    // 1. ExerciseDetailView puts History & PRs before Muscles & setup
+    render(<ExerciseDetailView exercise={bench} />);
+    const historyHeading = await screen.findByRole('heading', { name: 'History & PRs' });
+    const musclesHeading = screen.getByRole('heading', { name: 'Muscles & setup' });
+    expect(
+      Boolean(
+        historyHeading.compareDocumentPosition(musclesHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    cleanup();
+
+    // 2. RoutineDetailPage: P2 back link, exercise link, and unsaved-edits guard
+    const routineApp = renderTrainingApp(`/train/routines/${r.id}`);
+    const routineBack = await screen.findByRole('link', { name: 'Back to Routines' });
+    expect(routineBack).toHaveTextContent('Routines');
+    expect(routineBack).toHaveAttribute('href', '/train/routines');
+    const routineExLink = await screen.findByRole('link', { name: bench.name });
+    expect(routineExLink).toHaveAttribute(
+      'href',
+      `/train/exercises/${encodeURIComponent(bench.id)}`,
+    );
+
+    // Make routine dirty, click exercise link -> discard dialog preserves edits on Keep editing
+    const nameInput = screen.getByRole('textbox', { name: 'Routine name' });
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Upper Nav Edited');
+    await user.click(routineExLink);
+    const alert = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' });
+    await user.click(within(alert).getByRole('button', { name: 'Keep editing' }));
+    expect(routineApp.router.state.location.pathname).toBe(`/train/routines/${r.id}`);
+    expect(nameInput).toHaveValue('Upper Nav Edited');
+    cleanup();
+
+    // 3. ProgramsPage & ProgramDetailPage: P2 back links and program day exercise links
+    renderTrainingApp('/train/programs');
+    const programsBack = await screen.findByRole('link', { name: 'Back to Train' });
+    expect(programsBack).toHaveTextContent('Train');
+    expect(programsBack).toHaveAttribute('href', '/train');
+    cleanup();
+
+    renderTrainingApp(`/train/programs/${prog.id}`);
+    const progDetailBack = await screen.findByRole('link', { name: 'Back to Programs' });
+    expect(progDetailBack).toHaveTextContent('Programs');
+    expect(progDetailBack).toHaveAttribute('href', '/train/programs');
+    const progExLink = await screen.findByRole('link', { name: bench.name });
+    expect(progExLink).toHaveAttribute('href', `/train/exercises/${encodeURIComponent(bench.id)}`);
+    cleanup();
+
+    // 4. Missing program page keeps P2 back link
+    renderTrainingApp(`/train/programs/${makeUuid(999)}`);
+    const missingBack = await screen.findByRole('link', { name: 'Back to Programs' });
+    expect(missingBack).toHaveTextContent('Programs');
+    expect(missingBack).toHaveAttribute('href', '/train/programs');
   });
 });

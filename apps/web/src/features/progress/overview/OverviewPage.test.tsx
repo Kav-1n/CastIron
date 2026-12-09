@@ -185,7 +185,7 @@ describe('/progress', () => {
     expect(within(body).queryByText(COPY.overview.bodyEmpty)).not.toBeInTheDocument();
   });
 
-  it('lists recent personal records on desktop widths', async () => {
+  it('lists recent personal records on desktop widths with links to each exercise', async () => {
     await seedCatalog();
     await putSession(ago(20), BENCH_ID, 90, 5, 3);
     await putSession(ago(5), BENCH_ID, 100, 5, 3);
@@ -193,9 +193,11 @@ describe('/progress', () => {
     await putSession(ago(3), SQUAT_ID, 140, 5, 3);
     renderProgress('/progress');
     const prs = await screen.findByTestId('recent-prs');
-    await within(prs).findByText(/Barbell Bench Press/);
+    const benchLink = await within(prs).findByRole('link', { name: 'Barbell Bench Press' });
+    expect(benchLink).toHaveAttribute('href', `/progress/exercise/${encodeURIComponent(BENCH_ID)}`);
+    const squatLink = within(prs).getByRole('link', { name: 'Barbell Back Squat' });
+    expect(squatLink).toHaveAttribute('href', `/progress/exercise/${encodeURIComponent(SQUAT_ID)}`);
     expect(within(prs).getAllByRole('listitem')).toHaveLength(2);
-    expect(prs).toHaveTextContent(/Barbell Back Squat/);
   });
 
   it('[Q3-3-13] lists recent personal records on a phone too, three of them, with short dates', async () => {
