@@ -82,8 +82,8 @@
     (`ROUTE_TITLES` appears once in `navStack-BPaIeJUK.js`).
 - **Pictures (`p2b-review/.shots/NAV-B-fix/`):**
   - Inspected `index.html` and before/after PNGs (tab bar 320 @ 100%/200% light/dark, past-workout header 390 &
-    320/200%, editor with bar 390 & 320, library back link 390 & 1440, missing workout). All match `docs/notes/NAV-B.md`,
-    including the disclosed `100%` before capture for `editor-bar-320-200.png`.
+    320/200%, editor with bar 390 & 320, library back link 390 & 1440, missing workout). All match
+    `docs/notes/NAV-B.md`, including the disclosed `100%` before capture for `editor-bar-320-200.png`.
 
 ## Commands run
 
