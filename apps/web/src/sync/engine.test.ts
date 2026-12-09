@@ -487,6 +487,35 @@ describe('backoff after a Merge left pending and after a run that throws (B16-SY
     expect(engine.isLeader()).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('arms no retry when stop() lands while a failure awaits its status write (fix round, finding 1)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    // The pull answers 500, so `fail()` awaits `publish()` (which counts the outbox) and then schedules a retry.
+    // stop() lands inside that count: after the request, before the retry is scheduled.
+    let served = false;
+    server.intercept((request) => {
+      if (request.path !== PULL) return null;
+      served = true;
+      return errorResponse('server_error');
+    });
+    const stop: { promise: Promise<void> | null } = { promise: null };
+    const engine: Engine = engineFor(device);
+    const count = device.db.outbox.count.bind(device.db.outbox);
+    vi.spyOn(device.db.outbox, 'count').mockImplementation(() => {
+      if (served) stop.promise ??= engine.stop();
+      return count();
+    });
+    engine.start();
+    await until(() => stop.promise !== null);
+    await stop.promise;
+
+    expect(engine.isLeader()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    const pulls = requests(PULL);
+    await vi.advanceTimersByTimeAsync(BACKOFF_MAX_MS * 2);
+    await settle();
+    expect(requests(PULL)).toBe(pulls);
+  });
 });
 
 describe('leader election (ADR-0007)', () => {

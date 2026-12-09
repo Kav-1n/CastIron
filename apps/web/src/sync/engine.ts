@@ -198,8 +198,12 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     retryTimer = null;
   }
 
-  /** Schedules the next attempt after `delay` ms (a backoff delay, or a 429's wait computed once by the caller). */
+  /**
+   * Schedules the next attempt after `delay` ms (a backoff delay, or a 429's wait computed once by the caller). Callers
+   * come back from awaits, so after stop() or resign() this arms nothing (B16-SYNC fix round, finding 1).
+   */
   function scheduleRetry(delay: number = backoffDelay(attempt, random)): void {
+    if (!active()) return;
     clearRetry();
     attempt += 1;
     retryTimer = setTimeout(() => {
@@ -224,8 +228,9 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     rerun = null;
   }
 
-  /** Pushes the rest of a backlog after a short pause (see `CONTINUE_DELAY_MS`). */
+  /** Pushes the rest of a backlog after a short pause (see `CONTINUE_DELAY_MS`); nothing after stop() or resign(). */
   function scheduleContinue(): void {
+    if (!active()) return;
     clearContinue();
     continueTimer = setTimeout(() => {
       continueTimer = null;
@@ -532,8 +537,8 @@ export function createEngine(deps: EngineDeps = {}): Engine {
           await runOnce(next);
         } catch (err) {
           log('error', 'sync', 'engine.runFailed', { error: errorCode(err) });
-          // A run that throws after stop() or sign-out must not leave a retry timer behind (B16-SYNC, nit 2).
-          if (active()) scheduleRetry();
+          // A run that throws after stop() or sign-out leaves no retry timer behind: scheduleRetry() checks active().
+          scheduleRetry();
           // Without this the status would stay at the run's `syncing` through the backoff (Q3F-1s fix round 2).
           await publishRetrying();
         }
