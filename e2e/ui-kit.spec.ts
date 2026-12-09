@@ -104,6 +104,70 @@ test.describe('B16-UIKIT2: Tabs active-tab scroll after focus settles (R-m4)', (
       }
     });
   }
+
+  test('manual scroll stays put across resize and font-size change until selection changes (R-2)', async ({
+    page,
+  }) => {
+    test.slow();
+    await seedRecords(page, RETURNING);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/food/${todayIso()}/add?tab=search`);
+
+    const tabList = page.getByRole('tablist', { name: 'Ways to add food' });
+    await expect(tabList).toBeVisible({ timeout: 15_000 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await waitTwoFrames(page);
+    await page.waitForTimeout(100);
+
+    // User swipes/scrolls the tab list to its end while Search remains selected.
+    const scrolledTo = await tabList.evaluate((list) => {
+      const target = Math.max(0, list.scrollWidth - list.clientWidth);
+      list.scrollLeft = target;
+      list.dispatchEvent(new Event('scroll'));
+      return { scrollLeft: list.scrollLeft, maxScroll: target };
+    });
+    expect(scrolledTo.maxScroll).toBeGreaterThan(150);
+    expect(scrolledTo.scrollLeft).toBeGreaterThan(150);
+
+    // Viewport resize (like iOS Safari toolbar collapse) and root font-size change must not snap back.
+    await page.setViewportSize({ width: 390, height: 780 });
+    await waitTwoFrames(page);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '190%';
+    });
+    await waitTwoFrames(page);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await waitTwoFrames(page);
+    await page.waitForTimeout(100);
+
+    const afterResize = await tabList.evaluate((list) => list.scrollLeft);
+    expect(afterResize, 'scrollLeft snapped back after manual scroll').toBeGreaterThan(150);
+
+    // Clicking another tab reveals it whole inside the list and clear of the fade.
+    await tabList.getByRole('tab', { name: 'Recent' }).click();
+    await waitTwoFrames(page);
+    await page.waitForTimeout(100);
+    const recent = await tabList.evaluate((list) => {
+      const tab = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (!tab) return null;
+      const lr = list.getBoundingClientRect();
+      const tr = tab.getBoundingClientRect();
+      return {
+        text: tab.textContent.trim(),
+        tabLeft: tr.left,
+        tabRight: tr.right,
+        listLeft: lr.left,
+        listRight: lr.right,
+      };
+    });
+    expect(recent?.text).toBe('Recent');
+    expect(recent?.tabLeft ?? -1).toBeGreaterThanOrEqual((recent?.listLeft ?? 0) - 1);
+    expect(recent?.tabRight ?? 9999).toBeLessThanOrEqual((recent?.listRight ?? 0) + 1);
+  });
 });
 
 test.describe('B16-UIKIT2: Banner narrow wrapping (Q3F-1s nit 5)', () => {
@@ -120,9 +184,16 @@ test.describe('B16-UIKIT2: Banner narrow wrapping (Q3F-1s nit 5)', () => {
     const banner = page.locator('[data-ui="banner"]').first();
     await expect(banner).toBeVisible({ timeout: 15_000 });
 
-    // At 390x844 with 100% text the banner keeps its horizontal row layout.
-    const rowDir = await banner.evaluate((el) => getComputedStyle(el).flexDirection);
-    expect(rowDir).toBe('row');
+    // At 390x844 with 100% text the icon sits beside the title (row layout).
+    const rowGeom = await banner.evaluate((el) => {
+      const icon = el.querySelector('svg')?.getBoundingClientRect();
+      const title = el.querySelector('p')?.getBoundingClientRect();
+      return {
+        iconRight: icon?.right ?? 0,
+        titleLeft: title?.left ?? 0,
+      };
+    });
+    expect(rowGeom.iconRight).toBeLessThanOrEqual(rowGeom.titleLeft + 1);
 
     // At 320x568 with 200% text, stack the icon and break words only at spaces or a visible hyphen.
     await page.setViewportSize({ width: 320, height: 568 });
@@ -132,6 +203,8 @@ test.describe('B16-UIKIT2: Banner narrow wrapping (Q3F-1s nit 5)', () => {
     await waitTwoFrames(page);
 
     const check = await banner.evaluate((el) => {
+      const icon = el.querySelector('svg')?.getBoundingClientRect();
+      const title = el.querySelector('p')?.getBoundingClientRect();
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       const unhyphenatedBreaks: { word: string; lines: string[] }[] = [];
       let node: Node | null;
@@ -164,18 +237,66 @@ test.describe('B16-UIKIT2: Banner narrow wrapping (Q3F-1s nit 5)', () => {
         }
       }
       return {
-        flexDirection: getComputedStyle(el).flexDirection,
+        iconBottom: icon?.bottom ?? 0,
+        titleTop: title?.top ?? 0,
         unhyphenatedBreaks,
         docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
 
-    expect(check.flexDirection).toBe('column');
+    expect(check.iconBottom).toBeLessThanOrEqual(check.titleTop + 1);
     expect(
       check.unhyphenatedBreaks,
       `unhyphenated word splits: ${JSON.stringify(check.unhyphenatedBreaks)}`,
     ).toEqual([]);
     expect(check.docOverflow).toBeLessThanOrEqual(1);
+  });
+
+  test('dismissible banner focuses its action before Dismiss notice at 390x844 and 320x568 200% (R-1)', async ({
+    page,
+  }) => {
+    await seedRecords(page, RETURNING);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/today');
+
+    const banner = page
+      .locator('[data-ui="banner"]')
+      .filter({ hasText: 'Finish setting up targets' });
+    await expect(banner).toBeVisible({ timeout: 15_000 });
+
+    for (const cfg of [
+      { width: 390, height: 844, scale: '' },
+      { width: 320, height: 568, scale: '200%' },
+    ] as const) {
+      await page.setViewportSize({ width: cfg.width, height: cfg.height });
+      await page.evaluate((s) => {
+        document.documentElement.style.fontSize = s;
+      }, cfg.scale);
+      await waitTwoFrames(page);
+
+      // DOM order must be title -> action -> Dismiss notice in every engine (WCAG 1.3.2).
+      const domOrder = await banner.evaluate((el) => {
+        const title = el.querySelector('p');
+        const action = el.querySelector('button:not([aria-label="Dismiss notice"])');
+        const dismiss = el.querySelector('button[aria-label="Dismiss notice"]');
+        if (!title || !action || !dismiss) return null;
+        const follows = (a: Node, b: Node) =>
+          (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        return {
+          titleBeforeAction: follows(title, action),
+          actionBeforeDismiss: follows(action, dismiss),
+        };
+      });
+      expect(domOrder).toEqual({ titleBeforeAction: true, actionBeforeDismiss: true });
+
+      // Keyboard Tab focus order must move from the body action to Dismiss notice (WCAG 2.4.3).
+      const actionBtn = banner.getByRole('button', { name: 'Set up targets' });
+      const dismissBtn = banner.getByRole('button', { name: 'Dismiss notice' });
+      await actionBtn.focus();
+      await expect(actionBtn).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(dismissBtn).toBeFocused();
+    }
   });
 });
 
@@ -257,6 +378,16 @@ test.describe('B16-UIKIT2: Dialog safe-area insets (Q3F-1s nit 6)', () => {
       expect(alertInsetL.top).toBeGreaterThanOrEqual(15.5);
       expect(alertInsetL.bottom).toBeLessThanOrEqual(390 - 21 + 0.5);
     }
+    // Narrower landscape (480x390) where max-w-440 exceeds 480 - 94 = 386, so left/right insets bite (n2).
+    await page.setViewportSize({ width: 480, height: 390 });
+    await waitTwoFrames(page);
+    const alertNarrowL = await measureDialog(page);
+    expect(alertNarrowL).not.toBeNull();
+    if (alertNarrowL) {
+      expect(alertNarrowL.left).toBeGreaterThanOrEqual(46.5);
+      expect(alertNarrowL.right).toBeLessThanOrEqual(480 - 47 + 0.5);
+      expect(alertNarrowL.bottom).toBeLessThanOrEqual(390 - 21 + 0.5);
+    }
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '';
     });
@@ -311,6 +442,16 @@ test.describe('B16-UIKIT2: Dialog safe-area insets (Q3F-1s nit 6)', () => {
       expect(modalInsetL.right).toBeLessThanOrEqual(844 - 47 + 0.5);
       expect(modalInsetL.top).toBeGreaterThanOrEqual(15.5);
       expect(modalInsetL.bottom).toBeLessThanOrEqual(390 - 21 + 0.5);
+    }
+    // Narrower landscape (540x390) where max-w-520 exceeds 540 - 94 = 446, so left/right insets bite (n2).
+    await page.setViewportSize({ width: 540, height: 390 });
+    await waitTwoFrames(page);
+    const modalNarrowL = await measureDialog(page);
+    expect(modalNarrowL).not.toBeNull();
+    if (modalNarrowL) {
+      expect(modalNarrowL.left).toBeGreaterThanOrEqual(46.5);
+      expect(modalNarrowL.right).toBeLessThanOrEqual(540 - 47 + 0.5);
+      expect(modalNarrowL.bottom).toBeLessThanOrEqual(390 - 21 + 0.5);
     }
   });
 });
