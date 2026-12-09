@@ -160,7 +160,7 @@ function BodyContent({ onRetryTrend }: { readonly onRetryTrend: () => void }) {
               Photos
             </RouterLink>
             <Button
-              variant="primary"
+              variant={!loading && !numbersLight && weighIns.length === 0 ? 'secondary' : 'primary'}
               leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
               onPress={(event) => {
                 openWeight(openerOf(event.target));

@@ -244,4 +244,13 @@ describe('/body', () => {
   it('keeps unique ids for rows it seeds', () => {
     expect(uuid()).not.toBe(uuid());
   });
+
+  it('(Q3-4-13) shows at most one primary button on empty /body', async () => {
+    renderBody();
+    await screen.findByText('No weigh-ins yet');
+    const primaryButtons = screen
+      .getAllByRole('button')
+      .filter((btn) => btn.className.split(/\s+/).includes('bg-accent'));
+    expect(primaryButtons).toHaveLength(1);
+  });
 });

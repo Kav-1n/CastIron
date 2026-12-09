@@ -182,3 +182,61 @@ for (const vp of VIEWPORTS) {
     });
   });
 }
+
+test('[BD-2] (Q3-4-12) Measurements sparkline never overlaps date text at 320 and 390 px with 200% text', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', '200%-text reflow guard runs on desktop-chromium');
+  test.setTimeout(90_000);
+  await seedRecords(page, {
+    settings: [settingsRow(ADULT_MALE)],
+    bodyMetrics: [metric('waist', -3, 88.2, 'cm'), metric('waist', 0, 87.8, 'cm')],
+  });
+
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/body', { waitUntil: 'networkidle' });
+    const rowBtn = page.getByRole('button', { name: /^Waist/ });
+    await expect(rowBtn).toBeVisible({ timeout: 15_000 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    const result = await rowBtn.evaluate((btn) => {
+      const svgs = Array.from(btn.querySelectorAll('svg')).filter((svg) => {
+        const rect = svg.getBoundingClientRect();
+        return rect.width >= 30 && rect.height > 0;
+      });
+      const textSpans = Array.from(btn.querySelectorAll('span')).filter(
+        (span) => span.children.length === 0 && span.textContent.trim().length > 0,
+      );
+      const overlaps: string[] = [];
+      for (const span of textSpans) {
+        const range = document.createRange();
+        range.selectNodeContents(span);
+        const t = range.getBoundingClientRect();
+        if (span.scrollWidth > span.clientWidth + 1) {
+          overlaps.push(`overflow:${span.textContent.trim()}`);
+        }
+        for (const svg of svgs) {
+          const s = svg.getBoundingClientRect();
+          if (
+            s.left < t.right - 1 &&
+            t.left < s.right - 1 &&
+            s.top < t.bottom - 1 &&
+            t.top < s.bottom - 1
+          ) {
+            overlaps.push(`svg:${span.textContent.trim()}`);
+          }
+        }
+      }
+      return {
+        overlaps,
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      };
+    });
+    expect(result.overlaps, `Sparkline overlapped text at ${String(width)}px 200%`).toEqual([]);
+    expect(result.scrollWidth).toBeLessThanOrEqual(result.clientWidth);
+  }
+});

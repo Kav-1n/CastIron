@@ -50,41 +50,55 @@ export function WeighInHistory({ rows, points, unit, onEdit }: WeighInHistoryPro
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="relative w-full max-w-full min-w-0 overflow-x-auto">
-        <table className="w-full min-w-0 border-collapse text-left text-[length:var(--text-sm)] text-fg">
-          <caption className="sr-only">Recent weigh-ins</caption>
-          <thead>
-            <tr className="border-b border-line-subtle text-fg-muted">
-              <th scope="col" className="py-2 pr-2 font-medium">
-                Date
-              </th>
-              <th scope="col" className="px-2 py-2 font-medium">
-                Weight
-              </th>
-              <th scope="col" className="px-2 py-2 font-medium">
-                Trend
-              </th>
-              <th scope="col" className="px-2 py-2 font-medium">
-                Excluded
-              </th>
-              <th scope="col" className="py-2 pl-2">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((row) => (
-              <HistoryRow
-                key={row.id}
-                row={row}
-                unit={unit}
-                locale={locale}
-                trendKg={trendByDay.get(row.day)}
-                onEdit={onEdit}
-              />
-            ))}
-          </tbody>
-        </table>
+      <div className="w-full min-w-0 @container">
+        <div className="relative w-full max-w-full min-w-0 overflow-x-auto">
+          <table
+            role="table"
+            className="block w-full min-w-0 border-collapse text-left text-[length:var(--text-sm)] text-fg @[19rem]:table"
+          >
+            <caption className="sr-only">Recent weigh-ins</caption>
+            <thead
+              role="rowgroup"
+              className="sr-only @[19rem]:not-sr-only @[19rem]:table-header-group"
+            >
+              <tr
+                role="row"
+                className="border-b border-line-subtle text-fg-muted @[19rem]:table-row"
+              >
+                <th role="columnheader" scope="col" className="py-2 pr-2 font-medium">
+                  Date
+                </th>
+                <th role="columnheader" scope="col" className="px-2 py-2 font-medium">
+                  Weight
+                </th>
+                <th role="columnheader" scope="col" className="px-2 py-2 font-medium">
+                  Trend
+                </th>
+                <th role="columnheader" scope="col" className="px-2 py-2 font-medium">
+                  Excluded
+                </th>
+                <th role="columnheader" scope="col" className="py-2 pl-2">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody
+              role="rowgroup"
+              className="flex flex-col divide-y divide-line-subtle @[19rem]:table-row-group @[19rem]:divide-y-0"
+            >
+              {shown.map((row) => (
+                <HistoryRow
+                  key={row.id}
+                  row={row}
+                  unit={unit}
+                  locale={locale}
+                  trendKg={trendByDay.get(row.day)}
+                  onEdit={onEdit}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       {newestFirst.length > INITIAL_ROWS ? (
         <div>
@@ -117,23 +131,45 @@ function HistoryRow({ row, unit, locale, trendKg, onEdit }: HistoryRowProps) {
   const note = row.note.trim();
   const menuRef = useRef<HTMLSpanElement>(null);
   return (
-    <tr className="border-b border-line-subtle align-top last:border-b-0">
-      <th scope="row" className="min-w-0 py-2 pr-2 font-normal">
+    <tr
+      role="row"
+      className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 py-2.5 first:pt-0 last:pb-0 @[19rem]:table-row @[19rem]:border-b @[19rem]:border-line-subtle @[19rem]:align-top @[19rem]:last:border-b-0"
+    >
+      <th
+        role="rowheader"
+        scope="row"
+        className="col-start-1 row-start-1 min-w-0 font-normal @[19rem]:table-cell @[19rem]:py-2 @[19rem]:pr-2"
+      >
         <span className="block text-fg">{date}</span>
         <span className="block text-fg-muted">{timeText(row, locale)}</span>
         {note ? (
-          <span className="block max-w-[min(28rem,60vw)] [overflow-wrap:anywhere] text-fg-muted">
+          <span className="block max-w-full [overflow-wrap:anywhere] text-fg-muted @[19rem]:max-w-[min(28rem,60vw)]">
             {note}
           </span>
         ) : null}
       </th>
-      <td className="whitespace-nowrap px-2 py-2 tabular-nums">
+      <td
+        role="cell"
+        data-label="Weight"
+        className="col-span-2 flex flex-wrap items-baseline justify-between gap-x-3 font-medium tabular-nums before:font-normal before:text-fg-muted before:content-[attr(data-label)] @[19rem]:table-cell @[19rem]:whitespace-nowrap @[19rem]:px-2 @[19rem]:py-2 @[19rem]:font-normal @[19rem]:before:content-none"
+      >
         {weightText(massToKg(row.measure.value, row.measure.unit), unit, locale)}
       </td>
-      <td className="whitespace-nowrap px-2 py-2 tabular-nums text-fg-muted">
+      <td
+        role="cell"
+        data-label="Trend"
+        className="col-span-2 flex flex-wrap items-baseline justify-between gap-x-3 text-fg-muted tabular-nums before:text-fg-muted before:content-[attr(data-label)] @[19rem]:table-cell @[19rem]:whitespace-nowrap @[19rem]:px-2 @[19rem]:py-2 @[19rem]:before:content-none"
+      >
         {trendKg === undefined ? '—' : weightText(trendKg, unit, locale)}
       </td>
-      <td className="px-2 py-2">
+      <td
+        role="cell"
+        className={
+          row.excludeFromTrend
+            ? 'col-span-2 flex items-center @[19rem]:table-cell @[19rem]:px-2 @[19rem]:py-2'
+            : 'sr-only @[19rem]:not-sr-only @[19rem]:table-cell @[19rem]:px-2 @[19rem]:py-2'
+        }
+      >
         {row.excludeFromTrend ? (
           <span className="inline-flex items-center gap-1 text-fg">
             <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -148,7 +184,10 @@ function HistoryRow({ row, unit, locale, trendKg, onEdit }: HistoryRowProps) {
           </>
         )}
       </td>
-      <td className="py-1 pl-2 text-right">
+      <td
+        role="cell"
+        className="col-start-2 row-start-1 self-start justify-self-end @[19rem]:table-cell @[19rem]:py-1 @[19rem]:pl-2 @[19rem]:text-right"
+      >
         {readOnly ? (
           <span className="text-fg-muted">{COPY.readOnly}</span>
         ) : (
