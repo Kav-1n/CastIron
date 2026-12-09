@@ -12,7 +12,7 @@ import { formatDayHeading, type Day } from '@/lib/dates';
 import { readBooleanStorage, writeBooleanStorage } from '@/lib/storage';
 import { Button, IconButton } from '@/ui/Button';
 import { sectionAt, sectionName, type DiarySection } from '../data';
-import { DiaryErrorBoundary } from '../diary/DiaryPage';
+import { DiaryErrorBoundary } from '../diary/DiaryErrorBoundary';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { AskSteps } from './AskStep';

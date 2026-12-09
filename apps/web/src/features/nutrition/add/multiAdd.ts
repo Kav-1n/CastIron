@@ -88,7 +88,7 @@ function valid(food: LoggableFood, choice: ServingChoice): ServingChoice | null 
 }
 
 const NON_COUNT_PORTION_RE =
-  /^\d*(?:[.,]\d+)?(?:\s*\/\s*\d+)?\s*(?:cups?|tbsp|tablespoons?|tsp|teaspoons?|fl\.?\s*oz|fluid\s+ounces?|oz|ounces?|ml|g|grams?|kg|lb|pounds?|nlea\s+serving|guideline\b)/iu;
+  /^\d*(?:[.,]\d+)?(?:\s*\/\s*\d+)?\s*(?:cups?|tbsp|tablespoons?|tsp|teaspoons?|fl\.?\s*oz|fluid\s+ounces?|oz|ounces?|ml|g|grams?|kg|lb|pounds?|nlea\s+serving|guideline)\b/iu;
 
 /** For bare counts ("1 banana", "2 eggs"), prefer a medium/whole/unit portion over "1 cup, mashed". */
 function countPortionFor(food: LoggableFood): string | null {

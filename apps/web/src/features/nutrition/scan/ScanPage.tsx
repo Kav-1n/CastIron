@@ -23,7 +23,7 @@ import { ModalDialog } from '@/ui/Dialog';
 import { Select } from '@/ui/Select';
 import { TextField } from '@/ui/TextField';
 import { ToggleButton } from '@/ui/ToggleButton';
-import { DiaryErrorBoundary } from '../diary/DiaryPage';
+import { DiaryErrorBoundary } from '../diary/DiaryErrorBoundary';
 import { safeReturnTo } from '../returnTo';
 import { parseScanFoodSearch, type ScanFoodSearch } from '../routes';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';

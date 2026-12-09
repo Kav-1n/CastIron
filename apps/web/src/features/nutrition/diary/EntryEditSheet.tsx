@@ -275,7 +275,7 @@ function FoodEntryEditor({
       <DetailFields details={details} onChange={setDetails} today={today} showErrors={showErrors} />
       <div
         data-entry-sheet-footer=""
-        className="sticky bottom-0 z-[var(--z-sticky)] -mx-5 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle bg-surface-overlay px-5 py-3 pb-[max(0.75rem,var(--safe-bottom))]"
+        className="sticky -bottom-4 z-[var(--z-sticky)] -mx-5 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle bg-surface-overlay px-5 py-3 pb-[max(0.75rem,var(--safe-bottom))]"
       >
         <SecondaryActions
           onDelete={onDelete}

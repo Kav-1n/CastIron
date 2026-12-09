@@ -519,13 +519,13 @@ describe('nutrition/DiaryRoute', () => {
     ).toBe('modal');
   });
 
-  it('mounts the always-ready Add Food split pane on desktop /food/$day (Q3-2-8)', () => {
+  it('mounts the always-ready Add Food split pane on desktop /food/$day (Q3-2-8)', async () => {
     routeMatches.current = [{ fullPath: '/food/$day', staticData: {} }];
     vi.mocked(useMediaQuery).mockReturnValue(true);
     const { container } = render(<DiaryRoute />);
     expect(screen.getByTestId('diary-page')).toBeInTheDocument();
     expect(container.querySelector('[data-split-pane]')).not.toBeNull();
-    expect(screen.getByTestId('add-food-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('add-food-page')).toBeInTheDocument();
   });
 });
 
@@ -568,7 +568,7 @@ describe('DiaryPage UX audit fixes (Q3-2-1, Q3-2-6, Q3-2-10, Q3-2-16, Q3-2-19)',
 
   it('uses accurate past-day copy for WaterPanel and empty days (Q3-2-16)', () => {
     entries = [];
-    const yesterday = '2026-12-07';
+    const yesterday = addDays(DAY, -1);
     render(<DiaryPage day={yesterday} />);
     expect(screen.queryByText(/Water today/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/0 ml today/i)).not.toBeInTheDocument();
@@ -581,5 +581,31 @@ describe('DiaryPage UX audit fixes (Q3-2-1, Q3-2-6, Q3-2-10, Q3-2-16, Q3-2-19)',
     const row = screen.getByRole('button', { name: /^Edit Rice/ });
     expect(row).toHaveTextContent(/P 10 g/);
     expect(container.querySelectorAll('[data-ui="card"]').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('names each empty-section "Copy yesterday" button with its section (Q3F-2 N9)', () => {
+    entries = [entry('e1', 'Oats', 0, 300)];
+    render(<DiaryPage day={DAY} />);
+    expect(screen.getByRole('button', { name: "Copy yesterday's Lunch" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Copy yesterday's Dinner" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Copy yesterday's Snacks" })).toBeInTheDocument();
+  });
+
+  it('supports a custom title on DiaryErrorBoundary for the embedded Add Food pane (Q3F-2 F8)', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    function Boom(): React.ReactNode {
+      throw new Error('boom');
+    }
+    try {
+      render(
+        <DiaryErrorBoundary title="Couldn't load Add Food">
+          <Boom />
+        </DiaryErrorBoundary>,
+      );
+      expect(screen.getByText("Couldn't load Add Food")).toBeInTheDocument();
+      expect(screen.queryByText(DIARY_ERROR_TITLE)).not.toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

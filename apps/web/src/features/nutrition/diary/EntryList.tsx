@@ -350,6 +350,7 @@ export function EntryList({
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={`Copy yesterday's ${group.name}`}
                       onPress={() => {
                         onSectionAction(group, 'copyYesterday');
                       }}

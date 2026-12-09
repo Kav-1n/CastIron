@@ -410,4 +410,19 @@ describe('portion-derived volume conversion (Q3-2-17)', () => {
     });
     expect(plainSoy.gPerMl).toBeNull();
   });
+
+  it('normalises "floz" without a space in unitToMl (Q3F-2 N2)', () => {
+    const broth = catalogLoggable({
+      key: 'usda:998',
+      fdcId: 998,
+      source: 'sr',
+      name: 'Broth, chicken',
+      aliases: [],
+      category: 'Soups',
+      basis: 'g',
+      nutrients: { energyKcal: 15 },
+      portions: [{ label: '8 floz', amount: 240 }],
+    });
+    expect(broth.gPerMl).toBeCloseTo(1, 5);
+  });
 });

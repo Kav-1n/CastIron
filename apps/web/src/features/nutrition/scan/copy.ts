@@ -83,10 +83,6 @@ export function consentBody(gtin14: string): string {
   return `Barcode ${gtin14} wasn't found in your local foods or the bundled USDA database. Castiron can check Open Food Facts—this sends the barcode and your IP address to openfoodfacts.org.`;
 }
 
-export function notFoundTitle(gtin14: string): string {
-  return `Barcode ${gtin14} wasn't found`;
-}
-
 export function foundAnnouncement(name: string, brand: string | null): string {
   return brand ? `Found ${name}, ${brand}` : `Found ${name}`;
 }

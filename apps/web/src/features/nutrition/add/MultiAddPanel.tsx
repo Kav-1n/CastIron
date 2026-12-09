@@ -287,6 +287,7 @@ export function MultiAddReview({
 export interface MultiAddProps {
   readonly sections: readonly DiarySection[];
   readonly sectionId: string | null;
+  readonly onSectionChange?: (sectionId: string | null) => void;
   readonly energyUnit: EnergyUnit;
   readonly numbersLight: boolean;
   /** Logs the valid lines; resolve true when saved. */
@@ -304,6 +305,7 @@ export interface MultiAddProps {
 export function MultiAdd({
   sections,
   sectionId,
+  onSectionChange,
   energyUnit,
   numbersLight,
   onSubmit,
@@ -316,6 +318,11 @@ export function MultiAdd({
   const [lines, setLines] = useState<ReviewLine[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [section, setSection] = useState<string | null>(sectionId ?? sections[0]?.id ?? null);
+  const [prevSectionId, setPrevSectionId] = useState<string | null>(sectionId);
+  if (sectionId !== prevSectionId) {
+    setPrevSectionId(sectionId);
+    setSection(sectionId ?? sections[0]?.id ?? null);
+  }
   const valid = (lines ?? []).filter(
     (line) => line.snapshot !== null && line.error === null && line.text === line.resolvedText,
   );
@@ -411,7 +418,10 @@ export function MultiAdd({
           label="Section"
           options={sections.map((item) => ({ id: item.id, label: item.name }))}
           selectedKey={section}
-          onSelectionChange={setSection}
+          onSelectionChange={(next) => {
+            setSection(next);
+            onSectionChange?.(next);
+          }}
         />
       ) : null}
       <div

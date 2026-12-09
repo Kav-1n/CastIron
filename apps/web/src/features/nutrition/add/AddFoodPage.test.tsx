@@ -801,4 +801,32 @@ describe('AddFoodPage UX audit fixes (Q3-2-4, Q3-2-8, Q3-2-9, Q3-2-13, Q3-2-17)'
     expect(footer?.className).toContain('sticky');
     expect(footer?.className).toContain('var(--tabbar-h)');
   });
+
+  it('shows a single section select on Quick tab, preserves typed values across section changes, and unsticks header on small/short viewports (Q3F-2 F6)', async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+
+    // Only one section select on Quick tab (QuickAddForm's "Section", not a duplicate "Meal section" in header).
+    expect(screen.queryByRole('button', { name: /Meal section/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Section/i })).toBeInTheDocument();
+
+    // Header unsticks on mobile and short viewports.
+    const header = container.querySelector('header');
+    expect(header?.className).toContain('max-lg:static');
+    expect(header?.className).toContain('[@media(max-height:700px)]:static');
+
+    // Typed values survive changing the section prop without remounting QuickAddForm.
+    const kcalInput = screen.getByRole('textbox', { name: 'Calories (kcal)' });
+    const labelInput = screen.getByRole('textbox', { name: 'Label (optional)' });
+    await user.type(kcalInput, '320');
+    await user.type(labelInput, 'Afternoon snack');
+
+    const altSection = defaultSettings().diary.sections[2]?.id;
+    expect(altSection).toBeDefined();
+    rerender(<AddFoodPage day={DAY} search={{ tab: 'quick', section: altSection }} />);
+    expect(screen.getByRole('textbox', { name: 'Calories (kcal)' })).toHaveValue('320');
+    expect(screen.getByRole('textbox', { name: 'Label (optional)' })).toHaveValue(
+      'Afternoon snack',
+    );
+  });
 });

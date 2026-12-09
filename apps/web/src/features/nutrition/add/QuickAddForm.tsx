@@ -35,6 +35,7 @@ export interface QuickAddSubmit {
 export interface QuickAddFormProps {
   readonly sections: readonly DiarySection[];
   readonly sectionId: string | null;
+  readonly onSectionChange?: (sectionId: string | null) => void;
   readonly energyUnit: EnergyUnit;
   readonly numbersLight: boolean;
   readonly locale?: string;
@@ -63,6 +64,7 @@ export function energyFieldLabel(unit: EnergyUnit): string {
 export function QuickAddForm({
   sections,
   sectionId,
+  onSectionChange,
   energyUnit,
   numbersLight,
   locale,
@@ -83,6 +85,12 @@ export function QuickAddForm({
   const [section, setSection] = useState<string | null>(
     withNone ? null : (sectionId ?? sections[0]?.id ?? null),
   );
+  // Keep local section aligned if the parent changes `sectionId` without remounting and dropping typed inputs (Q3F-2 F6).
+  const [prevSectionId, setPrevSectionId] = useState<string | null>(sectionId);
+  if (sectionId !== prevSectionId) {
+    setPrevSectionId(sectionId);
+    setSection(withNone ? null : (sectionId ?? sections[0]?.id ?? null));
+  }
   const [submitted, setSubmitted] = useState(false);
   const options = { energyUnit, numbersLight, ...(locale ? { locale } : {}) };
   const result = checkQuickAdd(draft, options);
@@ -201,7 +209,9 @@ export function QuickAddForm({
           options={sectionPickerOptions(sections, withNone)}
           selectedKey={section ?? (withNone ? NO_SECTION_KEY : null)}
           onSelectionChange={(key) => {
-            setSection(sectionIdOfKey(key));
+            const next = sectionIdOfKey(key);
+            setSection(next);
+            onSectionChange?.(next);
           }}
         />
       ) : null}
@@ -210,7 +220,7 @@ export function QuickAddForm({
         {...(stickyFooter ? { 'data-entry-sheet-footer': '' } : {})}
         className={
           stickyFooter
-            ? 'sticky bottom-0 z-[var(--z-sticky)] -mx-5 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle bg-surface-overlay px-5 py-3 pb-[max(0.75rem,var(--safe-bottom))]'
+            ? 'sticky -bottom-4 z-[var(--z-sticky)] -mx-5 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle bg-surface-overlay px-5 py-3 pb-[max(0.75rem,var(--safe-bottom))]'
             : 'flex flex-wrap items-center justify-end gap-2'
         }
       >

@@ -7,6 +7,8 @@ export const DIARY_ERROR_TEXT = 'Your entries are safe on this device. Try again
 
 interface BoundaryProps {
   readonly children: ReactNode;
+  readonly title?: string;
+  readonly description?: string;
 }
 
 interface BoundaryState {
@@ -29,8 +31,8 @@ export class DiaryErrorBoundary extends Component<BoundaryProps, BoundaryState> 
     if (this.state.failed) {
       return (
         <ErrorState
-          title={DIARY_ERROR_TITLE}
-          description={DIARY_ERROR_TEXT}
+          title={this.props.title ?? DIARY_ERROR_TITLE}
+          description={this.props.description ?? DIARY_ERROR_TEXT}
           onRetry={() => {
             this.setState({ failed: false });
           }}

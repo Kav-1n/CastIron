@@ -3,7 +3,7 @@
  * and water, the day's targets, and the derived completeness. Add Food opens beside it on desktop (≥ 1024 px) and in
  * its place on iPhone.
  */
-import { useState, type ReactNode } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { snapshotDensity } from '@castiron/core/nutrition';
 import { Outlet, useMatches, useNavigate, useParams, useSearch } from '@tanstack/react-router';
@@ -34,7 +34,7 @@ import { PageHeader } from '@/ui/PageHeader';
 import { SegmentedControl } from '@/ui/RadioGroup';
 import { SplitPane } from '@/ui/SplitPane';
 import { pushToast } from '@/ui/Toast';
-import { AddFoodPage } from '../add/AddFoodPage';
+import { retryableLazy } from '../lazyChunk';
 import { useDiaryCommand } from '../commandChannel';
 import { CheckLabelFixButton, CheckLabelNotice, type FixSource } from '../library/CheckLabelFix';
 import { barcodeFromFoodKey } from '../library/foods/barcode';
@@ -63,6 +63,15 @@ import { WEEK_STRIP_DAYS } from './weekStrip';
 import { WeekStrip } from './WeekStrip';
 
 export { DIARY_ERROR_TEXT, DIARY_ERROR_TITLE, DiaryErrorBoundary };
+
+/** Embedded desktop Add Food pane: lazy-loaded only at `>= 1024 px` so phone diary visits skip the chunk (Q3F-2 F5). */
+const EmbeddedAddFoodPage = retryableLazy(() =>
+  import('../add/AddFoodPage').then((mod) => ({ default: mod.AddFoodPage })),
+);
+
+const DESKTOP_SPLIT_CLASS =
+  'min-h-full lg:gap-0 lg:[&>div]:min-h-dvh lg:[&>div]:border-r lg:[&>div]:border-line-subtle lg:[&>aside]:top-0 lg:[&>aside]:max-h-dvh lg:[&>aside]:overflow-y-auto lg:[&>aside]:border-l-0 lg:[&>aside]:pl-0';
+const HIDDEN_SPLIT_CLASS = 'gap-0 lg:grid-cols-1 [&>aside]:hidden';
 
 type CopyTarget =
   { readonly kind: 'day' } | { readonly kind: 'section'; readonly group: EntryGroup };
@@ -258,6 +267,20 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
 
   const remaining = showRemaining ?? diary.showRemaining;
   const energyTargetKcal = dayTargets?.targets.energyKcal ?? null;
+  const targetsLoading = dayTargets === undefined;
+  const targetsOff = dayTargets === null || targets.mode === 'off';
+  const likelyHasWeekStrip = (entries?.length ?? 0) > 0 || (yesterdayEntries?.length ?? 0) > 0;
+  const summarySkeletonHeight = targetsOff
+    ? likelyHasWeekStrip
+      ? 'min-h-[268px]'
+      : 'min-h-[114px]'
+    : numbersLight
+      ? likelyHasWeekStrip
+        ? 'min-h-[354px]'
+        : 'min-h-[200px]'
+      : likelyHasWeekStrip
+        ? 'min-h-[414px] lg:min-h-[378px]'
+        : 'min-h-[260px] lg:min-h-[224px]';
 
   return (
     <div className="flex flex-col" data-testid="diary-page">
@@ -316,196 +339,206 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
       />
 
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 lg:p-6">
-        {dayRow === undefined || weekLoading ? (
+        {targetsLoading ? (
           <LoadingSkeleton
             lines={2}
             label="Loading this day's totals"
-            className={
-              targets.mode === 'off' || dayTargets === null
-                ? 'min-h-[210px] w-full'
-                : 'min-h-[340px] w-full'
-            }
+            className="min-h-[268px] w-full"
           />
         ) : (
           <>
-            <div
-              data-ui="card"
-              className="rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
-            >
-              <MacroSummary
-                totals={daySummary(dayRow)}
-                targets={dayTargets?.targets ?? null}
-                energyUnit={energyUnit}
-                numbersLight={numbersLight}
-                showRemaining={remaining}
-                onShowRemainingChange={(next) => {
-                  setShowRemaining(next);
-                  void updateDiarySettings(settings, { showRemaining: next });
-                }}
+            {dayRow === undefined || weekLoading ? (
+              <LoadingSkeleton
+                lines={2}
+                label="Loading this day's totals"
+                className={`${summarySkeletonHeight} w-full`}
               />
-            </div>
-            <WeekStrip
-              day={day}
-              today={today}
-              energyUnit={energyUnit}
-              numbersLight={numbersLight}
-              {...(modeOverride ? { modeOverride } : {})}
-              onNavigate={go}
-              dailyRows={weekDaily.value}
-              targetRows={weekTargets}
-              managed
-            />
-          </>
-        )}
+            ) : (
+              <>
+                <div
+                  data-ui="card"
+                  className="rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
+                >
+                  <MacroSummary
+                    totals={daySummary(dayRow)}
+                    targets={dayTargets?.targets ?? null}
+                    energyUnit={energyUnit}
+                    numbersLight={numbersLight}
+                    showRemaining={remaining}
+                    onShowRemainingChange={(next) => {
+                      setShowRemaining(next);
+                      void updateDiarySettings(settings, { showRemaining: next });
+                    }}
+                  />
+                </div>
+                <WeekStrip
+                  day={day}
+                  today={today}
+                  energyUnit={energyUnit}
+                  numbersLight={numbersLight}
+                  {...(modeOverride ? { modeOverride } : {})}
+                  onNavigate={go}
+                  dailyRows={weekDaily.value}
+                  targetRows={weekTargets}
+                  managed
+                />
+              </>
+            )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <SegmentedControl<DiaryMode>
-            aria-label="Diary view"
-            options={[
-              { value: 'sections', label: 'Sections' },
-              { value: 'timeline', label: 'Timeline' },
-            ]}
-            value={mode}
-            onChange={setMode}
-          />
-          <div className="flex flex-wrap items-center gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="lg:hidden"
-              leadingIcon={<ScanBarcode aria-hidden="true" className="size-4" />}
-              onPress={() => {
-                const sec = defaultSection();
-                go(`/food/${day}/scan${sec ? `?section=${encodeURIComponent(sec)}` : ''}`);
-              }}
-            >
-              Scan
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="lg:hidden"
-              leadingIcon={<Zap aria-hidden="true" className="size-4" />}
-              onPress={() => {
-                go(addPath(defaultSection(), 'quick'));
-              }}
-            >
-              Quick
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Microscope aria-hidden="true" className="size-4" />}
-              onPress={() => {
-                setMicrosOpen(true);
-              }}
-            >
-              Micronutrients
-            </Button>
-            {list.length > 0 ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                leadingIcon={<ListChecks aria-hidden="true" className="size-4" />}
-                onPress={toggleSelecting}
-                aria-pressed={isSelecting}
-              >
-                {isSelecting ? 'Done' : 'Select'}
-              </Button>
-            ) : null}
-          </div>
-        </div>
-
-        {entries === undefined ? (
-          <LoadingSkeleton lines={6} label="Loading this day" className="min-h-[240px] w-full" />
-        ) : list.length === 0 ? (
-          <EmptyState
-            title={
-              day === today
-                ? 'Nothing logged yet today'
-                : day === addDays(today, -1)
-                  ? 'Nothing logged yesterday'
-                  : `Nothing logged on ${formatDayHeading(day, { today, style: 'short' })}`
-            }
-            description={
-              numbersLight
-                ? 'Add a food, or quick add macros.'
-                : 'Add a food, or quick add calories and macros.'
-            }
-            action={
-              <div className="flex flex-wrap justify-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SegmentedControl<DiaryMode>
+                aria-label="Diary view"
+                options={[
+                  { value: 'sections', label: 'Sections' },
+                  { value: 'timeline', label: 'Timeline' },
+                ]}
+                value={mode}
+                onChange={setMode}
+              />
+              <div className="flex flex-wrap items-center gap-1">
                 <Button
-                  variant="primary"
-                  leadingIcon={<Plus aria-hidden="true" className="size-4" />}
+                  variant="ghost"
+                  size="sm"
+                  className="lg:hidden"
+                  leadingIcon={<ScanBarcode aria-hidden="true" className="size-4" />}
                   onPress={() => {
-                    go(addPath(defaultSection()));
+                    const sec = defaultSection();
+                    go(`/food/${day}/scan${sec ? `?section=${encodeURIComponent(sec)}` : ''}`);
                   }}
                 >
-                  Add food
+                  Scan
                 </Button>
                 <Button
-                  variant="secondary"
+                  variant="ghost"
+                  size="sm"
+                  className="lg:hidden"
                   leadingIcon={<Zap aria-hidden="true" className="size-4" />}
                   onPress={() => {
                     go(addPath(defaultSection(), 'quick'));
                   }}
                 >
-                  Quick add
+                  Quick
                 </Button>
-                {yesterdayEntries && yesterdayEntries.length > 0 ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  leadingIcon={<Microscope aria-hidden="true" className="size-4" />}
+                  onPress={() => {
+                    setMicrosOpen(true);
+                  }}
+                >
+                  Micronutrients
+                </Button>
+                {list.length > 0 ? (
                   <Button
                     variant="ghost"
-                    onPress={() => {
-                      void copyYesterday();
-                    }}
+                    size="sm"
+                    leadingIcon={<ListChecks aria-hidden="true" className="size-4" />}
+                    onPress={toggleSelecting}
+                    aria-pressed={isSelecting}
                   >
-                    Copy all of yesterday
+                    {isSelecting ? 'Done' : 'Select'}
                   </Button>
                 ) : null}
               </div>
-            }
-          />
-        ) : (
-          <EntryList
-            day={day}
-            entries={list}
-            sections={sections}
-            mode={mode}
-            energyUnit={energyUnit}
-            numbersLight={numbersLight}
-            isSelecting={isSelecting}
-            selectedIds={selectedIds}
-            onToggleSelected={(id, isSelected) => {
-              setSelectedIds((current) => {
-                const next = new Set(current);
-                if (isSelected) next.add(id);
-                else next.delete(id);
-                return next;
-              });
-            }}
-            onOpenEntry={openEntry}
-            onAddToSection={(sectionId) => {
-              go(addPath(sectionId ?? defaultSection()));
-            }}
-            onSectionAction={onSectionAction}
-          />
-        )}
+            </div>
 
-        {dayRow === undefined || weekLoading || entries === undefined ? (
-          <div
-            data-ui="card"
-            className="rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
-          >
-            <LoadingSkeleton lines={2} label="Loading water" className="min-h-[120px] w-full" />
-          </div>
-        ) : (
-          <WaterPanel
-            day={day}
-            today={today}
-            logs={water}
-            settings={settings}
-            targetMl={targets.waterMl}
-          />
+            {entries === undefined ? (
+              <LoadingSkeleton
+                lines={6}
+                label="Loading this day"
+                className="min-h-[240px] w-full"
+              />
+            ) : list.length === 0 ? (
+              <EmptyState
+                title={
+                  day === today
+                    ? 'Nothing logged yet today'
+                    : day === addDays(today, -1)
+                      ? 'Nothing logged yesterday'
+                      : `Nothing logged on ${formatDayHeading(day, { today, style: 'short' })}`
+                }
+                description={
+                  numbersLight
+                    ? 'Add a food, or quick add macros.'
+                    : 'Add a food, or quick add calories and macros.'
+                }
+                action={
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button
+                      variant="primary"
+                      leadingIcon={<Plus aria-hidden="true" className="size-4" />}
+                      onPress={() => {
+                        go(addPath(defaultSection()));
+                      }}
+                    >
+                      Add food
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      leadingIcon={<Zap aria-hidden="true" className="size-4" />}
+                      onPress={() => {
+                        go(addPath(defaultSection(), 'quick'));
+                      }}
+                    >
+                      Quick add
+                    </Button>
+                    {yesterdayEntries && yesterdayEntries.length > 0 ? (
+                      <Button
+                        variant="ghost"
+                        onPress={() => {
+                          void copyYesterday();
+                        }}
+                      >
+                        Copy all of yesterday
+                      </Button>
+                    ) : null}
+                  </div>
+                }
+              />
+            ) : (
+              <EntryList
+                day={day}
+                entries={list}
+                sections={sections}
+                mode={mode}
+                energyUnit={energyUnit}
+                numbersLight={numbersLight}
+                isSelecting={isSelecting}
+                selectedIds={selectedIds}
+                onToggleSelected={(id, isSelected) => {
+                  setSelectedIds((current) => {
+                    const next = new Set(current);
+                    if (isSelected) next.add(id);
+                    else next.delete(id);
+                    return next;
+                  });
+                }}
+                onOpenEntry={openEntry}
+                onAddToSection={(sectionId) => {
+                  go(addPath(sectionId ?? defaultSection()));
+                }}
+                onSectionAction={onSectionAction}
+              />
+            )}
+
+            {dayRow === undefined || weekLoading || entries === undefined ? (
+              <div
+                data-ui="card"
+                className="rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
+              >
+                <LoadingSkeleton lines={2} label="Loading water" className="min-h-[120px] w-full" />
+              </div>
+            ) : (
+              <WaterPanel
+                day={day}
+                today={today}
+                logs={water}
+                settings={settings}
+                targetMl={targets.waterMl}
+              />
+            )}
+          </>
         )}
       </div>
 
@@ -609,22 +642,6 @@ export function DiaryRoute() {
       <DiaryPage day={day} {...(search.mode ? { modeOverride: search.mode } : {})} />
     </DiaryErrorBoundary>
   );
-  if (layout === null) {
-    if (!isDesktop) return diary;
-    return (
-      <div className="min-h-full [&_[data-split-pane]]:min-h-full [&_[data-split-pane]]:lg:items-stretch">
-        <SplitPane
-          variant="main-inspector"
-          primary={diary}
-          secondary={
-            <DiaryErrorBoundary key={`${day}-embedded-add`}>
-              <AddFoodPage day={day} search={{ tab: 'recent' }} embedded />
-            </DiaryErrorBoundary>
-          }
-        />
-      </div>
-    );
-  }
   if (layout === 'modal') {
     return (
       <>
@@ -633,9 +650,31 @@ export function DiaryRoute() {
       </>
     );
   }
+  const secondary = !isDesktop ? null : layout === null ? (
+    <DiaryErrorBoundary
+      key={`${day}-embedded-add`}
+      title="Couldn't load Add Food"
+      description="Your diary is safe on this device. Try again."
+    >
+      <Suspense
+        fallback={
+          <div className="p-4 lg:p-6">
+            <LoadingSkeleton lines={6} label="Loading Add food" className="min-h-[240px] w-full" />
+          </div>
+        }
+      >
+        <EmbeddedAddFoodPage day={day} search={{ tab: 'recent' }} embedded />
+      </Suspense>
+    </DiaryErrorBoundary>
+  ) : (
+    <Outlet />
+  );
   return (
-    <div className="min-h-full [&_[data-split-pane]]:min-h-full [&_[data-split-pane]]:lg:items-stretch">
-      <SplitPane variant="main-inspector" primary={diary} secondary={<Outlet />} />
-    </div>
+    <SplitPane
+      variant="main-inspector"
+      className={isDesktop ? DESKTOP_SPLIT_CLASS : HIDDEN_SPLIT_CLASS}
+      primary={diary}
+      secondary={secondary}
+    />
   );
 }

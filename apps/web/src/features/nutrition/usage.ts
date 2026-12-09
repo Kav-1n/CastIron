@@ -49,20 +49,24 @@ export async function computeUsage(
   return computeFoodUsage(entries, now);
 }
 
-/** Food usage as a derived value; the latest map is also handed to the search worker for ranking. */
-export function useFoodUsage(): DerivedState<Record<string, FoodUsage>> {
+/**
+ * Food usage as a derived value; when `syncWorker` is true (default), the latest map is also handed to the search
+ * worker for ranking. Embedded desktop panes defer `syncWorker` until the search box is focused so viewing the diary
+ * alone does not spawn the worker (Q3F-2 F5).
+ */
+export function useFoodUsage(syncWorker = true): DerivedState<Record<string, FoodUsage>> {
   const state = useDerived(FOOD_USAGE_KEY, FOOD_USAGE_INPUTS, FOOD_USAGE_CALC_VERSION, (db) =>
     computeUsage(db),
   );
   const value = state.value;
   useEffect(() => {
-    if (value === undefined) return;
+    if (!syncWorker || value === undefined) return;
     getSearchClient()
       .setUsage(value)
       .catch(() => {
         // Ranking without usage still works; the client reports worker failures itself.
       });
-  }, [value]);
+  }, [syncWorker, value]);
   return state;
 }
 

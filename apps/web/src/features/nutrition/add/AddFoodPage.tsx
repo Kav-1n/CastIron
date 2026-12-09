@@ -320,6 +320,7 @@ function UsageTab(props: {
   readonly kind: 'recent' | 'frequent';
   readonly sectionId: string | null;
   readonly context: ListContext;
+  readonly syncWorker: boolean;
   readonly onSearch: () => void;
 }) {
   const [attempt, setAttempt] = useState(0);
@@ -340,16 +341,18 @@ function UsageList({
   kind,
   sectionId,
   context,
+  syncWorker,
   onSearch,
   onRetry,
 }: {
   readonly kind: 'recent' | 'frequent';
   readonly sectionId: string | null;
   readonly context: ListContext;
+  readonly syncWorker: boolean;
   readonly onSearch: () => void;
   readonly onRetry: () => void;
 }) {
-  const usage = useFoodUsage();
+  const usage = useFoodUsage(syncWorker);
   const [now] = useState(() => Date.now());
   const rows = useMemo(() => {
     if (!usage.value) return undefined;
@@ -570,6 +573,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
 
   const [embeddedSection, setEmbeddedSection] = useState<string | null>(null);
   const [embeddedTab, setEmbeddedTab] = useState<AddTab>(search.tab ?? 'recent');
+  const [searchActivated, setSearchActivated] = useState(!embedded);
   const askedSection = embedded
     ? embeddedSection
     : search.section && sections.some((s) => s.id === search.section)
@@ -757,6 +761,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
 
   useDiaryCommand((command) => {
     if (command !== 'focusSearch') return false;
+    setSearchActivated(true);
     if (tab !== 'search') setTab('search');
     window.setTimeout(() => inputHost.current?.querySelector('input')?.focus(), 0);
     return true;
@@ -885,12 +890,20 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
           <Banner variant="info">{CATALOG_LOADING_TEXT}</Banner>
         ) : null}
         <div className="flex items-end gap-2">
-          <div ref={inputHost} data-food-search className="min-w-0 flex-1">
+          <div
+            ref={inputHost}
+            data-food-search
+            className="min-w-0 flex-1"
+            onFocusCapture={() => {
+              setSearchActivated(true);
+            }}
+          >
             <SearchInput
               label="Search foods"
               placeholder="Chicken, oats, my recipes…"
               value={query}
               onChange={(text) => {
+                setSearchActivated(true);
                 setDraft((current) => ({ text, base: urlQuery, written: current.written }));
                 if (text.trim() !== '' && tab !== 'search') {
                   setTypedTab('search');
@@ -952,7 +965,9 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
               kind="recent"
               sectionId={sectionId}
               context={context}
+              syncWorker={searchActivated || tab === 'search'}
               onSearch={() => {
+                setSearchActivated(true);
                 setTab('search');
               }}
             />
@@ -962,7 +977,9 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
               kind="frequent"
               sectionId={sectionId}
               context={context}
+              syncWorker={searchActivated || tab === 'search'}
               onSearch={() => {
+                setSearchActivated(true);
                 setTab('search');
               }}
             />
@@ -1006,9 +1023,11 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
             </div>
             {quickMode === 'multi' ? (
               <MultiAdd
-                key={sectionId ?? ''}
                 sections={pickerSections}
                 sectionId={sectionId}
+                onSectionChange={(next) => {
+                  if (next !== null) setSection(next);
+                }}
                 energyUnit={energyUnit}
                 numbersLight={numbersLight}
                 autoFocus={chosen === null}
@@ -1032,9 +1051,11 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
               />
             ) : (
               <QuickAddForm
-                key={sectionId ?? ''}
                 sections={pickerSections}
                 sectionId={sectionId}
+                onSectionChange={(next) => {
+                  if (next !== null) setSection(next);
+                }}
                 energyUnit={energyUnit}
                 numbersLight={numbersLight}
                 isPending={pending}
@@ -1051,7 +1072,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
 
   return (
     <div className="flex min-h-full flex-col" data-testid="add-food-page">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5">
+      <header className="sticky top-0 max-lg:static [@media(max-height:700px)]:static z-[var(--z-sticky)] flex flex-col gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5">
         <div className="flex items-start justify-between gap-2">
           <HeadingTag
             ref={heading}
@@ -1075,7 +1096,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
             </IconButton>
           )}
         </div>
-        {pickerSections.length > 0 && !picking ? (
+        {pickerSections.length > 0 && !picking && tab !== 'quick' ? (
           <Select
             label="Meal section"
             options={pickerSections.map((item) => ({ id: item.id, label: item.name }))}
