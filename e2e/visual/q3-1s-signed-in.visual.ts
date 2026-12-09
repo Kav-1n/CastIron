@@ -232,9 +232,8 @@ test.describe('@q3-1s signed-in account flows', () => {
       await openFlow(page, 'passphrase', 'Change Passphrase');
       await snap(ctx, 'account-passphrase', 'form', 'change passphrase, as it opens.');
       await page.getByRole('button', { name: 'Update passphrase' }).click();
-      await expect(
-        page.getByText('Enter your current passphrase and a new passphrase.'),
-      ).toBeVisible();
+      await expect(page.getByText('Enter your current passphrase.')).toBeVisible();
+      await expect(page.getByText('Enter a new passphrase.')).toBeVisible();
       await snap(ctx, 'account-passphrase', 'error-empty', 'submitted empty.');
       await page.getByLabel('New passphrase', { exact: true }).fill('short pass');
       await page.getByLabel('Current passphrase', { exact: true }).focus();
@@ -298,13 +297,15 @@ test.describe('@q3-1s signed-in account flows', () => {
       await applyClientIp(page.context(), info, 3);
       await openFlow(page, 'reset', 'Reset Account');
       await snap(ctx, 'account-reset', 'form', 'reset, as it opens.');
-      const confirmField = page.getByLabel(`Type "RESET ${username}" to confirm`, { exact: true });
+      // Q3F-1s: case and spacing no longer matter, so the typo is a real mismatch, explained on the field.
+      const confirmField = page.getByLabel('Confirmation phrase', { exact: true });
       await page.getByLabel('New passphrase', { exact: true }).fill(PASSPHRASE_C);
+      await confirmField.fill(`RESET ${username.slice(0, -1)}`);
+      await page.getByRole('button', { name: 'Reset encrypted account' }).click();
+      await expect(page.getByText(/^That doesn't match\./)).toBeVisible();
+      await snap(ctx, 'account-reset', 'typo', 'a mistyped confirm phrase, submitted.');
       await confirmField.fill(`reset ${username}`);
-      await confirmField.blur();
-      await snap(ctx, 'account-reset', 'typo', 'the confirm phrase typed in lower case.');
-      await confirmField.fill(`RESET ${username}`);
-      await snap(ctx, 'account-reset', 'ready', 'the confirm phrase typed exactly.');
+      await snap(ctx, 'account-reset', 'ready', 'the confirm phrase typed in lower case.');
       await page.getByRole('button', { name: 'Reset encrypted account' }).click();
       await walkKitStep(ctx, 'account-reset', 'Confirm new recovery kit');
       await snap(ctx, 'account', 'done-reset', 'back on /account after the reset (toast).');
@@ -330,6 +331,14 @@ test.describe('@q3-1s signed-in account flows', () => {
       await expect(keep).toBeChecked();
       await page.getByLabel('Current passphrase', { exact: true }).fill(PASSPHRASE_C);
       await page.getByRole('button', { name: 'Delete account permanently' }).click();
+      const confirmDelete = page.getByRole('alertdialog', {
+        name: `Delete @${username} permanently?`,
+      });
+      await expect(confirmDelete).toBeVisible({ timeout: 60_000 });
+      await snap(ctx, 'account-delete', 'confirm', 'the delete confirm dialog.', {
+        screenOnly: true,
+      });
+      await confirmDelete.getByRole('button', { name: 'Delete permanently' }).click();
       await expect(page.getByText('Local only — your data stays on this device.')).toBeVisible({
         timeout: 60_000,
       });
@@ -410,8 +419,9 @@ test.describe('@q3-1s sync states, sessions and the signed-in shell', () => {
       await backOnAccount(page);
     }
     await page.context().setOffline(true);
-    // The page reads navigator.onLine; the badge turns Offline only when a sync request fails (Q3-1s finding).
+    // Q3F-1s: the engine hears the browser's offline event, so the badge says Offline at once (Q3-1s-5).
     await expect(page.getByRole('button', { name: 'Sync now' })).toBeDisabled({ timeout: 30_000 });
+    await waitForSyncStatus(page, /^Sync status: Offline/, 10_000);
     await snap(ctx, 'account', 'offline', 'signed in and offline.');
     await page
       .getByRole('main')
@@ -510,7 +520,7 @@ test.describe('@q3-1s small and 200% text', () => {
     );
     test.setTimeout(480_000);
     const ctx: Ctx = { page, info, theme: 'dark' };
-    await signUp(ctx, 'q1ss');
+    const creds = await signUp(ctx, 'q1ss');
     for (const size of SMALL_SIZES) {
       await page.setViewportSize({ width: size.width, height: size.height });
       for (const route of routes) {
@@ -535,14 +545,22 @@ test.describe('@q3-1s small and 200% text', () => {
       await snap(ctx, 'account-signout', `${size.state}-confirm`, 'the remove-data dialog.', {
         screenOnly: true,
       });
-      // At 200% text the dialog's buttons sit below the screen and cannot be reached (Q3-1s finding): dismiss it.
-      await page.keyboard.press('Escape');
+      // Q3F-1s: the dialog body scrolls and its buttons stay on screen at 200% text, so Cancel is pressed.
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
       await expect(page.getByRole('alertdialog')).toBeHidden();
       await page.goto('/account/delete');
       await settle(page);
       await setTextScale(page, size.scale);
       await page.getByRole('button', { name: 'Delete account permanently' }).click();
       await snap(ctx, 'account-delete', `${size.state}-error`, 'delete submitted empty.');
+      await page.getByLabel('Current passphrase', { exact: true }).fill(creds.passphrase);
+      await page.getByRole('button', { name: 'Delete account permanently' }).click();
+      await expect(page.getByRole('alertdialog')).toBeVisible({ timeout: 60_000 });
+      await snap(ctx, 'account-delete', `${size.state}-confirm`, 'the delete dialog.', {
+        screenOnly: true,
+      });
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+      await expect(page.getByRole('alertdialog')).toBeHidden();
     }
   });
 });
