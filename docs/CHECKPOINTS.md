@@ -1937,3 +1937,24 @@ Newest last. One entry per milestone: what changed, where, and verification.
   proposals) and the Ask AI part of Q3F-2. He answered the picture questions at 03:45; his answers are in the resume
   list.
 - Disk: 15 GB free at the pause.
+
+## 2026-12-09 05:26 UTC — Phase 4 resumed after the VM restart; batch 15 in review
+- **Resume.** Kavin said resume at 04:26 UTC (`msg_f180b0954a1c`, through Elilarasi). The VM came back with 16 vCPUs, 31
+  GB RAM and 17 GB free disk, and `/tmp` was wiped. The seven paused workers were reopened at 04:32-04:33 and redid
+  their cut-off runs first; the new reviews and fix rounds went out from 04:35. Status to Kavin at 04:48
+  (`msg_2870c664e5d5`).
+- **READY for batch 15:** LG-1 (review PASS WITH NITS `e53ac86`; Kavin chose the Pairs field side by side and widened;
+  fix check PASS WITH NITS `659832b`), Q3F-4 (re-check 2 PASS WITH NITS `0f4f687`) and Q3F-3d (re-check FAIL only for a
+  type error in a test, `ed1fd94`; fix round 2 `94f275a`; the coordinator's typecheck passes), with Q3F-1, Q3F-3a,
+  Q3F-3b, K67, R1-reliability, R2-search-gate, K68, L1 part 2 and the Q3 capture and audits from before the pause.
+- **In rounds:** Q3F-1s re-check PASS WITH NITS (`bf9f0cd`), fix round 2 done (`4f69f40`), check running; Q3F-2 fix
+  round 2 with Kavin's answers done (`8eb1095`), re-check 2 running; MM-1 review FAIL (`fe83861`), fix round with
+  Kavin's answers done (`92e2bec`), re-review running; NAV-1 check FAIL 3/3/5/4 (`96ff624`), corrections done
+  (`45e35ca`), confirmation NOT CONFIRMED 0/2/2/2 (`3ae5047`: P5's counts, and P4 is already done by Q3F-3d), text
+  corrections running; Q3F-1k re-check FAIL (`e049cf6`), fix round 2 running with TR-3 (K83); Q3F-3c fix round 2
+  running; Q4's a11y repeat run holds a heavy-queue slot since 04:48.
+- **Kavin:** the before and after pictures of LG-1, MM-1 and Q3F-2 went to him at 05:20 (`msg_1ffe9c4fd9fd`); Elilarasi
+  put them on her item 1 and sends any change before batch 15.
+- **Docs:** STATUS has a new top section for batch 15 in place of the resume list; TASKS has rows for the Phase 4 tasks
+  since 2026-12-08 22:22; KNOWN_ISSUES has K68-K84.
+- **Disk:** 16,077 MB free at 05:26.

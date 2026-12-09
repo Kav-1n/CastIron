@@ -1,77 +1,80 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-09 03:55 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-09 05:26 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
-## PAUSED for the VM shutdown (2026-12-09 03:55 UTC): resume list
-Kavin asked at 03:45 UTC (through Elilarasi, `msg_a54ebc1f7dd0`) that everyone commit, push and pause because he is
-shutting the server VM down. **Do not resume until Kavin says so** (Elilarasi passes it on). The sections below this
-one date from 2026-12-08 22:22 and are partly out of date; where they differ, this list wins. Pictures in `.shots/`
-stay on the disk (gitignored). The coordinator's detailed log is `scratch/coord-log.md` in its Antigravity brain
-folder (`~/.gemini/antigravity-cli/brain/13568aaf-2ee3-4d12-8873-c17634886755/`).
+## Batch 15 in progress (resumed 2026-12-09 04:26 UTC after the VM restart)
+Kavin said resume at 04:26 UTC (through Elilarasi, `msg_f180b0954a1c`). The VM came back with 16 vCPUs, 31 GB RAM and
+17 GB free disk; `/tmp` was wiped. The seven paused workers were reopened at 04:32-04:33 and redid their cut-off runs
+first. The sections below this one date from 2026-12-08 22:22 and are partly out of date; where they differ, this one
+wins. The coordinator's detailed log is `scratch/coord-log.md` in its Antigravity brain folder
+(`~/.gemini/antigravity-cli/brain/13568aaf-2ee3-4d12-8873-c17634886755/`). Pictures in `.shots/` stay on the disk
+(gitignored).
 
-**State at the pause.** The integration branch `Kav1n/feat-fitness-nutrition-app` is at `42f749b` (batch 14 plus
-WIN-1); the private preview runs it since 01:53. Batch 15 (Phase 4: the Q3 fixes, Q4, L1 part 2 and Kavin's feedback
-items) is in review; none of it is merged yet. Disk: 15 GB free at the pause.
+**State.** The integration branch `Kav1n/feat-fitness-nutrition-app` has the code of `42f749b` (batch 14 plus WIN-1)
+and docs commits since; the private preview runs `42f749b` since 01:53. Batch 15 (Phase 4: the Q3 fixes, Q4, L1 part 2
+and Kavin's feedback items) is in review; none of it is merged yet. Disk: 16,077 MB free at 05:26.
 
-**Kavin's answers (03:45, to `msg_5d9b792a2028` and `msg_2f9585855e4a`), to carry out after the restart:**
-- LG-1 (stepper overlap): merge in batch 15 once the Gemini review passes. Keep the Add plate "Pairs" field side by
-  side with the plate, and widen it.
-- MM-1 (muscle map): Dark mode runs the same way as Light, with the most-trained muscles red (bright coral red at the
-  top step). Calendar workout days go back to the app's purple. Then send him the new dark-scale and calendar pictures.
-- Ask AI and diary (Q3F-2): merge in batch 15 once the re-check passes, with Ask AI on every Add tab on desktop. New:
-  units stay with their numbers in the diary macro line ("P 11 g" never splits; non-breaking space or equivalent),
-  with a test. The phone Food header scrolls away, as built. Then send him the desktop Ask AI pictures.
+**Disk rule (standing since 2026-12-09 01:14 UTC).** Kavin handed storage decisions to Elilarasi (`msg_acf1d7cb42b2`).
+When a task is merged and its workspace is idle (head in the integration branch, no process, no CI ticket, queued run
+or live worker), delete its `node_modules`, build and test output (`dist`, `test-results`, `playwright-report`,
+`coverage`, caches) and its `/tmp` probe, dry-run and review copies. Never delete branches, unmerged or unpushed work,
+live workspaces, CI folders in use, or picture sheets Kavin has not seen; anything else, ask Elilarasi. Report the
+space freed in the normal status. Below 10 GB free, new work pauses; `npm ci` only at 12 GB free or more.
 
-**Tasks.** Branches are `Kav1n/<name>` on origin. "ctx" is the Orca dispatch of the worker to reopen, then its
-worktree under `/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/` and its `E2E_PORT`.
+**Kavin's answers of 03:45, built and in review:** MM-1, the dark and dark high-contrast muscle scales end in a bright
+coral red like the light one (candidate A) and calendar workout days go back to the app's purple; LG-1, the Add plate
+"Pairs" field stays beside the weight, widened; Q3F-2, a unit never splits from its number in the diary ("P 11 g"),
+with a test, Ask AI is on every desktop Add tab, and the phone Food header scrolls away as built. The before and after
+pictures of all three went to him at 05:20 (`msg_1ffe9c4fd9fd`); Elilarasi sends any change he wants before batch 15.
 
-| Task | Branch @ last commit | State at the pause | First step after the restart |
+**Tasks.** Branches are `Kav1n/<name>` on origin; worktrees are under
+`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/`.
+
+| Task | Branch @ tip | State | Next |
 |---|---|---|---|
 | Q3F-3b routines | `q3f-3b-routines` @ `f76b772` | READY: check PASS (`q3f-3b-fix2-check` @ `d12d8df`) | Merge first in batch 15 (LG-1 is built on it), with the notes `9c56a0b`, `bbffd54`, `d12d8df` |
-| Q3F-1 shell | `q3f-1-shell` @ `3d17c4b` | READY: check 2 PASS WITH NITS 0/0/0/1 (`q3f-1-check2` @ `2e7b877`) | Merge in batch 15 with the notes `1997269`, `e917ab6`, `2e7b877` |
-| Q3F-3a logger | `q3f-3a-logger` @ `b6d6905` | READY: re-check PASS WITH NITS 0/0/0/1 (`q3f-3a-recheck` @ `9030885`) | Merge in batch 15 with the notes `f7d57ef`, `9030885` |
-| Q3F-1k UI kit | `q3f-1k-uikit` @ `0ea7fa9` | Fix round done; re-check paused on `q3f-1k-recheck` @ `a9f7dec` with a provisional FAIL draft (2 major: the WebKit SegmentedControl keeps the wrong layout after a runtime text-size change; the Mine Show filter is always a 4-row stack) and no verdict yet | Reopen the re-checker (Opus `ctx_c23df616b7f0`, ui-refresh-a, 4970) to finish from its Paused section |
-| Q3F-1s account | `q3f-1s-account` @ `8898d6e` | Fix round done 03:43; re-check not started | Hand the re-check to Neon `ctx_b2b6899094d1` (ch1-review, 4945): break-and-revert `ee15eb0` and `e6496df`; the engine changes (full runs while `firstSyncPending` is set: bounded if the 410 path repeats or `completeMerge` throws? Sync now latency, the 120/min rate limit); the sync, sign-out and account E2E specs on both engines; a throwaway merge with `q3f-1-shell` |
-| Q3F-2 food (Ask AI) | `q3f-2-food` @ `9301936` (WIP) | Fix round 2 paused at a WIP commit: M1, M3, M4/N3, N1, N2 and N4 done; [F3] at 390x844 with 200% text still shifts 44 px (`CompletenessPill.tsx:82` min-h-11). Re-check 1 (`q3f-2-recheck` @ `db7c83c`) was PASS WITH NITS 0/0/4/7 | Reopen Neon `ctx_be5be4a82f4f` (ch1-charts, 4990) to fix the 44 px header mismatch (`DiaryPage.tsx:305`), add Kavin's macro-unit rule with a test, run the 5 E2E specs and take the after pictures; then a re-check by Opus `ctx_74602bdb7abc` (same worktree); then the desktop Ask AI pictures to Kavin |
-| Q3F-3c progress | `q3f-3c-progress` @ `2bbb516` | READY: re-check PASS WITH NITS 0/0/2/3 (`q3f-3c-recheck` @ `06b302a`); minors: the Overview NutritionCard counts an unfinished today (`NutritionCard.tsx:28`), and Tab focus in SectionNav clips edge tabs (`chrome.tsx:134-160`) | Decide on the 2 minors (a small fix round by Opus `ctx_6432a5f7384c` in ui-glyphs, or follow-ups); merge in batch 15 with the notes `f4e1560`, `06b302a` |
-| Q3F-3d hub | `q3f-3d-hub` @ `1c0a8e6` | Fix round paused on item 8 of 8 (measure the empty band on the throwaway local branch `tmp/q3f3d-b15`) | Reopen Opus `ctx_32d01486241f` (ui-directions, 4966) to finish item 8; then a re-check by Neon `ctx_cb731bb4f372` |
-| Q3F-4 body | `q3f-4-body` @ `f31c330` | Fix round 2 done 03:47 (re-check 1 `q3f-4-recheck` @ `089a8bc` was FAIL 0/1/2/8) | Hand the re-check to Opus `ctx_fa8da756e8b4` (ui-refresh-b, 4959) |
-| LG-1 stepper | `lg-1-stepper` @ `c22a599` | Review paused on `lg-1-review` @ `4c8201b`, partial note, no verdict (steps 1, 2a-2e, 4 and 5 done; the step 6 captures, the step 3 throwaway merge and step 7 left) | Reopen the reviewer (Neon `ctx_c4f67b533ca5`, q1-journeys, 4963); then the fix round by Opus `ctx_d590f603a075` (ci-batch-b, 4957): widen the Add plate Pairs field (`EquipmentSettingsSection.tsx:591`) plus the findings; then a short Neon check |
-| MM-1 muscle colours | `mm-1-muscle-colours` @ `f8321cf` | Review paused on `mm-1-review` @ `ef66b25`, partial note, no verdict (provisional 0/1/2/4; the major is the Dark ramp ending at gold, which Kavin's answer changes anyway) | Reopen the reviewer (Opus `ctx_b864de1717f6`, ui-muscles-review, 4956); then the fix round by Neon `ctx_e593639474ec` (ui-muscles, 4965) with Kavin's answers; pictures to Kavin; a re-check |
-| NAV-1 navigation | `nav-1` @ `0cea768` (proposals in `docs/qa/NAV-1.md`) | Check paused on `nav-1-check` @ `6731116`, partial note (steps 1, 3, 4, 6 and the 8 phone recounts done; the desktop recount and steps 5, 7 and 8 left) | Reopen the checker (Neon `ctx_fcaf013144e4`, p2b-review, 4985); then the NAV-1 summary to Kavin and his approval of P1-P9 for batch 16 |
-| Q4 performance and accessibility | `q4-perf-a11y` @ `58ad791` | Paused in the final a11y repeat run (295 of 441, 0 axe failures, one heading-focus race at `keyboard.spec.ts:150`); perf budgets, `docs/qa/Q4-report.md`, `docs/qa/iphone-checklist.md` and the note are pushed | Reopen Neon `ctx_0892cbe8544b` (p2b-polish, 4964): a one-line wait for the h1 focus, finish the repeat run with 0 failures; then an Opus review |
-| Done, waiting for batch 15 | K67 `k67-signout-test` @ `9086317` (review `9e90642`); R1 `r1-fix` @ `f72cfe0` (review `r1f-review` @ `3f4c385`); R2 `r2f2-review` @ `35d81bf`; K68 `k68-tick-commit` @ `db08b1c` (review `0e3a93e`); L1 part 2 `l1-part2-verify` @ `ee86758`; `q3-capture-review` @ `49c574b`; the audits `q3-1-audit` @ `c21c65c`, `q3-2-audit` @ `b6e168d`, `q3-3-audit` @ `4417fec`, `q3-4-audit` @ `01e061c`, `q3-1s-signed-in` @ `762420f` | Reviewed | Merge in batch 15 |
+| Q3F-1 shell | `q3f-1-shell` @ `3d17c4b` | READY: check 2 PASS WITH NITS 0/0/0/1 (`q3f-1-check2` @ `2e7b877`). The Q3F-3d re-check measured the late `--floating-room` (under 1 s on the first WebKit visit) and the 36-80 px empty band from the 32 px main padding; neither blocks batch 15 (K84) | Batch 15 with the notes `1997269`, `e917ab6`, `2e7b877`; K84 and the padding in batch 16 |
+| Q3F-3a logger | `q3f-3a-logger` @ `b6d6905` | READY: re-check PASS WITH NITS 0/0/0/1 (`q3f-3a-recheck` @ `9030885`) | Batch 15 with the notes `f7d57ef`, `9030885` |
+| Q3F-3d hub | `q3f-3d-hub` @ `94f275a` (contains K68 and its review) | READY: re-check FAIL 1/0/0/2 only for a type error in a test (`q3f-3d-recheck` @ `ed1fd94`); fix round 2 removed it (`1436257`), the coordinator's typecheck passes | Batch 15 after K68, with the notes `831a2da`, `ed1fd94` |
+| Q3F-4 body | `q3f-4-body` @ `f31c330` | READY: re-check 2 PASS WITH NITS 0/0/0/3 (`q3f-4-recheck2` @ `0f4f687`) | Batch 15 with the notes `3bd78aa`, `089a8bc`, `0f4f687`; keep-both test conflicts with Q3F-1k in body-measure and onboarding-flow |
+| LG-1 stepper | `lg-1-stepper` @ `adbdb65` | READY: review PASS WITH NITS 0/0/0/3 (`lg-1-review` @ `e53ac86`); the Pairs `w-40` check PASS WITH NITS 0/0/0/2 (`lg-1-fix-check` @ `659832b`) | Batch 15 after Q3F-3b, with both notes |
+| Q3F-3c progress | `q3f-3c-progress` @ `2bbb516` | Re-check PASS WITH NITS 0/0/2/3 (`q3f-3c-recheck` @ `06b302a`). Fix round 2 for the two minors (the Overview NutritionCard counts an unfinished today; Tab focus in SectionNav clips edge tabs) and one nit, claude-opus `ctx_cea8152b690b` (ui-glyphs, 4967): fixes committed locally, its repeat run waits in the heavy queue | A short gemini-4-neon check (`ctx_511ae966c039`, ui-glyphs-review, 4961); batch 15 with the notes `f4e1560`, `06b302a` and the new ones |
+| Q3F-1k UI kit | `q3f-1k-uikit` @ `0ea7fa9` | Re-check FAIL 0/2/4/4 (`q3f-1k-recheck` @ `e049cf6`): on WebKit the SegmentedControl keeps a stale layout after a runtime text-size change; the Mine "Show" filter is always a 4-row stack. Fix round 2 since 04:47, gemini-4-neon `ctx_316409642c18` (k37-sw-offline, 4958), with TR-3 added at 04:53: the Q3-4-17 Button `py-2` makes every small and medium button 32 px taller at 200% text, so the finish sheet's "Save as new routine" is 73% in view at 320x700 (`ui-refresh-training.spec.ts:484`, iphone-webkit; K83) | Re-check 2 by claude-opus `ctx_7318625895d3` (ui-refresh-a, 4970) |
+| Q3F-1s account | `q3f-1s-account` @ `4f69f40` | Re-check PASS WITH NITS 0/0/2/2 (`q3f-1s-recheck` @ `bf9f0cd`). Fix round 2 done (claude-opus): a Merge interrupted by a 410 now finishes in the same run instead of repeating every 5 s, the remove-data test refuses pushes with 400 so no retry races the click, a run that throws shows "retrying", and new copy for offline with nothing pending. Check by gemini-4-neon `ctx_916a2dde8cf4` (ch1-review, 4945) since 05:20 | READY or another round; batch 15 with the notes `ad1cfd1`, `bf9f0cd` and the check's |
+| Q3F-2 food (Ask AI) | `q3f-2-food` @ `8eb1095` | Fix round 2 done: Ask AI on every desktop Add tab, CLS under 0.1 at 200% text, the Ask AI button back on screen after "Not now", the desktop pane flush at the page bottom, Kavin's unit rule; 185.64 KB. Re-check 2 by claude-opus `ctx_6c3c12736390` (ch1-charts, 4990) | READY or another round |
+| MM-1 muscle colours | `mm-1-muscle-colours` @ `92e2bec` | Fix round done: the Dark and Dark HC ramps end in coral red (adjacent steps 1.38 and 1.43, an exception that cites Kavin's decision), calendar tokens back on the accent purple, nits F3-F7; 185.74 KB. Re-review by claude-opus `ctx_94beac627487` (ui-muscles-review, 4956) | READY or another round |
+| NAV-1 navigation | `nav-1` @ `45e35ca` (`docs/qa/NAV-1.md`) | Corrections done (every check finding, section 4 on the batch-15 tips, `nav.visual.ts` rerun on both engines). Confirmation NOT CONFIRMED 0/2/2/2 (`nav-1-confirm` @ `3ae5047`): P5's tap counts were wrong and P4 is already done by Q3F-3d. Text corrections by claude-opus `ctx_e1c02ae525e4` (p2b-review, 4985) since 05:24 | The corrected P1-P9 to Kavin (about 06:00) for his approval for batch 16 |
+| Q4 performance and accessibility | `q4-perf-a11y` @ `58ad791` | Resumed, gemini-4-neon `ctx_a9d5a9a20ec6` (p2b-polish, 4964): the h1-focus wait and the a11y repeat run, which holds a heavy-queue slot since 04:48 | Review by claude-opus `ctx_997ce8f39816` (ui-theme-review, 4969) |
+| Done, waiting for batch 15 | K67 `k67-signout-test` @ `9086317` (review `9e90642`); R1 `r1-fix` @ `f72cfe0` (review `r1f-review` @ `3f4c385`); R2 `r2f2-review` @ `35d81bf`; K68 `k68-tick-commit` @ `db08b1c` (review `k68-review` @ `0e3a93e`); L1 part 2 `l1-part2-verify` @ `ee86758`; `q3-capture-review` @ `49c574b`; the audits `q3-1-audit` @ `c21c65c`, `q3-2-audit` @ `b6e168d`, `q3-3-audit` @ `4417fec`, `q3-4-audit` @ `01e061c`, `q3-1s-signed-in` @ `762420f` | Reviewed | Merge in batch 15 |
 
-**Coordinator, first steps after Kavin's go:**
-1. `date -u`; `df -h /home` (10 GB free or more); `scripts/heavy.sh --status`; read the mail; `git fetch`; check that
-   every branch tip above is on origin and every worktree is clean.
-2. Reopen each paused worker with a handoff to its ctx ("resume from the Paused section of your note"). If a worker
-   cannot be reopened after the restart, start a new one in the same worktree with a brief that points at that note.
-3. Hand out the two waiting re-checks (Q3F-1s, Q3F-4), then the LG-1 and MM-1 fix rounds once their reviews are in.
-   Decide on the Q3F-3c minors.
-4. Finish the docs update that the pause cut short: TASKS rows for R1-reliability, R2-search-gate, K68, Q3F-1, -1k,
-   -1s, -2, -3a, -3b, -3c, -3d, -4, WIN-1, LG-1, MM-1 and NAV-1; KNOWN_ISSUES K68-K82; the Current phase section.
-5. Batch 15 with the merge gate below (batch 14's procedure). Expected conflicts: Q3F-1k with Q3F-4 (body-measure,
-   onboarding-flow), Q3F-1k with Q3F-2 (nutrition-add, nutrition-diary), maybe Q3F-1 with Q3F-1s
-   (`account.test.tsx`). Then pictures and a status to Kavin.
-6. Batch 16: the approved NAV-1 proposals, the logger items K80-K82, Q3F-2 N5 and N7, Q3F-1 m-4, Q3F-3a F5 and the
-   K56 tab labels; then the final gate. Deploy only with Kavin's explicit OK.
+**Coordinator, next steps:**
+1. On each worker report: check that the tree is clean and equal to origin, the scope, the proofs, the pictures and
+   the bundle; log it; hand out the step in the Next column.
+2. The corrected NAV-1 P1-P9 to Kavin after the text corrections; any picture change he asks for before batch 15.
+3. Batch 15 once the reviews pass, with the merge gate below: Q3F-3b before LG-1, K68 before Q3F-3d. Expected
+   conflicts: Q3F-1k with Q3F-4 (body-measure, onboarding-flow), Q3F-1k with Q3F-2 (nutrition-add, nutrition-diary),
+   maybe Q3F-1 with Q3F-1s (`account.test.tsx`). TR-3 must pass on the batch build (K83). Then the pictures and a status
+   to Kavin, and the disk cleanup under the rule above.
+4. Batch 16: the NAV-1 proposals Kavin approves, the logger items K80-K82, Q3F-2 N5 and N7, Q3F-1 m-4, K84 and the
+   floating room padding, Q3F-3a F5, the K56 tab labels, Q3F-3c r3 and r5, Q3F-1s nits 5 and 6, Q3F-1k R-m4, Q3F-3d
+   n-2 (a `--floating-w` token) and the History filters kept by Back; then the final gate. Deploy only with Kavin's
+   explicit OK.
 
-**Outlook from the resume:** batch 15 about 3 hours; deploy-ready about one working day, at risk (the NAV-1 size that
-Kavin approves, and the K5 passphrase timing on a real iPhone).
+**Outlook (05:20):** batch 15 about 08:00-09:00 UTC, batch 16 about 11:00-17:00, deploy-ready on Wednesday evening, at
+risk from the review rounds and the size of the NAV-1 changes Kavin approves.
 
 ## Current phase
-**Phase 3 (build), on the Linux server.** The laptop coordinator handed over on 2026-12-07
-(`docs/notes/server-handoff.md`, attachments in `docs/notes/server-handoff/`); its history is in
-`docs/CHECKPOINTS.md` and in git (this file before the hand-off). Everything now runs on google-cloud-orca-server
-(8 cores, 31 GB RAM, 64 GB disk shared with NotEnoughNotes). No fixed worker cap (owner, 2026-12-07 21:25 UTC): add
-a worker whenever the schedule needs it. The server is not being upgraded; both projects follow the server CPU rules
-(owner, 2026-12-07 21:42 UTC; AGENTS.md): heavy runs wait in one shared queue for both projects
-(`/home/kav1nraavii/orca/shared/heavy.sh`, two at a time, first come first served, niced), Playwright and Vitest are
-capped at 2 workers in their configs, workers check only what changed while building (`npm run lint:changed`,
-incremental `npm run typecheck`), WebKit runs only where Safari behaviour matters, and E2E runs against one production
-build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Run `run_a371e6a90e1a`; Antigravity only.
+**Phase 4 (quality), on the Linux server.** The laptop coordinator handed over on 2026-12-07
+(`docs/notes/server-handoff.md`, attachments in `docs/notes/server-handoff/`); its history is in `docs/CHECKPOINTS.md`
+and in git (this file before the hand-off). Everything now runs on google-cloud-orca-server (16 vCPUs since the
+2026-12-09 restart, 31 GB RAM, 64 GB disk shared with NotEnoughNotes). No fixed worker cap (owner, 2026-12-07 21:25
+UTC): add a worker whenever the schedule needs it. Both projects follow the server CPU rules (owner, 2026-12-07 21:42
+UTC; AGENTS.md): heavy runs wait in one shared queue for both projects (`/home/kav1nraavii/orca/shared/heavy.sh`, two at
+a time, first come first served, niced), Playwright and Vitest are capped at 2 workers in their configs, workers check
+only what changed while building (`npm run lint:changed`, incremental `npm run typecheck`), WebKit runs only where
+Safari behaviour matters, and E2E runs against one production build. Keep `df -h /home` above 10 GB free and release
+finished workers. Orca Run `run_a371e6a90e1a`; Antigravity only.
 - Pushed: origin `Kav1n/feat-fitness-nutrition-app` has **batch 14** (the merge `84a96e0` of the candidate `40e5c47` and
   the review notes `b582e9b`, pushed 2026-12-08 22:10 UTC) on top of batch 12 (`e6d27c0`, pushed 20:07; CHECKPOINTS):
   **UI-glyphs** round 5 (`e4b9761`; Kavin 17:58), **UI-refresh B** (`0799dfe`, B1–B10; Kavin 17:59) with **B11**
@@ -111,22 +114,13 @@ build. Keep `df -h /home` above 10 GB free and release finished workers. Orca Ru
   iPhone-testing questions and picked the look, the Hevy features, the UI models, the glyph quality bar and four charts
   on 2026-12-08, then the muscle map merge, the glyph silhouettes, the restyle direction, the glyph merge and the order
   of Part B's merge (Decided).
-- Server worktrees (`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/`, all nested in Orca), with E2E ports. Busy:
-  `ui-theme-review` 4969 (Q3-0, claude-opus, `Kav1n/q3-capture`) and `p2b-polish` 4964 (Q4, gemini-4-neon,
-  `Kav1n/q4-perf-a11y`; B11's review `.shots` stay). Idle but kept until the next batch: `ui-muscles-review` 4956 (K67's
-  author, on `Kav1n/k67-signout-test`). Finished, with `node_modules`, free for reuse: `ui-refresh-a` 4970 (K67's
-  reviewer), `ch1-review` 4945, `ch1-charts` 4990, `ui-refresh-b` 4959, `q1-journeys` 4963 and `ui-glyphs-review` 4961
-  (its K60-CLS review `.shots` stay). Finished and free for reuse: `ui-glyphs` 4968 (keep it), `ui-muscles` 4965,
-  `ui-refresh-spec` 4930, `k37-sw-offline` 4958, `ui-directions` 4966, `q2-security` 4962 and `p2b-review` 4985; the
-  last six have no `node_modules` and need `npm ci` before use. `ci-batch` (4925) and `ci-batch-b` (4957) are the
-  coordinator's batch-CI worktrees, detached at the commit under test (`ci-batch.sh` v3.3 takes the worktree and port
-  from `CI_BATCH_WT` and `CI_BATCH_PORT` and runs E2E with `--trace=off`: with `retain-on-failure` each Playwright
-  worker keeps its trace data until it exits, and batch 10's grew to 2.75 GB at about 150 MB a minute). Disk: Kavin
-  approved removals twice through Elilarasi: at 15:08 (done 15:12–15:14: `/tmp/p1r-scratch`, batch 9's leftover output
-  in `ci-batch` and 26 finished, merged worktrees, every branch kept) and at 17:59, once (18:01: `node_modules` in the
-  merged, idle `q2-security`, `ui-muscles` and `ui-refresh-spec`, 2,190 MB). Both approvals are used up: delete nothing
-  more without his OK through Elilarasi; below 10 GB free, new work pauses. 17,193 MB free at 22:22. Reuse finished
-  worktrees for new tasks. Free ports: 4900, 4967 and 4995.
+- Server worktrees (`/home/kav1nraavii/orca/workspaces/fitnessAppAttempt/`, all nested in Orca), with E2E ports: the
+  Tasks table in the top section says which worker uses which. `ci-batch` (4925) is the coordinator's batch-CI worktree,
+  detached at the commit under test (`ci-batch.sh` v3.3 takes the worktree and port from `CI_BATCH_WT` and
+  `CI_BATCH_PORT` and runs E2E with `--trace=off`: with `retain-on-failure` each Playwright worker keeps its trace data
+  until it exits, and batch 10's grew to 2.75 GB at about 150 MB a minute); `ci-batch-b` (4957) holds the LG-1 author's
+  pictures. Disk: the standing rule in the top section (2026-12-09 01:14 UTC) replaces Kavin's two one-off approvals of
+  2026-12-08 (15:08 and 17:59). Reuse finished worktrees for new tasks. Free ports: 4900, 4968 and 4995.
 
 ## Decided so far (details in the ADRs, PRD and `docs/CHECKPOINTS.md`)
 - **Product:** Castiron, a free, private, offline-first strength-training + nutrition app.
@@ -285,8 +279,8 @@ See `docs/TASKS.md` (status column) and the Orca Run in its header.
 5. **Bundle:** batch 14 (pushed) is 185.63 KB of 200 KB (batch 12 184.72 KB, batch 13 185.38 KB; ±0.01 KB is the build's
    embedded commit hash; the muscle map and the glyphs are in lazy chunks).
 6. After each merge: status to Elilarasi, update TASKS, STATUS and CHECKPOINTS, delete `apps/web/public/data` after
-   fixture changes, keep `df -h /home` above 10 GB free; free disk space only with Kavin's OK through Elilarasi (both
-   approvals are used up) and reuse finished worktrees for new tasks.
+   fixture changes, keep `df -h /home` above 10 GB free; free disk space under the standing disk rule in the top section
+   and reuse finished worktrees for new tasks.
 
 ## Blockers / needs user (ask only when the work reaches them)
 - **Private preview and deploy:** decided (`castiron.<his-account>.workers.dev`, iPhone testing on a private preview
