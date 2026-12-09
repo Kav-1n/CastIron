@@ -66,7 +66,7 @@ only`**; re-run them in a quiet window on the batch 15 candidate via
 2. **Local Node static server vs production edge (Cloudflare Workers / Caddy):**
    `apps/server/src/node.ts` serves static assets over HTTP/1.1 **without gzip/Brotli compression**.
    On cold `/today` loads, Lighthouse transferred `537.3 KB` of uncompressed JS across ~44 chunks
-   (pipelined over HTTP/1.1's 6 parallel connections) instead of `185.63 KB` gzipped over HTTP/2.
+   (spread over HTTP/1.1's 6 parallel connections) instead of `185.63 KB` gzipped over HTTP/2.
    Cold LCP on Cloudflare Workers (HTTP/2 + Brotli) is expected to be significantly lower
    (unverified until first deploy; `K12`), though cold hydration and lazy Today-card waterfalls
    remain worth optimizing (`Q4-1`).
@@ -281,7 +281,9 @@ wait, whereas Chromium's Event Timing API reports only the browser click-to-pain
   Root cause: `WorkoutLoggerPage` mounts `<LoggerDeloadBanner>` -> `useDeloadBannerState()`
   (`apps/web/src/features/training/progression/deload.ts:541`), subscribing to
   `useLiveQuery(() => listAll('sets'), [])` and triggering a full 20,064-row scan per set mutation
-  alongside per-tick logger history recomputation. Owner: **K68** (`Kav1n/k68-tick-commit`).
+  alongside per-tick logger history recomputation. Owner: **K68** (`Kav1n/k68-tick-commit`, deload
+  banner reads only its window's sets; logger history stops recomputing per tick); re-verify in
+  batch 15+ via `scripts/perf/strict-run.sh` and at first deploy (`K12`).
 - **`Q4-3` (Medium, Performance / Startup):** Report-only warm `/today` startup (`perf:startup`, 10
   visits, `navigationStart` to `kcal` rendered) exceeded `1,000 ms` at p95 on **counted**
   `desktop-chromium` (load `8.55`): p50 `684.5 ms`, **p95 `1,163.2 ms`** (loaded `iphone-webkit` at
@@ -313,6 +315,6 @@ wait, whereas Chromium's Event Timing API reports only the browser click-to-pain
 Automated checks on Linux Playwright WebKit cannot verify physical iOS hardware, VoiceOver, Dynamic
 Type (`-apple-system-body`), Switch/Voice Control, standalone safe areas, Wake Lock,
 `<input switch>` haptics, camera autofocus, Argon2id timing on Apple Silicon, or real iOS IndexedDB
-`Blob` storage. The complete 53-item physical-device protocol is documented in
+`Blob` storage. The complete 76-item physical-device protocol is documented in
 [`docs/qa/iphone-checklist.md`](./iphone-checklist.md) for the coordinator to schedule with the
 user.
