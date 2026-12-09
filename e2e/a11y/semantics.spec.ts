@@ -10,6 +10,7 @@ import { A11Y_IDS, a11yTimeoutMs, buildLoadedA11yDataset, gotoAndWaitForHeading 
 
 interface LiveMutation {
   readonly politeness: string;
+  readonly role: string;
   readonly text: string;
 }
 
@@ -23,12 +24,12 @@ async function installLiveObserver(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.__q4LiveLog = [];
     const logRegion = (el: Element) => {
+      const role = el.getAttribute('role') ?? '';
       const politeness =
-        el.getAttribute('aria-live') ??
-        (el.getAttribute('role') === 'alert' ? 'assertive' : 'polite');
+        el.getAttribute('aria-live') ?? (role === 'alert' ? 'assertive' : 'polite');
       const text = el.textContent.replace(/\s+/g, ' ').trim();
       if (text) {
-        window.__q4LiveLog?.push({ politeness, text });
+        window.__q4LiveLog?.push({ politeness, role, text });
       }
     };
     const observer = new MutationObserver((mutations) => {
@@ -61,7 +62,11 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
   test('every chart screen provides a text summary and an accessible data table (components.md §4.7)', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'desktop-chromium',
+      'Engine-independent DOM semantics check; runs on desktop-chromium only to trim CI time (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     const today = localDay();
     await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
@@ -90,11 +95,74 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
         .first();
       await tableOrToggle.waitFor({ state: 'visible', timeout: 15_000 });
 
+      // Verify real chart surfaces (not arbitrary icons) each carry a non-empty text summary
+      // before toggling to the accessible data table (ChartContainer swaps canvas for table).
+      const chartSummaryCheck = await page.evaluate(() => {
+        const surfaces = Array.from(
+          document.querySelectorAll<HTMLElement>(
+            [
+              'main [data-ui="chart-canvas"]',
+              'main [data-ui="muscle-map"]',
+              'main [data-ui="energy-ring"]',
+              'main svg[role="img"][aria-label]',
+            ].join(', '),
+          ),
+        ).filter((el) => {
+          const st = getComputedStyle(el);
+          return st.display !== 'none' && st.visibility !== 'hidden';
+        });
+        const hosts = new Set<HTMLElement>();
+        for (const s of surfaces) {
+          const host =
+            s.closest<HTMLElement>('figure, section, [data-ui="card"]') ?? s.parentElement;
+          if (host) hosts.add(host);
+        }
+        const missing: string[] = [];
+        const summaries: string[] = [];
+        for (const host of hosts) {
+          const visibleTextNode = Array.from(
+            host.querySelectorAll<HTMLElement>('figcaption, p'),
+          ).find((el) => {
+            const st = getComputedStyle(el);
+            if (st.display === 'none' || st.visibility === 'hidden') return false;
+            return el.textContent.replace(/\s+/g, ' ').trim().length >= 5;
+          });
+          const ariaImg = host.matches('[role="img"][aria-label]')
+            ? host
+            : host.querySelector<HTMLElement>('[role="img"][aria-label]');
+          const ariaLabel = ariaImg?.getAttribute('aria-label')?.trim() ?? '';
+          const visibleSummary = visibleTextNode?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+          if (visibleSummary.length === 0 && ariaLabel.length === 0) {
+            missing.push(host.tagName.toLowerCase());
+          } else if (
+            host.querySelector('[data-ui="chart-canvas"], [data-ui="muscle-map"]') &&
+            visibleSummary.length === 0
+          ) {
+            missing.push(`${host.tagName.toLowerCase()}(no visible p/figcaption summary)`);
+          } else {
+            summaries.push(visibleSummary || ariaLabel);
+          }
+        }
+        return { surfaceCount: surfaces.length, summaries, missing };
+      });
+      expect(
+        chartSummaryCheck.surfaceCount,
+        `Expected at least one chart surface on ${route}`,
+      ).toBeGreaterThan(0);
+      expect(
+        chartSummaryCheck.missing,
+        `Chart host missing visible text summary on ${route}`,
+      ).toEqual([]);
+      expect(
+        chartSummaryCheck.summaries.length,
+        `Expected non-empty chart text summary on ${route}`,
+      ).toBeGreaterThan(0);
+
       const tableToggles = page.getByRole('button', { name: /data table|show table/i });
       const toggleCount = await tableToggles.count();
       for (let i = 0; i < toggleCount; i += 1) {
         const btn = tableToggles.nth(i);
-        if (!(await btn.isVisible())) continue;
+        await expect(btn).toBeVisible({ timeout: 10_000 });
         await btn.click();
       }
 
@@ -104,12 +172,6 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
       expect(tableCount, `Expected at least one accessible data table on ${route}`).toBeGreaterThan(
         0,
       );
-
-      // Verify chart canvases / SVGs are paired with readable summary text on the page
-      const hasChartSurface =
-        (await page.locator('[data-ui="chart-canvas"], [data-ui="muscle-map"], main svg').count()) >
-        0;
-      expect(hasChartSurface, `Expected chart visual surface on ${route}`).toBe(true);
     }
   });
 
@@ -165,7 +227,8 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
     // Must NEVER announce each second (90 ticks must produce <= 5 timer announcements, not ~90)
     expect(
       timerMessages.length,
-      `Rest timer must not announce every second; got ${String(timerMessages.length)} announcements: ${JSON.stringify(timerMessages)}`,
+      `Rest timer must not announce every second; got ${String(timerMessages.length)}: ` +
+        JSON.stringify(timerMessages),
     ).toBeLessThanOrEqual(5);
   });
 
@@ -240,12 +303,34 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
     await waterBtn.click();
     const toastEl = page.locator('[data-ui="toast"]').first();
     await expect(toastEl).toBeVisible({ timeout: 5_000 });
-    const toastSemantics = await toastEl.evaluate((el) => ({
-      role: el.getAttribute('role') ?? el.closest('[role]')?.getAttribute('role') ?? '',
-      focusedInsideToast: el.contains(document.activeElement),
-    }));
+    const toastSemantics = await toastEl.evaluate((el) => {
+      const ownRole = el.getAttribute('role') ?? '';
+      const msgNode = el.querySelector('p, span');
+      const message = (msgNode?.textContent ?? el.textContent).replace(/\s+/g, ' ').trim();
+      return {
+        ownRole,
+        message,
+        focusedInsideToast: el.contains(document.activeElement),
+      };
+    });
     expect(toastSemantics.focusedInsideToast, 'Toast must not steal focus').toBe(false);
-    expect(['status', 'alert', 'region']).toContain(toastSemantics.role);
+    expect(toastSemantics.message.length, 'Toast must show non-empty text').toBeGreaterThan(0);
+    // WCAG 4.1.3: toast must carry role="status"/"alert" itself OR announce its text in a
+    // role="status"/"alert" live region (role="region" alone does not satisfy 4.1.3).
+    const hasOwnStatusRole =
+      toastSemantics.ownRole === 'status' || toastSemantics.ownRole === 'alert';
+    if (!hasOwnStatusRole) {
+      await expect
+        .poll(async () => {
+          const log = await page.evaluate(() => window.__q4LiveLog ?? []);
+          return log.some(
+            (m) =>
+              (m.role === 'status' || m.role === 'alert') &&
+              m.text.includes(toastSemantics.message),
+          );
+        })
+        .toBe(true);
+    }
 
     // Hold the leader lock and persist a sync status transition (same pattern as e2e/shell.spec.ts),
     // then broadcast `status` so SyncBadge transitions and announces politely.
@@ -383,7 +468,11 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
   test('accessible names contain visible labels (WCAG 2.5.3 Label in Name)', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'desktop-chromium',
+      'Engine-independent DOM semantics check; runs on desktop-chromium only to trim CI time (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     const today = localDay();
     await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: true }));
@@ -446,7 +535,11 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
   test('passphrase and recovery fields allow paste and carry autocomplete attributes (WCAG 3.3.8)', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'desktop-chromium',
+      'Engine-independent DOM semantics check; runs on desktop-chromium only to trim CI time (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     await seedJourney(page, { settings: [returningSettings()] });
 
@@ -505,7 +598,11 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
   test('routes have <html lang>, one h1, landmarks, and distinct <title> (WCAG 2.4.2)', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'desktop-chromium',
+      'Engine-independent DOM semantics check; runs on desktop-chromium only to trim CI time (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     const today = localDay();
     await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
@@ -552,11 +649,11 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
       titles.add(structure.title);
     }
 
-    // Distinct routes should produce distinct page titles (WCAG 2.4.2)
+    // Every distinct top-level route must produce a distinct page title (WCAG 2.4.2)
     expect(
       titles.size,
-      `Expected distinct titles across ${String(routes.length)} routes`,
-    ).toBeGreaterThanOrEqual(routes.length - 1);
+      `Expected ${String(routes.length)} distinct titles, got ${JSON.stringify([...titles])}`,
+    ).toBe(routes.length);
   });
 
   test('reordering lists provides non-drag button alternatives (WCAG 2.5.7)', async ({

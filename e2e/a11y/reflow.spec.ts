@@ -42,19 +42,47 @@ interface TargetIssue {
 async function collectSmallTargets(page: Page, route: string): Promise<TargetIssue[]> {
   return page.evaluate((currentRoute) => {
     const issues: TargetIssue[] = [];
-    const selector =
-      'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"]';
+    const selector = [
+      'button',
+      'a[href]',
+      'input:not([type="hidden"])',
+      'select',
+      'textarea',
+      '[role="button"]',
+      '[role="tab"]',
+      '[role="switch"]',
+      '[role="checkbox"]',
+      '[role="radio"]',
+    ].join(', ');
     const elements = Array.from(document.querySelectorAll<HTMLElement>(selector));
     const MIN_PX = 43.5; // Allow 0.5 px subpixel rounding tolerance
 
     for (const el of elements) {
       const style = getComputedStyle(el);
-      if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+      const inputType = el.tagName === 'INPUT' ? (el as HTMLInputElement).type : '';
+      const isCheckOrRadio =
+        el.tagName === 'INPUT' && (inputType === 'checkbox' || inputType === 'radio');
+      const enclosingLabel = isCheckOrRadio ? el.closest('label') : null;
+      const hitTarget: HTMLElement = enclosingLabel ?? el;
+      const targetStyle = hitTarget === el ? style : getComputedStyle(hitTarget);
+
+      if (
+        targetStyle.display === 'none' ||
+        targetStyle.visibility === 'hidden' ||
+        targetStyle.opacity === '0'
+      ) {
         continue;
       }
       if (
-        el.closest('[aria-hidden="true"], [inert], .sr-only') ||
-        el.classList.contains('sr-only')
+        !isCheckOrRadio &&
+        (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0')
+      ) {
+        continue;
+      }
+      if (
+        hitTarget.closest('[aria-hidden="true"], [inert], .sr-only') ||
+        hitTarget.classList.contains('sr-only') ||
+        (!enclosingLabel && el.classList.contains('sr-only'))
       ) {
         continue;
       }
@@ -63,17 +91,10 @@ async function collectSmallTargets(page: Page, route: string): Promise<TargetIss
         continue;
       }
 
-      // For checkboxes/switches/radios inside a <label>, the interactive hit area is the enclosing <label>.
-      let hitTarget: HTMLElement = el;
-      if (el.tagName === 'INPUT' && (el as HTMLInputElement).type !== 'text') {
-        const label = el.closest('label');
-        if (label) hitTarget = label;
-      }
-
       const rect = hitTarget.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
       // Ignore visually clipped sr-only controls (1x1 px)
-      if (rect.width <= 2 && rect.height <= 2) continue;
+      if (!isCheckOrRadio && rect.width <= 2 && rect.height <= 2) continue;
 
       // Account for ::before hit-area expanders (e.g. ExerciseSlotCard's before:min-h-[44px])
       // only when a ::before box exists and elementFromPoint confirms hits reach the control.
@@ -84,18 +105,22 @@ async function collectSmallTargets(page: Page, route: string): Promise<TargetIss
         const hasBefore = beforeStyle.content !== 'none' && beforeStyle.content !== '';
         const beforeW = hasBefore ? Number.parseFloat(beforeStyle.width) || 0 : 0;
         const beforeH = hasBefore ? Number.parseFloat(beforeStyle.height) || 0 : 0;
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const hitsControl = (x: number, y: number): boolean => {
-          if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return true;
-          const node = document.elementFromPoint(x, y);
-          return node !== null && (node === hitTarget || hitTarget.contains(node));
-        };
-        if (beforeW >= MIN_PX && hitsControl(cx - 20, cy) && hitsControl(cx + 20, cy)) {
-          effectiveW = Math.max(effectiveW, beforeW);
-        }
-        if (beforeH >= MIN_PX && hitsControl(cx, cy - 20) && hitsControl(cx, cy + 20)) {
-          effectiveH = Math.max(effectiveH, beforeH);
+        if (beforeW >= MIN_PX || beforeH >= MIN_PX) {
+          hitTarget.scrollIntoView({ block: 'center', inline: 'center' });
+          const scrolledRect = hitTarget.getBoundingClientRect();
+          const cx = scrolledRect.left + scrolledRect.width / 2;
+          const cy = scrolledRect.top + scrolledRect.height / 2;
+          const hitsControl = (x: number, y: number): boolean => {
+            if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return false;
+            const node = document.elementFromPoint(x, y);
+            return node !== null && (node === hitTarget || hitTarget.contains(node));
+          };
+          if (beforeW >= MIN_PX && hitsControl(cx - 20, cy) && hitsControl(cx + 20, cy)) {
+            effectiveW = Math.max(effectiveW, beforeW);
+          }
+          if (beforeH >= MIN_PX && hitsControl(cx, cy - 20) && hitsControl(cx, cy + 20)) {
+            effectiveH = Math.max(effectiveH, beforeH);
+          }
         }
       }
 
@@ -138,13 +163,52 @@ async function assertNoHorizontalOverflow(page: Page, contextLabel: string): Pro
         }
       }
     }
-    return { scrollWidth: sw, clientWidth: cw, offenders };
+
+    // Also scan `main *` for clipped containers (`overflow-x: hidden|clip`) whose content overflows
+    // horizontally, while allowing intentional truncation (`text-overflow: ellipsis`, `line-clamp`).
+    const clipped: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>('main *')) {
+      const tag = el.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'CANVAS') continue;
+      if (el.closest('[aria-hidden="true"], .sr-only') || el.classList.contains('sr-only'))
+        continue;
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') continue;
+      if (st.overflowX !== 'hidden' && st.overflowX !== 'clip') continue;
+      if (st.textOverflow === 'ellipsis') continue;
+      const lineClamp = st.getPropertyValue('-webkit-line-clamp').trim();
+      if (lineClamp && lineClamp !== 'none' && lineClamp !== '0') continue;
+      // Skip 1x1 / 2x2 visually-hidden SR helper boxes (e.g. React Aria VisuallyHidden / HiddenSelect)
+      if (
+        st.getPropertyValue('clip') === 'rect(0px, 0px, 0px, 0px)' ||
+        st.clipPath === 'inset(50%)' ||
+        (el.clientWidth <= 2 && el.clientHeight <= 2)
+      ) {
+        continue;
+      }
+      if (el.clientWidth === 0 || el.clientHeight === 0) continue;
+      if (el.scrollWidth > el.clientWidth + 1) {
+        const txt = el.textContent.replace(/\s+/g, ' ').trim().slice(0, 40);
+        const cls = typeof el.className === 'string' ? el.className.slice(0, 40) : '';
+        clipped.push(
+          `${tag.toLowerCase()}(sw=${String(el.scrollWidth)}>cw=${String(el.clientWidth)},` +
+            `ox=${st.overflowX},cls="${cls}"):"${txt}"`,
+        );
+        if (clipped.length >= 6) break;
+      }
+    }
+
+    return { scrollWidth: sw, clientWidth: cw, offenders, clipped };
   });
   expect(
     overflow.scrollWidth,
     `Horizontal overflow at ${contextLabel}: scrollWidth=${String(overflow.scrollWidth)} ` +
       `> clientWidth=${String(overflow.clientWidth)} (${overflow.offenders.join(', ')})`,
   ).toBeLessThanOrEqual(overflow.clientWidth + 1);
+  expect(
+    overflow.clipped,
+    `Clipped horizontal overflow inside main at ${contextLabel}:\n${overflow.clipped.join('\n')}`,
+  ).toEqual([]);
 }
 
 test.describe('Q4 target size & reflow', () => {
@@ -264,13 +328,15 @@ test.describe('Q4 target size & reflow', () => {
             for (const row of rows) {
               if (row.scrollWidth > row.clientWidth + 1) {
                 bad.push(
-                  `w=${String(w)} s=${String(scale)}: row scrollWidth=${String(row.scrollWidth)} > clientWidth=${String(row.clientWidth)}`,
+                  `w=${String(w)} s=${String(scale)}: ` +
+                    `row scrollWidth=${String(row.scrollWidth)} > clientWidth=${String(row.clientWidth)}`,
                 );
               }
               const rowRect = row.getBoundingClientRect();
               if (rowRect.right > listRect.right + 1.5) {
                 bad.push(
-                  `w=${String(w)} s=${String(scale)}: row right=${String(rowRect.right)} > list right=${String(listRect.right)}`,
+                  `w=${String(w)} s=${String(scale)}: ` +
+                    `row right=${String(rowRect.right)} > list right=${String(listRect.right)}`,
                 );
               }
             }
@@ -410,5 +476,23 @@ test.describe('Q4 text resize (1.4.4) and text spacing (1.4.12) — bypassCSP co
       return false;
     });
     expect(tabTouch, 'Bottom tab labels should not touch at 320 px 200% text (K56)').toBe(false);
+    const measurementsLines = await page.evaluate(() => {
+      const heading = Array.from(document.querySelectorAll<HTMLElement>('main h2, main h3')).find(
+        (el) => el.textContent.trim().toLowerCase() === 'measurements',
+      );
+      if (!heading) return -1;
+      const range = document.createRange();
+      range.selectNodeContents(heading);
+      const tops = new Set(
+        Array.from(range.getClientRects())
+          .filter((r) => r.width > 0 && r.height > 0)
+          .map((r) => Math.round(r.top)),
+      );
+      return tops.size;
+    });
+    expect(
+      measurementsLines,
+      '/body Measurements heading must stay on one line without breaking mid-word (K56)',
+    ).toBe(1);
   });
 });

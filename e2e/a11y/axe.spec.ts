@@ -39,7 +39,14 @@ async function scanRoutesBothThemes(
 }
 
 test.describe('Q4 axe sweep — empty states (light & dark)', () => {
-  test('onboarding & welcome routes pass axe in light and dark', async ({ page, browserName }) => {
+  test('onboarding & welcome routes pass axe in light and dark', async ({
+    page,
+    browserName,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name === 'desktop-webkit',
+      'Empty-state axe sweep runs on desktop-chromium and iphone-webkit only (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     await scanRoutesBothThemes(page, [
       '/welcome',
@@ -55,7 +62,11 @@ test.describe('Q4 axe sweep — empty states (light & dark)', () => {
   test('empty core tabs, food, scan, and ask-ai routes pass axe in light and dark', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name === 'desktop-webkit',
+      'Empty-state axe sweep runs on desktop-chromium and iphone-webkit only (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     const today = localDay();
     await seedJourney(page, { settings: [returningSettings()] });
@@ -68,7 +79,14 @@ test.describe('Q4 axe sweep — empty states (light & dark)', () => {
     ]);
   });
 
-  test('empty food library routes pass axe in light and dark', async ({ page, browserName }) => {
+  test('empty food library routes pass axe in light and dark', async ({
+    page,
+    browserName,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name === 'desktop-webkit',
+      'Empty-state axe sweep runs on desktop-chromium and iphone-webkit only (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     await seedJourney(page, { settings: [returningSettings()] });
     await scanRoutesBothThemes(page, [
@@ -84,7 +102,11 @@ test.describe('Q4 axe sweep — empty states (light & dark)', () => {
   test('empty train hub, history, and routines routes pass axe in light and dark', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name === 'desktop-webkit',
+      'Empty-state axe sweep runs on desktop-chromium and iphone-webkit only (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     await seedJourney(page, { settings: [returningSettings()] });
     await scanRoutesBothThemes(page, [
@@ -98,7 +120,11 @@ test.describe('Q4 axe sweep — empty states (light & dark)', () => {
   test('empty programs and exercises routes pass axe in light and dark', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name === 'desktop-webkit',
+      'Empty-state axe sweep runs on desktop-chromium and iphone-webkit only (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     await seedJourney(page, { settings: [returningSettings()] });
     await scanRoutesBothThemes(page, [
@@ -109,7 +135,14 @@ test.describe('Q4 axe sweep — empty states (light & dark)', () => {
     ]);
   });
 
-  test('empty progress routes pass axe in light and dark', async ({ page, browserName }) => {
+  test('empty progress routes pass axe in light and dark', async ({
+    page,
+    browserName,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name === 'desktop-webkit',
+      'Empty-state axe sweep runs on desktop-chromium and iphone-webkit only (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     await seedJourney(page, { settings: [returningSettings()] });
     await scanRoutesBothThemes(page, [
@@ -124,7 +157,11 @@ test.describe('Q4 axe sweep — empty states (light & dark)', () => {
   test('empty targets, check-in, body, and more routes pass axe in light and dark', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name === 'desktop-webkit',
+      'Empty-state axe sweep runs on desktop-chromium and iphone-webkit only (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     await seedJourney(page, { settings: [returningSettings()] });
     await scanRoutesBothThemes(page, ['/targets', '/check-in', '/body', '/body/photos', '/more']);
@@ -325,17 +362,16 @@ test.describe('Q4 axe sweep — error states (light & dark)', () => {
     // Validation error state: Invalid barcode in Scan manual entry
     await gotoAndWaitForHeading(page, `/food/${today}/scan`);
     const barcodeInput = page.getByRole('textbox', { name: /Barcode/i }).first();
-    if (await barcodeInput.isVisible()) {
-      await barcodeInput.fill('123');
-      await page
-        .getByRole('button', { name: /Look up|Search/i })
-        .first()
-        .click();
-      const isModal = (await page.locator('[role="dialog"]').count()) > 0;
-      for (const theme of THEMES) {
-        await applyTheme(page, theme);
-        await expectNoAxeViolations(page, isModal ? MODAL_AXE_OPTIONS : {});
-      }
+    await expect(barcodeInput).toBeVisible({ timeout: 10_000 });
+    await barcodeInput.fill('123');
+    await page
+      .getByRole('button', { name: /Look up|Search/i })
+      .first()
+      .click();
+    const isModal = (await page.locator('[role="dialog"]').count()) > 0;
+    for (const theme of THEMES) {
+      await applyTheme(page, theme);
+      await expectNoAxeViolations(page, isModal ? MODAL_AXE_OPTIONS : {});
     }
   });
 
@@ -356,11 +392,17 @@ test.describe('Q4 axe sweep — error states (light & dark)', () => {
 
   test.describe('lazy card chunk failure error state', () => {
     // Scoped solely to this deliberate chunk-abort test (same narrow pattern as e2e/nutrition-today.spec.ts).
+    // Keep as a 1-element array: Playwright treats a 2-element array in `test.use` as a `[value, opts]` tuple.
+    const chunkAbortRe = new RegExp(
+      [
+        '\\/assets\\/NutritionCard-[\\w-]+\\.js',
+        'Importing a module script failed',
+        'Failed to fetch dynamically imported module',
+      ].join('|'),
+    );
     test.use({
       serviceWorkers: 'block',
-      allowedConsoleErrors: [
-        /\/assets\/NutritionCard-[\w-]+\.js|Importing a module script failed|Failed to fetch dynamically imported module/,
-      ],
+      allowedConsoleErrors: [chunkAbortRe],
     });
 
     test('card error boundary passes axe in light and dark when a chunk fails', async ({
@@ -448,18 +490,29 @@ test.describe('Q4 axe sweep — open sheets & dialogs (light & dark)', () => {
     await page.keyboard.press('Escape');
 
     const entryBtn = page.locator('main').getByRole('button', { name: /oats/i }).first();
-    if (await entryBtn.isVisible()) {
-      await entryBtn.click();
-      await expect(page.getByRole('dialog')).toBeVisible();
-      for (const theme of THEMES) {
-        await applyTheme(page, theme);
-        await expectNoAxeViolations(page, MODAL_AXE_OPTIONS);
-      }
-      await page.keyboard.press('Escape');
+    await expect(entryBtn).toBeVisible({ timeout: 10_000 });
+    await entryBtn.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    for (const theme of THEMES) {
+      await applyTheme(page, theme);
+      await expectNoAxeViolations(page, MODAL_AXE_OPTIONS);
     }
+    await page.keyboard.press('Escape');
 
-    // 6. Logger Finish workout undone-sets guard alertdialog (Q3-3-4) and summary dialog
+    // 6. Logger Exercise Picker, Delete confirmation, Finish guard (Q3-3-4), and summary dialog
     await gotoAndWaitForHeading(page, `/train/workout/${A11Y_IDS.activeWorkout}`);
+    const addExerciseBtn = page.getByRole('button', { name: /^Add exercise$/i }).first();
+    await expect(addExerciseBtn).toBeVisible({ timeout: 15_000 });
+    await addExerciseBtn.click();
+    const exercisePicker = page.getByRole('dialog', { name: /Add exercise/i });
+    await expect(exercisePicker).toBeVisible({ timeout: 10_000 });
+    for (const theme of THEMES) {
+      await applyTheme(page, theme);
+      await expectNoAxeViolations(page, MODAL_AXE_OPTIONS);
+    }
+    await page.keyboard.press('Escape');
+    await expect(exercisePicker).toBeHidden();
+
     await page.getByRole('button', { name: 'Finish', exact: true }).click();
     const guard = page.getByRole('alertdialog', { name: /^Finish with \d+ sets? undone\?$/ });
     await expect(guard).toBeVisible({ timeout: 15_000 });
@@ -475,6 +528,103 @@ test.describe('Q4 axe sweep — open sheets & dialogs (light & dark)', () => {
       await expectNoAxeViolations(page, MODAL_AXE_OPTIONS);
     }
     await page.keyboard.press('Escape');
+
+    // Delete confirmation dialog on completed workout
+    await gotoAndWaitForHeading(page, `/train/workout/${A11Y_IDS.completedWorkout}`);
+    const deleteWorkoutBtn = page.getByRole('button', { name: /Delete workout/i }).first();
+    await expect(deleteWorkoutBtn).toBeVisible({ timeout: 15_000 });
+    await deleteWorkoutBtn.click();
+    const deleteConfirm = page.getByRole('alertdialog').or(page.getByRole('dialog')).first();
+    await expect(deleteConfirm).toBeVisible({ timeout: 10_000 });
+    for (const theme of THEMES) {
+      await applyTheme(page, theme);
+      await expectNoAxeViolations(page, MODAL_AXE_OPTIONS);
+    }
+    await page.keyboard.press('Escape');
+  });
+
+  test('readiness, weigh-in, Quick Add, and Add Food Search/Frequent/Mine with results pass axe', async ({
+    page,
+    browserName,
+  }) => {
+    test.setTimeout(a11yTimeoutMs(browserName));
+    const today = localDay();
+    await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
+
+    // 1. Readiness sheet on /today via Start Upper A
+    await gotoAndWaitForHeading(page, '/today');
+    const startBtn = page
+      .locator('main')
+      .getByRole('button', { name: /Start Upper A/i })
+      .first();
+    await expect(startBtn).toBeVisible({ timeout: 15_000 });
+    await startBtn.click();
+    const readiness = page.getByRole('dialog', { name: /How ready do you feel/i });
+    await expect(readiness).toBeVisible({ timeout: 10_000 });
+    for (const theme of THEMES) {
+      await applyTheme(page, theme);
+      await expectNoAxeViolations(page, MODAL_AXE_OPTIONS);
+    }
+    await page.keyboard.press('Escape');
+    await expect(readiness).toBeHidden();
+
+    // 2. Weigh-in sheet (opened from /today "Log weight" quick action -> /body dialog)
+    const logWeightBtn = page.getByRole('button', { name: /Log weight/i }).first();
+    await expect(logWeightBtn).toBeVisible({ timeout: 15_000 });
+    await logWeightBtn.click();
+    await expect(page.getByRole('dialog')).toBeVisible({ timeout: 10_000 });
+    for (const theme of THEMES) {
+      await applyTheme(page, theme);
+      await expectNoAxeViolations(page, MODAL_AXE_OPTIONS);
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    // 3. Loaded Quick Add tab (/food/$day/add?tab=quick)
+    await gotoAndWaitForHeading(page, `/food/${today}/add?tab=quick`);
+    await expect(page.locator('main input[inputmode="decimal"]').first()).toBeVisible({
+      timeout: 10_000,
+    });
+    for (const theme of THEMES) {
+      await applyTheme(page, theme);
+      await expectNoAxeViolations(page);
+    }
+
+    // 4. Add Food Search tab with live results
+    await gotoAndWaitForHeading(page, `/food/${today}/add?tab=search`);
+    const searchInput = page
+      .getByRole('main')
+      .getByRole('searchbox', { name: /Search foods/i })
+      .first();
+    await expect(searchInput).toBeVisible({ timeout: 10_000 });
+    await searchInput.fill('oats');
+    await expect(
+      page.getByRole('tabpanel').first().getByRole('button', { name: /oats/i }).first(),
+    ).toBeVisible({ timeout: 15_000 });
+    for (const theme of THEMES) {
+      await applyTheme(page, theme);
+      await expectNoAxeViolations(page);
+    }
+
+    // 5. Add Food Frequent tab with loaded results
+    await gotoAndWaitForHeading(page, `/food/${today}/add?tab=frequent`);
+    await expect(page.getByRole('tabpanel').first().getByRole('button').first()).toBeVisible({
+      timeout: 15_000,
+    });
+    for (const theme of THEMES) {
+      await applyTheme(page, theme);
+      await expectNoAxeViolations(page);
+    }
+
+    // 6. Add Food Mine tab with loaded custom foods / recipes / saved meals
+    await gotoAndWaitForHeading(page, `/food/${today}/add?tab=mine`);
+    await expect(page.getByRole('tabpanel').first().getByRole('button').first()).toBeVisible({
+      timeout: 15_000,
+    });
+    for (const theme of THEMES) {
+      await applyTheme(page, theme);
+      await expectNoAxeViolations(page);
+    }
   });
 });
 
@@ -578,12 +728,13 @@ test.describe('Q4 axe sweep — increased contrast & forced colors', () => {
         };
       });
       expect(contractCheck.forcedColorsMatch, `forced-colors active on ${route}`).toBe(true);
-      if (contractCheck.cardBorderWidth !== null) {
-        expect(Number.parseFloat(contractCheck.cardBorderWidth)).toBeGreaterThanOrEqual(1);
-      }
-      if (contractCheck.controlBorderWidth !== null) {
-        expect(Number.parseFloat(contractCheck.controlBorderWidth)).toBeGreaterThanOrEqual(1);
-      }
+      expect(contractCheck.cardBorderWidth, `Expected [data-ui="card"] on ${route}`).not.toBeNull();
+      expect(Number.parseFloat(contractCheck.cardBorderWidth ?? '')).toBeGreaterThanOrEqual(1);
+      expect(
+        contractCheck.controlBorderWidth,
+        `Expected [data-ui="control"] or button on ${route}`,
+      ).not.toBeNull();
+      expect(Number.parseFloat(contractCheck.controlBorderWidth ?? '')).toBeGreaterThanOrEqual(1);
     }
 
     // Open a dialog to verify data-ui="dialog" hook
