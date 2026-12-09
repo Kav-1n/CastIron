@@ -243,3 +243,142 @@ as in the first round.
 - **Nit 6 (UI kit, `ModalOverlay`/`Dialog.tsx`):** the dialog does not pad for `env(safe-area-inset-*)`; on an iPhone
   in landscape the footer can sit under the home indicator. Add safe-area padding to the overlay.
 - AccountPage could show the same "not backed up" wording near its sign-out link (Q3F-1 owns `AccountPage.tsx`).
+
+## Fix round 2 (re-check PASS WITH NITS: 0 blocking, 0 major, 2 minor, 2 nits)
+
+The gemini-4-neon re-check of 8898d6e (`origin/Kav1n/q3f-1s-recheck:docs/notes/Q3F-1s-recheck.md`, bf9f0cd) passed
+with 2 minors and 2 nits. This round fixes minor 1, minor 2, nit 3 and nit 4. Commits on top of 8898d6e:
+9e7e5a5 `fix(sync)`, 0c24df3 `fix(account)`, ce7f21e `test(e2e)` and this note (`docs(notes)`). Files: `engine.ts`,
+`engine.backlog.test.ts`, `ManageFlows.tsx`, `ManageFlows.test.tsx`, `e2e/account-safety.spec.ts` and this note.
+`merge.ts` is unchanged.
+
+### Item 1 (minor 1): a Merge interrupted by a 410 now finishes in the same run
+
+**The problem.** With `firstSyncPending` set, `pull()` calls `completeMerge`. If its incremental pull gets 410,
+`pull()` ran one full resync with plain `pullAll`, which does not queue the local records or clear the flag. The
+run then published `syncing` and scheduled the 5 s continuation, which ran `completeMerge` again. A server that
+answers 410 to incremental pulls and 200 to `mode=full` made that repeat every 5 s with no backoff, and /account
+said "Syncing…" for ever.
+
+**The design.** The preferred fix from the re-check:
+
+- `pull()` reads the flag once (`merging`). On the 410 path the full resync runs with
+  `{ full: true, replaceSingletons: merging }`, so remote singletons still replace local ones as `completeMerge`'s
+  pull would. `pullAll` takes both options together (`full` sets the stored `fullResync` flag; `replaceSingletons`
+  only changes how each singleton row is applied).
+- If that full resync succeeds and `merging` is set, a new `finishMerge(db)` does what `completeMerge` does after
+  its pull: `dropLocalCheckIns`, `enqueueAllSynced({ withoutRecordSeq: true, now })`, clear `firstSyncPending`,
+  and log `merge.done` with `resync: true`. The same run then pushes the queued records.
+- Why not go back to `completeMerge`: its pull is incremental from the cursor, and the server that sent the first
+  410 can send it again. Finishing after the full resync needs no further request, and it is the same work in the
+  same order (pull everything, then the `checkIns` rule, then the enqueue).
+- The `firstSyncPending` check in `runOnce` after a drained push stays as a safety net, but it no longer schedules
+  a continuation: every successful pull now clears the flag, so it can only be set there if something set it again
+  during the run. It logs `engine.mergePending`, publishes `retrying` and calls `scheduleRetry()`, so it backs off
+  (2 s to 5 min) and can never loop at the continuation's pace.
+- Why `merge.ts` stays unchanged: the review scope kept it out, and `finishMerge` is four lines that call the same
+  exported helpers (`dropLocalCheckIns` from `merge.ts`, `enqueueAllSynced` from `db/account.ts`, which `merge.ts`
+  already imports, so the bundle is unchanged). A follow-up could move `finishMerge` into `merge.ts` and have
+  `completeMerge` call it, so the two can never drift.
+- The healthy path is unchanged: when `completeMerge`'s pull succeeds, `pull()` returns at the same line as before,
+  with the same requests.
+
+This replaces the first fix round's decision that the 410 path keeps `syncing` and retries through the
+continuation: that relied on the next incremental pull succeeding, which the re-check showed a server need not do.
+
+**Tests** (`engine.backlog.test.ts`, "a Merge sign-in that has not queued its local records yet"):
+
+- "finishes the merge after a 410 full resync instead of repeating it every 5 s (fix round 2)": the re-check's 2c
+  repro, committed. Every incremental pull answers `gone` (`minValidSeq: 0, reason: 'purged'`; the repro in the
+  note left out `minValidSeq`, which the transport's schema needs, so its 410 was parsed as an invalid response),
+  the full resync succeeds. After the first runs it advances four continuation delays (20 s) and expects no new
+  pull, `upToDate`, one push, the flag cleared and the local record on the server.
+- "finishes the merge in one pull and one push on a healthy server": a guard that the healthy first sync after a
+  Merge sign-in still takes exactly 1 pull and 1 push. It passes on 8898d6e too.
+
+### Item 2 (minor 2): the Sync now step in `[Q3-1s-6]` is deterministic
+
+**The problem.** The test refused pushes with 500, then `page.unroute` and clicked Sync now. A 500 is retried on
+the engine's backoff, so a retry could push the change between the unroute and the click; the count and the button
+went away and the click waited for the test timeout (240 s).
+
+**The fix.** The route answers pushes with **400 `bad_request`**, which the engine does not retry by waiting: it
+checks the session, publishes Needs attention with the "Castiron sent something the server couldn't read. …" copy,
+and keeps the change queued, with Sync now offered. The test now also asserts that status line before the click, so
+it proves the engine is in the state that does not retry. Nothing can send the change between the unroute and the
+click, and every assertion stays exact.
+
+I chose this over a flag-gated route (fail until a flag flips just before the click) because the flag version is
+only safe if the click comes right after the flip: with any delay between the two, an engine retry passes the open
+route and removes the button the same way.
+
+**Proof** (desktop-chromium, `--retries=0`, a temporary `await page.waitForTimeout(6000)` right after the unroute,
+not committed; both copies deleted):
+
+| Spec | Result |
+|---|---|
+| 8898d6e's spec with the wait (test timeout lowered to 120 s in the copy) | failed: `locator.click: Test timeout of 120000ms exceeded`, waiting for Sync now (the button had gone: the engine's retry pushed the change during the wait) |
+| this round's spec with the wait | passed (17.1 s) |
+
+### Item 3 (nit 4): a run that throws publishes `retrying`
+
+`run()`'s catch logs `engine.runFailed`, calls `scheduleRetry()` and now `publishRetrying()`: if the engine is still
+active it publishes `{ state: 'retrying', lastSyncAt: getSyncStatus().lastSyncAt, message: null, attentionCode:
+null }`; a failure to publish is logged (`engine.statusFailed`) and swallowed, so the loop carries on.
+
+Test "a run that throws (Q3F-1s fix round 2) › publishes retrying while it backs off, then syncs on the retry": a
+transport whose `pull` rejects makes the run throw; the status must be `retrying` with nothing pushed; once `pull`
+works again the backoff retry (second step, 4 s, because `start()` and `requestSync()` each asked for a run) syncs
+the queued record and reports up to date.
+
+### Item 4 (nit 3): offline with nothing pending
+
+The remove-data dialog's main line for `offline` with nothing pending is now "Castiron can't confirm everything on
+this device is backed up while you're offline." instead of "The last sync didn't finish, …" (the app name in the
+copy is Castiron, as in `STATUS_COPY`). The status line under it ("You're offline. Reconnect to sync before removing
+data.") is unchanged, so the main line does not start with "You're offline" twice. Unit `[fix-2]` asserts the new
+line and the status line; E2E `[Q3-1s-6]` asserts the new line in its offline step.
+
+### Break-and-revert tallies
+
+| Suite | 8898d6e `engine.ts` swapped in | With the fix |
+|---|---|---|
+| `engine.backlog.test.ts` | 12 passed, 2 failed: the 410 test (`expected 10 to be 2`: 8 more pulls in 20 s, still `syncing`) and the throw test (`expected 'syncing' to be 'retrying'`) | 14/14 |
+
+`engine.ts` was saved, replaced with `git show 8898d6e:apps/web/src/sync/engine.ts`, the suite run, the saved copy
+restored (`cmp` identical) and the suite run again.
+
+### Commands and results (fix round 2)
+
+Every run was on the shared server; `load` is the 1-minute load average at the start.
+
+| Command | Result | load |
+|---|---|---|
+| `npm run build` (start step) | pass | 34 |
+| `npm run typecheck` | pass | 25 |
+| `npx vitest run --maxWorkers=2 src/sync/engine.backlog.test.ts` (fix; 8898d6e `engine.ts`; restored) | 14/14; base 12 passed, 2 failed; 14/14 | 37 |
+| `npx vitest run --maxWorkers=2 src/sync src/features/account` (from apps/web) | 21 files, 328 tests passed | 20 |
+| `npx prettier --check` on the 5 changed files | pass | 24 |
+| added lines over 120 characters | none (one E2E string was split) | — |
+| `LINT_BASE=8898d6e npm run lint:changed` | clean | 24 |
+| `npm run build`, `npm run check:bundle` | PASS, 14.36 KB headroom (8898d6e: 14.37 KB, so -0.01 KB) | 32 |
+| proof: 8898d6e account-safety copy plus 6 s wait, `-g "Q3-1s-6"`, desktop-chromium | 1 failed (expected, above) | 28 |
+| proof: new account-safety copy plus 6 s wait, `-g "Q3-1s-6"`, desktop-chromium | 1 passed (17.1 s) | 22 |
+| `playwright test account-safety.spec.ts --project=desktop-chromium` | 4 passed (39.1 s) | 25 |
+| `playwright test account-safety.spec.ts --project=iphone-webkit` | 4 passed (53.7 s) | 24 |
+| `playwright test account-flows.spec.ts --project=desktop-chromium` | 6 passed (51.9 s) | 31 |
+| `playwright test sync.spec.ts --project=desktop-chromium` | 4 passed, 1 skipped (the WebKit-only keepalive test) | 29 |
+
+All Playwright runs were single spec files under `nice -n 10` with `--workers=1`, `--retries=0` and `--trace=off`,
+against one production build. `test-results/` was deleted after the runs.
+
+### Captures
+
+None were retaken this round. With `Q3F_SHOTS_DIR` set, `signout-remove-pending-390` would now show the Needs
+attention line ("Castiron sent something the server couldn't read. …") instead of "Couldn't reach the sync server.
+…", because the step refuses pushes with 400 rather than 500; the failed-pull capture is unchanged.
+
+### Follow-ups
+
+- Move `finishMerge` into `merge.ts` and have `completeMerge` call it (one place for the Merge steps).
+- The re-check's remaining items are unchanged: nit 5 (`Banner.tsx`) and nit 6 (`Dialog.tsx` safe-area insets).
