@@ -11,6 +11,13 @@ import { expect, test } from './support/test';
  * The logout is held for 1.5 s, and the other tab is told the network came back while it is held (the engine syncs
  * at once on `online` when it leads). Every request the other tab makes to `/api/sync/` from the sign-out click to
  * the end is recorded, and there must be none. The default console guard checks both pages, with no allowances.
+ *
+ * K67: confirming the recovery kit writes `settings` (`markRecoveryKitChecked`), so the leading tab hears `dirty` and
+ * syncs again (pull, then push) `DEBOUNCE_MS` after the confirmation. When the sign-out click came just before the
+ * steal, that sync landed in the recording window. `twoTabs` therefore waits until the leader is idle: the debounced
+ * pull has been sent, a push has carried the confirmation, no sync request is in flight and the outbox is empty. The
+ * SyncBadge is no proof (it says Synced while rows are pending). Nothing after that writes a synced table, and
+ * `signOutWhileWatching` checks the outbox is still empty when the recording starts.
  */
 
 // page.route and the request events can't see requests a service worker makes, so keep the worker out of the pages.
@@ -18,6 +25,8 @@ test.use({ serviceWorkers: 'block' });
 
 const PASSPHRASE = 'quiet orbit lantern maple drift';
 const LOGOUT_DELAY_MS = 1_500;
+/** The sync engine's debounce after a local write (`DEBOUNCE_MS` in apps/web/src/sync/engine.ts). */
+const DEBOUNCE_MS = 2_000;
 
 function uniqueAccount(): { username: string; passphrase: string; deviceName: string } {
   const suffix = Math.random().toString(16).slice(2, 12).padEnd(10, '0');
@@ -31,7 +40,8 @@ async function openToday(page: Page): Promise<void> {
   });
 }
 
-async function createAccount(page: Page): Promise<void> {
+/** Creates an account in `page`; `confirmedAt` is the time just before the recovery kit confirmation was clicked. */
+async function createAccount(page: Page): Promise<{ confirmedAt: number }> {
   const account = uniqueAccount();
   await page.goto('/account/signup');
   await expect(page.getByRole('heading', { level: 1, name: 'Create Account' })).toBeVisible({
@@ -56,10 +66,109 @@ async function createAccount(page: Page): Promise<void> {
   const second = Number(match[2]);
   await page.getByLabel(`Group ${String(first)}`).fill(groups[first - 1] ?? '');
   await page.getByLabel(`Group ${String(second)}`).fill(groups[second - 1] ?? '');
+  const confirmedAt = Date.now();
   await page.getByRole('button', { name: 'Confirm recovery kit' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /Account & Sync/i })).toBeVisible({
     timeout: 30_000,
   });
+  return { confirmedAt };
+}
+
+interface SyncTracker {
+  /** Every `/api/sync/` request `page` sent while tracked, with the time the test saw it. */
+  readonly seen: { at: number; method: string; path: string }[];
+  /** The tracked requests that have neither finished nor failed. */
+  inFlight: () => number;
+  stop: () => void;
+}
+
+function trackSync(page: Page): SyncTracker {
+  const seen: SyncTracker['seen'] = [];
+  const open = new Set<Request>();
+  const onRequest = (request: Request): void => {
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith('/api/sync/')) return;
+    open.add(request);
+    seen.push({ at: Date.now(), method: request.method(), path: url.pathname });
+  };
+  const onEnd = (request: Request): void => {
+    open.delete(request);
+  };
+  page.on('request', onRequest);
+  page.on('requestfinished', onEnd);
+  page.on('requestfailed', onEnd);
+  return {
+    seen,
+    inFlight: () => open.size,
+    stop: () => {
+      page.off('request', onRequest);
+      page.off('requestfinished', onEnd);
+      page.off('requestfailed', onEnd);
+    },
+  };
+}
+
+/** Rows in the shared `outbox` store. Unlike `waitForOutboxDrained`, an error fails instead of counting as empty. */
+async function outboxCount(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open('castiron');
+        open.onerror = () => {
+          reject(new Error(`open castiron: ${String(open.error)}`));
+        };
+        open.onsuccess = () => {
+          const db = open.result;
+          try {
+            const count = db.transaction('outbox', 'readonly').objectStore('outbox').count();
+            count.onsuccess = () => {
+              db.close();
+              resolve(count.result);
+            };
+            count.onerror = () => {
+              db.close();
+              reject(new Error(`count outbox: ${String(count.error)}`));
+            };
+          } catch (error) {
+            db.close();
+            reject(error instanceof Error ? error : new Error(String(error)));
+          }
+        };
+      }),
+  );
+}
+
+/**
+ * Waits until the leading tab has finished the sync the recovery kit confirmation started: a pull sent at least
+ * `DEBOUNCE_MS` after the click (the debounced run; earlier runs pull before the click), a push sent after the click
+ * (the confirmation's `settings` row, whichever run carried it), no sync request in flight, and an empty outbox.
+ */
+async function waitForLeaderIdle(
+  page: Page,
+  leader: SyncTracker,
+  confirmedAt: number,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const outbox = await outboxCount(page);
+        return {
+          debouncedPull: leader.seen.some(
+            (r) =>
+              r.method === 'GET' &&
+              r.path === '/api/sync/pull' &&
+              r.at >= confirmedAt + DEBOUNCE_MS,
+          ),
+          pushed: leader.seen.some(
+            (r) => r.method === 'POST' && r.path === '/api/sync/push' && r.at >= confirmedAt,
+          ),
+          inFlight: leader.inFlight(),
+          outbox,
+        };
+      },
+      { timeout: 30_000, message: 'the leading tab finishes the sync after the confirmation' },
+    )
+    .toEqual({ debouncedPull: true, pushed: true, inFlight: 0, outbox: 0 });
 }
 
 /** Client-side navigation to the Account & Sync screen (the sidebar on desktop, More on the phone layout). */
@@ -170,7 +279,10 @@ async function goOnline(page: Page): Promise<void> {
  * `second` was opened next and its engine waits for the lock.
  */
 async function twoTabs(page: Page): Promise<{ first: Page; second: Page }> {
-  await createAccount(page);
+  const leader = trackSync(page);
+  const { confirmedAt } = await createAccount(page);
+  await waitForLeaderIdle(page, leader, confirmedAt);
+  leader.stop();
   await expect.poll(() => syncLock(page), { timeout: 30_000 }).toEqual({ held: 1, pending: 0 });
   const second = await page.context().newPage();
   await openToday(second);
@@ -188,6 +300,8 @@ async function signOutWhileWatching(
   removeData: boolean,
 ): Promise<void> {
   const logout = await delayLogout(operator);
+  // Nothing was written since the leader went idle, so no debounced sync is pending.
+  expect(await outboxCount(other)).toBe(0);
   const requests = recordSync(other);
   const done = signOut(operator, removeData);
   await logout.sent;
