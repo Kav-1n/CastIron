@@ -10,6 +10,7 @@ import {
   seedJourney,
 } from '../support/records';
 import { expect, test } from '../support/test';
+import { createTimingProbe, type ProbeSample } from './in-page-probe';
 import { readDistManifestInfo, readHostLoad, summarizeSamples, writePerfJson } from './perf-utils';
 import { bundleQ4QueriesEntry } from './queries-bundle';
 
@@ -25,11 +26,14 @@ import { bundleQ4QueriesEntry } from './queries-bundle';
  *   4. Open Add Food
  *   5. Open the WorkoutNumberPad (mobile viewport 390x844)
  *
- * Timing method:
- * - Chromium: Event Timing API (`PerformanceObserver({ type: 'event', durationThreshold: 0 })`)
- *   reporting the entry's `duration` (falls back to `timeStamp -> 2nd rAF` if no entry emits).
- * - WebKit: capture-phase `click`/`pointerdown` `event.timeStamp` to the second `requestAnimationFrame`
- *   after the expected DOM change.
+ * Timing method (K97):
+ * - In-page probe: capture-phase `pointerdown`/`click` `event.timeStamp` to the first `rAF` where
+ *   the expected DOM change is visible plus a `MessageChannel` macrotask (post-paint approximation),
+ *   excluding Playwright IPC and `expect` polling.
+ * - WebKit: reports the in-page number as the primary metric and records `legacyMs` (2nd rAF after
+ *   Playwright `expect` resolves) alongside it.
+ * - Chromium: keeps Event Timing `duration` (`PerformanceObserver({ type: 'event' })`) as the
+ *   primary metric and records `inPageMs` alongside it.
  *
  * Also runs on Chromium with 4x CPU throttling via CDP (informational, report-only).
  */
@@ -134,108 +138,6 @@ async function seedHeavyPlusActive(page: Page, today: string): Promise<void> {
       },
     ],
   });
-}
-
-interface ProbeHandle {
-  readonly start: () => Promise<void>;
-  readonly finish: () => Promise<number>;
-}
-
-/**
- * Installs a per-interaction probe:
- * - Chromium: captures Event Timing `duration` via `PerformanceObserver` (fallback to 2nd rAF).
- * - WebKit: captures capture-phase `event.timeStamp` to the 2nd `requestAnimationFrame` after DOM change.
- */
-function createTimingProbe(page: Page, browserName: string): ProbeHandle {
-  return {
-    start: async () => {
-      await page.evaluate((useEventTiming) => {
-        const w = window as unknown as {
-          __q4Probe?: {
-            eventTs: number | null;
-            maxEventDuration: number | null;
-            cleanup: () => void;
-          };
-        };
-        w.__q4Probe?.cleanup();
-        const state: {
-          eventTs: number | null;
-          maxEventDuration: number | null;
-          cleanup: () => void;
-        } = {
-          eventTs: null,
-          maxEventDuration: null,
-          cleanup: () => {},
-        };
-
-        const onInput = (ev: Event) => {
-          if (state.eventTs === null) state.eventTs = ev.timeStamp;
-        };
-        window.addEventListener('pointerdown', onInput, { capture: true });
-        window.addEventListener('click', onInput, { capture: true });
-
-        let observer: PerformanceObserver | null = null;
-        if (useEventTiming && typeof PerformanceObserver !== 'undefined') {
-          try {
-            observer = new PerformanceObserver((list) => {
-              for (const entry of list.getEntries()) {
-                if (
-                  entry.name === 'click' ||
-                  entry.name === 'pointerup' ||
-                  entry.name === 'pointerdown'
-                ) {
-                  state.maxEventDuration = Math.max(state.maxEventDuration ?? 0, entry.duration);
-                }
-              }
-            });
-            observer.observe({
-              type: 'event',
-              buffered: false,
-              durationThreshold: 0,
-            } as PerformanceObserverInit);
-          } catch {
-            observer = null;
-          }
-        }
-
-        state.cleanup = () => {
-          window.removeEventListener('pointerdown', onInput, { capture: true });
-          window.removeEventListener('click', onInput, { capture: true });
-          observer?.disconnect();
-        };
-        w.__q4Probe = state;
-      }, browserName === 'chromium');
-    },
-    finish: async () => {
-      return page.evaluate(
-        (useEventTiming) =>
-          new Promise<number>((resolve) => {
-            requestAnimationFrame(() => {
-              requestAnimationFrame(() => {
-                const w = window as unknown as {
-                  __q4Probe?: {
-                    eventTs: number | null;
-                    maxEventDuration: number | null;
-                    cleanup: () => void;
-                  };
-                };
-                const probe = w.__q4Probe;
-                const now = performance.now();
-                const rafDuration =
-                  probe && probe.eventTs !== null ? Math.max(0, now - probe.eventTs) : 0;
-                const eventTimingDuration =
-                  useEventTiming && probe && probe.maxEventDuration !== null
-                    ? probe.maxEventDuration
-                    : null;
-                probe?.cleanup();
-                resolve(Number((eventTimingDuration ?? rafDuration).toFixed(2)));
-              });
-            });
-          }),
-        browserName === 'chromium',
-      );
-    },
-  };
 }
 
 /** Opens a persistent second IndexedDB connection for set-persistence polling, then closes it after the loop. */
@@ -346,23 +248,42 @@ async function countDiaryEntriesForDay(page: Page, day: string): Promise<number>
   );
 }
 
+type SampleBlock = ReturnType<typeof summarizeSamples> & {
+  readonly samplesMs: readonly number[];
+};
+
+type InteractionMetricResult = SampleBlock & {
+  readonly inPageMs?: SampleBlock;
+  readonly legacyMs?: SampleBlock;
+};
+
 interface InteractionSuiteResult {
-  readonly tickSet: ReturnType<typeof summarizeSamples> & { readonly samplesMs: readonly number[] };
-  readonly tickSetPersistIdb: ReturnType<typeof summarizeSamples> & {
-    readonly pollIntervalMs: number;
-    readonly samplesMs: readonly number[];
-  };
-  readonly logRecentFood: ReturnType<typeof summarizeSamples> & {
-    readonly samplesMs: readonly number[];
-  };
-  readonly switchTabs: ReturnType<typeof summarizeSamples> & {
-    readonly samplesMs: readonly number[];
-  };
-  readonly openAddFood: ReturnType<typeof summarizeSamples> & {
-    readonly samplesMs: readonly number[];
-  };
-  readonly openNumberPad: ReturnType<typeof summarizeSamples> & {
-    readonly samplesMs: readonly number[];
+  readonly tickSet: InteractionMetricResult;
+  readonly tickSetPersistIdb: SampleBlock & { readonly pollIntervalMs: number };
+  readonly logRecentFood: InteractionMetricResult;
+  readonly switchTabs: InteractionMetricResult;
+  readonly openAddFood: InteractionMetricResult;
+  readonly openNumberPad: InteractionMetricResult;
+}
+
+function summarizeProbeSamples(
+  samples: readonly ProbeSample[],
+  browserName: string,
+): InteractionMetricResult {
+  const reported = samples.map((s) => s.reportedMs);
+  if (browserName === 'chromium') {
+    const inPage = samples.map((s) => s.inPageMs);
+    return {
+      ...summarizeSamples(reported),
+      samplesMs: reported,
+      inPageMs: { ...summarizeSamples(inPage), samplesMs: inPage },
+    };
+  }
+  const legacy = samples.map((s) => s.legacyMs);
+  return {
+    ...summarizeSamples(reported),
+    samplesMs: reported,
+    legacyMs: { ...summarizeSamples(legacy), samplesMs: legacy },
   };
 }
 
@@ -387,13 +308,13 @@ async function runInteractionSuite(
     await expect(firstSwitch).not.toBeChecked();
   }
 
-  const tickSetSamples: number[] = [];
+  const tickSetSamples: ProbeSample[] = [];
   const tickPersistSamples: number[] = [];
   await openSecondIdbConnection(page);
   try {
     for (let i = 0; i < RUNS; i += 1) {
       const wantChecked = i % 2 === 0;
-      await probe.start();
+      await probe.start({ kind: 'set-checkbox', checked: wantChecked });
       const clickPromise = firstSwitch.click();
       const persistPromise = pollSetPersistenceMs(
         page,
@@ -407,9 +328,9 @@ async function runInteractionSuite(
       } else {
         await expect(firstSwitch).not.toBeChecked({ timeout: 20_000 });
       }
-      const uiMs = await probe.finish();
+      const uiSample = await probe.finish();
       const persistMs = await persistPromise;
-      tickSetSamples.push(uiMs);
+      tickSetSamples.push(uiSample);
       tickPersistSamples.push(persistMs);
     }
   } finally {
@@ -433,9 +354,9 @@ async function runInteractionSuite(
   }
   await expect(toasts).toHaveCount(0, { timeout: 5_000 });
   const entriesBefore = await countDiaryEntriesForDay(page, today);
-  const logRecentSamples: number[] = [];
+  const logRecentSamples: ProbeSample[] = [];
   for (let i = 0; i < RUNS; i += 1) {
-    await probe.start();
+    await probe.start({ kind: 'added-toast' });
     await plusBtn.click();
     await toasts.first().waitFor({ state: 'visible', timeout: 5_000 });
     logRecentSamples.push(await probe.finish());
@@ -457,11 +378,11 @@ async function runInteractionSuite(
   await navToday.click();
   await expect(page.locator('h1').first()).toContainText(/Today/i, { timeout: 15_000 });
 
-  const switchTabSamples: number[] = [];
+  const switchTabSamples: ProbeSample[] = [];
   for (let i = 0; i < RUNS; i += 1) {
     const goTrain = i % 2 === 0;
     const link: Locator = goTrain ? navTrain : navToday;
-    await probe.start();
+    await probe.start({ kind: 'tab-heading', target: goTrain ? 'train' : 'today' });
     await link.click();
     await expect(page.locator('h1').first()).toContainText(goTrain ? /Train/i : /Today/i, {
       timeout: 10_000,
@@ -472,14 +393,14 @@ async function runInteractionSuite(
   // 4. Open Add Food (from /today -> Log food) — 20 runs (after priming lazy route once)
   await page.goto('/today', { waitUntil: 'domcontentloaded' });
   await page.locator('h1').first().waitFor({ state: 'visible', timeout: 15_000 });
-  const openAddSamples: number[] = [];
+  const openAddSamples: ProbeSample[] = [];
   for (let i = 0; i < RUNS; i += 1) {
     const logFoodBtn = page
       .locator('main')
       .getByRole('button', { name: /^Log food$/i })
       .first();
     await logFoodBtn.waitFor({ state: 'visible', timeout: 15_000 });
-    await probe.start();
+    await probe.start({ kind: 'add-food-panel' });
     await logFoodBtn.click();
     await addFoodTabs.waitFor({ state: 'visible', timeout: 15_000 });
     openAddSamples.push(await probe.finish());
@@ -525,9 +446,9 @@ async function runInteractionSuite(
   const keypad = page.getByRole('group', { name: 'Set value keypad' });
   const hideKeypad = keypad.getByRole('button', { name: 'Hide keypad' });
 
-  const openPadSamples: number[] = [];
+  const openPadSamples: ProbeSample[] = [];
   for (let i = 0; i < RUNS; i += 1) {
-    await probe.start();
+    await probe.start({ kind: 'number-pad' });
     await weightCellBtn.click();
     await keypad.waitFor({ state: 'visible', timeout: 10_000 });
     openPadSamples.push(await probe.finish());
@@ -539,16 +460,16 @@ async function runInteractionSuite(
   }
 
   return {
-    tickSet: { ...summarizeSamples(tickSetSamples), samplesMs: tickSetSamples },
+    tickSet: summarizeProbeSamples(tickSetSamples, browserName),
     tickSetPersistIdb: {
       ...summarizeSamples(tickPersistSamples),
       pollIntervalMs: IDB_POLL_INTERVAL_MS,
       samplesMs: tickPersistSamples,
     },
-    logRecentFood: { ...summarizeSamples(logRecentSamples), samplesMs: logRecentSamples },
-    switchTabs: { ...summarizeSamples(switchTabSamples), samplesMs: switchTabSamples },
-    openAddFood: { ...summarizeSamples(openAddSamples), samplesMs: openAddSamples },
-    openNumberPad: { ...summarizeSamples(openPadSamples), samplesMs: openPadSamples },
+    logRecentFood: summarizeProbeSamples(logRecentSamples, browserName),
+    switchTabs: summarizeProbeSamples(switchTabSamples, browserName),
+    openAddFood: summarizeProbeSamples(openAddSamples, browserName),
+    openNumberPad: summarizeProbeSamples(openPadSamples, browserName),
   };
 }
 
@@ -559,10 +480,7 @@ function logSummary(
   loadLabel: string,
 ): void {
   console.log(`[perf:interactions ${label}] load=${String(load1m)} (${loadLabel})`);
-  const rows: readonly [
-    string,
-    { readonly p50Ms: number; readonly p95Ms: number; readonly maxMs: number },
-  ][] = [
+  const rows: readonly [string, InteractionMetricResult | SampleBlock][] = [
     ['tickSet (UI)', res.tickSet],
     [`tickSet (IDB persist, poll ${String(IDB_POLL_INTERVAL_MS)}ms)`, res.tickSetPersistIdb],
     ['logRecentFood (+)', res.logRecentFood],
@@ -572,8 +490,17 @@ function logSummary(
   ];
   for (const [name, stats] of rows) {
     const tag = stats.p95Ms < BUDGET_P95_MS ? 'PASS' : 'OVER';
+    const inPage = 'inPageMs' in stats ? stats.inPageMs : undefined;
+    const legacy = 'legacyMs' in stats ? stats.legacyMs : undefined;
+    const alt = inPage
+      ? ` | inPage p50=${inPage.p50Ms.toFixed(2)} p95=${inPage.p95Ms.toFixed(2)}`
+      : legacy
+        ? ` | legacy p50=${legacy.p50Ms.toFixed(2)} p95=${legacy.p95Ms.toFixed(2)}`
+        : '';
     console.log(
-      `  [${tag}] ${name.padEnd(36)} p50=${stats.p50Ms.toFixed(2).padStart(6)}ms | p95=${stats.p95Ms.toFixed(2).padStart(6)}ms | max=${stats.maxMs.toFixed(2).padStart(6)}ms (budget < ${String(BUDGET_P95_MS)}ms)`,
+      `  [${tag}] ${name.padEnd(36)} p50=${stats.p50Ms.toFixed(2).padStart(6)}ms | ` +
+        `p95=${stats.p95Ms.toFixed(2).padStart(6)}ms | max=${stats.maxMs.toFixed(2).padStart(6)}ms` +
+        `${alt} (budget < ${String(BUDGET_P95_MS)}ms)`,
     );
   }
 }
@@ -613,8 +540,10 @@ test.describe('Q4 Interaction latencies on heavy profile', () => {
       cpuThrottleRate: 1,
       timingMethod:
         browserName === 'chromium'
-          ? 'Event Timing duration (PerformanceObserver)'
-          : 'event.timeStamp to 2nd requestAnimationFrame',
+          ? 'Event Timing duration (PerformanceObserver); ' +
+            'inPageMs = in-page rAF + MessageChannel paint from event.timeStamp'
+          : 'in-page rAF + MessageChannel paint from event.timeStamp ' +
+            '(legacyMs = event.timeStamp to 2nd rAF after Playwright expect)',
       manifest: readDistManifestInfo(),
       runsPerInteraction: RUNS,
       budgetP95Ms: BUDGET_P95_MS,
@@ -657,7 +586,9 @@ test.describe('Q4 Interaction latencies on heavy profile', () => {
       project,
       cpuThrottleRate: 4,
       reportOnly: true,
-      timingMethod: 'Event Timing duration (PerformanceObserver) @ CDP 4x CPU throttle',
+      timingMethod:
+        'Event Timing duration (PerformanceObserver) @ CDP 4x CPU throttle; ' +
+        'inPageMs = in-page rAF + MessageChannel paint from event.timeStamp',
       manifest: readDistManifestInfo(),
       runsPerInteraction: RUNS,
       budgetP95Ms: BUDGET_P95_MS,

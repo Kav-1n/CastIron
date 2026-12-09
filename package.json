@@ -34,6 +34,7 @@
     "check:bundle": "node scripts/check-bundle.ts",
     "check:case": "node scripts/check-case-clash.ts",
     "perf:lcp": "node scripts/perf/lighthouse.ts",
+    "perf:today-cards": "playwright test --config=e2e/perf/playwright.perf.config.ts e2e/perf/today-cards.perf.ts",
     "perf:startup": "playwright test --config=e2e/perf/playwright.perf.config.ts e2e/perf/startup.perf.ts",
     "perf:chunks": "node scripts/perf/route-chunks.ts",
     "perf:search": "playwright test --config=e2e/perf/playwright.perf.config.ts e2e/perf/search.perf.ts",

@@ -130,6 +130,9 @@ for (const c1 of r1.cases) {
 }
 '
 
+echo "[strict-run] 2b/6 Cold Today cards paint (K98, report-only -> test-results/q4/today-cards.json)"
+timeout 600 npm run perf:today-cards -- --project=desktop-chromium
+
 echo "[strict-run] 3/6 Food catalog search (full 13,390 foods)"
 timeout 300 npm run perf:search -- --project=desktop-chromium
 timeout 360 npm run perf:search -- --project=iphone-webkit
