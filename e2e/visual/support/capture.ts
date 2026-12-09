@@ -62,7 +62,12 @@ export interface SessionOptions extends ProfileOptions {
 
 /** Prepares a fresh context: clock, data and theme. Call it before the first app navigation. */
 export async function startSession(page: Page, options: SessionOptions): Promise<void> {
-  if (options.realClock !== true) await installClock(page, CLOCK_ISO);
+  if (options.realClock !== true) {
+    await installClock(page, CLOCK_ISO);
+    // Freeze Date.now() / new Date() so live timers (active workout duration, rest timer) stay deterministic across
+    // runs and projects while requestAnimationFrame, setTimeout and page.clock.runFor keep working.
+    await page.clock.setFixedTime(new Date(CLOCK_ISO));
+  }
   const records =
     options.records ??
     (options.profile === 'empty' ? null : buildProfile(options.profile, options));
@@ -165,10 +170,15 @@ function heightStable(page: Page): Promise<boolean> {
           resolve();
         });
       });
-    const before = document.documentElement.scrollHeight;
+    const measure = () => ({
+      doc: document.documentElement.scrollHeight,
+      aside: Math.round(document.querySelector('main aside')?.getBoundingClientRect().height ?? 0),
+    });
+    const before = measure();
     await frame();
     await frame();
-    return document.documentElement.scrollHeight === before;
+    const after = measure();
+    return after.doc === before.doc && after.aside === before.aside;
   });
 }
 
@@ -230,13 +240,31 @@ export async function shoot(page: Page, info: TestInfo, shot: ShotInfo): Promise
   // Browsers refuse images taller than 32767 device pixels; a longer page keeps its top part and says so.
   const maxHeight = Math.floor(MAX_IMAGE_PX / ratio);
   const truncated = scrolls && fullHeight > maxHeight;
-  await page.screenshot({
-    ...options,
-    path: fullPath,
-    fullPage: scrolls,
-    ...(truncated ? { clip: { x: 0, y: 0, width: viewport.width, height: maxHeight } } : {}),
-  });
-  if (scrolls) await page.screenshot({ ...options, path: firstPath, fullPage: false });
+  if (scrolls) {
+    // Capture the first screen before any full-page resize or captureBeyondViewport call can perturb the page.
+    await page.screenshot({ ...options, path: firstPath, fullPage: false });
+    if (page.context().browser()?.browserType().name() === 'chromium') {
+      // Blink's fullPage capture (captureBeyondViewport) fires matchMedia change events that unmount/remount
+      // responsive containers (e.g. desktop Today's right rail) mid-screenshot. Growing viewport height at the
+      // same width avoids any matchMedia change while capturing the full page.
+      const captureHeight = truncated ? maxHeight : fullHeight;
+      try {
+        await page.setViewportSize({ width: viewport.width, height: captureHeight });
+        await page.screenshot({ ...options, path: fullPath, fullPage: false });
+      } finally {
+        await page.setViewportSize(viewport);
+      }
+    } else {
+      await page.screenshot({
+        ...options,
+        path: fullPath,
+        fullPage: true,
+        ...(truncated ? { clip: { x: 0, y: 0, width: viewport.width, height: maxHeight } } : {}),
+      });
+    }
+  } else {
+    await page.screenshot({ ...options, path: fullPath, fullPage: false });
+  }
 
   const url = new URL(page.url());
   const record: ShotRecord = {
