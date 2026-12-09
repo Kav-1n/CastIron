@@ -453,3 +453,130 @@ them and was deleted, never committed. Every WebKit capture run ends "failed" on
   based on label width belongs to the ChartContainer owner.
 - **D1 doc gap.** `progress.md` should say that nutrition leaves an unfinished today out of the averages and the
   logged-days count too, not only out of the charts.
+
+## Fix round 2 (re-check PASS WITH NITS, task_d435fc6604cd)
+
+Branch `Kav1n/q3f-3c-progress`, base `2bbb516`. This round fixes r1, r2 and r4 of `docs/notes/Q3F-3c-recheck.md`; r3 and
+r5 wait for batch 16 (follow-ups below). Commits: `fc98670` (r1, r4), `4e58e8d` (r2), `736e020` (tests), `ad16fcd`
+(r2, a focused tab survives a late resize), and this note. CalendarCard, ChartContainer, VolumeDetail, the muscle-map
+files, `playwright.config.ts`, `e2e/support/**` and the console guard are unchanged. Every load average is the 1-minute
+figure from `uptime` before and after the run.
+
+### r1. The overview card and the detail screen count the same days (`trendData.ts`, `NutritionCard.tsx`)
+
+- **Change.** One shared helper, `trendWindow(days, today, windowDays)` in `nutrition/trendData.ts`, decides whether
+  today is left out (today has entries and its diary is not marked complete). If it is, it drops today, ends the window
+  yesterday and shortens it by one day. `NutritionDetail` and the overview `NutritionCard` both call it, so the card's
+  "N of M days logged · protein …" now matches the detail screen's 7D figures. `COPY.overview.nutritionLine` takes the
+  window size instead of a fixed 7. When today is left out, the card adds a muted line under its figures (or under
+  its empty copy) saying what it counts: "Today counts once you mark its diary complete." The "See details" link is
+  kept.
+- **The three cases:**
+  - Seeded profile (E2E `fullData()`, 6 finished days plus an unfinished today): the card read "7 of 7 days logged ·
+    protein 140 g per day" and now reads "6 of 6 days logged …", the same as `/progress/nutrition` 7D, plus the line.
+  - 6 full days plus an unfinished today (unit): "6 of 6 days logged · protein 120 g per day" plus the line; after
+    `putDayStatus(today, true)` it reads "7 of 7 days logged · protein 107 g per day" and the line is gone.
+  - 2 finished days plus an unfinished today (unit): the card shows the 2 finished days and the line, matching the
+    detail screen, which shows its not-enough-data state with the r4 hint.
+- **Tests.**
+  - `nutrition/trendData.test.ts`: 4 new `trendWindow` tests (unfinished today left out; marked complete kept; no food
+    today kept; the window shortens by one day).
+  - `overview/OverviewPage.test.tsx`: two new `[r1]` tests for the 6+1 and 2+1 cases; "summarises every area" now
+    expects `4 of 6 days logged · protein`.
+  - `e2e/progress-overview.spec.ts`: the first overview test now expects "6 of 6 days logged" and the card's
+    "Today counts …" line.
+
+### r4. Where the leave-out line sits, and a hint in the not-enough-data state (`NutritionDetail.tsx`)
+
+- **Change.** The leave-out line now sits directly under the days-logged line, before the Numbers-light banner. In the
+  not-enough-data state, when today is left out, a one-line hint above the food-diary link reads "Today counts once you
+  mark its diary complete." (`data-testid="nutrition-today-counts"`). The food-diary link stays where it was.
+- **Tests** (`nutrition/NutritionDetail.test.tsx`): new `[r4] the leave-out line sits directly under the days-logged
+  line` (checks `nextElementSibling`); the 2+1 test now also expects the hint, which goes away after the day is marked
+  complete.
+- A guard test I first wrote ("no food today, no hint") passed on `2bbb516` as well, so it proved nothing for this round
+  and was dropped.
+
+### r2. A tab reached with Tab scrolls whole into the row, with its ring (`chrome.tsx`)
+
+- **Change.**
+  - `revealLink(list, link, ring)` is now a module function shared by the active-tab reveal and a new `onFocus`
+    handler on the row's `<ul>`.
+  - The handler acts only when the link matches `:focus-visible`, so focus from a pointer press does not move the link
+    away from the cursor and lose the click.
+  - It scrolls to the link's start (its snap point), keeping `NAV_RING_PX = 2` free on the right. It runs once on
+    focus and again on the next frame, because WebKit's own focus scroll with `snap-x` could land back on the first
+    tab.
+  - The active-tab ResizeObserver reveal now reveals the focused tab (with its ring) when another tab in the row has
+    focus. Without this, a resize that arrived late after a text-size or window change scrolled a keyboard user's tab
+    back out (WebKit, 320 px, 200% text, seen in the full-spec run).
+  - Scrolling is instant: nothing sets smooth scrolling, and `styles.css` forces `scroll-behavior: auto` under reduced
+    motion. The active-tab reveal still runs on load and on resize.
+- **Test.** New `[Q3-3-28] each tab reached with Tab scrolls whole into the row, with its 2 px focus ring` in
+  `e2e/progress-overview.spec.ts`. It runs at 390 px with 100% text, 390 px with 200% and 320 px with 200%. Each pass
+  resets the row to its start, focuses Overview, then presses Tab through Strength Score, Volume & Freshness, Nutrition
+  and Targets. For each link it polls until the link's box plus 2 px lies inside the row (±0.5 px), or, for a link
+  wider than the row, starts at the row's left edge.
+
+### Proof (fails on `2bbb516`, passes on the tip)
+
+- **Unit (jsdom).** With `2bbb516`'s `trendData.ts`, `NutritionDetail.tsx`, `NutritionCard.tsx` and `copy.ts` and the
+  new test files: 9 failed / 61 passed (load 58.4 → 58.1). The failures are the 4 `trendWindow` tests, the 2+1 detail
+  test, `[r4]`, "summarises every area" and both `[r1]` card tests. On the tip all pass.
+- **E2E on a `2bbb516` build of `apps/web/src` with the new spec**, `--grep "reached with Tab|the overview cards"`:
+  - desktop-chromium: 3 failed (load 16.3 → 14.8). The overview test at 390 and 1440 px expected "6 of 6 days logged"
+    and received "7 of 7 days logged · protein 140 g per day". The r2 test failed with `Volume & Freshness at 390 px,
+    100% text`, `link 229.0..382.0 in row 14.0..376.0`.
+  - iphone-webkit: 3 failed the same way (load 14.8 → 20.3). The r2 test failed with `link 228.2..379.2 in row
+    14.0..376.0`.
+- **E2E on the tip** (one spec file per run, `nice -n 10 … --workers=1 --retries=0 --trace=off`, one production build):
+
+| Run | Result | Load |
+| --- | --- | --- |
+| `progress-overview` iphone-webkit | 13 passed (1.6 min) | 45.4 → 48.2 |
+| `progress-overview` desktop-chromium | 13 passed (1.1 min) | 46.3 → 38.6 |
+| `progress-nutrition` desktop-chromium | 13 passed (38.7 s) | 28.3 → 34.0 |
+
+- Before `ad16fcd`, the r2 test passed alone on both engines but failed once inside the full iphone-webkit spec
+  (`Strength Score at 320 px, 200% text`, `link 208.2..448.5 in row 28.0..292.0`, load 56.6 → 58.3), which is what
+  `ad16fcd` fixes. A three-times repeat of the r2 test on iphone-webkit sat in the shared heavy queue for 40 minutes
+  behind other runs, so I cancelled it before it started; the one full-spec run above is the WebKit evidence.
+
+### Checks on the tip
+
+| Check | Result | Load |
+| --- | --- | --- |
+| `npx prettier --check` (changed files and this note) | clean | — |
+| added lines over 120 characters | none | — |
+| `npm run typecheck` | exit 0 | 21.4 |
+| `LINT_BASE=2bbb5168ebb72a096468d6974155bf191114d9b1 npm run lint:changed` | exit 0 | 21.4 |
+| `npx vitest run src/features/progress --maxWorkers=2` | 25 files, 216 tests passed | 21.4 → 28.4 |
+| `npm run build` | exit 0 | 28.4 |
+| `npm run check:bundle` | PASS, 185.63 KB gzip (+0.00 KB on `2bbb516`; Progress is lazy-loaded) | 28.3 |
+
+### Images (`.shots/Q3F-3c-fix2/`, iphone-webkit, light, 390 px)
+
+`before__` images come from a `2bbb516` build and `after__` images from the fix build. A temporary capture spec made
+them; it was deleted and never committed. Every WebKit capture run ends "failed" on the fixture's CSP console guard;
+the images are written before that check.
+
+- `{before,after}__overview-nutrition-6plus1__light__390.png`: before, "7 of 7 days logged · protein 107 g per day";
+  after, "6 of 6 days logged · protein 120 g per day" and "Today counts once you mark its diary complete."
+- `{before,after}__nutrition-6plus1-7d__light__390.png`: after, "6 of 6 days logged" with the leave-out line directly
+  under it, 2,200 kcal and 120 g. The fixed bottom tab bar shows mid-image because of the full-page capture; it is not
+  a layout fault.
+- `{before,after}__overview-nutrition-2plus1__light__390.png`: the card for 2 finished days plus an unfinished today.
+- `{before,after}__nutrition-not-enough-2plus1__light__390.png`: after, the "Today counts …" hint above "Open the food
+  diary".
+- `{before,after}__nav-focus-strength__200pct-light__390.png`: Strength Score focused by Tab at 200% text. Before,
+  it reads "Strength S" and its ring is cut off. After, it is whole with its ring.
+- `{before,after}__nav-focus-last__200pct-light__390.png`: Targets focused by Tab. It is whole in both, because the
+  last link was never clipped.
+
+### Follow-ups
+
+- **r3 (batch 16).** A shorter "Volume" tab label at 320 px with 200% text: the pill is 42 px wider than the row.
+- **r5 (batch 16).** ChartContainer past-year x-axis labels sit about 5 px apart at 320 px (ChartContainer owner).
+- **SectionNav edge fade** (n7, first part, still deferred).
+- **D1 doc gap.** `progress.md` should say that an unfinished today is left out of the overview card and the nutrition
+  screen alike, and that both say how to bring it in.
