@@ -191,7 +191,11 @@ function measureUnwrappedLabelWidth(btn: HTMLButtonElement): number {
         if (rects.length > 1) {
           let sum = 0;
           for (const r of rects) sum += r.width;
-          return Math.ceil(sum + btnPadX);
+          // Each soft wrap collapses an inter-word space (~0.3em); add it back so row-fit
+          // measurement does not underestimate wrapped labels by a few px (R2-n1).
+          const fontPx = Number.parseFloat(btnStyle.fontSize) || 14;
+          const collapsedSpaces = (rects.length - 1) * Math.ceil(fontPx * 0.3);
+          return Math.ceil(sum + collapsedSpaces + btnPadX);
         }
       }
     }
