@@ -91,7 +91,13 @@ test.describe('Movement glyphs in the exercise library (TR-1)', () => {
       const href = await target.getByRole('link').getAttribute('href');
       expect(href).toMatch(/^\/train\/exercises\/.+/);
       await target.getByRole('link').click();
-      await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+      // Below 1024 px the click opens the detail page, whose header carries the name as the h1 (Q3-3-18).
+      // From 1024 px it updates the split pane, which shows the exercise name as an h2 (K85).
+      if ((page.viewportSize()?.width ?? 0) >= 1024) {
+        await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+      } else {
+        await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+      }
       await expect(page.locator(`${DETAIL_BADGE}//*[name()="svg"]`)).toHaveAttribute(
         'data-glyph',
         glyph ?? '',
@@ -99,7 +105,7 @@ test.describe('Movement glyphs in the exercise library (TR-1)', () => {
 
       // The detail page itself, opened directly (at desktop width a click only changes the split pane).
       if (!phone) await page.goto(href ?? '');
-      await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible({
+      await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible({
         timeout: 45_000,
       });
       const header = page.locator(DETAIL_BADGE);

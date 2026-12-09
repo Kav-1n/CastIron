@@ -28,6 +28,14 @@ const PASSPHRASE_A = 'quiet orbit lantern maple drift';
 const PASSPHRASE_B = 'amber canyon velvet ribbon tide';
 /** Dedicated RFC 5737 address outside clientIpHeaders slots or used exclusively for the deliberate 429 test. */
 const DEDICATED_429_IP = '203.0.113.254';
+/**
+ * After Device A revokes Device B, B's sync engine may pull before `contextB.close()`; the server answers 401 and the
+ * browser logs it (KNOWN_ISSUES K88). Allowed only in errors logged after the revoke click; same pattern as the
+ * journey spec `journeys/account-sync.spec.ts`.
+ */
+const REVOKED_401_ALLOWANCE = [
+  /^console\.error: Failed to load resource: the server responded with a status of 401 \(Unauthorized\) \(https?:\/\/[^/]+\/api\/sync\//,
+];
 
 async function shoot(page: Page, name: string): Promise<void> {
   if (page.context().browser()?.browserType().name() !== 'chromium') return;
@@ -269,6 +277,8 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
       extraHTTPHeaders: ip(1),
     });
     const watchB = watchConsoleErrors(contextB);
+    // Length of watchB.errors at the revoke click; REVOKED_401_ALLOWANCE applies only to errors after it.
+    let revokeIndex: number;
     try {
       const pageB = await contextB.newPage();
       const bWater = waterRecord('202', 450);
@@ -316,6 +326,7 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
       await expectNoAxeViolations(page, {
         disableRules: ['landmark-one-main', 'page-has-heading-one'],
       });
+      revokeIndex = watchB.errors.length;
       await dialog.getByRole('button', { name: 'Revoke session' }).click();
 
       await expect(page.getByText('Pocket iPhone')).toBeHidden({ timeout: 30_000 });
@@ -323,7 +334,8 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
       await contextB.close();
     }
     expect(watchB.csp).toEqual([]);
-    expect(unexpectedErrors(watchB.errors, [])).toEqual([]);
+    expect(unexpectedErrors(watchB.errors.slice(0, revokeIndex), [])).toEqual([]);
+    expect(unexpectedErrors(watchB.errors.slice(revokeIndex), REVOKED_401_ALLOWANCE)).toEqual([]);
   });
 
   test('[AC-4] changes passphrase, verifies kit, signs out keeping local data, and recovers with kit', async ({

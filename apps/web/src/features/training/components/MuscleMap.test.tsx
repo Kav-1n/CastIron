@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { MUSCLES, type Muscle } from '@castiron/core/schema';
 import { BODY_ART } from './muscle-map/bodyArt';
-import { MuscleMap } from './MuscleMap';
+import { MuscleMap, muscleMapReservedMinHeight } from './MuscleMap';
 
 describe('MuscleMap body art and component', () => {
   it('maps every member of MUSCLES to at least one region in BODY_ART and pins the anatomy splits', () => {
@@ -278,5 +278,41 @@ describe('MuscleMap body art and component', () => {
       <MuscleMap mode="roles" primary={['chest']} secondary={['triceps']} showLegend={false} />,
     );
     expect(container.querySelector('[data-muscle-legend]')).toBeNull();
+  });
+
+  it('[K86] reserves figure + caption + legend height in heat and roles modes', () => {
+    expect(muscleMapReservedMinHeight({ mode: 'heat', showLegend: false })).toMatch(
+      /\+ 1\.5rem\)$/,
+    );
+    expect(muscleMapReservedMinHeight({ mode: 'heat', showLegend: true })).toMatch(
+      /\+ 3\.375rem\)$/,
+    );
+    expect(
+      muscleMapReservedMinHeight({ mode: 'roles', primary: [], secondary: [], showLegend: true }),
+    ).toMatch(/\+ 1\.5rem\)$/);
+    expect(
+      muscleMapReservedMinHeight({
+        mode: 'roles',
+        primary: ['chest'],
+        secondary: [],
+        showLegend: true,
+      }),
+    ).toMatch(/\+ 3\.5625rem\)$/);
+    expect(
+      muscleMapReservedMinHeight({
+        mode: 'roles',
+        primary: ['chest'],
+        secondary: ['triceps'],
+        showLegend: true,
+      }),
+    ).toMatch(/\+ 5\.25rem\)$/);
+    expect(
+      muscleMapReservedMinHeight({
+        mode: 'roles',
+        primary: ['chest'],
+        secondary: ['triceps'],
+        showLegend: false,
+      }),
+    ).toMatch(/\+ 1\.5rem\)$/);
   });
 });
