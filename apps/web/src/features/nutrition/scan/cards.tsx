@@ -12,10 +12,13 @@ import {
   CONSENT_ONCE,
   CONSENT_TITLE,
   LOOKUP_UNAVAILABLE_TEXT,
+  LOOKUP_UNAVAILABLE_TITLE,
   NOT_PRODUCT_TEXT,
   OFFLINE_TEXT,
+  OFFLINE_TITLE,
   OFF_DENIED_TEXT,
   OFF_FAILED_TEXT,
+  OFF_FAILED_TITLE,
   OFF_PRIVACY_LINK,
   OFF_TRY_AGAIN,
   SCAN_AGAIN,
@@ -25,12 +28,11 @@ import {
   STORE_CODE_TEXT,
   STORE_CODE_TITLE,
   NOT_PRODUCT_TITLE,
-  notFoundTitle,
 } from './copy';
 import type { ScanLookup } from './lookup';
 
 export interface NoticeCardProps {
-  readonly title: string;
+  readonly title: ReactNode;
   readonly headingLevel: 2 | 3;
   readonly children?: ReactNode;
   readonly actions: ReactNode;
@@ -167,7 +169,12 @@ export function LookupCard({
     case 'notFound':
       return (
         <NoticeCard
-          title={notFoundTitle(lookup.gtin14)}
+          title={
+            <>
+              Barcode <span className="font-mono tabular-nums">{lookup.gtin14}</span> wasn&apos;t
+              found
+            </>
+          }
           headingLevel={headingLevel}
           actions={[
             create(lookup.gtin14),
@@ -186,31 +193,38 @@ export function LookupCard({
     case 'offline':
       return (
         <NoticeCard
-          title={notFoundTitle(lookup.gtin14)}
+          title={OFFLINE_TITLE}
           headingLevel={headingLevel}
           actions={[create(lookup.gtin14), retry, again]}
         >
-          {OFFLINE_TEXT}
+          <>
+            {OFFLINE_TEXT} (<span className="font-mono tabular-nums">{lookup.gtin14}</span>)
+          </>
         </NoticeCard>
       );
     case 'offFailed':
       return (
         <NoticeCard
-          title={notFoundTitle(lookup.gtin14)}
+          title={OFF_FAILED_TITLE}
           headingLevel={headingLevel}
           actions={[retry, create(lookup.gtin14, false), again]}
         >
-          {OFF_FAILED_TEXT}
+          <>
+            {OFF_FAILED_TEXT} (<span className="font-mono tabular-nums">{lookup.gtin14}</span>)
+          </>
         </NoticeCard>
       );
     case 'unavailable':
       return (
         <NoticeCard
-          title={notFoundTitle(lookup.gtin14)}
+          title={LOOKUP_UNAVAILABLE_TITLE}
           headingLevel={headingLevel}
           actions={[create(lookup.gtin14), retry, again]}
         >
-          {LOOKUP_UNAVAILABLE_TEXT}
+          <>
+            {LOOKUP_UNAVAILABLE_TEXT} (
+            <span className="font-mono tabular-nums">{lookup.gtin14}</span>)
+          </>
         </NoticeCard>
       );
   }
@@ -256,11 +270,11 @@ export function ConsentDialog({
               {CONSENT_CREATE}
             </Button>
           ) : null}
-          <Button variant="secondary" isDisabled={isDisabled} onPress={onOnce}>
-            {CONSENT_ONCE}
-          </Button>
-          <Button variant="primary" isDisabled={isDisabled} onPress={onAlways}>
+          <Button variant="secondary" isDisabled={isDisabled} onPress={onAlways}>
             {CONSENT_ALWAYS}
+          </Button>
+          <Button variant="primary" isDisabled={isDisabled} onPress={onOnce}>
+            {CONSENT_ONCE}
           </Button>
         </>
       }

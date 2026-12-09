@@ -41,13 +41,15 @@ export const NOT_PRODUCT_TITLE = 'Not a food barcode';
 export const NOT_PRODUCT_TEXT =
   "That's a coupon or receipt code, not a food barcode. Scan the barcode on the package, or search by name.";
 
+export const LOOKUP_UNAVAILABLE_TITLE = 'Lookup unavailable';
 export const LOOKUP_UNAVAILABLE_TEXT =
   "Couldn't look that up on this device. Create a custom food or try again.";
 
+export const OFFLINE_TITLE = "You're offline";
 export const OFFLINE_TEXT =
-  "You're offline — couldn't check remote databases. Create a custom food instead?";
-export const OFF_FAILED_TEXT =
-  "Couldn't reach Open Food Facts. Try again in a moment or create a custom food.";
+  "Couldn't check remote databases while offline. Create a custom food instead?";
+export const OFF_FAILED_TITLE = "Couldn't reach Open Food Facts";
+export const OFF_FAILED_TEXT = 'Try again in a moment or create a custom food.';
 export const OFF_TRY_AGAIN = 'Try again';
 export const OFF_WAITING_TEXT = 'Searching again in a moment';
 export const OFF_DENIED_TEXT = 'Open Food Facts lookups are off in your privacy settings.';
