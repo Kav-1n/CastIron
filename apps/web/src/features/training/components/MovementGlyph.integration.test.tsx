@@ -149,6 +149,21 @@ describe('Movement glyph badges (UI-glyphs)', () => {
     expect(badge.querySelector('svg')?.getAttribute('data-glyph')).toBe('extension');
     expect(screen.getAllByTestId('exercise-glyph-badge')).toHaveLength(1);
   });
+
+  it('[TR-1][K85] the split-pane detail hero renders the exercise name as an h2 when showTitle is set', async () => {
+    render(
+      <RouterHost>
+        <ExerciseDetailView exercise={catalogExercise} showTitle />
+      </RouterHost>,
+    );
+    const heading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Barbell Bench Press',
+    });
+    expect(heading).toBeInTheDocument();
+    const badge = await screen.findByTestId('exercise-glyph-badge');
+    expect(badge.className).toContain('h-[56px] w-[56px]');
+  });
 });
 
 function RouterHost({ children }: { readonly children: React.ReactNode }) {
