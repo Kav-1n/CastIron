@@ -1879,7 +1879,7 @@ describe('B6b-1 PG-8 integration: onboarding, Adapt for <gym>, Start sheet, Adap
     qaSpy.mockRestore();
   });
 
-  it('[NAV-D] links exercise names in routines and program days, orders History & PRs first, and uses P2 back links', async () => {
+  it('[NAV-D] links exercise names, guards unsaved edits, orders History first, and uses P2 back links', async () => {
     const user = userEvent.setup();
     const benchCat = fixtureCatalog.exercises.find(
       (e) => e.id === 'fx:Barbell_Bench_Press_-_Medium_Grip',
@@ -1912,11 +1912,38 @@ describe('B6b-1 PG-8 integration: onboarding, Adapt for <gym>, Start sheet, Adap
         },
       ],
     });
+    const r2 = await put('routines', {
+      id: makeUuid(963),
+      name: 'Lower Nav Test',
+      folder: '',
+      notes: '',
+      archived: false,
+      exercises: [
+        {
+          key: makeUuid(964),
+          exerciseId: bench.id,
+          supersetGroup: null,
+          restSec: null,
+          notes: '',
+          sets: [
+            {
+              kind: 'working',
+              reps: { min: 8, max: 12 },
+              load: null,
+              rir: 2,
+              durationSec: null,
+              distance: null,
+            },
+          ],
+          progression: { rule: 'double', increment: null },
+        },
+      ],
+    });
     const prog = await put('programs', {
       id: makeUuid(962),
       name: 'Program Nav Test',
       templateId: null,
-      routineIds: [r.id],
+      routineIds: [r.id, r2.id],
       schedule: { type: 'rotation' },
       startDay: todayDay(),
       endedDay: null,
@@ -1958,19 +1985,37 @@ describe('B6b-1 PG-8 integration: onboarding, Adapt for <gym>, Start sheet, Adap
     expect(nameInput).toHaveValue('Upper Nav Edited');
     cleanup();
 
-    // 3. ProgramsPage & ProgramDetailPage: P2 back links and program day exercise links
+    // 3. ProgramsPage & ProgramDetailPage: P2 back links, exercise links, and M1 unsaved-edits guard
     renderTrainingApp('/train/programs');
     const programsBack = await screen.findByRole('link', { name: 'Back to Train' });
     expect(programsBack).toHaveTextContent('Train');
     expect(programsBack).toHaveAttribute('href', '/train');
     cleanup();
 
-    renderTrainingApp(`/train/programs/${prog.id}`);
+    const progApp = renderTrainingApp(`/train/programs/${prog.id}`);
     const progDetailBack = await screen.findByRole('link', { name: 'Back to Programs' });
     expect(progDetailBack).toHaveTextContent('Programs');
     expect(progDetailBack).toHaveAttribute('href', '/train/programs');
-    const progExLink = await screen.findByRole('link', { name: bench.name });
-    expect(progExLink).toHaveAttribute('href', `/train/exercises/${encodeURIComponent(bench.id)}`);
+    const progExLinks = await screen.findAllByRole('link', { name: bench.name });
+    expect(progExLinks[0]).toHaveAttribute(
+      'href',
+      `/train/exercises/${encodeURIComponent(bench.id)}`,
+    );
+
+    // Reorder -> dirty -> click opens guard -> Keep editing keeps order -> Discard navigates
+    await user.click(screen.getByRole('button', { name: 'Move Lower Nav Test up' }));
+    await user.click(screen.getAllByRole('link', { name: bench.name })[0] as HTMLElement);
+    const progAlert = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' });
+    await user.click(within(progAlert).getByRole('button', { name: 'Keep editing' }));
+    expect(progApp.router.state.location.pathname).toBe(`/train/programs/${prog.id}`);
+    await user.click(screen.getAllByRole('link', { name: bench.name })[0] as HTMLElement);
+    const progAlert2 = await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' });
+    await user.click(within(progAlert2).getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => {
+      expect(progApp.router.state.location.pathname).toBe(
+        `/train/exercises/${encodeURIComponent(bench.id)}`,
+      );
+    });
     cleanup();
 
     // 4. Missing program page keeps P2 back link

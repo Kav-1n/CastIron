@@ -339,19 +339,26 @@ test.describe('Q4 axe sweep — error states (light & dark)', () => {
     }
   });
 
-  // Q4-BUG-1: /train/workout/$id ("Workout not found") and /train/programs/$id ("Program not found")
-  // render EmptyState with <h2> and no <h1> when the id does not exist, failing axe `page-has-heading-one`
-  // (owners: B6a, B6b-1).
-  test.fixme('Q4-BUG-1: missing workout and program routes render an h1 and pass axe in light and dark', async ({
+  // Q4-BUG-1 (programs): NAV-D added PageHeader with <h1> to /train/programs/$id not-found state.
+  test('Q4-BUG-1: missing program route renders an h1 and passes axe in light and dark', async ({
     page,
     browserName,
   }) => {
     test.setTimeout(a11yTimeoutMs(browserName));
     await seedJourney(page, { settings: [returningSettings()] });
-    await scanRoutesBothThemes(page, [
-      `/train/workout/${A11Y_IDS.missingId}`,
-      `/train/programs/${A11Y_IDS.missingId}`,
-    ]);
+    await scanRoutesBothThemes(page, [`/train/programs/${A11Y_IDS.missingId}`]);
+  });
+
+  // Q4-BUG-1 (workout): /train/workout/$id ("Workout not found") renders EmptyState with <h2> and no <h1>
+  // when the id does not exist, failing axe `page-has-heading-one`; NAV-B's fix round adds that h1
+  // (owner: B6a / NAV-B).
+  test.fixme('Q4-BUG-1: missing workout route renders an h1 and passes axe in light and dark', async ({
+    page,
+    browserName,
+  }) => {
+    test.setTimeout(a11yTimeoutMs(browserName));
+    await seedJourney(page, { settings: [returningSettings()] });
+    await scanRoutesBothThemes(page, [`/train/workout/${A11Y_IDS.missingId}`]);
   });
 
   test.describe('lazy card chunk failure error state', () => {

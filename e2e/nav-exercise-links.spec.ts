@@ -189,7 +189,7 @@ test.describe('[NAV-D] one tap to exercise history and P2 back links', () => {
     await seedNavDFixture(page);
   });
 
-  test('routine exercise names link to /train/exercises/$id, work by keyboard, pass axe, and guard unsaved edits', async ({
+  test('routine exercise links open history, pass axe, and guard unsaved edits', async ({
     page,
   }) => {
     test.slow();
@@ -236,8 +236,10 @@ test.describe('[NAV-D] one tap to exercise history and P2 back links', () => {
     await expect(page).toHaveURL(new RegExp(`/train/routines/${ROUTINE_UPPER}$`));
     await expect(nameInput).toHaveValue('Upper A (unsaved)');
 
-    // Choosing "Discard changes" proceeds to the exercise page
-    await page.getByRole('link', { name: 'Barbell Bench Press', exact: true }).click();
+    // Keyboard Enter on a dirty routine also opens the guard dialog; Discard proceeds
+    const dirtyBench = page.getByRole('link', { name: 'Barbell Bench Press', exact: true });
+    await dirtyBench.focus();
+    await page.keyboard.press('Enter');
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Discard changes' }).click();
     await expect(page).toHaveURL(new RegExp(`/train/exercises/${encodeURIComponent(BENCH)}$`), {
@@ -248,9 +250,7 @@ test.describe('[NAV-D] one tap to exercise history and P2 back links', () => {
     });
   });
 
-  test('program day lists (saved program and template preview) link to /train/exercises/$id, work by keyboard, and pass axe', async ({
-    page,
-  }) => {
+  test('program day links open history, work by keyboard, and pass axe', async ({ page }) => {
     test.slow();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/train/programs/${PROGRAM_ID}`);
@@ -277,7 +277,6 @@ test.describe('[NAV-D] one tap to exercise history and P2 back links', () => {
       .first();
     await expect(previewLink).toBeVisible({ timeout: 20_000 });
     const href = await previewLink.getAttribute('href');
-    const previewName = (await previewLink.textContent())?.trim() ?? '';
     expect(href).toMatch(/^\/train\/exercises\//);
     await expectAccessibleExerciseLink(previewLink, href ?? '');
     await previewLink.focus();
@@ -285,7 +284,111 @@ test.describe('[NAV-D] one tap to exercise history and P2 back links', () => {
     await expect(page).toHaveURL(new RegExp(`${href?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), {
       timeout: 15_000,
     });
-    await expect(page.getByRole('heading', { level: 1, name: previewName })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'History & PRs' })).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
+  test('program exercise links guard unsaved edits and keep row actions', async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/train/programs/${PROGRAM_ID}`);
+
+    const dialog = page.getByRole('alertdialog', { name: 'Discard unsaved changes?' });
+    const routineRows = () => page.locator('ol > li');
+
+    // 1. Clean program opens the exercise at once with no dialog
+    const cleanBench = page.getByRole('link', { name: 'Barbell Bench Press', exact: true });
+    await expect(cleanBench).toBeVisible({ timeout: 20_000 });
+    await cleanBench.click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/train/exercises/${encodeURIComponent(BENCH)}$`), {
+      timeout: 15_000,
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Barbell Bench Press' })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 2. Move up then Move down works and restores clean state (no dialog)
+    await page.goto(`/train/programs/${PROGRAM_ID}`);
+    await expect(routineRows()).toHaveCount(2, { timeout: 20_000 });
+    await expect(routineRows().nth(0)).toContainText('1. Upper A');
+    await expect(routineRows().nth(1)).toContainText('2. Lower A');
+
+    await page.getByRole('button', { name: 'Move Lower A up' }).click();
+    await expect(routineRows().nth(0)).toContainText('1. Lower A');
+    await expect(routineRows().nth(1)).toContainText('2. Upper A');
+
+    await page.getByRole('button', { name: 'Move Lower A down' }).click();
+    await expect(routineRows().nth(0)).toContainText('1. Upper A');
+    await expect(routineRows().nth(1)).toContainText('2. Lower A');
+
+    await page.getByRole('link', { name: 'Barbell Bench Press', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/train/exercises/${encodeURIComponent(BENCH)}$`), {
+      timeout: 15_000,
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Barbell Bench Press' })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 3. Reorder -> tap link -> dialog opens -> Keep editing keeps order -> Discard opens exercise
+    await page.goto(`/train/programs/${PROGRAM_ID}`);
+    await expect(routineRows()).toHaveCount(2, { timeout: 20_000 });
+    await page.getByRole('button', { name: 'Move Lower A up' }).click();
+    await expect(routineRows().nth(0)).toContainText('1. Lower A');
+
+    await page.getByRole('link', { name: 'Barbell Bench Press', exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`/train/programs/${PROGRAM_ID}$`));
+    await expect(routineRows().nth(0)).toContainText('1. Lower A');
+    await expect(routineRows().nth(1)).toContainText('2. Upper A');
+
+    await page.getByRole('link', { name: 'Barbell Bench Press', exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Discard changes' }).click();
+    await expect(page).toHaveURL(new RegExp(`/train/exercises/${encodeURIComponent(BENCH)}$`), {
+      timeout: 15_000,
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Barbell Bench Press' })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 4. Remove works in reshaped row and Enter on a link opens the guard dialog
+    await page.goto(`/train/programs/${PROGRAM_ID}`);
+    await expect(routineRows()).toHaveCount(2, { timeout: 20_000 });
+    await page.getByRole('button', { name: 'Remove Lower A from program' }).click();
+    await expect(routineRows()).toHaveCount(1);
+    await expect(routineRows().nth(0)).toContainText('1. Upper A');
+
+    const benchAfterRemove = page.getByRole('link', { name: 'Barbell Bench Press', exact: true });
+    await benchAfterRemove.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(routineRows()).toHaveCount(1);
+
+    // 5. Template preview form also guards links once edited
+    await page.goto('/train/programs/new?template=upperLower4');
+    const progName = page.getByRole('textbox', { name: 'Program name' });
+    await expect(progName).toBeVisible({ timeout: 20_000 });
+    await progName.fill('Custom Upper / Lower');
+    const previewLink = page
+      .getByRole('list', { name: /exercises$/i })
+      .first()
+      .getByRole('link')
+      .first();
+    const previewHref = await previewLink.getAttribute('href');
+    await previewLink.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Discard changes' }).click();
+    await expect(page).toHaveURL(
+      new RegExp(`${previewHref?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`),
+      { timeout: 15_000 },
+    );
+    await expect(page.getByRole('heading', { name: 'History & PRs' })).toBeVisible({
       timeout: 15_000,
     });
   });
@@ -314,6 +417,11 @@ test.describe('[NAV-D] one tap to exercise history and P2 back links', () => {
       timeout: 15_000,
     });
     await expect(page.getByRole('heading', { name: 'Sessions' })).toBeVisible();
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Bottom navigation' })
+        .getByRole('link', { name: 'Progress', exact: true }),
+    ).toHaveAttribute('aria-current', 'page');
 
     // Keyboard Enter opens another PR row
     await page.goto('/progress');
@@ -367,9 +475,7 @@ test.describe('[NAV-D] one tap to exercise history and P2 back links', () => {
     }
   });
 
-  test('Programs, Program detail (valid and not-found), and Routine detail use visible P2 back links and fit at 320x568 200%', async ({
-    page,
-  }) => {
+  test('owned headers use visible P2 back links and fit at 320x568 200%', async ({ page }) => {
     test.slow();
     const cases = [
       {
