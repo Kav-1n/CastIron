@@ -850,3 +850,225 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
     });
   });
 });
+
+async function settle(page: import('@playwright/test').Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+}
+
+test.describe('shell fixes from the Q3-1 audit (Q3F-1)', () => {
+  test('[Q3-1-4] tab labels fit their tabs at 320 and 390 px with 200% text, never below 11 px', async ({
+    page,
+  }) => {
+    await seedRecords(page, RETURNING_USER);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/progress');
+    const nav = page.getByRole('navigation', { name: 'Bottom navigation' });
+    await expect(nav).toBeVisible();
+
+    for (const width of [320, 390] as const) {
+      for (const zoom of ['100%', '200%'] as const) {
+        const tag = `${String(width)} px / ${zoom}`;
+        await page.setViewportSize({ width, height: 844 });
+        await page.evaluate((z) => {
+          document.documentElement.style.fontSize = z === '100%' ? '' : z;
+        }, zoom);
+        await settle(page);
+        const tabs = await nav.evaluate((el) =>
+          [...el.querySelectorAll<HTMLAnchorElement>('a')].map((a) => {
+            const label = a.querySelector('span');
+            const lr = label?.getBoundingClientRect();
+            const ar = a.getBoundingClientRect();
+            return {
+              text: label?.textContent ?? '',
+              fontSize: label ? Number.parseFloat(getComputedStyle(label).fontSize) : 0,
+              clipped: label ? label.scrollWidth > Math.ceil(lr?.width ?? 0) + 0.5 : true,
+              labelLeft: lr?.left ?? 0,
+              labelRight: lr?.right ?? 0,
+              linkLeft: ar.left,
+              linkRight: ar.right,
+            };
+          }),
+        );
+        expect(tabs.map((t) => t.text)).toEqual(['Today', 'Food', 'Train', 'Progress', 'More']);
+        for (const [i, t] of tabs.entries()) {
+          expect.soft(t.fontSize, `${tag}: ${t.text} label >= 11 px`).toBeGreaterThanOrEqual(11);
+          expect.soft(t.clipped, `${tag}: ${t.text} label not clipped`).toBe(false);
+          expect
+            .soft(t.labelLeft, `${tag}: ${t.text} label inside its tab (left)`)
+            .toBeGreaterThanOrEqual(t.linkLeft - 0.5);
+          expect
+            .soft(t.labelRight, `${tag}: ${t.text} label inside its tab (right)`)
+            .toBeLessThanOrEqual(t.linkRight + 0.5);
+          const next = tabs[i + 1];
+          if (next) {
+            expect
+              .soft(t.labelRight, `${tag}: ${t.text} label clear of ${next.text}`)
+              .toBeLessThanOrEqual(next.labelLeft);
+          }
+        }
+        if (zoom === '100%' && width === 390) {
+          // Where the caption fits, it keeps its 12 px size.
+          for (const t of tabs) expect.soft(t.fontSize, `${tag}: ${t.text} 12 px`).toBe(12);
+        }
+        // The accessible names stay the visible words.
+        for (const name of ['Today', 'Food', 'Train', 'Progress', 'More']) {
+          await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
+        }
+      }
+    }
+  });
+
+  test('[Q3-1-6] the phone sync badge sits on the Today and More title rows in a 44 px slot', async ({
+    page,
+  }) => {
+    await seedRecords(page, RETURNING_USER);
+    for (const path of ['/today', '/more'] as const) {
+      for (const zoom of ['100%', '200%'] as const) {
+        const tag = `${path} 390 px / ${zoom}`;
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(path);
+        const badge = page.locator('main header').getByRole('button', { name: /Sync status/i });
+        await expect(badge).toBeVisible();
+        await page.evaluate((z) => {
+          document.documentElement.style.fontSize = z === '100%' ? '' : z;
+        }, zoom);
+        await settle(page);
+        const m = await page.locator('main header').evaluate((header) => {
+          const slot = header.querySelector<HTMLElement>('[data-header-status]');
+          const h1 = header.querySelector('h1');
+          const sr = slot?.getBoundingClientRect();
+          const hr = h1?.getBoundingClientRect();
+          return {
+            hasSlot: slot !== null,
+            badgeInSlot: slot?.querySelector('button') !== null,
+            sameRow: sr && hr ? sr.top < hr.bottom && sr.bottom > hr.top : false,
+            rightOfTitle: sr && hr ? sr.left >= hr.right - 0.5 : false,
+            belowTitle: sr && hr ? sr.top >= hr.bottom - 0.5 : false,
+            rightAligned:
+              sr && slot?.parentElement
+                ? Math.abs(slot.parentElement.getBoundingClientRect().right - sr.right) <= 1
+                : false,
+            width: sr?.width ?? 0,
+            height: sr?.height ?? 0,
+            h1Clipped: h1 ? h1.scrollWidth > h1.clientWidth : true,
+          };
+        });
+        expect.soft(m.hasSlot, `${tag}: status slot`).toBe(true);
+        expect.soft(m.badgeInSlot, `${tag}: badge in the status slot`).toBe(true);
+        if (zoom === '100%') {
+          expect.soft(m.sameRow, `${tag}: badge on the title row`).toBe(true);
+          expect.soft(m.rightOfTitle, `${tag}: badge after the title`).toBe(true);
+        } else {
+          // At 200% the badge stays beside the title when it fits, else moves under it; never over it.
+          expect
+            .soft(
+              m.sameRow ? m.rightOfTitle : m.belowTitle,
+              `${tag}: badge beside or under the title`,
+            )
+            .toBe(true);
+        }
+        expect.soft(m.rightAligned, `${tag}: badge at the trailing edge`).toBe(true);
+        expect.soft(m.width, `${tag}: slot width >= 44`).toBeGreaterThanOrEqual(44);
+        expect.soft(m.height, `${tag}: slot height >= 44`).toBeGreaterThanOrEqual(44);
+        expect.soft(m.h1Clipped, `${tag}: title not clipped`).toBe(false);
+      }
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '';
+      });
+    }
+  });
+
+  test('[Q3-1-7, Q3-1-9] with a workout active, Today offers Resume workout and main clears the workout bar', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await seedRecords(page, RETURNING_USER);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/today');
+    const quickActions = page.getByRole('group', { name: 'Quick actions' });
+    await expect(quickActions.getByRole('button', { name: 'Start workout' })).toBeVisible();
+
+    await page.goto('/train');
+    await page.getByRole('button', { name: 'Start empty workout' }).click();
+    await expect(page).toHaveURL(/\/train\/workout\//);
+    await page
+      .getByRole('navigation', { name: 'Bottom navigation' })
+      .getByRole('link', { name: 'Today', exact: true })
+      .click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+    // Q3-1-9: the quick action names what it does while a workout is active.
+    await expect(quickActions.getByRole('button', { name: 'Resume workout' })).toBeVisible();
+    await expect(quickActions.getByRole('button', { name: 'Start workout' })).toHaveCount(0);
+
+    // Q3-1-7: scrolled to the end, the last control on the page sits above the floating workout bar.
+    const bar = page.getByRole('region', { name: 'Active workout and rest timer' });
+    await expect(bar).toBeVisible();
+    for (const zoom of ['100%', '200%'] as const) {
+      await page.evaluate((z) => {
+        document.documentElement.style.fontSize = z === '100%' ? '' : z;
+      }, zoom);
+      await settle(page);
+      const m = await page.evaluate(() => {
+        const main = document.querySelector('main');
+        const scroller =
+          main && main.scrollHeight > main.clientHeight ? main : document.scrollingElement;
+        scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' });
+        const controls = [
+          ...(main?.querySelectorAll<HTMLElement>('a[href], button, [role="button"]') ?? []),
+        ].filter((el) => el.getBoundingClientRect().height > 0);
+        const lastBottom = Math.max(...controls.map((el) => el.getBoundingClientRect().bottom));
+        const floating = document.querySelector<HTMLElement>(
+          'aside[aria-label="Active session controls"]',
+        );
+        return {
+          lastBottom,
+          floatingTop: floating?.getBoundingClientRect().top ?? Number.NaN,
+        };
+      });
+      await settle(page);
+      expect
+        .soft(
+          m.lastBottom,
+          `${zoom}: last control bottom (${String(m.lastBottom)}) above the workout bar top (${String(m.floatingTop)})`,
+        )
+        .toBeLessThanOrEqual(m.floatingTop);
+    }
+  });
+
+  test('[Q3-2-18] a lazy route shows a loading state while its chunk downloads, inside the shell', async ({
+    page,
+  }) => {
+    await seedRecords(page, RETURNING_USER);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/today');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/assets\/MoreHub-[\w-]+\.js/, async (route) => {
+      await released;
+      await route.continue();
+    });
+    await page
+      .getByRole('navigation', { name: 'Bottom navigation' })
+      .getByRole('link', { name: 'More', exact: true })
+      .click();
+    await expect(page.getByRole('status', { name: 'Loading page' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Bottom navigation' })).toBeVisible();
+    release();
+    await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Loading page' })).toHaveCount(0);
+  });
+});
