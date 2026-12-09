@@ -10,7 +10,7 @@
  * - `ReadOnlyGuard` (`v > known`) keeping `Start` active if readable
  * - Session Volume & Muscle Preview panel (`VolumePreviewPanel`)
  */
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -992,7 +992,13 @@ export function RoutineEditorView({
                                 <span className="sr-only">,</span>
                               </span>
                               <span className="min-w-0 text-[length:var(--text-sm)] text-fg-muted tabular-nums [overflow-wrap:anywhere]">
-                                {plannedSetSummary(ps, mode, effortMode).join(' · ')}
+                                {/* Each part stays whole ("RIR 2", "8–12 reps"); lines break between parts only. */}
+                                {plannedSetSummary(ps, mode, effortMode).map((part, partIdx) => (
+                                  <Fragment key={part}>
+                                    {partIdx > 0 ? ' · ' : null}
+                                    <span className="whitespace-nowrap">{part}</span>
+                                  </Fragment>
+                                ))}
                               </span>
                             </button>
                             {!readOnly ? (
