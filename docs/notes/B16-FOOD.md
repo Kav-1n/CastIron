@@ -91,10 +91,11 @@
 ## 6. Decisions
 
 - **Pure nowrap-span unification (`n4`):** Coordinator approved (`msg_8c8e2cd79214`) adding optional `summaryContent?: ReactNode` to `apps/web/src/ui/MiniBarChart.tsx` so `WeekStrip` renders `<NoBreakUnits text={model.summary} />` while preserving plain `summary: string` as `aria-label` and fallback. Combined with `whitespace-nowrap` in `EnergyRing` and flex-wrap nowrap classes on `MacroSummary`'s `MeterBar`s, `NBSP` / `keepUnit` / `keepUnitsInText` were removed completely.
-- **Container query threshold (`Q4-BUG-4`, `m1`):** `@[16rem]:flex-row` on `@container` `MacroSummary` keeps 100%
-  text side by side across mobile and desktop, including `/food` at `1024x768` (`273 px = 17.06 rem`, margin
-  `1.06 rem`) and `/today` at `1280x800`, while stacking cleanly at 390 px (`8.1 rem`) and 320 px (`5.9 rem`) with
-  200% text.
+- **Container query threshold (`Q4-BUG-4`, `m1`, `n-a`):** `@[16rem]:flex-row` on `@container` `MacroSummary`
+  keeps side-by-side layout from about `16rem` of summary width (including `/food` at `1024x768`, `17.06 rem`,
+  `/today` at `1280x800`, and `/today` at `320x568`, `16.88 rem`; Protein and Carbs meters take two lines
+  `53/53/32/32 px` at `/food` `1024x768` and `/today` `320x568`), while `/food` at `320x568` (`15.88 rem`) and
+  390/320 px at 200% text (`8.1` / `5.9 rem`) stack cleanly.
 - **Remaining / Consumed (`2d`):** On `batch15b`, `SegmentedControl` stacks at narrow widths; `w-full
   @[16rem]:w-auto` inside `flex w-full @[16rem]:justify-end` in `MacroSummary.tsx` gives it full width below
   `16rem` without editing `RadioGroup.tsx`.
@@ -175,3 +176,71 @@ Merged `origin/Kav1n/b15b-fix-check` (`9c6e525`) with `--no-ff` before making an
 
 - Contact gallery: `.shots/B16-FOOD-fix/index.html` (7 before/after pairs: `strip-table-390.png`,
   `strip-table-320.png`, `food-1024-100.png`, `ring-consumed-390-{100,200}-{light,dark}.png`).
+
+## 8. Fix round 2 (2026-12-09, addressing `Kav1n/b16-food-recheck`)
+
+Fast-forwarded `Kav1n/b16-food` to `origin/Kav1n/b16-food-recheck` (`066b998`) before editing.
+
+### Outcome per item
+
+- **m1-new (minor — week-strip value cells splitting number from unit):** Added
+  `[&_td.tabular-nums]:whitespace-nowrap` on `apps/web/src/features/nutrition/diary/WeekStrip.tsx:117` so numeric
+  Energy and Target `<td>` cells keep number and unit on one line while Day (`<th>`) and Notes (`<td>`) still wrap.
+  - Measurements (identical on `desktop-chromium` and `iphone-webkit`):
+    - `390x844`: `0 / 13` value splits (before: `13 / 13`), wrapper `338 / 338 px`, `tabindex=null`, `role=null`.
+    - `320x568`: `0 / 13` value splits (before: `13 / 13`), wrapper `336 / 268 px`, `tabindex="0"`, `role="region"`,
+      `aria-label="Last 7 days, energy data table"` (B1 preserved).
+  - Guard added in `e2e/charts.spec.ts` (`measureStripValueSplits` called in both `[NU-9]` 390x844 and 320x568
+    tests on `desktop-chromium` and `iphone-webkit`).
+- **n-a (nit — note wording for `m1`):** Corrected `docs/notes/B16-FOOD.md:94-98` above to state side by side from
+  about `16rem` of summary width, note that `/food` at `320x568` (`15.88 rem`) stacks, and note that Protein and
+  Carbs meters take two lines (`53/53/32/32 px`) at `/food` `1024x768` and `/today` `320x568`.
+- **n-b (nit — `EnergyRing` label on type scale):** Switched `apps/web/src/ui/Progress.tsx:178,236` from
+  `0.625rem` (`10 px`) / `0.6875rem` to `text-[length:var(--text-2xs)]` (`11 px`, with `leading-none` when split).
+  - Measurements (`innerR = 32.5 px` at 100%, `65.0 px` at 200%, Consumed `"/ 2,000 kcal"`, `11 px` / `22 px`):
+    - `850` (`desktop-chromium`): value `25.9` / `52.8`, label `27.2` / `54.8`.
+    - `850` (`iphone-webkit`): value `26.3` / `52.6`, label `27.2` / `54.4`.
+    - `22,439` (`desktop-chromium`): value `30.4` / `60.4`, label `25.8` / `52.0`.
+    - `22,439` (`iphone-webkit`): value `29.9` / `59.9`, label `25.8` / `51.6`.
+  - Added token class assertion in `apps/web/src/ui/components.test.tsx:923`.
+
+### Files changed
+
+- `apps/web/src/features/nutrition/diary/WeekStrip.tsx` (`m1-new`)
+- `apps/web/src/ui/Progress.tsx` (`n-b`)
+- `apps/web/src/ui/components.test.tsx` (`n-b` unit check)
+- `e2e/charts.spec.ts` (`m1-new` split-unit guard at 390 and 320 px)
+- `docs/notes/B16-FOOD.md` (`n-a` + Fix round 2 section)
+
+### Fail-before proofs (fix round 2)
+
+- **m1-new (`e2e/charts.spec.ts -g "data table passes axe at 320x568"`):**
+  - Before `WeekStrip.tsx` edit on `desktop-chromium` (load `12.91, 18.91, 30.13`) and `iphone-webkit` (load
+    `12.59, 18.74, 30.02`): **FAIL** on both engines (13 split value cells: `"1,850 kcal"`, `"2,000 kcal"`, ...).
+  - After fix: **PASS** on both engines (`0 / 13` splits).
+- **n-b (`apps/web/src/ui/components.test.tsx -t "EnergyRing"`):**
+  - Before `Progress.tsx` edit: **FAIL** (`expected 'max-w-full text-[0.625rem] ...' to contain
+    'text-[length:var(--text-2xs)]'`).
+  - After fix: **PASS** (and `[EnergyRing5d]` + cross-engine probe confirm arc clearance at 100% and 200%).
+
+### Verification commands & results (fix round 2)
+
+- `npx prettier --check` (4 changed code/test files): **PASS** (load `16.24, 17.93, 27.73`).
+- Added lines over 120 chars (code, tests, and note): **0**.
+- `npm run typecheck`: **PASS** (load `16.24, 17.93, 27.73`).
+- `LINT_BASE=8a02a8b npm run lint:changed` (20 files): **PASS** (0 errors, 0 warnings).
+- Vitest (`--maxWorkers=2`, `components.test.tsx`, `MiniBarChart.test.tsx`, `summary.test.tsx`): **PASS**
+  (3/3 files, 44/44 tests, 3.55 s).
+- `npm run build` + `npm run check:bundle`: **PASS** (`187.76 KB` gzip, `12.24 KB` headroom under 200 KB).
+
+| Spec (`e2e/`) | Project | P | F | S | Time | Load before |
+|---|---|---:|---:|---:|---|---|
+| `charts.spec.ts` | `desktop-chromium` | 20 | 0 | 0 | 1.2m | `11.55, 16.62, 26.84` |
+| `charts.spec.ts` | `iphone-webkit` | 8 | 0 | 12 | 1.0m | `6.09, 13.94, 25.16` |
+| `nutrition-layout.spec.ts` | `iphone-webkit` | 9 | 0 | 6 | 24.3s | `14.35, 14.46, 24.56` |
+| `a11y/reflow.spec.ts` | `desktop-chromium` | 6 | 0 | 2 | 27.4s | `15.66, 14.76, 24.39` |
+
+### Fix-round-2 pictures (`.shots/B16-FOOD-fix2/`, gitignored)
+
+- Contact gallery: `.shots/B16-FOOD-fix2/index.html` (6 before/after pairs: `strip-table-390-{light,dark}.png`,
+  `strip-table-320-{light,dark}.png`, `ring-consumed-390-{100,200}.png`).
