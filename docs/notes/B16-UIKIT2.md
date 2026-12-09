@@ -133,3 +133,83 @@ landscape with simulated insets for `AlertDialog` and `ModalDialog` on `iphone-w
   year, leaving same-year charts at `80`.
 - **Body measure (`R2-n2`):** dropped the unused `engineHasHyphenDict` DOM probe rather than keeping dead setup in
   `[Q3-4-11]`, since `minLineChars >= 3` already guards against orphan fragments regardless of engine dictionaries.
+
+## Fix round
+
+- **Source:** `docs/notes/B16-UIKIT2-review.md` (`ded7073`, verdict FAIL: 1 major `R-1`, 1 minor `R-2`, 5 nits).
+- **Scope:** addressed `R-1`, `R-2`, `n2`, and `n4` (`n1`, `n3`, `n5` left unchanged as briefed). Updates the earlier
+  line-125 Tabs note: manual horizontal scroll is now explicitly latched and proven by unit and E2E tests.
+
+### Changes per finding
+
+- **R-1 (major, `apps/web/src/ui/Banner.tsx`, `Banner.test.tsx`, `e2e/ui-kit.spec.ts`):** restored DOM order to
+  `icon -> body -> dismiss` (WCAG 1.3.2 & 2.4.3) using CSS grid areas instead of a wrapped top row with `order`.
+  When `onDismiss` is set, the grid uses `grid-cols-[auto_1fr_auto]` with `'icon gap dismiss' 'body body body'` below
+  `360 px` and `'icon body dismiss'` from `360 px` (using named empty area `gap` rather than `.` because Tailwind v4 /
+  LightningCSS collapses `'icon . dismiss'` into invalid `"icon.dismiss"`; verified valid emitted CSS in
+  `apps/web/dist/assets/index-*.css`). Without `onDismiss`, the grid uses 1 column below `360 px` and `auto 1fr` from
+  `360 px` (no empty column). Rewrote `Banner.test.tsx` to assert DOM order (`compareDocumentPosition`) and callbacks
+  with zero class-string checks, and added an E2E test proving `title -> Set up targets -> Dismiss notice` DOM order
+  and `Tab` focus movement on both `desktop-chromium` and `iphone-webkit` (Playwright WebKit Linux moves focus to
+  buttons on `Tab`).
+- **R-2 (minor, `apps/web/src/ui/Tabs.tsx`, `Tabs.test.tsx`, `e2e/ui-kit.spec.ts`):** added a manual-scroll latch
+  (`userScrolled`, `settlingSelection`, `lastProgrammaticScroll`, `lastSelected`) in `TabList`. Once the user scrolls
+  away from the last programmatic `scrollLeft`, `resize`, `ResizeObserver`, `fonts.ready`, `focusin`, and non-selection
+  mutations update overflow fades only without snapping `scrollLeft` back. When `aria-selected` moves to another tab,
+  the latch clears and the 2-frame R-m4 settle reveals the newly selected tab. Added fail-before unit and E2E tests.
+- **n2 (`e2e/ui-kit.spec.ts`):** added narrower landscape viewport checks (`480x390` for `AlertDialog`, `540x390` for
+  `ModalDialog`) where `max-w-440`/`max-w-520` exceed `width - 94`, so left and right `47 px` safe-area insets actively
+  constrain dialog width. Also updated the nit 5 E2E test to assert icon/title box geometry instead of `flexDirection`.
+- **n4 (`.shots/B16-UIKIT2-fix/`):** recaptured all 5 banner before/after pairs clear of the fixed mobile bottom tab
+  bar (scrolled into the middle of the viewport / element crop) and wrote `.shots/B16-UIKIT2-fix/index.html`.
+
+### Fail-before proofs (against `ded7073`)
+
+- **R-1 unit (`Banner.test.tsx`, load `49.26`):** FAIL on `ded7073` (`isBefore(action, dismiss)` was `false`); PASS
+  after fix.
+- **R-2 unit (`Tabs.test.tsx`, load `49.26`):** FAIL on `ded7073` (`scrollLeft` snapped to `0` instead of staying at
+  `220` after resize); PASS after fix.
+- **R-1 & R-2 E2E (`e2e/ui-kit.spec.ts -g "R-1|R-2"`, load `49.40` / `51.99`):** FAIL on `ded7073` on
+  `desktop-chromium` (`2 failed`: R-2 `scrollLeft` `0 <= 150`, R-1 `actionBeforeDismiss: false`) and `iphone-webkit`
+  (`1 failed`: R-1 `actionBeforeDismiss: false`); PASS on both engines after fix.
+
+### Measured banner boxes (before `ded7073` -> after CSS grid, `desktop-chromium`)
+
+Full JSON in `.shots/B16-UIKIT2-fix/before/measurements.json` and `.shots/B16-UIKIT2-fix/after/measurements.json`.
+
+- `/today` banner `390x844` `100%`:
+  banner `16,301 358x181 -> 16,301 358x181`, icon `35,316 20x20 -> 35,316 20x20`,
+  title `67,314 242x24 -> 67,314 242x24`, action `67,425 138x44 -> 67,425 138x44`,
+  dismiss `321,310 44x44 -> 321,310 44x44` (exact match to `8a02a8b` and `ded7073`).
+- `/today` banner `320x568` `200%`:
+  banner `32,867 256x794 -> 32,867 256x794`, icon `67,896 40x40 -> 67,896 40x40`,
+  title `67,952 188x144 -> 67,952 188x144`, action `67,1547 188x89 -> 67,1547 188x89`,
+  dismiss `227,892 44x44 -> 227,884 44x44`, `docOverflow 0 -> 0`.
+- `/account/delete` danger banner `320x568` `200%` (no `onDismiss`):
+  banner `32,239 256x824 -> 32,239 256x824`, icon `67,268 40x40 -> 67,268 40x40`,
+  title `67,324 188x144 -> 67,324 188x144`, `0` unhyphenated word breaks, `docOverflow 0 -> 0`.
+
+### Fix-round checks (1-minute load average from `/proc/loadavg`)
+
+| Command | Load | Result |
+|---|---:|---|
+| `npx prettier --check` (5 changed code/test files) | — | PASS |
+| Added lines `> 120` chars (`git diff 8a02a8b` + note) | — | 0 |
+| `npm run typecheck` | 57.43 | PASS |
+| `LINT_BASE=8a02a8b npm run lint:changed` (11 files) | 60.11 | PASS (0 errors/warnings) |
+| `vitest run --maxWorkers=2` (4 files: Banner, Tabs, ui, wellbeing) | 66.77 | PASS (`4 files, 45/45`, `7.50s`) |
+| `npm run build` | 56.14 | PASS |
+| `npm run check:bundle` | 56.14 | PASS (`187.76 KB` gzip, `12.24 KB` headroom) |
+
+#### Fix-round E2E specs (`nice -n 10 --workers=1 --retries=0 --trace=off`, one spec per run)
+
+| Spec | Project | Load | Passed | Failed | Skipped | Notes |
+|---|---|---:|---:|---:|---:|---|
+| `e2e/ui-kit.spec.ts` | desktop-chromium | 61.60 | 6 | 0 | 0 | `38.0s` (R-1 Tab + R-2 + n2) |
+| `e2e/ui-kit.spec.ts` | iphone-webkit | 63.53 | 6 | 0 | 0 | `52.2s` (R-1 Tab + R-2 + n2) |
+| `e2e/nutrition-add.spec.ts` | iphone-webkit | 63.52 | 6 | 0 | 0 | `32.9s` |
+| `e2e/ui-refresh-today.spec.ts` | desktop-chromium | 60.93 | 10 | 0 | 0 | `10.9m` (all CLS `< 0.021`, axe) |
+| `e2e/training-logger.spec.ts` | desktop-chromium | 27.94 | 15 | 0 | 1 | `1.4m` (1 WebKit-only skip) |
+| `e2e/a11y/reflow.spec.ts` | desktop-chromium | 20.15 | 5 | 0 | 3 | `23.1s` (existing `test.fixme`) |
+
+`test-results/` and temporary scratch scripts were deleted after the runs; `.shots/B16-UIKIT2-fix/` is kept.
