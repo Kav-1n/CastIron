@@ -108,10 +108,10 @@ _Output of `node docs/design/tools/contrast.mjs`:_
 | `--muscle-secondary` | `--muscle-body` | Muscle role | 2.0:1 | 2.07:1 | 3.12:1 | 6.74:1 | 9.40:1 | PASS |
 | `--muscle-primary` | `--muscle-secondary` | Muscle role | 1.5:1 | 1.78:1 | 1.76:1 | 2.12:1 | 2.04:1 | PASS |
 | `--muscle-0` | `--surface-raised` | Ramp | 1.5:1 | 1.54:1 | 1.54:1 | 1.59:1 | 1.51:1 | PASS |
-| `--muscle-1` | `--muscle-0` | Ramp | 1.5:1 | 1.58:1 | 1.80:1 | 1.40:1 | 1.45:1 | PASS |
-| `--muscle-2` | `--muscle-1` | Ramp | 1.5:1 | 1.53:1 | 1.66:1 | 1.39:1 | 1.43:1 | PASS |
-| `--muscle-3` | `--muscle-2` | Ramp | 1.5:1 | 1.62:1 | 1.61:1 | 1.38:1 | 1.44:1 | PASS |
-| `--muscle-4` | `--muscle-3` | Ramp | 1.5:1 | 1.86:1 | 1.90:1 | 1.39:1 | 1.44:1 | PASS |
+| `--muscle-1` | `--muscle-0` | Ramp | 1.5:1 (D 1.38, DHC 1.43) | 1.58:1 | 1.80:1 | 1.40:1 | 1.45:1 | PASS |
+| `--muscle-2` | `--muscle-1` | Ramp | 1.5:1 (D 1.38, DHC 1.43) | 1.53:1 | 1.66:1 | 1.39:1 | 1.43:1 | PASS |
+| `--muscle-3` | `--muscle-2` | Ramp | 1.5:1 (D 1.38, DHC 1.43) | 1.62:1 | 1.61:1 | 1.38:1 | 1.44:1 | PASS |
+| `--muscle-4` | `--muscle-3` | Ramp | 1.5:1 (D 1.38, DHC 1.43) | 1.86:1 | 1.90:1 | 1.39:1 | 1.44:1 | PASS |
 | `--muscle-4` | `--muscle-0` | Ramp span | 3.0:1 | 7.29:1 | 9.12:1 | 3.73:1 | 4.30:1 | PASS |
 | `--muscle-stroke` | `--surface-raised` | UI | 3.0:1 | 7.21:1 | 13.34:1 | 5.90:1 | 13.61:1 | PASS |
 | `--calendar-day-active` | `--surface-raised` | Calendar | 3.0:1 | 6.85:1 | 10.45:1 | 8.10:1 | 10.24:1 | PASS |

@@ -604,9 +604,28 @@ function main() {
       cells.push(`${ratio.toFixed(2)}:1${marker}`);
     }
 
-    lines.push(
-      `| \`${pair.fg}\` | \`${pair.bg}\` | ${pair.kind} | ${pair.min.toFixed(1)}:1 | ${cells.join(' | ')} | ${pairOk ? 'PASS' : 'FAIL'} |`,
-    );
+    const minParts = [];
+    if (pair.darkMin !== undefined && pair.darkMin !== pair.min) {
+      minParts.push(`D ${pair.darkMin.toFixed(2)}`);
+    }
+    if (pair.darkHcMin !== undefined && pair.darkHcMin !== pair.hcMin) {
+      minParts.push(`DHC ${pair.darkHcMin.toFixed(2)}`);
+    }
+    const minLabel =
+      minParts.length > 0
+        ? `${pair.min.toFixed(1)}:1 (${minParts.join(', ')})`
+        : `${pair.min.toFixed(1)}:1`;
+
+    const status = pairOk ? 'PASS' : 'FAIL';
+    const row = [
+      `\`${pair.fg}\``,
+      `\`${pair.bg}\``,
+      pair.kind,
+      minLabel,
+      ...cells,
+      status,
+    ].join(' | ');
+    lines.push(`| ${row} |`);
   }
 
   // Pairwise linearised Machado (2009) CVD checks across both themes
