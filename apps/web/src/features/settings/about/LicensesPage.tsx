@@ -73,8 +73,8 @@ export function LicensesPage() {
         }}
       />
 
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6 p-4 lg:p-6">
-        <section aria-labelledby="datasets-heading" className="flex flex-col gap-3">
+      <div className="mx-auto flex w-full max-w-[760px] min-w-0 flex-col gap-6 p-4 lg:p-6">
+        <section aria-labelledby="datasets-heading" className="flex min-w-0 flex-col gap-3">
           <h2
             id="datasets-heading"
             className="m-0 text-[length:var(--text-lg)] font-semibold text-fg"
@@ -82,21 +82,21 @@ export function LicensesPage() {
             Datasets &amp; reference tables
           </h2>
 
-          <div className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
             {DATA_ATTRIBUTIONS.map((item) => (
               <Card key={item.id} title={item.name} headingLevel={3}>
-                <div className="flex flex-col gap-2.5 text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
-                  <p className="m-0 text-fg">{item.attribution}</p>
+                <div className="flex min-w-0 flex-col gap-2.5 text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
+                  <p className="m-0 min-w-0 text-fg [overflow-wrap:anywhere]">{item.attribution}</p>
 
-                  <div className="flex flex-wrap items-center gap-4 pt-0.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-4 pt-0.5">
                     <a
                       href={item.licenseUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-[44px] items-center gap-1.5 font-medium text-accent-text underline"
+                      className="inline-flex min-h-[44px] min-w-0 items-center gap-1.5 font-medium text-accent-text underline [overflow-wrap:anywhere]"
                     >
                       <span>{item.license}</span>
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     </a>
                     <a
                       href={item.sourceUrl}
@@ -105,7 +105,7 @@ export function LicensesPage() {
                       className="inline-flex min-h-[44px] items-center gap-1.5 font-medium text-fg-muted underline hover:text-fg"
                     >
                       <span>Source</span>
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     </a>
                   </div>
 
@@ -114,7 +114,7 @@ export function LicensesPage() {
                       tabIndex={0}
                       role="region"
                       aria-label={`${item.name} licence text`}
-                      className="m-0 max-h-64 overflow-x-auto overflow-y-auto rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] leading-relaxed whitespace-pre-wrap text-fg"
+                      className="m-0 max-h-64 overflow-x-auto overflow-y-auto rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] leading-relaxed whitespace-pre-wrap text-fg [overflow-wrap:anywhere]"
                     >
                       {item.notice}
                     </pre>
@@ -125,7 +125,7 @@ export function LicensesPage() {
           </div>
         </section>
 
-        <section aria-labelledby="oss-heading" className="flex flex-col gap-3">
+        <section aria-labelledby="oss-heading" className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-col gap-1">
             <h2 id="oss-heading" className="m-0 text-[length:var(--text-lg)] font-semibold text-fg">
               Open-source software notices
@@ -162,19 +162,19 @@ export function LicensesPage() {
               </p>
             </Card>
           ) : (
-            <div className="flex flex-col gap-3">
+            <div className="flex min-w-0 flex-col gap-3">
               {filteredPackages.map((pkg) => {
                 const key = `${pkg.name}@${pkg.version}`;
                 const expanded = expandedKeys.has(key);
                 return (
                   <Card key={key} variant="compact">
-                    <div className="flex flex-col gap-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-col">
-                          <span className="font-[family-name:var(--font-mono)] text-[length:var(--text-sm)] font-semibold text-fg">
+                    <div className="flex min-w-0 flex-col gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 max-w-full flex-col">
+                          <span className="font-[family-name:var(--font-mono)] text-[length:var(--text-sm)] font-semibold text-fg [overflow-wrap:anywhere]">
                             {pkg.name}@{pkg.version}
                           </span>
-                          <span className="text-[length:var(--text-xs)] text-fg-muted">
+                          <span className="text-[length:var(--text-xs)] text-fg-muted [overflow-wrap:anywhere]">
                             {pkg.license}
                           </span>
                         </div>
@@ -194,7 +194,7 @@ export function LicensesPage() {
                           tabIndex={0}
                           role="region"
                           aria-label={`${pkg.name} licence text`}
-                          className="m-0 max-h-64 overflow-x-auto overflow-y-auto rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] leading-relaxed whitespace-pre-wrap text-fg"
+                          className="m-0 max-h-64 overflow-x-auto overflow-y-auto rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken p-3 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] leading-relaxed whitespace-pre-wrap text-fg [overflow-wrap:anywhere]"
                         >
                           {pkg.text}
                         </pre>
