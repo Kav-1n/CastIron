@@ -32,11 +32,15 @@ add up to about two and a half days of building.
   opened on Train 2 → 1; back to History lands on your row, not the top. About half a day. Risk: medium; browsers do
   not tell the app where you came from, and in the Home Screen app one Back too many could close the app.
   iPhone check: yes.
-- **P4. Keep Resume on the Train page and the floating bar everywhere.** This week's Train change first removed
-  Resume; its fix round puts it back. 1 → 1, where you look. 30–60 minutes after that. Risk: low. iPhone check: no.
-- **P5. Every exercise name opens its history; records come before the muscle diagram.** Records from Today
-  3 + typing + scroll → 2 to 3, no typing, no scroll, at both widths. 3–5 hours, in two parts. Risk: low.
+- **P4. Resume on the Train page and the floating bar everywhere: already done this week.** This week's Train fix
+  round puts Resume at the top of the workout card, hides the Start buttons while a workout runs and keeps the bar.
+  1 → 1, where you look. No new building; only a check of the bottom spacing on the batch build. Risk: low.
   iPhone check: no.
+- **P5. Exercise names in routines, program days and Progress records open that exercise's history; records come
+  before the muscle diagram.** Running and past workouts are already covered by this week's changes. From Today:
+  searching under Exercises 3 + typing + scroll → 3 + typing, no scroll; your recent records through Progress, a
+  new way, 2 + scroll, no typing; through a routine or program day, a new way, 4 on the phone and 3 on desktop, no
+  typing. 3–5 hours, in two parts. Risk: low. iPhone check: no.
 - **P6. The tab bar lights up the section you came from** (the check-in under Today). No tap change. 1.5–2 hours.
   Risk: low. iPhone check: no.
 - **P7. The workout screen keeps the tab bar; its back button becomes "Minimize" and returns you where you were.**
@@ -45,9 +49,11 @@ add up to about two and a half days of building.
 - **P8. A Settings gear and the sync status on the More title row.** Settings 2 → 2, always on the first screen.
   About 1 hour. Risk: low. iPhone check: yes, in Safari.
 - **P9. One "+" on every phone tab.** Taps equal; one place for every log action. Larger: needs your approval and a
-  design pass first.
+  design pass first. Risk: one more button in small phone headers, and it repeats Today's quick actions. iPhone
+  check: yes, if built.
 
-**Taps before and after** (phone / desktop; "scroll" means a scroll before the first tap; typing is not a tap)
+**Taps before and after** (phone / desktop; "scroll" means you have to scroll to reach a control or to see the result;
+typing is not a tap)
 
 | Job | Today's preview | After this week's queued fixes | After the proposed fixes |
 |---|---|---|---|
@@ -59,8 +65,9 @@ add up to about two and a half days of building.
 | Back from a page with no back button (phone) | none | none (the check-in gets one) | **1** |
 | Back from a workout opened on the Train page | lands on History | same | **lands on Train** |
 | Back to History after opening an older workout | top of the list | same | **same spot** |
-| Exercise records from Today (you type the name) | 3 + scroll / 3 + scroll | same | **2 to 3, no typing, no scroll** |
-| Exercise history from a past workout | none (Exercises: 3 + scroll) / on screen | 1 / on screen | **1 / on screen** |
+| Exercise records from Today (you type the name) | 3 + scroll / 3 + scroll | same | **3 / 3, no scroll** |
+| Exercise records from Today through Progress (no typing) | no way | no way | **2 + scroll / 2 + scroll** |
+| Exercise history, past workout | none (Exercises: 3 + typing + scroll) / on screen | 1 / on screen | 1 / on screen |
 | Exercise history during a workout | none / on screen | 1 / on screen | 1 / on screen |
 | Back into a running workout from Train | 1 / 1 | 1 / 1 | 1 / 1 |
 
@@ -345,8 +352,8 @@ from the branch diffs (§4), not measured. Every job has one picture per tap in 
 
 ## 4. What batch 15 already changes
 
-Read from each branch's note and its diff against 42f749b at the tips below (fetched 2026-12-09 04:50 UTC); nothing
-was built or run here.
+Read from each branch's note and its diff against 42f749b at the tips below (fetched 2026-12-09 04:50 UTC; Q3F-2 and
+Q3F-3d rechecked at 05:25); nothing was built or run here.
 
 - **Q3F-1 shell** (`q3f-1-shell`, 3d17c4b): standardizes the existing back links onto the shared header (settings
   sections "‹ Settings", account flows "Back to Account"); the Settings hub gets the header but no back link; Today's
@@ -356,17 +363,18 @@ was built or run here.
   fades (Q3-2-12); no route or back-link change. Keep.
 - **Q3F-1s account** (`q3f-1s-account`, 8898d6e): sync backlog, dialogs that reflow, confirmations before
   destructive actions; no route or back-link change. Keep.
-- **Q3F-2 food** (`q3f-2-food`, 9301936; fix round 2 under way): search ready at the top of Add Food; phone diary
-  gets Scan and Quick buttons; desktop diary gets an always-ready Add pane that opens on Recent; Ask AI beside Scan in
-  the Search tab (pushed); diary h1 becomes "Food". Keep, but move the phone buttons to the header (P1, below).
+- **Q3F-2 food** (`q3f-2-food`, 8eb1095; fix round 2 done, no route change): search ready at the top of Add Food;
+  phone diary gets Scan and Quick buttons; desktop diary gets an always-ready Add pane that opens on Recent; Ask AI
+  beside Scan in the Search tab; diary h1 becomes "Food". Keep, but move the phone buttons to the header (P1, below).
 - **Q3F-3a logger** (`q3f-3a-logger`, b6d6905): a finish guard for undone sets (Q3-3-4); on the phone, the exercise
   name or ••• opens a History sheet in active and past workouts (Q3-3-5), none → 1 tap. Keep.
 - **Q3F-3b routines** (`q3f-3b-routines`, f76b772): the one-workout guard (Q3-3-7): only the running workout's
   routine says "Resume", other routines say "Start" and ask first; merged into Q3F-3d. Keep.
 - **Q3F-3c progress** (`q3f-3c-progress`, 2bbb516; fix round 2 under way): recent PRs on `/progress` (Q3-3-13, plain
   text rows); the Progress section nav keeps the current tab whole (Q3-3-28). Keep; P5 makes those rows links.
-- **Q3F-3d hub** (`q3f-3d-hub`, 91aabba): History filters in the URL (Q3-3-14); its fix round puts **Resume workout
-  back at the head of the active hub card** (Q3-3-6) and keeps the floating bar. Keep (P4).
+- **Q3F-3d hub** (`q3f-3d-hub`, 94f275a): History filters in the URL (Q3-3-14); its fix round puts **Resume workout
+  back at the head of the active hub card** (Q3-3-6), hides "Start …" and "Start empty workout" while a workout runs,
+  keeps the floating bar and adds the bar's bottom room only from 1024 px. Keep: this is all of P4.
 - **Q3F-4 body** (`q3f-4-body`, f31c330): `/check-in` gets "Back to Today" on the phone; `/body/photos` gets the
   shared header in place of one whose title truncated (Q3-4-16; there was never a second back link); the Targets
   preview moves up (Q3-4-10). Keep; make the check-in back go to where you came from (P3, P6).
@@ -383,11 +391,12 @@ and ends at 777; the tab bar's top is at 787. Q3F-2 puts Scan and Quick in that 
 card, so the check of this report puts the buttons at about y 765–809, partly under the tab bar (worked out from the
 code, not built). P1 moves them into the header.
 
-**Q3F-3d call: keep Resume on the Train hub card** (the fix round now does this). On Train, people look at the top
-card for "what do I do now"; with a workout running, the answer is "Resume". Today keeps "Resume workout" as a quick
-action (Q3F-1), so the two hubs agree. The Q3-3-6 complaint (the card repeats the bar) is better solved by making
-Resume the card's only primary action while active (hide "Start …" and "Start empty"). Check that Q3F-3d's bottom
-room and Q3F-1's `--floating-room` do not add up twice on `/train` when both merge.
+**Q3F-3d call: keep Resume on the Train hub card** (the fix round, 94f275a, does all of this). On Train, people look
+at the top card for "what do I do now"; with a workout running, the answer is "Resume". Today keeps "Resume workout"
+as a quick action (Q3F-1), so the two hubs agree. The Q3-3-6 complaint (the card repeats the bar) is better solved by
+making Resume the card's only primary action while active (hide "Start …" and "Start empty"), which 94f275a does.
+Its bottom room applies only from 1024 px, where Q3F-1's `--floating-room` (phones only) does not; check on the batch
+build that the two do not add up on `/train`.
 
 **Keep the floating bar on `/train`** (the Q3F-3d review's m-3 suggests hiding it there while no rest timer or banner
 shows):
@@ -414,8 +423,8 @@ after the change they are worked out by hand from the same path.
 | P1 | Add, Scan, Quick add at the top of the Food tab | Food tab jobs: 2–3 + scroll → 1–2 | ~2 h, quick win |
 | P2 | A back link on every sub-page | dead end → 1 | 2–3 h |
 | P3 | Back to the real previous page, same scroll, filters kept | 2 → 1; no re-scroll | 4–6 h |
-| P4 | Keep Resume on the Train hub; keep the bar | 1 → 1, where people look | 30–60 min, quick win |
-| P5 | Exercise names open their history; records first | 3 + typing + scroll → 2–3 | 3–5 h, two slices |
+| P4 | Keep Resume on the Train hub; keep the bar | 1 → 1, where people look | done in batch 15; check spacing |
+| P5 | Exercise names open their history; records first | 3 + typing + scroll → 3 + typing | 3–5 h, two slices |
 | P6 | Tab highlight by origin | no change | 1.5–2 h, quick win |
 | P7 | Logger Back becomes "Minimize", tab bar stays | back to origin 2 → 1 | ~1 h after P3 |
 | P8 | Settings gear and sync status on More | 2 → 2, always on screen | ~1 h, quick win |
@@ -511,18 +520,21 @@ after the change they are worked out by hand from the same path.
   back through history"). Matching this is table stakes; we do better by keeping it in the Home Screen app and on
   desktop, where MFP's desktop site does not (myfitnesspal.md §4).
 
-### P4 — Keep "Resume" on the Train hub card and keep the floating bar there (quick win)
+### P4 — Keep "Resume" on the Train hub card and keep the floating bar there (done in batch 15)
 
 - **Problem.** Q3F-3d first removed Resume from the Train hub card while a workout runs, leaving only the floating
-  bar ([Train hub](../../.shots/NAV-1/map/iphone-webkit-train.png)). Its fix round (91aabba) restores the button; its
-  review also proposed hiding the bar on `/train`.
+  bar ([Train hub](../../.shots/NAV-1/map/iphone-webkit-train.png)). Its review also proposed hiding the bar on
+  `/train`.
 - **Change.** While a workout is active, the hub's top card shows **Resume** as its only primary button (hide "Start
   …" and "Start empty workout" there); keep the routine Start guard (Q3F-3b). Today keeps "Resume workout" (Q3F-1).
-  **Keep the floating bar on `/train`** (§4).
+  **Keep the floating bar on `/train`** (§4). The Q3F-3d fix round (94f275a) already does all of this:
+  `TrainHubPage.tsx` puts Resume workout first in the active card, `TrainHubProgramSections.tsx` returns before the
+  Start buttons while a workout runs, and the hub adds the bar's bottom room only from 1024 px.
 - **Taps.** Back to the active workout from Train: 1 / 1 → **1 / 1**, where people look.
-- **Effort.** 30–60 minutes after the Q3F-3d fix round merges: hide the Start buttons while active, if the fix round
-  does not, and check the bottom padding.
-- **Files.** `apps/web/src/features/training/hub/TrainHubPage.tsx`, its test.
+- **Effort.** 0 minutes of new code: keep it as merged. Left: one look at the bottom spacing of `/train` with a
+  workout running on the batch-15 build, at 390 and 1440 (about 5 minutes, part of the batch check).
+- **Files.** None beyond Q3F-3d's (`apps/web/src/features/training/hub/TrainHubPage.tsx`,
+  `apps/web/src/features/training/programs/TrainHubProgramSections.tsx`).
 - **Risks.** Low. The card and the bar both say Resume (Q3-3-6); acceptable because the card is content and the bar
   is chrome. iPhone check: not needed.
 - **Caliber / MFP.** Caliber restarts an in-progress workout from Home via the + FAB (caliber.md §3 flow 2) and has
@@ -538,8 +550,13 @@ after the change they are worked out by hand from the same path.
 - **Change.** Slice 1 (about 2–3 h): make exercise names in routine and program day lists and in the Progress recent
   PR rows (Q3F-3c) links to the exercise's history. Slice 2 (about 1–2 h): on the exercise page, put History & PRs
   first and the muscle diagram below.
-- **Taps (390 / 1440).** Records from Today: 3 + typing + scroll → **2** through a Progress PR row (lifts with a
-  recent PR) or **2–3, no typing** through a routine or program day, with **no scroll** after slice 2 / same.
+- **Taps (390 / 1440), from Today.** Through Train → Exercises → search: 3 + typing + scroll → **3 + typing, no
+  scroll** (slice 2). Through Progress → a recent PR row (lifts with a recent PR; a new way): **2 + scroll** at both
+  widths, because Recent PRs is the last card on `/progress`. Through a routine or program day (a new way, no
+  typing): **4 / 3**: Train → Routines or Programs → the routine or program → the exercise on the phone; on desktop
+  the hub's My Routines card (or the Active Program card's Edit link) skips the list. Running and past workouts are
+  already 1 tap from the workout on the phone (Q3F-3a's History sheet) and on screen on desktop, so P5 does not
+  touch them.
 - **Effort.** 3–5 hours in two slices.
 - **Files.** `features/training/routines/RoutineDetailPage.tsx`, `features/training/programs/`,
   `features/progress/` PR rows, `features/training/exercises/ExerciseDetailView.tsx`, tests.

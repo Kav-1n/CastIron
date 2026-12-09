@@ -1,7 +1,8 @@
 # NAV-1 — Navigation review (hand-off note)
 
 Worker: claude-opus. First pass: Orca task task_db008f80203e, 2026-12-09 02:24–03:40 UTC. Corrections after the
-gemini-4-neon check: Orca task task_88e0014f822f, 2026-12-09 04:46–05:12 UTC. Review only, no app code changed.
+gemini-4-neon check: Orca task task_88e0014f822f, 2026-12-09 04:46–05:12 UTC. Text corrections after the
+confirmation: Orca task task_43866ff6e7e9, 05:24–05:40 UTC. Review only, no app code changed.
 
 ## Outcome
 
@@ -106,7 +107,7 @@ the other, never in parallel. There was no full CI and no full E2E run. I killed
 
 ## Recommended follow-ups
 
-- Batch 16: build the fixes Kavin approves (P1–P8). P4 is mostly done by the Q3F-3d fix round. Then re-run the spec
+- Batch 16: build the fixes Kavin approves (P1–P3, P5–P8). P4 is done by the Q3F-3d fix round. Then re-run the spec
   for each project, one at a time (report §6), and compare `.shots/NAV-1/flows/*.json`.
 - After batch 15 merges, update the job locators that change (the "Search" tab tap disappears, "Resume workout"
   replaces "Start workout", the History sheet replaces the phone "none").
@@ -155,3 +156,31 @@ The gemini-4-neon check (`docs/notes/NAV-1-check.md` on `Kav1n/nav-1-check`, 96f
 Disagreements: one, mild. n2 asked for "+ typing" in the Summary's tap cells; I put it in the row
 label ("you type the name") so the cells stay short and every line stays under 120 characters. The numbers are the
 same. I agree with every other finding.
+
+## Corrections after the confirmation
+
+The gemini-4-neon confirmation of 45e35ca (`docs/notes/NAV-1-confirm.md` on `Kav1n/nav-1-confirm`, 3ae5047) was
+NOT CONFIRMED: 0 blocking, 2 major, 2 minor, 2 nit. I checked each finding against the code before changing the
+text; I agree with all six. No number was in doubt, so nav.visual.ts was not re-run; the spec is unchanged.
+
+- **M1 (P5), fixed.** Checked: Recent PRs (`CalendarCard`) is the last card of `/progress` at 42f749b and at
+  q3f-3c-progress, so that path needs a scroll; the hub's My Routines card and the Active Program card's Edit link
+  are desktop-only (`hidden lg:block`), so a routine or program day is 4 taps on the phone and 3 on desktop. The
+  Summary, the table (one row corrected, one row added for the Progress path), the ranking table and P5's Taps now
+  name the journeys P5 changes and give these counts; running and past workouts are named as covered by batch 15.
+- **M2 (P4), fixed.** Checked at 94f275a: `TrainHubPage.tsx` leads the active card with Resume workout,
+  `TrainHubProgramSections.tsx` returns before both Start buttons while a workout runs, and the hub's bar room is
+  `lg:` only. P4 is now "done in batch 15", 0 minutes of new code; what is left is a look at `/train`'s bottom spacing
+  on the batch build (about 5 minutes, part of the batch check). §4's Q3F-3d item and call say the same.
+- **m1, fixed.** The table legend says "scroll" means you have to scroll to reach a control or to see the result.
+- **m2, fixed.** P9 has a Risk (a button more in small phone headers, repeats Today's quick actions) and an iPhone
+  check (yes, if built).
+- **n1, kept as a follow-up.** The bare `catch` in the overlay retry stays; narrow it to detach errors on the next
+  spec edit.
+- **n2, fixed.** The past-workout row reads "none (Exercises: 3 + typing + scroll) / on screen"; its label is
+  shortened to "Exercise history, past workout" and its last cell is no longer bold (nothing changes after batch 15)
+  to keep the line under 120 characters. §4 uses q3f-2-food 8eb1095 and q3f-3d-hub 94f275a; neither newer commit
+  changes a route or a tap count.
+
+Commands: `git fetch origin`, `git switch Kav1n/nav-1` (45e35ca, equal to origin); `git show` and `git grep` on
+42f749b, 2bbb516 and 94f275a; `npx prettier --check` on the two docs; `awk 'length > 120'` on the two docs.
