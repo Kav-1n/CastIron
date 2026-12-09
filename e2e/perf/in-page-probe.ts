@@ -11,12 +11,19 @@ import type { Page } from '@playwright/test';
  * and presentation on screen (avoiding `setTimeout(0)`'s 4 ms clamping and excluding Playwright's
  * IPC/expect round-trips).
  *
- * `finish()` waits up to `IN_PAGE_WAIT_MS` (outside the measured window) for the in-page sample
- * and returns `inPageMs: null` if the predicate never matched — never silently falling back to the
- * legacy 2nd-rAF boundary (`legacyMs`). Callers fail the test loudly when `inPageMs === null`.
+ * `finish()` waits up to `IN_PAGE_WAIT_MS` for the in-page sample and returns `inPageMs: null` if
+ * the predicate never matched — never silently falling back to the legacy 2nd-rAF boundary
+ * (`legacyMs`). Callers fail the test loudly when `inPageMs === null`. The wait matches the longest
+ * wait the spec itself allows an interaction (20 s), so a slow interaction yields a slow sample, not
+ * an error. The wait does not add to the sample: the timestamp is taken in the matching frame. When
+ * the predicate has already matched, `finish()` returns after about two frames.
+ *
+ * Both engines report `inPageMs` as the verdict (`reportedMs`). Chromium also records Event Timing
+ * (`eventTimingMs`) as a companion number; it never replaces a missing in-page sample.
  */
 
-const IN_PAGE_WAIT_MS = 1_000;
+/** Longest wait the spec allows an interaction (`interactions.perf.ts`, e.g. `toBeChecked`). */
+const IN_PAGE_WAIT_MS = 20_000;
 
 export type ProbeCondition =
   | { readonly kind: 'set-checkbox'; readonly checked: boolean }
@@ -26,17 +33,20 @@ export type ProbeCondition =
   | { readonly kind: 'number-pad' };
 
 export interface ProbeSample {
-  /** Primary reported latency (Chromium: Event Timing; WebKit: in-page, or null if unmatched). */
+  /** Verdict latency on every engine: equals `inPageMs` (null if the predicate never matched). */
   readonly reportedMs: number | null;
   /** End of frame's main-thread rendering work (rAF + MessageChannel), or null if unmatched. */
   readonly inPageMs: number | null;
   /** Legacy latency from `event.timeStamp` to the 2nd rAF after `finish()` is called. */
   readonly legacyMs: number;
-  /** Chromium Event Timing max duration, or null when unavailable. */
+  /** Companion only: Chromium Event Timing max duration, or null when unavailable (WebKit). */
   readonly eventTimingMs: number | null;
-  /** Predicate kind passed to `start()`, for failure diagnostics. */
-  readonly conditionKind: ProbeCondition['kind'];
+  /** Predicate kind passed to `start()`, or `probe-missing` when `start()` did not run. */
+  readonly conditionKind: ProbeConditionKind;
 }
+
+/** Predicate kind, plus `probe-missing` when `finish()` finds no probe state in the page. */
+export type ProbeConditionKind = ProbeCondition['kind'] | 'probe-missing';
 
 export interface ProbeHandle {
   readonly start: (condition: ProbeCondition) => Promise<void>;
@@ -206,13 +216,16 @@ export function createTimingProbe(page: Page, browserName: string): ProbeHandle 
               });
             });
 
+            let waitTimer: number | undefined;
             const inPageWait = probe
               ? Promise.race([
                   probe.inPageDone,
                   new Promise<void>((r) => {
-                    window.setTimeout(r, waitMs);
+                    waitTimer = window.setTimeout(r, waitMs);
                   }),
-                ])
+                ]).finally(() => {
+                  window.clearTimeout(waitTimer);
+                })
               : Promise.resolve();
 
             void Promise.all([legacyDone, inPageWait]).then(([legacyRaw]) => {
@@ -223,8 +236,8 @@ export function createTimingProbe(page: Page, browserName: string): ProbeHandle 
                 useEventTiming && probe && probe.maxEventDuration !== null
                   ? Number(probe.maxEventDuration.toFixed(2))
                   : null;
-              const reportedMs = useEventTiming ? (eventTimingMs ?? legacyMs) : inPageMs;
-              const conditionKind = probe?.conditionKind ?? 'set-checkbox';
+              const reportedMs = inPageMs;
+              const conditionKind: ProbeConditionKind = probe?.conditionKind ?? 'probe-missing';
               probe?.cleanup();
               resolve({ reportedMs, inPageMs, legacyMs, eventTimingMs, conditionKind });
             });

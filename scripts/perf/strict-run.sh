@@ -143,9 +143,11 @@ timeout 300 npm run perf:queries -- --project=desktop-chromium
 timeout 360 npm run perf:queries -- --project=iphone-webkit
 timeout 360 npm run perf:queries -- --project=desktop-webkit
 
-echo "[strict-run] 5/6 Cold & warm startup (report-only)"
-timeout 300 npm run perf:startup -- --project=desktop-chromium
-timeout 420 npm run perf:startup -- --project=iphone-webkit
+echo "[strict-run] 5/6 Cold & warm startup (report-only, cannot fail the gate)"
+timeout 300 npm run perf:startup -- --project=desktop-chromium \
+  || echo "[strict-run] WARN: startup report-only step failed on desktop-chromium (rc=$?); continuing"
+timeout 420 npm run perf:startup -- --project=iphone-webkit \
+  || echo "[strict-run] WARN: startup report-only step failed on iphone-webkit (rc=$?); continuing"
 
 echo "[strict-run] 6/6 Interaction latencies + set persistence (heavy profile, all 3 projects + 4x CPU)"
 timeout 600 npm run perf:interactions -- --project=desktop-chromium
