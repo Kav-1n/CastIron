@@ -315,6 +315,37 @@ async function pollSetPersistenceMs(
   );
 }
 
+/** Counts non-deleted diary entries for `day` directly from IndexedDB. */
+async function countDiaryEntriesForDay(page: Page, day: string): Promise<number> {
+  return page.evaluate(
+    (targetDay) =>
+      new Promise<number>((resolve, reject) => {
+        const openReq = indexedDB.open('castiron');
+        openReq.onerror = () => {
+          reject(openReq.error ?? new Error('idb open failed'));
+        };
+        openReq.onsuccess = () => {
+          const db = openReq.result;
+          const tx = db.transaction('diaryEntries', 'readonly');
+          const req = tx.objectStore('diaryEntries').index('day').getAll(targetDay);
+          req.onsuccess = () => {
+            const rows = req.result as { deletedAt?: number | null }[];
+            db.close();
+            const active = rows.filter(
+              (row) => row.deletedAt === null || row.deletedAt === undefined,
+            );
+            resolve(active.length);
+          };
+          req.onerror = () => {
+            db.close();
+            reject(req.error ?? new Error('idb getAll failed'));
+          };
+        };
+      }),
+    day,
+  );
+}
+
 interface InteractionSuiteResult {
   readonly tickSet: ReturnType<typeof summarizeSamples> & { readonly samplesMs: readonly number[] };
   readonly tickSetPersistIdb: ReturnType<typeof summarizeSamples> & {
@@ -387,28 +418,40 @@ async function runInteractionSuite(
 
   // 2. Log a recent food with `+` — 20 runs
   await page.goto(`/food/${today}/add?tab=recent`, { waitUntil: 'domcontentloaded' });
-  const plusBtn = page.getByRole('button', { name: /^Log .+ to /i }).first();
+  const addFoodTabs = page.getByRole('tablist', { name: 'Ways to add food' });
+  const recentTab = addFoodTabs.getByRole('tab', { name: 'Recent' });
+  await expect(recentTab).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
+  const recentPanel = page.getByRole('tabpanel', { name: 'Recent' });
+  const plusBtn = recentPanel
+    .getByRole('list', { name: 'Recent foods' })
+    .getByRole('button', { name: /^Log .+ to /i })
+    .first();
   await plusBtn.waitFor({ state: 'visible', timeout: 20_000 });
+  const toasts = page.locator('[data-ui="toast"]');
+  while ((await toasts.count()) > 0) {
+    await toasts.first().getByRole('button', { name: 'Dismiss notification' }).click();
+  }
+  await expect(toasts).toHaveCount(0, { timeout: 5_000 });
+  const entriesBefore = await countDiaryEntriesForDay(page, today);
   const logRecentSamples: number[] = [];
   for (let i = 0; i < RUNS; i += 1) {
     await probe.start();
     await plusBtn.click();
-    await page.locator('[data-ui="toast"]').first().waitFor({ state: 'visible', timeout: 5_000 });
+    await toasts.first().waitFor({ state: 'visible', timeout: 5_000 });
     logRecentSamples.push(await probe.finish());
+    await expect(toasts.first()).toContainText(/^Added .+ to /i, { timeout: 5_000 });
+    await toasts.first().getByRole('button', { name: 'Dismiss notification' }).click();
+    await expect(toasts).toHaveCount(0, { timeout: 5_000 });
   }
+  expect(await countDiaryEntriesForDay(page, today)).toBe(entriesBefore + RUNS);
 
   // 3. Switch tabs (Today <-> Train via primary navigation links) — 20 runs
   await page.goto('/today', { waitUntil: 'domcontentloaded' });
   await page.locator('h1').first().waitFor({ state: 'visible', timeout: 20_000 });
   // Prime the /train lazy chunk once so we measure tab switching, not first-ever chunk download
-  const navTrain = page
-    .locator('nav')
-    .getByRole('link', { name: /^Train$/i })
-    .first();
-  const navToday = page
-    .locator('nav')
-    .getByRole('link', { name: /^Today$/i })
-    .first();
+  const primaryNav = page.getByRole('navigation', { name: /^(Primary|Bottom) navigation$/ });
+  const navTrain = primaryNav.getByRole('link', { name: /^Train$/i }).first();
+  const navToday = primaryNav.getByRole('link', { name: /^Today$/i }).first();
   await navTrain.click();
   await expect(page.locator('h1').first()).toContainText(/Train/i, { timeout: 15_000 });
   await navToday.click();
@@ -438,13 +481,12 @@ async function runInteractionSuite(
     await logFoodBtn.waitFor({ state: 'visible', timeout: 15_000 });
     await probe.start();
     await logFoodBtn.click();
-    await page
-      .getByRole('tablist', { name: 'Ways to add food' })
-      .waitFor({ state: 'visible', timeout: 15_000 });
+    await addFoodTabs.waitFor({ state: 'visible', timeout: 15_000 });
     openAddSamples.push(await probe.finish());
     // Return to /today via nav link for the next run
     await navToday.click();
     await expect(page.locator('h1').first()).toContainText(/Today/i, { timeout: 10_000 });
+    await expect(addFoodTabs).toBeHidden({ timeout: 5_000 });
   }
 
   // 5. Open the WorkoutNumberPad (mobile width 390x844 + coarse pointer so tapping weight cell opens the keypad) — 20 runs
@@ -481,7 +523,7 @@ async function runInteractionSuite(
     .first();
   await weightCellBtn.waitFor({ state: 'visible', timeout: 20_000 });
   const keypad = page.getByRole('group', { name: 'Set value keypad' });
-  const hideKeypad = page.getByRole('button', { name: 'Hide keypad' });
+  const hideKeypad = keypad.getByRole('button', { name: 'Hide keypad' });
 
   const openPadSamples: number[] = [];
   for (let i = 0; i < RUNS; i += 1) {
