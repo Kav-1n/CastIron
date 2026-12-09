@@ -5,10 +5,10 @@ export type CardVariant = 'default' | 'interactive' | 'compact' | 'highlight';
 export type CardHeaderVariant = 'default' | 'banded';
 
 const CARD_PADDING: Readonly<Record<CardVariant, string>> = {
-  default: 'p-[12px] lg:p-[20px]',
-  interactive: 'p-[12px] lg:p-[20px]',
-  compact: 'p-[12px]',
-  highlight: 'p-[12px] lg:p-[20px]',
+  default: 'p-[8px] min-[360px]:p-[12px] lg:p-[20px]',
+  interactive: 'p-[8px] min-[360px]:p-[12px] lg:p-[20px]',
+  compact: 'p-[8px] min-[360px]:p-[12px]',
+  highlight: 'p-[8px] min-[360px]:p-[12px] lg:p-[20px]',
 };
 
 const CARD_SURFACE_ACCENT: Readonly<Record<CardVariant, string>> = {
@@ -56,7 +56,11 @@ export function Card({
         <div
           className={
             banded
-              ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line-subtle bg-surface-sunken px-[12px] py-[10px] lg:px-[20px] lg:py-[12px]'
+              ? [
+                  'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2',
+                  'border-b border-line-subtle bg-surface-sunken',
+                  'px-[8px] py-[10px] min-[360px]:px-[12px] lg:px-[20px] lg:py-[12px]',
+                ].join(' ')
               : 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2'
           }
         >
@@ -140,11 +144,23 @@ export function ListRowContent({
   showChevron = false,
   className = '',
 }: ListRowProps) {
+  const hasTrailing = trailing !== undefined && trailing !== null && trailing !== false;
+  const rowWrapClass = hasTrailing ? 'flex-wrap' : 'flex-wrap min-[360px]:flex-nowrap';
+  const leftBlockClass = hasTrailing
+    ? 'flex min-w-0 flex-[1_1_8.5rem] items-center gap-[12px]'
+    : 'flex min-w-0 flex-[1_1_220px] min-[360px]:flex-1 items-center gap-[12px]';
+  const rowClass = [
+    'flex min-h-[52px] w-full items-center justify-between',
+    'gap-x-[12px] gap-y-[6px] px-[14px] py-[10px] lg:px-[16px]',
+    rowWrapClass,
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <div
-      className={`flex min-h-[52px] w-full flex-wrap items-center justify-between gap-x-[12px] gap-y-[6px] px-[14px] py-[10px] lg:px-[16px] ${className}`.trim()}
-    >
-      <div className="flex min-w-0 flex-[1_1_8.5rem] items-center gap-[12px]">
+    <div className={rowClass}>
+      <div className={leftBlockClass}>
         {leadingIcon ? (
           <span
             className="inline-flex shrink-0 text-fg-muted [&>svg]:h-[20px] [&>svg]:w-[20px]"
@@ -158,7 +174,7 @@ export function ListRowContent({
             {title}
           </span>
           {subtitle ? (
-            <span className="text-[length:var(--text-sm)] text-fg-muted hyphens-auto break-words">
+            <span className="text-[length:var(--text-sm)] text-fg-muted break-words">
               {subtitle}
             </span>
           ) : null}
