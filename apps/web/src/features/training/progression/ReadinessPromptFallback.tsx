@@ -97,25 +97,35 @@ interface ReadinessChunkBoundaryProps extends SheetShellProps {
 
 interface ReadinessChunkBoundaryState {
   readonly failed: boolean;
+  /** `isOpen` at the last render, to spot a new open request. */
+  readonly wasOpen: boolean;
 }
 
 export class ReadinessChunkBoundary extends Component<
   ReadinessChunkBoundaryProps,
   ReadinessChunkBoundaryState
 > {
-  override state = { failed: false };
+  override state: ReadinessChunkBoundaryState = { failed: false, wasOpen: false };
 
-  static getDerivedStateFromError(): ReadinessChunkBoundaryState {
+  static getDerivedStateFromError(): Partial<ReadinessChunkBoundaryState> {
     return { failed: true };
+  }
+
+  /**
+   * A new start request after a failure tries the chunk again instead of showing the old failure. The reset happens
+   * before the render of the closed-to-open change, so a failure that happened while the sheet was closed never
+   * flashes its alert sheet on the next open (Q3F-3b review m-5).
+   */
+  static getDerivedStateFromProps(
+    props: ReadinessChunkBoundaryProps,
+    state: ReadinessChunkBoundaryState,
+  ): Partial<ReadinessChunkBoundaryState> | null {
+    if (props.isOpen === state.wasOpen) return null;
+    return props.isOpen ? { failed: false, wasOpen: true } : { wasOpen: false };
   }
 
   override componentDidCatch(): void {
     log('warn', 'training', 'widget.chunkFailed', { widget: 'readiness' });
-  }
-
-  override componentDidUpdate(prev: ReadinessChunkBoundaryProps): void {
-    // A new start request after a failure tries the chunk again instead of showing the old failure.
-    if (this.state.failed && !prev.isOpen && this.props.isOpen) this.setState({ failed: false });
   }
 
   override render(): ReactNode {
