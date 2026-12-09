@@ -1,4 +1,5 @@
-import type { ComponentPropsWithoutRef, ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { ComponentPropsWithoutRef, ReactNode, RefObject } from 'react';
 import { Link } from '@tanstack/react-router';
 
 export interface PageHeaderBackLink {
@@ -16,14 +17,26 @@ export interface PageHeaderProps {
   readonly title: ReactNode;
   readonly subtitle?: ReactNode;
   readonly backLink?: PageHeaderBackLink;
-  /** Up to two header actions (buttons, links, or status controls). */
+  /** Up to two header actions (buttons or links). */
   readonly actions?: ReactNode;
+  /**
+   * A small status control (an icon-only 44 px sync badge) kept on the title row, at its trailing edge, in a slot
+   * reserved from the first paint, so its arrival never changes the header height (Q3-1-6). When the whole title
+   * does not fit beside it (200% text on a narrow phone), it moves under the title, right-aligned.
+   */
+  readonly status?: ReactNode;
+  /** Hide the status slot at desktop width (`>= 1024px`), where the sidebar shows the sync state. */
+  readonly statusHideOnDesktop?: boolean;
   /** Optional secondary bar rendered inside the header beneath the title row (e.g. DateStrip, SectionNav). */
   readonly below?: ReactNode;
   /** Optional attributes forwarded to the `<h1>` element (e.g. `tabIndex`, `data-*`). */
   readonly headingProps?: Omit<ComponentPropsWithoutRef<'h1'>, 'className' | 'children'> &
     Readonly<Record<`data-${string}`, string | boolean | undefined>>;
-  /** Stick to the top of `<main>` with surface background, bottom hairline, and safe-area top padding. */
+  /**
+   * Stick to the top of `<main>` with surface background, bottom hairline, and safe-area top padding. The header
+   * pins only while it is at most a quarter of the viewport height; a taller one (large text, a short or landscape
+   * screen) scrolls away with the page so it never covers the content (Q3-1-1).
+   */
   readonly sticky?: boolean;
   /**
    * `'inline'` (default): when the header row is at least 42rem wide, title and actions share one row (the actions
@@ -37,8 +50,38 @@ export interface PageHeaderProps {
   readonly className?: string;
 }
 
-const STICKY =
-  'sticky top-0 z-[var(--z-sticky)] border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4';
+/** The pinned header's look; it stays the same when the pin is dropped, so dropping it never moves anything. */
+const STICKY_FRAME =
+  'border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4';
+const PIN = 'sticky top-0 z-[var(--z-sticky)]';
+
+/** Largest share of the viewport height a pinned header may cover (Q3-1-1). */
+export const PIN_MAX_VIEWPORT_SHARE = 0.25;
+
+/**
+ * Measures the header against the viewport and reports whether it may stay pinned. Text size (200% sets the root
+ * font size, which rem media queries do not see), wrapping titles and late `below` content all change the header
+ * height, so this measures rather than guesses. Pinning does not change the header's size, so there is no loop.
+ */
+function usePinGuard(ref: RefObject<HTMLElement | null>, enabled: boolean): boolean {
+  const [pinned, setPinned] = useState(true);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el) return undefined;
+    const update = () => {
+      setPinned(el.offsetHeight <= window.innerHeight * PIN_MAX_VIEWPORT_SHARE);
+    };
+    update();
+    window.addEventListener('resize', update);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(el);
+    return () => {
+      window.removeEventListener('resize', update);
+      observer?.disconnect();
+    };
+  }, [ref, enabled]);
+  return pinned;
+}
 const BACK =
   'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-[var(--radius-sm)] text-[length:var(--text-sm)] font-medium text-fg-muted no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover hover:text-fg';
 
@@ -60,16 +103,37 @@ export function PageHeader({
   subtitle,
   backLink,
   actions,
+  status,
+  statusHideOnDesktop,
   below,
   headingProps,
-  sticky,
+  sticky = false,
   actionsLayout,
   className = '',
 }: PageHeaderProps) {
   const stacked = actionsLayout === 'stacked-mobile';
+  const headerRef = useRef<HTMLElement>(null);
+  const pinned = usePinGuard(headerRef, sticky);
+  const titleText = (
+    <div
+      className={`flex min-w-0 flex-col gap-0.5 ${status === undefined ? '' : 'flex-auto'}`.trim()}
+    >
+      <h1
+        {...headingProps}
+        className="m-0 min-w-0 text-[length:var(--text-xl)] font-bold leading-tight tracking-[var(--tracking-tight)] text-fg outline-none [overflow-wrap:anywhere] lg:text-[length:var(--text-2xl)]"
+      >
+        {title}
+      </h1>
+      {subtitle ? (
+        <p className="m-0 min-w-0 text-[length:var(--text-sm)] text-fg-muted">{subtitle}</p>
+      ) : null}
+    </div>
+  );
   return (
     <header
-      className={`${sticky ? STICKY : ''} ${below ? 'flex flex-col gap-2.5' : ''} ${className}`.trim()}
+      ref={headerRef}
+      data-pinned={sticky ? String(pinned) : undefined}
+      className={`${sticky ? STICKY_FRAME : ''} ${sticky && pinned ? PIN : ''} ${below ? 'flex flex-col gap-2.5' : ''} ${className}`.trim()}
     >
       <div
         className={`flex min-w-0 justify-between ${stacked ? 'flex-col gap-2 lg:flex-row lg:items-center lg:gap-3' : '@container flex-wrap items-center gap-x-2 gap-y-2'}`}
@@ -96,17 +160,23 @@ export function PageHeader({
               {backLink.showLabel ? <span>{backLink.label}</span> : null}
             </Link>
           ) : null}
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <h1
-              {...headingProps}
-              className="m-0 min-w-0 text-[length:var(--text-xl)] font-bold leading-tight tracking-[var(--tracking-tight)] text-fg outline-none [overflow-wrap:anywhere] lg:text-[length:var(--text-2xl)]"
-            >
-              {title}
-            </h1>
-            {subtitle ? (
-              <p className="m-0 min-w-0 text-[length:var(--text-sm)] text-fg-muted">{subtitle}</p>
-            ) : null}
-          </div>
+          {status === undefined ? (
+            titleText
+          ) : (
+            /* Title and status share a wrapping row: the status sits beside the title while the whole title fits
+               next to it, and moves under it (right-aligned) only when it does not, such as 200% text on a 320 px
+               phone, so the title never breaks inside a word (Q3-1-6). The slot is sized in px, like the back link,
+               so large text does not double it. Headers without a status keep their K60 structure unchanged. */
+            <div className="flex min-w-0 flex-auto flex-wrap items-center gap-x-2 gap-y-1">
+              {titleText}
+              <div
+                data-header-status=""
+                className={`ml-auto flex h-[44px] min-w-[44px] shrink-0 items-center justify-end ${statusHideOnDesktop ? 'lg:hidden' : ''}`.trim()}
+              >
+                {status}
+              </div>
+            </div>
+          )}
         </div>
         {actions ? (
           <div

@@ -10,6 +10,10 @@ interface HeaderCase {
   readonly expectActions?: boolean;
   readonly expectActionsOnRow2?: boolean;
   readonly expectBackAboveTitle?: boolean;
+  /** The sync badge sits in the title row's status slot, not in an actions row of its own (Q3-1-6). */
+  readonly expectStatusOnRow1?: boolean;
+  /** The status slot is in the title group, beside the title or (when the title needs the width) under it. */
+  readonly expectStatus?: boolean;
 }
 
 const CASES: readonly HeaderCase[] = [
@@ -18,16 +22,21 @@ const CASES: readonly HeaderCase[] = [
     path: '/account',
     zoom: '100%',
     expectSingleLine: true,
-    expectActions: true,
-    expectActionsOnRow2: true,
+    expectStatusOnRow1: true,
   },
   {
     label: 'Account (200%)',
     path: '/account',
     zoom: '200%',
     maxLines: 2,
-    expectActions: true,
-    expectActionsOnRow2: true,
+    expectStatus: true,
+  },
+  {
+    label: 'More (200%)',
+    path: '/more',
+    zoom: '200%',
+    expectSingleLine: true,
+    expectStatusOnRow1: true,
   },
   {
     label: 'Body (100%)',
@@ -80,6 +89,12 @@ interface HeaderSnapshot {
       readonly width: number;
       readonly height: number;
     }[];
+  } | null;
+  readonly status: {
+    readonly inTitleGroup: boolean;
+    readonly verticalOverlapWithH1: boolean;
+    readonly width: number;
+    readonly height: number;
   } | null;
 }
 
@@ -147,7 +162,24 @@ async function measureHeader(page: import('@playwright/test').Page): Promise<Hea
       lineCount = lineTops.length;
     }
 
-    const backEl = titleGroup?.querySelector<HTMLAnchorElement>('a') ?? null;
+    const statusEl = header?.querySelector<HTMLElement>('[data-header-status]') ?? null;
+    const statusRect = statusEl?.getBoundingClientRect();
+    const statusH1Rect = h1?.getBoundingClientRect();
+    const status =
+      statusEl && statusRect && statusH1Rect && statusRect.width > 0
+        ? {
+            inTitleGroup: titleGroup?.contains(statusEl) === true,
+            verticalOverlapWithH1:
+              statusRect.top < statusH1Rect.bottom && statusRect.bottom > statusH1Rect.top,
+            width: Math.round(statusRect.width * 10) / 10,
+            height: Math.round(statusRect.height * 10) / 10,
+          }
+        : null;
+
+    const backEl =
+      [...(titleGroup?.querySelectorAll<HTMLAnchorElement>('a') ?? [])].find(
+        (a) => !statusEl?.contains(a),
+      ) ?? null;
     const backRect = backEl ? backEl.getBoundingClientRect() : null;
     const h1Rect = h1 ? h1.getBoundingClientRect() : null;
     const backLink =
@@ -191,7 +223,7 @@ async function measureHeader(page: import('@playwright/test').Page): Promise<Hea
       }
     }
 
-    return { overflow, ratio, lineCount, brokenWords, backLink, actions };
+    return { overflow, ratio, lineCount, brokenWords, backLink, actions, status };
   });
 }
 
@@ -263,6 +295,22 @@ test.describe('PageHeader title wrapping (K60)', () => {
       if (c.expectActions) {
         expect.soft(snap.actions, `${tag}: expected header actions box`).not.toBeNull();
       }
+      if (c.expectStatusOnRow1 || c.expectStatus) {
+        expect.soft(snap.actions, `${tag}: no empty actions box under the title`).toBeNull();
+        expect.soft(snap.status, `${tag}: expected the header status slot`).not.toBeNull();
+        if (snap.status) {
+          expect
+            .soft(snap.status.inTitleGroup, `${tag}: status slot in the title group`)
+            .toBe(true);
+          if (c.expectStatusOnRow1) {
+            expect
+              .soft(snap.status.verticalOverlapWithH1, `${tag}: status slot on the title's row`)
+              .toBe(true);
+          }
+          expect.soft(snap.status.width, `${tag}: status width >= 44`).toBeGreaterThanOrEqual(44);
+          expect.soft(snap.status.height, `${tag}: status height >= 44`).toBeGreaterThanOrEqual(44);
+        }
+      }
       if (snap.actions) {
         expect
           .soft(snap.actions.overlapsTitle, `${tag}: actions must not overlap title group`)
@@ -294,6 +342,98 @@ test.describe('PageHeader title wrapping (K60)', () => {
         }
       }
 
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '';
+      });
+    }
+  });
+});
+
+interface PinCase {
+  readonly path: string;
+  readonly width: number;
+  readonly height: number;
+  readonly zoom: '100%' | '200%';
+  readonly pinned: boolean;
+}
+
+/**
+ * Q3-1-1: a pinned header never covers more than a quarter of the viewport. At 100% text the phone and desktop
+ * headers stay pinned (the food diary with its date strip too); at 200% text on a phone they are taller than the cap,
+ * so they scroll away with the page instead of covering half the screen.
+ */
+const PIN_CASES: readonly PinCase[] = [
+  { path: '/today', width: 390, height: 844, zoom: '100%', pinned: true },
+  { path: '/more', width: 390, height: 844, zoom: '100%', pinned: true },
+  { path: '/food', width: 390, height: 844, zoom: '100%', pinned: true },
+  { path: '/today', width: 1440, height: 900, zoom: '100%', pinned: true },
+  { path: '/food', width: 1440, height: 900, zoom: '100%', pinned: true },
+  { path: '/today', width: 390, height: 844, zoom: '200%', pinned: false },
+  { path: '/food', width: 390, height: 844, zoom: '200%', pinned: false },
+  { path: '/today', width: 320, height: 568, zoom: '200%', pinned: false },
+];
+
+async function settleFrames(page: import('@playwright/test').Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+}
+
+test.describe('PageHeader pin guard (Q3-1-1)', () => {
+  test('pins a header only while it covers at most a quarter of the viewport', async ({ page }) => {
+    test.setTimeout(150_000);
+    await seedRecords(page, {});
+    for (const c of PIN_CASES) {
+      const tag = `${c.path} @ ${String(c.width)}x${String(c.height)}/${c.zoom}`;
+      await page.setViewportSize({ width: c.width, height: c.height });
+      await page.goto(c.path);
+      const header = page.locator('main header').first();
+      await expect(header.locator('h1'), `${tag}: heading visible`).toBeVisible({
+        timeout: 15_000,
+      });
+      await page.evaluate((zoom) => {
+        document.documentElement.style.fontSize = zoom === '100%' ? '' : zoom;
+      }, c.zoom);
+      await settleFrames(page);
+      await expect(header, `${tag}: data-pinned`).toHaveAttribute('data-pinned', String(c.pinned));
+      const m = await header.evaluate((el) => ({
+        position: getComputedStyle(el).position,
+        height: el.getBoundingClientRect().height,
+        vh: window.innerHeight,
+      }));
+      // The invariant: whatever pins covers at most a quarter of the viewport.
+      if (m.position === 'sticky') {
+        expect.soft(m.height, `${tag}: pinned header height`).toBeLessThanOrEqual(m.vh * 0.25);
+      }
+      expect.soft(m.position, `${tag}: position`).toBe(c.pinned ? 'sticky' : 'static');
+
+      if (!c.pinned) {
+        // Scrolled to the end, the unpinned header has left the viewport, giving the content the whole screen.
+        const scrolled = await page.evaluate(() => {
+          const main = document.querySelector('main');
+          const scroller =
+            main && main.scrollHeight > main.clientHeight ? main : document.scrollingElement;
+          scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' });
+          return scroller?.scrollTop ?? 0;
+        });
+        await settleFrames(page);
+        const box = await header.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return { bottom: r.bottom, height: r.height };
+        });
+        // A pinned header would still sit at the top; an unpinned one moves up by the scrolled distance.
+        expect.soft(scrolled, `${tag}: page scrolls`).toBeGreaterThan(0);
+        expect
+          .soft(box.bottom, `${tag}: header moved up with the page`)
+          .toBeLessThanOrEqual(Math.max(1, box.height - scrolled + 1));
+      }
       await page.evaluate(() => {
         document.documentElement.style.fontSize = '';
       });
