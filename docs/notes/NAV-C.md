@@ -127,6 +127,26 @@ Every run used `source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NPM_CONFI
 1. **`e2e/nutrition-library.spec.ts:384`:** Test asserts `page.getByText('We could not find that item')`, whereas `apps/web/src/features/nutrition/library/copy.ts:19` on base `582e214` already uses contracted `"We couldn't find that item"` (from Q3-2-15; `LibraryPage.test.tsx:436-437` explicitly asserts the contraction). Left untouched as outside header scope.
 2. **`e2e/targets-editor.spec.ts:589`:** At `320×568 @ 200%`, `Shift+Tab` from `Save targets` focuses the `"Lightly active"` radio input (`activeTop: 234`, `activeBottom: 247`) while its 402 px `<label>` extends to `bottom: 637 > 568` with the mobile summary bar `static` at `barBottom: -7813` (8,000 px below `TargetsPage`'s non-sticky header). Untouched by `NAV-C`; `TargetsEditor.tsx` and radio-group styling were not edited.
 
+## Batch 15b merge
+
+- **Merge commit:** `639b5b8eebc61e890ea1aa1246e274535af86d38` (`git merge --no-ff refs/coord/batch15b`, where `refs/coord/batch15b` = `8a02a8b99b5a2ee0141f72d3593e9cbf3d52b22b`)
+- **Conflicts:** None (`ort` auto-merged `apps/web/src/features/training/exercises/ExercisesPage.tsx` and `e2e/nutrition-library.spec.ts` cleanly). Verified `FIX-K85-K86`'s `showTitle` prop on `ExerciseDetailView` in `ExercisesPage.tsx` is preserved (diff vs `8a02a8b` is only `+ showLabel: true`), and `AccountPage.tsx` touches only `<PageHeader backLink>` (lines 198–210, leaving the recovery-kit link untouched for `B16-SYNC`).
+- **Disk before / after `npm ci`:** `14G` free on `/` both before and after `npm ci`.
+
+| Check (post-merge `639b5b8`) | Result | Load average (start) |
+|---|---|---|
+| `nice -n 10 npm ci` | PASS (688 packages, 49 s) | `29.93 34.29 38.74` |
+| `npm run typecheck` | PASS | `35.36 35.11 38.78` |
+| `LINT_BASE=refs/coord/batch15b npm run lint:changed` | PASS (27 files, 0 errors, 0 warnings) | `39.72 36.38 39.00` |
+| `nice -n 10 npm run build` | PASS | `41.36 37.19 39.18` |
+| `npm run check:bundle` | PASS (`187.76 KB` gzip, `12.24 KB` headroom) | `43.34 37.74 39.34` |
+| `e2e/nav-backlinks.spec.ts` (`desktop-chromium`) | PASS (3/3, 1.1 m) | `40.12 37.40 39.19` |
+| `e2e/nav-backlinks.spec.ts` (`iphone-webkit`) | PASS (3/3, 1.2 m) | `47.63 40.05 39.98` |
+| `e2e/nutrition-library.spec.ts` (`desktop-chromium`) | **PASS (12/12, 1.6 m)** — K88 contraction fix in batch 15b resolved the prior failure | `47.17 42.48 40.88` |
+| `e2e/targets-editor.spec.ts` (`desktop-chromium`) | 13/14 passed, 1 failed (`:589`, same pre-existing 402 px `"Lightly active"` radio label clipped at 320×568 200% with static summary bar at `barBottom: -7813`) | `41.97 41.82 40.82` |
+| `e2e/a11y/axe.spec.ts` (`desktop-chromium`) | 21 passed, 1 skipped (`:19`), 2 failed — **only** the two known batch 15b **R-1** timeouts (`:71` empty food library routes and `:210` loaded Food library routes timing out at 90 s in `navigateSpaAndWaitForHeading`); all other 21 axe sweeps (light, dark, high-contrast, forced-colors, dialogs, error states) passed clean | `38.54 36.72 36.75` |
+| `e2e/a11y/reflow.spec.ts` (`desktop-chromium`) | PASS (5 passed, 3 skipped, 0 failed, 47.7 s) | `45.70 37.25 36.91` |
+
 ## iPhone check for Kavin
 
 Open Castiron from your **iPhone Home Screen** (standalone PWA, no Safari toolbar):
