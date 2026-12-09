@@ -1983,3 +1983,35 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Docs:** STATUS has a new top section; TASKS marks the batch-15 tasks done and adds FIX-K85-K86 and NAV-A to NAV-D;
   KNOWN_ISSUES closes K44, K68, K69, K71, K74-K77 and K79, moves K83 to batch 15b, extends K64 and adds K85-K88.
 - **Disk:** 15,626 MB free at 07:22.
+
+## 2026-12-09 10:42 UTC — batch 15b merged; batch 16 under way
+- **Batch 15b merged and pushed:** app code `f65ba8c`, branch tip `40a0be7` at 10:42 (fast-forward from `9f9b1a1`):
+  batch 15 (`6e1cade`) with Q3F-1k (the UI kit; re-check 2 PASS WITH NITS, K83 fixed), Q3F-3c (Progress; check PASS),
+  the coordinator's K88 test fix (`1e88825`), Q4 (performance and accessibility; `dd2237e` after its test-only fix
+  round) and FIX-K85-K86 (`cc53229`, review PASS WITH NITS `1f538c1`) as `8a02a8b`, plus three branches for the failures
+  its CI found: Q4 fix round 2, B15B-FIX and B15B-AXE286 (details in STATUS).
+- **CI:** 07:58 to 10:26 UTC through `heavy.sh` (2 h 48 min). Format, file-name case, lint, typecheck, unit tests with
+  coverage (320 files, 4856 passed and 3 skipped; 90.14% statements, 92.01% lines), script tests, build, the bundle
+  budget (12.24 KB headroom) and `npm audit --audit-level=high` passed (4 moderate advisories in glob and minimatch
+  under workbox-build, build-time only, on the follow-up list). E2E: 1628 passed, 10 failed, 171 skipped of 1809. The 10
+  failures were the known ones that the three fix branches handle: on desktop-chromium `axe.spec.ts:71`, `:210` (Q4 fix
+  round 2) and `:286` (B15B-AXE286), `charts.spec.ts:453` (a fixme until B16-FOOD fixes K92),
+  `targets-editor.spec.ts:453` (B15B-FIX A) and `progress-overview.spec.ts:365` (a known load flake);
+  `journeys/training-session.spec.ts:22` on all three projects (B15B-FIX C, the year-aware date); and
+  `nutrition-add.spec.ts:168` on iphone-webkit. After the merges (`f65ba8c`: lockfile unchanged, typecheck, lint of the
+  changed files, 27 unit tests, build and bundle with 12.27 KB headroom) the coordinator reran each failed spec file
+  alone (one worker, no retries): the three axe tests passed, `charts.spec.ts:453` was skipped (its fixme),
+  `journeys/training-session.spec.ts` passed on all three projects (2 tests each), `progress-overview.spec.ts:365`
+  passed, `targets-editor.spec.ts` passed (14 tests) and `nutrition-add.spec.ts:168` passed on iphone-webkit, from 10:29
+  to 10:34 UTC at load 38 to 72. Nothing failed, so batch 15b merged with app tip `f65ba8c`.
+- **Batch 16:** NAV-A Part 3 (P9 option B) passed its review, fix round done, in a short check; NAV-B in a fix round
+  after a FAIL review (one major finding); NAV-C ready at `395b8d0`; NAV-D ready at `7b64828`; B16-SYNC ready at
+  `9e73ea1`; MM-1N ready at `8f3ba87`; B16-TRAIN ready at `9f5603b` (it also fixed the older keypad bug K94); B16-FOOD
+  fix round done after a FAIL review (one blocking finding), in a re-check; B16-UIKIT in fix round 2 after a FAIL
+  re-check (two major findings); B16-UIKIT2 fix round done after a FAIL review (one major finding, the focus order of a
+  dismissible Banner), in a re-check; Q4F-2 done, in review; assembly at about 14:00 to 16:30.
+- **Docs:** STATUS has a new top section; TASKS marks Q4, FIX-K85-K86, Q3F-1k and Q3F-3c done, updates NAV-A to NAV-D
+  and adds B15B-FIX, B15B-AXE286 (both done), B16-FOOD, B16-SYNC, B16-TRAIN, B16-UIKIT, B16-UIKIT2, MM-1N and Q4F-2;
+  KNOWN_ISSUES closes K83, K85, K86 and K88, places K56, K72, K80-K82 and K84 in batch 16 and adds K89-K92 (Q4-BUG-1 to
+  Q4-BUG-4) and K93.
+- **Disk:** 15,969 MB free at 10:42.
