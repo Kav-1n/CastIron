@@ -1,6 +1,6 @@
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from './support/test';
-import { setTextScale, settle, startSession } from './visual/support/capture';
+import { scrollToBottom, setTextScale, settle, startSession } from './visual/support/capture';
 import { IDS } from './visual/support/profile';
 
 /**
@@ -408,4 +408,170 @@ test.describe('NAV-B back goes where you came from', () => {
     await setTextScale(page, 2);
     await fits(backLink(page, 'Back to Train'), 'Train');
   });
+
+  test('[NAV-B M-1] scrolling or focusing a field cancels a restore that is still waiting', async ({
+    page,
+  }, testInfo) => {
+    await startSession(page, { profile: 'seeded', theme: 'light' });
+    await page.goto(FILTERED_HISTORY);
+    await settle(page);
+    await page.getByRole('button', { name: /^Show more/ }).click();
+    await expect(page.locator(HISTORY_ROW)).toHaveCount(48);
+    // The last row, from the bottom of the list: once it is deleted the list is shorter than the saved position, so
+    // the restore waits for its 3 s deadline.
+    await scrollToBottom(page);
+    const last = page.locator(HISTORY_ROW).nth(47);
+    const id = /\/train\/workout\/([^?]+)/.exec((await last.getAttribute('href')) ?? '')?.[1] ?? '';
+    expect(id).not.toBe('');
+    await openFromHistory(page, testInfo, last, id);
+    await page.getByRole('main').getByRole('button', { name: 'Delete workout' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete workout' }).click();
+    await expect(page).toHaveURL(new RegExp(`/train/history\\?.*program=${IDS.program}`));
+    // The user moves on at once: focuses the search field and goes to the top.
+    const field = page.locator('main input[type="search"]').first();
+    await field.focus();
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
+    await page.waitForTimeout(3_500);
+    await expect(field).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
+  });
+
+  test('[NAV-B m-1] a plain reload keeps the scroll position', async ({ page }) => {
+    // Real clock: Playwright's fake clock replaces `performance`, so the page could not see that it was reloaded.
+    await startSession(page, { profile: 'seeded', theme: 'light', realClock: true });
+    await page.goto('/train/history');
+    await settle(page);
+    await page.evaluate(() => {
+      window.scrollTo(0, 1200);
+    });
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(1200);
+    await page.reload();
+    await settle(page);
+    await expect
+      .poll(() => page.evaluate(() => Math.round(window.scrollY)), { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(1198);
+    expect(await page.evaluate(() => Math.round(window.scrollY))).toBeLessThanOrEqual(1202);
+  });
+
+  test('[NAV-B m-3] Back from one workout to another with the pad open closes the pad and frees the tab bar', async ({
+    page,
+  }, testInfo) => {
+    test.skip(!isPhone(testInfo), 'The docked number pad is the touch input (coarse pointer).');
+    await startSession(page, { profile: 'active', theme: 'light' });
+    await page.goto(`/train/workout/${IDS.lastWorkout}`);
+    await settle(page);
+    await page
+      .getByRole('region', { name: 'Active workout and rest timer' })
+      .getByRole('button', { name: 'Resume' })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`/train/workout/${IDS.activeWorkout}`));
+    await settle(page);
+    await page
+      .getByRole('region', { name: 'Barbell Bent-Over Row' })
+      .getByRole('button', { name: /weight in/i })
+      .first()
+      .click();
+    const pad = page.getByRole('group', { name: 'Set value keypad' });
+    await expect(pad).toBeVisible({ timeout: 10_000 });
+    const nav = tabBar(page);
+    await expect.poll(() => nav.evaluate((el) => (el as HTMLElement).inert)).toBe(true);
+
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/train/workout/${IDS.lastWorkout}`));
+    await settle(page);
+    await expect(pad).toBeHidden();
+    await expect.poll(() => nav.evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+    await expect(nav.getByRole('link', { name: 'Food', exact: true })).toBeVisible();
+  });
+
+  test('[Q4-BUG-1] a missing workout has one h1 and a way back', async ({ page }) => {
+    await startSession(page, { profile: 'seeded', theme: 'light' });
+    await page.goto('/train/workout/00000000-0000-4000-8000-00000000ffff');
+    await expect(page.getByRole('heading', { level: 1, name: 'Workout not found' })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.locator('h1')).toHaveCount(1);
+    const back = page.getByRole('main').getByRole('link', { name: 'Back to Train' });
+    await expect(back).toBeVisible();
+    await back.click();
+    await expect(page).toHaveURL(/\/train$/);
+  });
+
+  test('[NAV-B F3] a library editor opened from Today goes back to Today; a cold load keeps its list', async ({
+    page,
+  }, testInfo) => {
+    // The editor's header back link is the phone's (the desktop has the sidebar).
+    if (!isPhone(testInfo)) await page.setViewportSize({ width: 390, height: 844 });
+    await startSession(page, { profile: 'seeded', theme: 'light' });
+    await page.goto('/today');
+    await settle(page);
+    await page.keyboard.press('Control+k');
+    await page.getByLabel('Search commands and actions').fill('New custom food');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/food\/library\/foods\/new/);
+    const back = backLink(page, 'Back to Today');
+    await expect(back).toBeVisible({ timeout: 30_000 });
+    await expect(back).toContainText('Today');
+    await expect(back).toHaveAttribute('data-back-source', 'stack');
+    await back.click();
+    await expect(page).toHaveURL(/\/today$/);
+
+    await page.goto('/food/library/foods/new');
+    const cold = backLink(page, 'Back to Custom foods');
+    await expect(cold).toBeVisible({ timeout: 30_000 });
+    await expect(cold).toContainText('Custom foods');
+    await expect(cold).toHaveAttribute('data-back-source', 'fallback');
+    await cold.click();
+    await expect(page).toHaveURL(/\/food\/library\/foods$/);
+  });
+
+  for (const size of ['390x844', '320x568 with 200% text'] as const) {
+    test(`[K84] Create exercise clears the workout bar as soon as the bar shows, ${size}`, async ({
+      page,
+    }, info) => {
+      test.skip(!isPhone(info), 'the workout bar floats above the phone tab bar');
+      if (size !== '390x844') {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await page.addInitScript(() => {
+          // WebKit runs init scripts before the root element exists, so apply again once the document is parsed.
+          const apply = () => {
+            const root = document.documentElement as HTMLElement | null;
+            if (root) root.style.fontSize = '200%';
+          };
+          apply();
+          document.addEventListener('DOMContentLoaded', apply);
+        });
+      }
+      await startSession(page, { profile: 'active', theme: 'light' });
+      await page.goto('/train/exercises/new');
+      await expect(page.getByRole('button', { name: 'Create exercise' })).toBeVisible({
+        timeout: 30_000,
+      });
+      // The reader is at the bottom of the editor before the bar has drawn (the first WebKit visit in K84).
+      await scrollToBottom(page);
+      await expect(page.locator('aside[aria-label="Active session controls"]')).toBeVisible();
+      const gap = () =>
+        page.evaluate(() => {
+          const create = Array.from(document.querySelectorAll('main button')).find(
+            (button) => button.textContent.trim() === 'Create exercise',
+          );
+          const bar = document.querySelector('aside[aria-label="Active session controls"]');
+          if (!create || !bar) return Number.NaN;
+          return bar.getBoundingClientRect().top - create.getBoundingClientRect().bottom;
+        });
+      expect(
+        await gap(),
+        'Create is above the bar the moment the bar shows',
+      ).toBeGreaterThanOrEqual(0);
+      await scrollToBottom(page);
+      const settled = await gap();
+      expect(settled, 'Create is above the bar at full scroll').toBeGreaterThanOrEqual(0);
+      // The editor's own space under Create is in rem (28 px, 56 px at 200% text); the room above the bar is 8 px.
+      // Before the fix the band was 16 px wider (52 px at 390x844).
+      const band = size === '390x844' ? 44 : 72;
+      expect(settled, 'no wide empty band above the bar').toBeLessThanOrEqual(band);
+    });
+  }
 });
