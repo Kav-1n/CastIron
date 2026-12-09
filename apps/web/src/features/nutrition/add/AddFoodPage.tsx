@@ -65,7 +65,6 @@ import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { DiaryErrorBoundary } from '../diary/DiaryErrorBoundary';
 import { ASK_AI_BUTTON_NAME, ASK_AI_BUTTON_TEXT } from '../ask-ai/copy';
-import { LINK_BUTTON_CLASSES } from '../ask-ai/linkButton';
 import { MultiAdd } from './MultiAddPanel';
 import { QuickAddForm } from './QuickAddForm';
 import { ServingPicker } from './ServingPicker';
@@ -84,9 +83,26 @@ export const SEARCH_UNAVAILABLE_TEXT =
   "Search isn't available right now. Recent, Mine and Quick still work.";
 const CANT_LOG_TEXT = "This food can't be logged at that amount. Open it to pick another.";
 
-/** Matches `Button` (`variant="soft"`, `size="md"`) so the Search-tab Ask AI link pairs cleanly with Scan. */
-const SEARCH_ASK_AI_LINK_CLASSES =
-  'inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer select-none items-center justify-center gap-2 rounded-[8px] border border-transparent bg-accent-soft px-4 text-[length:var(--text-base)] font-semibold text-accent-text no-underline motion-safe:transition-colors duration-[var(--duration-instant)] hover:brightness-95 active:brightness-90';
+/** Matches `Button` (`variant="soft"`, `size="md"`) so Ask AI pairs cleanly across every tab. */
+const ASK_AI_LINK_CLASSES = [
+  'inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer select-none',
+  'items-center justify-center gap-2 rounded-[8px] border border-transparent',
+  'bg-accent-soft px-4 text-[length:var(--text-base)] font-semibold',
+  'text-accent-text no-underline motion-safe:transition-colors',
+  'duration-[var(--duration-instant)] hover:brightness-95 active:brightness-90',
+].join(' ');
+
+const PAGE_HEADER_CLASSES = [
+  'sticky top-0 max-lg:static [@media(max-height:700px)]:static',
+  'z-[var(--z-sticky)] flex flex-col gap-2 border-b border-line-subtle',
+  'bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3',
+  'lg:px-6 lg:pt-5',
+].join(' ');
+
+const PAGE_HEADING_CLASSES = [
+  'm-0 min-w-0 break-words text-[length:var(--text-xl)] font-semibold',
+  'tracking-tight text-fg outline-none',
+].join(' ');
 
 /** The two modes of the Quick tab (`screens/food.md` Route 3). */
 type QuickMode = 'quick' | 'multi';
@@ -637,29 +653,50 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
   const chooseMode = (mode: QuickMode): void => {
     setModeChoice({ mode, key: stateKey });
   };
-  // `{ focusAskAi: true }` (Ask your AI's Not now and Back) restores focus to the Ask AI link on the return tab
-  // and scrolls it into view after route scroll restoration settles (Q3F-2 M3, N2).
+  // `{ focusAskAi: true }` (Ask your AI's Not now and Back) restores focus to the Ask AI link on the
+  // return tab and scrolls it into view immediately and after cold-load route scroll restoration.
+  // Pending scroll timers cancel only on unmount so state changes during cold hydration cannot drop
+  // the scroll (B16 m1, Q3F-2 M3, N2).
   const askAiLink = useRef<HTMLAnchorElement | null>(null);
+  const askAiScrollTimers = useRef<{ f1: number; f2: number; t: number }>({ f1: 0, f2: 0, t: 0 });
   const focusAskAi = locationState.focusAskAi === true;
+  useEffect(() => {
+    const handles = askAiScrollTimers.current;
+    return () => {
+      window.cancelAnimationFrame(handles.f1);
+      window.cancelAnimationFrame(handles.f2);
+      window.clearTimeout(handles.t);
+    };
+  }, []);
   useEffect(() => {
     if (!focusAskAi) return;
     const link = askAiLink.current;
     if (!link) return;
-    link.focus();
-    let frame2 = 0;
-    const frame1 = window.requestAnimationFrame(() => {
-      frame2 = window.requestAnimationFrame(() => {
-        if (!link.isConnected) return;
-        link.focus();
-        if (typeof link.scrollIntoView === 'function') {
-          link.scrollIntoView({ block: 'center' });
-        }
+    const centerLink = (refocus: boolean): void => {
+      if (!link.isConnected) return;
+      if (refocus) link.focus();
+      if (typeof link.scrollIntoView === 'function') {
+        link.scrollIntoView({ block: 'center' });
+      }
+    };
+    centerLink(true);
+    let settledScrollY = window.scrollY;
+    const handles = askAiScrollTimers.current;
+    window.cancelAnimationFrame(handles.f1);
+    window.cancelAnimationFrame(handles.f2);
+    window.clearTimeout(handles.t);
+    handles.f1 = window.requestAnimationFrame(() => {
+      handles.f2 = window.requestAnimationFrame(() => {
+        centerLink(true);
+        settledScrollY = window.scrollY;
       });
     });
-    return () => {
-      window.cancelAnimationFrame(frame1);
-      window.cancelAnimationFrame(frame2);
-    };
+    handles.t = window.setTimeout(() => {
+      // n1: re-centre only if the user neither scrolled away nor moved focus (incl. to document.body).
+      if (document.activeElement === link && window.scrollY === settledScrollY) {
+        centerLink(false);
+      }
+    }, 150);
   }, [focusAskAi, stateKey]);
 
   const closeHref = search.returnTo ?? `/food/${day}`;
@@ -905,7 +942,8 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
     );
   } else {
     const fallbackReturnTo = addHref({ q: trimmed || search.q, tab });
-    const createCustomHref = `/food/library/foods/new?name=${encodeURIComponent(trimmed)}&returnTo=${encodeURIComponent(fallbackReturnTo)}`;
+    const createCustomParams = new URLSearchParams({ name: trimmed, returnTo: fallbackReturnTo });
+    const createCustomHref = `/food/library/foods/new?${createCustomParams.toString()}`;
     body = (
       <div className="flex flex-col gap-3">
         {catalog.status === 'loading' && (tab === 'search' || trimmed !== '') ? (
@@ -950,7 +988,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
                 ref={askAiLink}
                 href={askAiHref}
                 aria-label={ASK_AI_BUTTON_NAME}
-                className={SEARCH_ASK_AI_LINK_CLASSES}
+                className={ASK_AI_LINK_CLASSES}
                 data-ask-ai-link
                 onClick={(event) => {
                   if (
@@ -1050,7 +1088,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
                 ref={askAiLink}
                 href={askAiHref}
                 aria-label={ASK_AI_BUTTON_NAME}
-                className={LINK_BUTTON_CLASSES}
+                className={ASK_AI_LINK_CLASSES}
                 data-ask-ai-link
                 onClick={(event) => {
                   // A plain click goes through the router; a modified click keeps the browser's own link behaviour.
@@ -1066,6 +1104,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
                   void navigate({ href: askAiHref });
                 }}
               >
+                <Sparkles aria-hidden="true" className="size-4" />
                 {ASK_AI_BUTTON_TEXT}
               </a>
             </div>
@@ -1120,13 +1159,13 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
 
   return (
     <div className="flex min-h-full flex-col" data-testid="add-food-page">
-      <header className="sticky top-0 max-lg:static [@media(max-height:700px)]:static z-[var(--z-sticky)] flex flex-col gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5">
+      <header className={PAGE_HEADER_CLASSES}>
         <div className="flex items-start justify-between gap-2">
           <HeadingTag
             ref={heading}
             tabIndex={-1}
             data-add-food-heading
-            className="m-0 min-w-0 break-words text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none"
+            className={PAGE_HEADING_CLASSES}
           >
             {title}
             {day === today ? null : (

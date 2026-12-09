@@ -20,11 +20,11 @@ import { AskSteps } from './AskStep';
 import { AskAiReview } from './AskAiReview';
 import { SectionHeadingLevelContext } from './headingLevel';
 import {
-  BACK_LABEL,
   DESCRIBE_INSTEAD,
   PAGE_HEADING,
   PAGE_INTRO,
   RATHER_TYPE_IT,
+  backLabelForTab,
   sectionLine,
 } from './copy';
 import { chooseAskFlow, probeAskFlow, probeFile } from './flow';
@@ -121,7 +121,7 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
     <SectionHeadingLevelContext value={isDesktop ? 3 : 2}>
       <div className="flex min-h-full flex-col" data-testid="ask-ai-page">
         <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-2 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5">
-          <IconButton aria-label={BACK_LABEL} onPress={goBackToAdd}>
+          <IconButton aria-label={backLabelForTab(returnTab)} onPress={goBackToAdd}>
             <ChevronLeft aria-hidden="true" className="size-5" />
           </IconButton>
           <div className="flex min-w-0 flex-1 flex-col">

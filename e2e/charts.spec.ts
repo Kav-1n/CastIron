@@ -53,6 +53,36 @@ test.use({ serviceWorkers: 'block' });
 const ENERGY_RE = /kcal|kJ|\bcal\b|calories|energy/i;
 const MODAL_AXE = { disableRules: ['landmark-one-main', 'page-has-heading-one'] };
 
+async function measureStripValueSplits(
+  page: Page,
+): Promise<{ readonly checked: number; readonly splits: readonly string[] }> {
+  return page.evaluate(() => {
+    const tbl = document.querySelector('[data-testid="diary-week-strip"] table');
+    const cells = [...(tbl?.querySelectorAll<HTMLElement>('tbody td.tabular-nums') ?? [])];
+    const unitRe = /\d[\d.,]* (?:kcal|kJ|g)\b/;
+    let checked = 0;
+    const splits: string[] = [];
+    for (const td of cells) {
+      const match = unitRe.exec(td.textContent.trim());
+      if (!match) continue;
+      checked += 1;
+      const node = td.firstChild;
+      if (!node || node.nodeType !== Node.TEXT_NODE) continue;
+      const idx = (node.textContent ?? '').indexOf(match[0]);
+      if (idx < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, idx);
+      range.setEnd(node, idx + match[0].length);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+      const first = rects[0];
+      if (first && rects.some((r) => Math.abs(r.top - first.top) > 2)) {
+        splits.push(match[0]);
+      }
+    }
+    return { checked, splits };
+  });
+}
+
 function seedDiaryWeekData() {
   const today = dayOffset(0);
   return {
@@ -274,6 +304,29 @@ for (const viewport of VIEWPORTS) {
       await expect(table).toContainText('300 kcal above target');
       await expect(table).toContainText('Data incomplete for 1 item');
 
+      if (viewport.width === 390) {
+        const wrapMetrics = await page.evaluate(() => {
+          const tbl = document.querySelector('[data-testid="diary-week-strip"] table');
+          const wrap = tbl?.parentElement;
+          return {
+            sw: wrap?.scrollWidth ?? 999,
+            cw: wrap?.clientWidth ?? 0,
+            tabIndex: wrap?.getAttribute('tabindex'),
+            role: wrap?.getAttribute('role'),
+          };
+        });
+        expect(
+          wrapMetrics.sw,
+          '390 px data table fits without sideways scroll',
+        ).toBeLessThanOrEqual(wrapMetrics.cw + 1);
+        expect(wrapMetrics.tabIndex).toBeNull();
+        expect(wrapMetrics.role).toBeNull();
+        // B16 m1-new: value cells keep number and unit on one line while status cells wrap.
+        const valueSplits = await measureStripValueSplits(page);
+        expect(valueSplits.checked).toBeGreaterThanOrEqual(13);
+        expect(valueSplits.splits, '390 px value cells keep number and unit together').toEqual([]);
+      }
+
       for (const theme of ALL_THEME_VARIANTS) {
         await switchTheme(page, theme);
         if (theme === 'light' || theme === 'dark') {
@@ -450,87 +503,89 @@ test.describe('CH-1 fix-round proofs (reflow, forced-colors, diary CLS)', () => 
     await shot(page, info, 'pr8-200pct');
   });
 
-  // Q4-BUG-4 (K92): MacroSummary exceeds 390 px at 200% text; B16-FOOD fixes it, batch 16 turns this test back on.
-  test.fixme('[NU-9] Major 3: diary week strip reflows at 320x568 and at 390x844 with 200% text without sideways scroll or label clipping', async ({
-    page,
-  }, info) => {
-    const { today, records } = seedDiaryWeekData();
-    await seedRecords(page, records);
+  // Q4-BUG-4 (K92): re-enabled after B16-FOOD fixed MacroSummary reflow at 200% text.
+  test(
+    '[NU-9] Major 3: diary week strip reflows at 320x568 and at 390x844 with 200% text ' +
+      'without sideways scroll or label clipping',
+    async ({ page }, info) => {
+      const { today, records } = seedDiaryWeekData();
+      await seedRecords(page, records);
 
-    // 320x568 at 100% text
-    await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto(`/food/${today}`);
-    await page.waitForLoadState('networkidle');
-    const strip = page.getByTestId('diary-week-strip');
-    await expect(strip).toBeVisible({ timeout: 20_000 });
+      // 320x568 at 100% text
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.goto(`/food/${today}`);
+      await page.waitForLoadState('networkidle');
+      const strip = page.getByTestId('diary-week-strip');
+      await expect(strip).toBeVisible({ timeout: 20_000 });
 
-    const metrics320 = await page.evaluate(() => {
-      const s = document.querySelector('[data-testid="diary-week-strip"]');
-      const ul = s?.querySelector('ul');
-      const links = [...(ul?.querySelectorAll('a') ?? [])];
-      const lastRect = links[links.length - 1]?.getBoundingClientRect();
-      const clippedLabels = links
-        .map((a) => a.lastElementChild)
-        .filter((el): el is HTMLElement => el instanceof HTMLElement)
-        .filter((el) => el.scrollWidth > el.clientWidth + 1)
-        .map((el) => el.textContent);
-      return {
-        docScroll: document.documentElement.scrollWidth,
-        stripScroll: s ? s.scrollWidth - s.clientWidth : 999,
-        ulScroll: ul ? ul.scrollWidth - ul.clientWidth : 999,
-        minWidth: Math.min(...links.map((a) => a.getBoundingClientRect().width)),
-        minHeight: Math.min(...links.map((a) => a.getBoundingClientRect().height)),
-        currentRight: lastRect?.right ?? 999,
-        clippedLabels,
-      };
-    });
-    expect(metrics320.docScroll).toBeLessThanOrEqual(320);
-    expect(metrics320.stripScroll).toBeLessThanOrEqual(0);
-    expect(metrics320.ulScroll).toBeLessThanOrEqual(0);
-    expect(metrics320.minWidth).toBeGreaterThanOrEqual(24);
-    expect(metrics320.minHeight).toBeGreaterThanOrEqual(44);
-    expect(metrics320.currentRight).toBeLessThanOrEqual(320);
-    expect(metrics320.clippedLabels).toEqual([]);
-    await strip.scrollIntoViewIfNeeded();
-    await shot(page, info, 'nu9-320', strip);
+      const metrics320 = await page.evaluate(() => {
+        const s = document.querySelector('[data-testid="diary-week-strip"]');
+        const ul = s?.querySelector('ul');
+        const links = [...(ul?.querySelectorAll('a') ?? [])];
+        const lastRect = links[links.length - 1]?.getBoundingClientRect();
+        const clippedLabels = links
+          .map((a) => a.lastElementChild)
+          .filter((el): el is HTMLElement => el instanceof HTMLElement)
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.textContent);
+        return {
+          docScroll: document.documentElement.scrollWidth,
+          stripScroll: s ? s.scrollWidth - s.clientWidth : 999,
+          ulScroll: ul ? ul.scrollWidth - ul.clientWidth : 999,
+          minWidth: Math.min(...links.map((a) => a.getBoundingClientRect().width)),
+          minHeight: Math.min(...links.map((a) => a.getBoundingClientRect().height)),
+          currentRight: lastRect?.right ?? 999,
+          clippedLabels,
+        };
+      });
+      expect(metrics320.docScroll).toBeLessThanOrEqual(320);
+      expect(metrics320.stripScroll).toBeLessThanOrEqual(0);
+      expect(metrics320.ulScroll).toBeLessThanOrEqual(0);
+      expect(metrics320.minWidth).toBeGreaterThanOrEqual(24);
+      expect(metrics320.minHeight).toBeGreaterThanOrEqual(44);
+      expect(metrics320.currentRight).toBeLessThanOrEqual(320);
+      expect(metrics320.clippedLabels).toEqual([]);
+      await strip.scrollIntoViewIfNeeded();
+      await shot(page, info, 'nu9-320', strip);
 
-    // 390x844 at 200% text
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.evaluate(() => {
-      document.documentElement.style.fontSize = '200%';
-    });
-    await page.waitForTimeout(200);
+      // 390x844 at 200% text
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      await page.waitForTimeout(200);
 
-    const metrics200 = await page.evaluate(() => {
-      const s = document.querySelector('[data-testid="diary-week-strip"]');
-      const ul = s?.querySelector('ul');
-      const links = [...(ul?.querySelectorAll('a') ?? [])];
-      const lastRect = links[links.length - 1]?.getBoundingClientRect();
-      const clippedLabels = links
-        .map((a) => a.lastElementChild)
-        .filter((el): el is HTMLElement => el instanceof HTMLElement)
-        .filter((el) => el.scrollWidth > el.clientWidth + 1)
-        .map((el) => el.textContent);
-      return {
-        docScroll: document.documentElement.scrollWidth,
-        stripScroll: s ? s.scrollWidth - s.clientWidth : 999,
-        ulScroll: ul ? ul.scrollWidth - ul.clientWidth : 999,
-        minWidth: Math.min(...links.map((a) => a.getBoundingClientRect().width)),
-        minHeight: Math.min(...links.map((a) => a.getBoundingClientRect().height)),
-        currentRight: lastRect?.right ?? 999,
-        clippedLabels,
-      };
-    });
-    expect(metrics200.stripScroll).toBeLessThanOrEqual(0);
-    expect(metrics200.ulScroll).toBeLessThanOrEqual(0);
-    expect(metrics200.minWidth).toBeGreaterThanOrEqual(24);
-    expect(metrics200.minHeight).toBeGreaterThanOrEqual(44);
-    expect(metrics200.currentRight).toBeLessThanOrEqual(390);
-    expect(metrics200.clippedLabels).toEqual([]);
-    expect(metrics200.docScroll).toBeLessThanOrEqual(390);
-    await strip.scrollIntoViewIfNeeded();
-    await shot(page, info, 'nu9-200pct', strip);
-  });
+      const metrics200 = await page.evaluate(() => {
+        const s = document.querySelector('[data-testid="diary-week-strip"]');
+        const ul = s?.querySelector('ul');
+        const links = [...(ul?.querySelectorAll('a') ?? [])];
+        const lastRect = links[links.length - 1]?.getBoundingClientRect();
+        const clippedLabels = links
+          .map((a) => a.lastElementChild)
+          .filter((el): el is HTMLElement => el instanceof HTMLElement)
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .map((el) => el.textContent);
+        return {
+          docScroll: document.documentElement.scrollWidth,
+          stripScroll: s ? s.scrollWidth - s.clientWidth : 999,
+          ulScroll: ul ? ul.scrollWidth - ul.clientWidth : 999,
+          minWidth: Math.min(...links.map((a) => a.getBoundingClientRect().width)),
+          minHeight: Math.min(...links.map((a) => a.getBoundingClientRect().height)),
+          currentRight: lastRect?.right ?? 999,
+          clippedLabels,
+        };
+      });
+      expect(metrics200.stripScroll).toBeLessThanOrEqual(0);
+      expect(metrics200.ulScroll).toBeLessThanOrEqual(0);
+      expect(metrics200.minWidth).toBeGreaterThanOrEqual(24);
+      expect(metrics200.minHeight).toBeGreaterThanOrEqual(44);
+      expect(metrics200.currentRight).toBeLessThanOrEqual(390);
+      expect(metrics200.clippedLabels).toEqual([]);
+      expect(metrics200.docScroll).toBeLessThanOrEqual(390);
+      await strip.scrollIntoViewIfNeeded();
+      await shot(page, info, 'nu9-200pct', strip);
+    },
+  );
 
   test('[TR-15][NU-9][PR-8] Major 2: forced-colors mismatched schemes keep chart text >= 4.5:1 and non-text cues >= 3:1', async ({
     page,
@@ -869,4 +924,56 @@ test.describe('CH-1 fix-round proofs (reflow, forced-colors, diary CLS)', () => 
     const noCueCls = await page.evaluate(() => window.__clsScore ?? 0);
     expect(noCueCls).toBeLessThanOrEqual(0.28);
   });
+});
+
+test('[NU-9] diary week strip data table passes axe at 320x568 and is keyboard-focusable if it overflows', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const { today, records } = seedDiaryWeekData();
+  await seedRecords(page, records);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(`/food/${today}`);
+  await page.waitForLoadState('networkidle');
+
+  const strip = page.getByTestId('diary-week-strip');
+  await expect(strip).toBeVisible({ timeout: 20_000 });
+  await strip.getByRole('button', { name: 'Show data table' }).click();
+  const table = strip.getByRole('table', { name: 'Last 7 days, energy data table' });
+  await expect(table).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+
+  const wrap = await page.evaluate(() => {
+    const tbl = document.querySelector('[data-testid="diary-week-strip"] table');
+    const el = tbl?.parentElement;
+    return {
+      sw: el?.scrollWidth ?? 0,
+      cw: el?.clientWidth ?? 0,
+      tabIndex: el?.getAttribute('tabindex'),
+      role: el?.getAttribute('role'),
+      ariaLabel: el?.getAttribute('aria-label'),
+    };
+  });
+  if (wrap.sw > wrap.cw + 1) {
+    expect(wrap.tabIndex, 'overflowing table wrapper is keyboard-focusable').toBe('0');
+    expect(wrap.role).toBe('region');
+    expect(wrap.ariaLabel).toBe('Last 7 days, energy data table');
+  }
+  const valueSplits = await measureStripValueSplits(page);
+  expect(valueSplits.checked).toBeGreaterThanOrEqual(13);
+  expect(valueSplits.splits, '320 px value cells keep number and unit together').toEqual([]);
+
+  for (const theme of ['light', 'dark'] as const) {
+    await switchTheme(page, theme);
+    await expectNoAxeViolations(page);
+  }
 });

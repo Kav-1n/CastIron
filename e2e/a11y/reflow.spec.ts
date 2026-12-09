@@ -377,21 +377,18 @@ test.describe('Q4 text resize (1.4.4) and text spacing (1.4.12) — bypassCSP co
 
       // WCAG 1.4.4: 200% root text size (32px). Await 2 rAFs so SegmentedControl's
       // MutationObserver/ResizeObserver layout recheck settles before measuring scrollWidth.
-      // Exclude /food/<today> at 200% text (tracked in Q4-BUG-4 test.fixme below).
-      if (route !== `/food/${today}`) {
-        await page.evaluate(
-          () =>
-            new Promise<void>((resolve) => {
-              document.documentElement.style.fontSize = '32px';
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            document.documentElement.style.fontSize = '32px';
+            requestAnimationFrame(() => {
               requestAnimationFrame(() => {
-                requestAnimationFrame(() => {
-                  resolve();
-                });
+                resolve();
               });
-            }),
-        );
-        await assertNoHorizontalOverflow(page, `200% text @ 390x844 ${route}`);
-      }
+            });
+          }),
+      );
+      await assertNoHorizontalOverflow(page, `200% text @ 390x844 ${route}`);
 
       // WCAG 1.4.12: user text-spacing override stylesheet
       await page.addStyleTag({
@@ -421,11 +418,9 @@ test.describe('Q4 text resize (1.4.4) and text spacing (1.4.12) — bypassCSP co
     }
   });
 
-  // Q4-BUG-4: Regression introduced by Q3F-1k (063721b, EnergyRing scaled to 5.5rem = 176 px at
-  // 200% text) paired with MacroSummary.tsx:161 `min-[360px]:flex-row`: at 390x844 with 200% root
-  // text on both Chromium (scrollWidth=425) and WebKit (scrollWidth=428), MeterBar subtext
-  // ("137 g left", "201 g left") overflows the 390 px viewport (WCAG 1.4.4/1.4.10; B5a / Q3F-1k).
-  test.fixme('Q4-BUG-4: /food/<today> at 200% root text (390x844) keeps MacroSummary within viewport', async ({
+  // Q4-BUG-4: MacroSummary stacks EnergyRing above MeterBars via a container query when the
+  // card cannot fit both side-by-side at 200% root text (WCAG 1.4.4/1.4.10).
+  test('Q4-BUG-4: /food/<today> at 200% root text (390x844) keeps MacroSummary within viewport', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });

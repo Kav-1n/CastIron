@@ -11,7 +11,7 @@
  * filled bar and rating-dot graphics so all text labels, `"—"` marks, cues, keys and target
  * ticks take OS system colours (`CanvasText`) in every forced-colour scheme.
  */
-import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Table as TableIcon } from 'lucide-react';
 import { ToggleButton } from './ToggleButton';
 
@@ -99,6 +99,8 @@ interface MiniBarChartBaseProps {
   readonly title: string;
   readonly headingLevel?: 2 | 3 | 4 | 'none';
   readonly summary: string;
+  /** Optional rich summary rendering the same words as `summary` (for example nowrap unit spans). */
+  readonly summaryContent?: ReactNode;
   readonly compact?: boolean;
   /** `true` always shows first/last labels; `'auto'` switches based on container width & text size. */
   readonly edgeLabelsOnly?: boolean | 'auto';
@@ -440,6 +442,7 @@ export function MiniBarChart(props: MiniBarChartProps) {
     title,
     headingLevel = 3,
     summary,
+    summaryContent,
     compact = false,
     edgeLabelsOnly = false,
     onNavigate,
@@ -450,8 +453,34 @@ export function MiniBarChart(props: MiniBarChartProps) {
   const titleId = useId();
   const tableId = useId();
   const [showTable, setShowTable] = useState(false);
+  const [tableOverflows, setTableOverflows] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const tableWrapRef = useRef<HTMLDivElement | null>(null);
   const { width: containerWidth, rootFontPx } = useContainerMetrics(rootRef);
+
+  // Make the table scroll container keyboard-reachable only while it actually overflows (B16 B1, WCAG 2.1.1).
+  useEffect(() => {
+    if (!showTable) return;
+    const el = tableWrapRef.current;
+    if (!el) return;
+    const measure = () => {
+      setTableOverflows(el.scrollWidth > el.clientWidth + 1);
+    };
+    const frame = window.requestAnimationFrame(measure);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measure);
+      ro.observe(el);
+      if (el.firstElementChild) ro.observe(el.firstElementChild);
+    }
+    window.addEventListener('resize', measure);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [showTable, containerWidth, rootFontPx]);
+  const tableNeedsFocus = showTable && tableOverflows;
 
   const count = props.bars !== undefined ? props.bars.length : props.items.length;
   const colWidthEm = count > 0 && containerWidth > 0 ? containerWidth / count / rootFontPx : 4;
@@ -739,7 +768,7 @@ export function MiniBarChart(props: MiniBarChartProps) {
           <div className="min-w-0 flex-1 basis-[11rem]">
             <Heading level={headingLevel} id={titleId} title={title} compact />
             <p className="m-0 text-[length:var(--text-xs)] leading-tight text-fg-muted">
-              {summary}
+              {summaryContent ?? summary}
             </p>
           </div>
           {toggle}
@@ -748,7 +777,7 @@ export function MiniBarChart(props: MiniBarChartProps) {
         <>
           <Heading level={headingLevel} id={titleId} title={title} compact={false} />
           <p className="m-0 text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
-            {summary}
+            {summaryContent ?? summary}
           </p>
         </>
       )}
@@ -762,7 +791,18 @@ export function MiniBarChart(props: MiniBarChartProps) {
       {showTable ? (
         <div
           id={tableId}
-          className="overflow-x-auto rounded-[var(--radius-md)] border border-line-subtle"
+          ref={tableWrapRef}
+          {...(tableNeedsFocus
+            ? {
+                tabIndex: 0,
+                role: 'region',
+                'aria-label': MINI_BAR_CHART_COPY.tableCaption(title),
+              }
+            : {})}
+          className={[
+            'overflow-x-auto rounded-[var(--radius-md)] border border-line-subtle',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+          ].join(' ')}
         >
           <table className="w-full border-collapse text-left text-[length:var(--text-sm)]">
             <caption className="sr-only">{MINI_BAR_CHART_COPY.tableCaption(title)}</caption>

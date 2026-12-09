@@ -5,6 +5,7 @@
  */
 import type { AssistantReplyResult } from '@castiron/core/text';
 import { formatNumber } from '@/lib/format';
+import type { AddTab } from '../routes';
 
 /** §5.2 Entry and page. */
 export const ASK_AI_BUTTON_TEXT = 'Ask AI';
@@ -14,6 +15,19 @@ export const PAGE_INTRO = 'Get a food list from ChatGPT, Claude or Gemini, then 
 export const RATHER_TYPE_IT = 'Rather type it?';
 export const DESCRIBE_INSTEAD = 'Describe instead';
 export const BACK_LABEL = 'Back to Quick add';
+
+const BACK_LABEL_BY_TAB: Readonly<Record<AddTab, string>> = {
+  search: 'Back to Search',
+  recent: 'Back to Recent',
+  frequent: 'Back to Frequent',
+  mine: 'Back to Mine',
+  quick: BACK_LABEL,
+};
+
+/** Accessible name of Ask your AI's back button, matching the Add Food tab it returns to. */
+export function backLabelForTab(tab: AddTab): string {
+  return BACK_LABEL_BY_TAB[tab];
+}
 
 export function stepPrefix(index: number, total: number): string {
   return `Step ${formatNumber(index)} of ${formatNumber(total)}: `;

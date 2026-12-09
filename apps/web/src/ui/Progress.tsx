@@ -167,6 +167,22 @@ export function EnergyRing({
   const dashArray = `${(ratio * circumference).toFixed(2)} ${circumference.toFixed(2)}`;
 
   const sizeRem = `${String(size / 16)}rem`;
+  const valueTextClass =
+    centerValue.length >= 8
+      ? 'text-[length:var(--text-xs)]'
+      : centerValue.length >= 6
+        ? 'text-[length:var(--text-sm)]'
+        : 'text-[length:var(--text-lg)]';
+  const labelTextClass =
+    centerLabel.length >= 10 || centerValue.length >= 6
+      ? 'text-[length:var(--text-2xs)]'
+      : 'text-[length:var(--text-xs)]';
+  // B16 m2: split long Consumed labels ("/ 2,200 kcal") onto two lines so both ends clear the inner arc.
+  const splitIdx = centerLabel.length >= 11 ? centerLabel.lastIndexOf(' ') : -1;
+  const labelLines =
+    splitIdx > 0
+      ? ([centerLabel.slice(0, splitIdx), centerLabel.slice(splitIdx + 1)] as const)
+      : null;
 
   return (
     <div
@@ -197,11 +213,39 @@ export function EnergyRing({
           className={`ring-fill motion-safe:transition-[stroke-dasharray] duration-[var(--duration-normal)] ${isOver ? 'stroke-[var(--nutrition-over)]' : 'stroke-[var(--macro-energy)]'}`}
         />
       </svg>
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-[14%] text-center">
-        <span className="text-[length:var(--text-lg)] font-bold leading-tight text-fg">
+      <div
+        className={[
+          'pointer-events-none absolute inset-0 flex flex-col',
+          'items-center justify-center px-[16%] text-center',
+        ].join(' ')}
+      >
+        <span
+          data-ring-value=""
+          className={[
+            'max-w-full whitespace-nowrap font-bold tabular-nums text-fg',
+            labelLines ? 'leading-none' : 'leading-tight',
+            valueTextClass,
+          ].join(' ')}
+        >
           {centerValue}
         </span>
-        <span className="text-[length:var(--text-xs)] text-fg-muted">{centerLabel}</span>
+        <span
+          data-ring-label=""
+          className={
+            labelLines
+              ? 'max-w-full text-[length:var(--text-2xs)] leading-none text-fg-muted'
+              : `max-w-full whitespace-nowrap leading-tight text-fg-muted ${labelTextClass}`
+          }
+        >
+          {labelLines ? (
+            <>
+              {labelLines[0]} <br />
+              {labelLines[1]}
+            </>
+          ) : (
+            centerLabel
+          )}
+        </span>
       </div>
     </div>
   );
