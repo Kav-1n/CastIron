@@ -213,4 +213,52 @@ describe('ui/Tabs overflow cues and active-tab scrolling (Q3-2-12)', () => {
       cancelSpy.mockRestore();
     }
   });
+
+  it('keeps manual scroll across resize until the selection changes (R-2)', async () => {
+    const user = userEvent.setup();
+
+    function ControlledTabs() {
+      const [selected, setSelected] = useState('search');
+      return (
+        <Tabs
+          selectedKey={selected}
+          onSelectionChange={(key) => {
+            setSelected(String(key));
+          }}
+        >
+          <TabList aria-label="Ways to add food">
+            <Tab id="search">Search</Tab>
+            <Tab id="recent">Recent</Tab>
+            <Tab id="frequent">Frequent</Tab>
+            <Tab id="mine">Mine</Tab>
+            <Tab id="quick">Quick</Tab>
+          </TabList>
+          <TabPanel id="search">Search</TabPanel>
+          <TabPanel id="recent">Recent</TabPanel>
+          <TabPanel id="frequent">Frequent</TabPanel>
+          <TabPanel id="mine">Mine</TabPanel>
+          <TabPanel id="quick">Quick</TabPanel>
+        </Tabs>
+      );
+    }
+
+    render(<ControlledTabs />);
+    const list = screen.getByRole('tablist', { name: 'Ways to add food' });
+    const tabs = screen.getAllByRole('tab');
+    mockHorizontalOverflow(list, tabs, { clientWidth: 280, tabWidth: 100 });
+    fireEvent(window, new Event('resize'));
+    expect(list.scrollLeft).toBe(0);
+
+    // User scrolls the tab list to the end while Search stays selected.
+    list.scrollLeft = 220;
+    fireEvent.scroll(list);
+    fireEvent(window, new Event('resize'));
+    expect(list.scrollLeft).toBe(220);
+
+    // Selecting a new tab clears the manual-scroll latch and reveals the newly selected tab.
+    await user.click(screen.getByRole('tab', { name: 'Recent' }));
+    const recentRect = screen.getByRole('tab', { name: 'Recent' }).getBoundingClientRect();
+    expect(recentRect.left).toBeGreaterThanOrEqual(36);
+    expect(recentRect.right).toBeLessThanOrEqual(280 - 36);
+  });
 });

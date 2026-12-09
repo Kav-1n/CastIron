@@ -85,6 +85,10 @@ export function TabList<T extends object>({ className = '', ...rest }: TabListPr
     let cancelled = false;
     let raf1: number | null = null;
     let raf2: number | null = null;
+    let userScrolled = false;
+    let settlingSelection = false;
+    let lastProgrammaticScroll = list.scrollLeft;
+    let lastSelected: Element | null = list.querySelector('[role="tab"][aria-selected="true"]');
 
     const cancelFrames = () => {
       if (raf1 !== null) cancelAnimationFrame(raf1);
@@ -93,26 +97,51 @@ export function TabList<T extends object>({ className = '', ...rest }: TabListPr
       raf2 = null;
     };
 
+    const runSync = () => {
+      if (userScrolled) {
+        updateOverflow();
+        return;
+      }
+      syncSelected();
+      lastProgrammaticScroll = list.scrollLeft;
+    };
+
     // Scroll immediately and again once selection, bold-weight reflow, and panel autofocus settle (R-m4).
     // Adjusting `scrollLeft` directly never scrolls the page vertically and honours reduced motion.
     const scheduleSyncSelected = () => {
-      syncSelected();
-      if (typeof requestAnimationFrame !== 'function') return;
+      if (userScrolled) {
+        updateOverflow();
+        return;
+      }
+      runSync();
+      if (typeof requestAnimationFrame !== 'function') {
+        settlingSelection = false;
+        return;
+      }
       cancelFrames();
       raf1 = requestAnimationFrame(() => {
         raf1 = null;
         if (cancelled) return;
-        syncSelected();
+        runSync();
         raf2 = requestAnimationFrame(() => {
           raf2 = null;
-          if (!cancelled) syncSelected();
+          if (!cancelled) runSync();
+          settlingSelection = false;
         });
       });
     };
 
+    const onScroll = () => {
+      updateOverflow();
+      if (!settlingSelection && Math.abs(list.scrollLeft - lastProgrammaticScroll) > 1) {
+        userScrolled = true;
+        cancelFrames();
+      }
+    };
+
     scheduleSyncSelected();
 
-    list.addEventListener('scroll', updateOverflow, { passive: true });
+    list.addEventListener('scroll', onScroll, { passive: true });
     list.addEventListener('focusin', scheduleSyncSelected);
     window.addEventListener('resize', scheduleSyncSelected);
 
@@ -132,6 +161,12 @@ export function TabList<T extends object>({ className = '', ...rest }: TabListPr
       typeof MutationObserver !== 'undefined'
         ? new MutationObserver((records) => {
             if (records.some((r) => r.type === 'childList')) observeTabs();
+            const currentSelected = list.querySelector('[role="tab"][aria-selected="true"]');
+            if (currentSelected !== lastSelected) {
+              lastSelected = currentSelected;
+              userScrolled = false;
+              settlingSelection = true;
+            }
             scheduleSyncSelected();
           })
         : null;
@@ -152,7 +187,7 @@ export function TabList<T extends object>({ className = '', ...rest }: TabListPr
     return () => {
       cancelled = true;
       cancelFrames();
-      list.removeEventListener('scroll', updateOverflow);
+      list.removeEventListener('scroll', onScroll);
       list.removeEventListener('focusin', scheduleSyncSelected);
       window.removeEventListener('resize', scheduleSyncSelected);
       resizeObserver?.disconnect();
