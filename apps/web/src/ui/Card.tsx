@@ -5,10 +5,10 @@ export type CardVariant = 'default' | 'interactive' | 'compact' | 'highlight';
 export type CardHeaderVariant = 'default' | 'banded';
 
 const CARD_PADDING: Readonly<Record<CardVariant, string>> = {
-  default: 'p-3 lg:p-5',
-  interactive: 'p-3 lg:p-5',
-  compact: 'p-3',
-  highlight: 'p-3 lg:p-5',
+  default: 'p-[12px] lg:p-[20px]',
+  interactive: 'p-[12px] lg:p-[20px]',
+  compact: 'p-[12px]',
+  highlight: 'p-[12px] lg:p-[20px]',
 };
 
 const CARD_SURFACE_ACCENT: Readonly<Record<CardVariant, string>> = {
@@ -56,14 +56,14 @@ export function Card({
         <div
           className={
             banded
-              ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line-subtle bg-surface-sunken px-3 py-2.5 [container-type:inline-size] lg:px-5 lg:py-3'
-              : 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 [container-type:inline-size]'
+              ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line-subtle bg-surface-sunken px-[12px] py-[10px] lg:px-[20px] lg:py-[12px]'
+              : 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2'
           }
         >
           {title ? (
             <HeadingTag
               id={titleId}
-              className="m-0 min-w-0 text-[length:clamp(14px,13cqi,var(--text-lg))] font-bold leading-snug tracking-[var(--tracking-tight)] text-fg break-words"
+              className="m-0 min-w-0 text-[length:var(--text-lg)] font-bold leading-snug tracking-[var(--tracking-tight)] text-fg hyphens-auto break-words"
             >
               {title}
             </HeadingTag>
@@ -142,9 +142,9 @@ export function ListRowContent({
 }: ListRowProps) {
   return (
     <div
-      className={`flex min-h-[52px] w-full items-center justify-between gap-[12px] px-[14px] py-[10px] [container-type:inline-size] lg:px-[16px] ${className}`.trim()}
+      className={`flex min-h-[52px] w-full flex-wrap items-center justify-between gap-x-[12px] gap-y-[6px] px-[14px] py-[10px] lg:px-[16px] ${className}`.trim()}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-[12px]">
+      <div className="flex min-w-0 flex-[1_1_8.5rem] items-center gap-[12px]">
         {leadingIcon ? (
           <span
             className="inline-flex shrink-0 text-fg-muted [&>svg]:h-[20px] [&>svg]:w-[20px]"
@@ -154,18 +154,18 @@ export function ListRowContent({
           </span>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="text-[length:clamp(14px,10.5cqi,var(--text-base))] font-medium text-fg break-words">
+          <span className="text-[length:var(--text-base)] font-medium text-fg hyphens-auto break-words">
             {title}
           </span>
           {subtitle ? (
-            <span className="text-[length:var(--text-sm)] text-fg-muted break-words">
+            <span className="text-[length:var(--text-sm)] text-fg-muted hyphens-auto break-words">
               {subtitle}
             </span>
           ) : null}
         </div>
       </div>
       {trailing || showChevron ? (
-        <div className="flex shrink-0 items-center gap-[8px]">
+        <div className="ml-auto flex shrink-0 items-center gap-[8px]">
           {trailing ? (
             <span className="text-[length:var(--text-sm)] tabular-nums text-fg-muted">
               {trailing}

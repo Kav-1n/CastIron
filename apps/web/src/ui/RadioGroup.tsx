@@ -1,4 +1,12 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import {
   FieldError,
   Label,
@@ -119,7 +127,112 @@ export function SegmentedControl<T extends string = string>({
   isDisabled = false,
   className = '',
 }: SegmentedControlProps<T>) {
+  const groupRef = useRef<HTMLDivElement | null>(null);
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [stacked, setStacked] = useState(false);
+  const minRowRef = useRef<{ readonly width: number; readonly fontSize: number } | null>(null);
+
+  const optionsKey = options.map((opt) => `${opt.value}:${opt.label}`).join('|');
+
+  const evaluateLayout = useCallback(() => {
+    const group = groupRef.current;
+    if (!group || options.length <= 1) return;
+
+    const rawParent = group.parentElement;
+    const layoutParent =
+      rawParent && getComputedStyle(rawParent).display === 'contents'
+        ? rawParent.parentElement
+        : rawParent;
+    if (!layoutParent) return;
+
+    const parentStyle = getComputedStyle(layoutParent);
+    const parentPad =
+      (Number.parseFloat(parentStyle.paddingLeft) || 0) +
+      (Number.parseFloat(parentStyle.paddingRight) || 0);
+    const availableWidth = layoutParent.clientWidth - parentPad;
+    if (availableWidth <= 0) return;
+
+    const groupStyle = getComputedStyle(group);
+    const currentFontSize = Number.parseFloat(groupStyle.fontSize) || 16;
+
+    if (!stacked) {
+      const buttons = buttonRefs.current.slice(0, options.length);
+      let maxItemWidth = 44;
+      let anyButtonOverflows = false;
+      for (const btn of buttons) {
+        if (!btn) continue;
+        const btnStyle = getComputedStyle(btn);
+        const btnPadX =
+          (Number.parseFloat(btnStyle.paddingLeft) || 0) +
+          (Number.parseFloat(btnStyle.paddingRight) || 0);
+        const labelEl = btn.firstElementChild as HTMLElement | null;
+        const labelWidth = labelEl
+          ? labelEl.getBoundingClientRect().width || labelEl.scrollWidth
+          : 0;
+        const intrinsicWidth = labelWidth > 0 ? Math.ceil(labelWidth + btnPadX) : btn.scrollWidth;
+        maxItemWidth = Math.max(maxItemWidth, intrinsicWidth);
+        if (btn.clientWidth > 0 && intrinsicWidth > btn.clientWidth + 1) {
+          anyButtonOverflows = true;
+        }
+      }
+      const gap = Number.parseFloat(groupStyle.columnGap) || 4;
+      const groupPad =
+        (Number.parseFloat(groupStyle.paddingLeft) || 0) +
+        (Number.parseFloat(groupStyle.paddingRight) || 0) +
+        (Number.parseFloat(groupStyle.borderLeftWidth) || 0) +
+        (Number.parseFloat(groupStyle.borderRightWidth) || 0);
+      const needed = options.length * maxItemWidth + (options.length - 1) * gap + groupPad;
+      if (anyButtonOverflows || needed > availableWidth + 1) {
+        minRowRef.current = { width: needed, fontSize: currentFontSize };
+        setStacked(true);
+      }
+    } else {
+      const saved = minRowRef.current;
+      const slotWidth = group.getBoundingClientRect().width || availableWidth;
+      if (
+        !saved ||
+        Math.abs(saved.fontSize - currentFontSize) > 0.5 ||
+        slotWidth >= saved.width + 2
+      ) {
+        minRowRef.current = null;
+        setStacked(false);
+      }
+    }
+  }, [options.length, stacked]);
+
+  useLayoutEffect(() => {
+    evaluateLayout();
+  }, [evaluateLayout, optionsKey]);
+
+  useEffect(() => {
+    const group = groupRef.current;
+    if (!group) return;
+    const rawParent = group.parentElement;
+    const layoutParent =
+      rawParent && getComputedStyle(rawParent).display === 'contents'
+        ? rawParent.parentElement
+        : rawParent;
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(evaluateLayout) : null;
+    if (layoutParent) resizeObserver?.observe(layoutParent);
+    resizeObserver?.observe(group);
+    window.addEventListener('resize', evaluateLayout);
+
+    let cancelled = false;
+    const fonts = 'fonts' in document ? (document.fonts as FontFaceSet | undefined) : undefined;
+    if (fonts) {
+      void fonts.ready.then(() => {
+        if (!cancelled) evaluateLayout();
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', evaluateLayout);
+    };
+  }, [evaluateLayout]);
 
   const handleSelectionChange = (keys: Set<Key>) => {
     const first = keys.values().next().value;
@@ -168,6 +281,7 @@ export function SegmentedControl<T extends string = string>({
   return (
     <div className="contents" onKeyDownCapture={handleKeyDownCapture}>
       <ToggleButtonGroup
+        ref={groupRef}
         {...(ariaLabel !== undefined ? { 'aria-label': ariaLabel } : {})}
         {...(ariaLabelledBy !== undefined ? { 'aria-labelledby': ariaLabelledBy } : {})}
         selectionMode="single"
@@ -175,7 +289,8 @@ export function SegmentedControl<T extends string = string>({
         isDisabled={isDisabled}
         selectedKeys={new Set([value])}
         onSelectionChange={handleSelectionChange}
-        className={`inline-flex max-w-full flex-wrap items-center gap-1 rounded-[8px] border border-line-subtle bg-surface-sunken p-1 ${className}`.trim()}
+        data-layout={stacked ? 'stack' : 'row'}
+        className={`${stacked ? 'grid w-full grid-cols-1' : 'inline-grid grid-flow-col auto-cols-fr'} max-w-full items-stretch gap-1 rounded-[8px] border border-line-subtle bg-surface-sunken p-1 ${className}`.trim()}
       >
         {options.map((opt, index) => (
           <AriaToggleButton
@@ -185,9 +300,9 @@ export function SegmentedControl<T extends string = string>({
               buttonRefs.current[index] = el;
             }}
             data-ui="segmented-item"
-            className="inline-flex min-h-[44px] min-w-[44px] max-w-full flex-[1_0_auto] items-center justify-center rounded-[var(--radius-sm)] px-3 py-2 text-center text-[length:var(--text-sm)] font-medium leading-snug break-words text-fg-muted motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:bg-surface-interactive-hover hover:text-fg data-[pressed]:bg-surface-interactive-pressed data-[selected]:bg-surface-raised data-[selected]:font-semibold data-[selected]:text-fg data-[selected]:shadow-[var(--shadow-sm)] data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed"
+            className={`inline-flex min-h-[44px] min-w-[44px] max-w-full items-center justify-center rounded-[var(--radius-sm)] px-2.5 py-2 text-center text-[length:var(--text-sm)] font-medium leading-snug text-fg-muted motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:bg-surface-interactive-hover hover:text-fg data-[pressed]:bg-surface-interactive-pressed data-[selected]:bg-surface-raised data-[selected]:font-semibold data-[selected]:text-fg data-[selected]:shadow-[var(--shadow-sm)] data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed ${stacked ? 'hyphens-auto break-words' : 'whitespace-nowrap'}`}
           >
-            {opt.label}
+            <span>{opt.label}</span>
           </AriaToggleButton>
         ))}
       </ToggleButtonGroup>

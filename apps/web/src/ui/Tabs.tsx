@@ -25,8 +25,10 @@ function scrollSelectedTabIntoView(list: HTMLElement): void {
   const listRect = list.getBoundingClientRect();
   const tabRect = selected.getBoundingClientRect();
   if (listRect.width <= 0 || tabRect.width <= 0) return;
-  // Leave room for the 2rem edge fade cue when scrolling a partially clipped tab into view.
-  const pad = 24;
+  // Match the 2rem edge fade mask plus 4px for the 2px focus outline + 2px offset.
+  const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const fadePad = Math.ceil(2 * rootFontSize) + 4;
+  const pad = Math.min(fadePad, Math.max(0, Math.floor((listRect.width - tabRect.width) / 2)));
   if (tabRect.left < listRect.left + pad) {
     const delta = tabRect.left - listRect.left - pad;
     list.scrollLeft = Math.max(0, list.scrollLeft + delta);

@@ -18,15 +18,15 @@ export interface SwitchProps extends Omit<SwitchFieldProps, 'className' | 'child
 export function Switch({ children, description, className = '', ...rest }: SwitchProps) {
   return (
     <SwitchField {...rest} className={className}>
-      <SwitchButton className="group flex min-h-[44px] w-full min-w-0 items-center justify-between gap-3 cursor-pointer select-none data-[disabled]:cursor-not-allowed">
+      <SwitchButton className="group flex min-h-[44px] w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 cursor-pointer select-none data-[disabled]:cursor-not-allowed">
         {({ isSelected }) => (
           <>
-            <span className="flex min-w-0 flex-1 flex-col text-left">
-              <span className="text-[length:var(--text-base)] font-medium text-fg break-words group-data-[disabled]:text-fg-disabled">
+            <span className="flex min-w-0 flex-[1_1_11rem] flex-col text-left">
+              <span className="text-[length:var(--text-base)] font-medium text-fg hyphens-auto break-words group-data-[disabled]:text-fg-disabled">
                 {children}
               </span>
               {description ? (
-                <span className="text-[length:var(--text-sm)] text-fg-muted break-words group-data-[disabled]:text-fg-disabled">
+                <span className="text-[length:var(--text-sm)] text-fg-muted hyphens-auto break-words group-data-[disabled]:text-fg-disabled">
                   {description}
                 </span>
               ) : null}
@@ -34,7 +34,7 @@ export function Switch({ children, description, className = '', ...rest }: Switc
             <span
               data-ui="switch"
               data-selected={isSelected ? '' : undefined}
-              className="relative inline-flex h-[28px] w-[48px] shrink-0 items-center rounded-[var(--radius-full)] border border-line-control bg-surface-sunken p-[3px] motion-safe:transition-colors duration-[var(--duration-fast)] group-data-[selected]:border-accent group-data-[selected]:bg-accent group-data-[disabled]:border-line-subtle group-data-[disabled]:bg-surface-sunken"
+              className="relative ml-auto inline-flex h-[28px] w-[48px] shrink-0 items-center rounded-[var(--radius-full)] border border-line-control bg-surface-sunken p-[3px] motion-safe:transition-colors duration-[var(--duration-fast)] group-data-[selected]:border-accent group-data-[selected]:bg-accent group-data-[disabled]:border-line-subtle group-data-[disabled]:bg-surface-sunken"
             >
               <span
                 className={`h-[20px] w-[20px] rounded-[var(--radius-full)] shadow-[var(--shadow-sm)] motion-safe:transition-[transform,background-color] duration-[var(--duration-fast)] group-data-[disabled]:bg-fg-disabled ${isSelected ? 'translate-x-[20px] bg-fg-on-accent' : 'translate-x-0 bg-fg-muted'}`}
