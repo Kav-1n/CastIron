@@ -748,6 +748,89 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
           `Focused radio "${box.text}" clipped above viewport at ${view}: ${JSON.stringify(box)}`,
         ).toBeGreaterThanOrEqual(0);
       }
+
+      // RR-1: Target mode at 320x568 @ 200% includes a card taller than the free space ("Static",
+      // ~498 px > 488 px tab bar top). Its focus ring top must stay >= 0 (or below sticky bar)
+      // and its radio control must end above the tab bar's top.
+      if (width === 320) {
+        const modeGroup = page.getByRole('radiogroup', { name: 'Target mode' });
+        const adaptiveLabel = modeGroup
+          .locator('label')
+          .filter({ has: page.getByRole('radio', { name: /^Adaptive/ }) });
+        await adaptiveLabel.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const tabBar = document.querySelector<HTMLElement>('nav[aria-label="Bottom navigation"]');
+          const tabTop = tabBar ? tabBar.getBoundingClientRect().top : window.innerHeight;
+          window.scrollTo(0, Math.max(0, r.top + window.scrollY - (tabTop - r.height - 8)));
+        });
+        await modeGroup.getByRole('radio', { name: /^Adaptive/ }).focus();
+        for (let step = 0; step < 4; step += 1) {
+          if (step > 0) {
+            await page.keyboard.press('ArrowDown');
+          }
+          await page.evaluate(
+            () =>
+              new Promise<void>((resolve) => {
+                requestAnimationFrame(() => {
+                  requestAnimationFrame(() => {
+                    resolve();
+                  });
+                });
+              }),
+          );
+          const box = await page.evaluate(() => {
+            const active = document.activeElement;
+            const label = active instanceof Element ? active.closest('label') : null;
+            const ctrl = label?.querySelector<HTMLElement>('[data-ui="control"]') ?? null;
+            const tabBar = document.querySelector<HTMLElement>(
+              'nav[aria-label="Bottom navigation"]',
+            );
+            const sticky = document.querySelector<HTMLElement>(
+              '[data-testid="targets-mobile-summary"]',
+            );
+            if (!label || !ctrl || !tabBar) return null;
+            const lr = label.getBoundingClientRect();
+            const cr = ctrl.getBoundingClientRect();
+            const tr = tabBar.getBoundingClientRect();
+            const stickyBottom =
+              sticky && getComputedStyle(sticky).position === 'sticky'
+                ? Math.round(sticky.getBoundingClientRect().bottom)
+                : 0;
+            const cs = getComputedStyle(label);
+            const outlineW =
+              cs.outlineStyle === 'none' ? 0 : Number.parseFloat(cs.outlineWidth) || 0;
+            const outlineOff = outlineW > 0 ? Number.parseFloat(cs.outlineOffset) || 0 : 0;
+            const ringOutset = outlineW + outlineOff;
+            return {
+              text: label.textContent.trim().slice(0, 28),
+              top: Math.round(lr.top),
+              height: Math.round(lr.height),
+              ringTop: Math.round(lr.top - ringOutset),
+              ringBottom: Math.round(lr.bottom + ringOutset),
+              ringOutset: Math.round(ringOutset),
+              controlBottom: Math.round(cr.bottom),
+              stickyBottom,
+              tabTop: Math.round(tr.top),
+            };
+          });
+          expect(box, `Missing Target mode box at ${view} step ${String(step)}`).not.toBeNull();
+          if (!box) throw new Error('missing box');
+          expect(
+            box.ringTop,
+            `Target mode "${box.text}" ring top clipped at ${view}: ${JSON.stringify(box)}`,
+          ).toBeGreaterThanOrEqual(box.stickyBottom);
+          expect(
+            box.controlBottom,
+            `Target mode "${box.text}" control under tab bar at ${view}: ${JSON.stringify(box)}`,
+          ).toBeLessThanOrEqual(box.tabTop);
+          if (box.height + box.ringOutset * 2 <= box.tabTop - box.stickyBottom) {
+            expect(
+              box.ringBottom,
+              `Target mode "${box.text}" + ring overlapped tab bar: ${JSON.stringify(box)}`,
+            ).toBeLessThanOrEqual(box.tabTop);
+          }
+        }
+      }
     }
   });
 

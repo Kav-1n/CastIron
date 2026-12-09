@@ -942,8 +942,26 @@ describe('ui design-system components', () => {
     expect(innerHub).toHaveAttribute('fill', '#0e1116');
   });
 
-  it('reveals a Radio card clear of the tab bar on keyboard focus only (F1, F3, F4)', async () => {
+  it('reveals a Radio card clear of the tab bar on keyboard focus only (F1, F3, F4, RR-1, RR-2)', async () => {
     const user = userEvent.setup();
+    const rafQueue: FrameRequestCallback[] = [];
+    let nextRafId = 1;
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return nextRafId++;
+    });
+    const cafSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {
+      rafQueue.length = 0;
+    });
+    const flushRaf = () => {
+      act(() => {
+        while (rafQueue.length > 0) {
+          const cb = rafQueue.shift();
+          cb?.(performance.now());
+        }
+      });
+    };
+
     render(
       <>
         <button type="button">Before</button>
@@ -957,11 +975,15 @@ describe('ui design-system components', () => {
     );
     const input = screen.getByRole('radio', { name: /Lightly active/ });
     const label = input.closest('label') as HTMLElement;
+    const ctrl = label.querySelector('[data-ui="control"]') as HTMLElement;
     const tabBar = screen.getByRole('navigation', { name: 'Bottom navigation' });
 
-    const observedMargins: string[] = [];
+    const observedMargins: { readonly top: string; readonly bottom: string }[] = [];
     const scrollSpy = vi.fn(() => {
-      observedMargins.push(label.style.scrollMarginBottom);
+      observedMargins.push({
+        top: label.style.scrollMarginTop,
+        bottom: label.style.scrollMarginBottom,
+      });
     });
     label.scrollIntoView = scrollSpy;
     vi.spyOn(tabBar, 'getBoundingClientRect').mockReturnValue({
@@ -976,32 +998,69 @@ describe('ui design-system components', () => {
       toJSON: () => ({}),
     });
     // Card sits inside the 568 px viewport (bottom 530) but overlaps the 80 px tab bar (top 488).
-    vi.spyOn(label, 'getBoundingClientRect').mockReturnValue({
+    let labelRect = { top: 230, bottom: 530, height: 300 };
+    let ctrlBottom = 264;
+    vi.spyOn(label, 'getBoundingClientRect').mockImplementation(() => ({
       x: 41,
-      y: 230,
-      top: 230,
+      y: labelRect.top,
+      top: labelRect.top,
       left: 41,
       right: 279,
-      bottom: 530,
+      bottom: labelRect.bottom,
       width: 238,
-      height: 300,
+      height: labelRect.height,
       toJSON: () => ({}),
-    });
+    }));
+    vi.spyOn(ctrl, 'getBoundingClientRect').mockImplementation(() => ({
+      x: 53,
+      y: ctrlBottom - 20,
+      top: ctrlBottom - 20,
+      left: 53,
+      right: 73,
+      bottom: ctrlBottom,
+      width: 20,
+      height: 20,
+      toJSON: () => ({}),
+    }));
     const prevInnerH = window.innerHeight;
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 568 });
     try {
-      // Pointer click (F3): does not trigger scrollIntoView.
+      // Pointer click (F3): does not trigger scrollIntoView or schedule a re-check frame.
       await user.click(label);
       expect(scrollSpy).not.toHaveBeenCalled();
+      expect(rafQueue).toHaveLength(0);
 
-      // Keyboard Tab focus (F1): scrolls with tab bar inset (80) + focus ring clearance (8) = 88px.
+      // Keyboard Tab focus (F1): scrolls once synchronously with 88px bottom margin (80 + 8).
       await user.click(screen.getByRole('button', { name: 'Before' }));
       await user.tab();
       expect(scrollSpy).toHaveBeenCalledTimes(1);
       expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
-      expect(observedMargins).toEqual(['88px']);
+      expect(observedMargins).toEqual([{ top: '', bottom: '88px' }]);
       expect(label.style.scrollMarginBottom).toBe('');
+      expect(rafQueue).toHaveLength(1);
+
+      // Explicit rAF re-check (RR-2): if card stayed clipped, re-check runs; if clear, no-op.
+      labelRect = { top: 180, bottom: 480, height: 300 };
+      flushRaf();
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+
+      // Tall card > available height (RR-1): scrolls start with 8px top margin, re-check no-ops
+      // once the card sits at top 8 with its control above the tab bar.
+      await user.click(screen.getByRole('button', { name: 'Before' }));
+      labelRect = { top: 480, bottom: 978, height: 498 };
+      ctrlBottom = 517;
+      await user.tab();
+      expect(scrollSpy).toHaveBeenCalledTimes(2);
+      expect(scrollSpy).toHaveBeenLastCalledWith({ block: 'start', inline: 'nearest' });
+      expect(observedMargins[1]).toEqual({ top: '8px', bottom: '' });
+      expect(label.style.scrollMarginTop).toBe('');
+
+      // Re-check runs while still unmoved (simulating WebKit overriding scroll), then stops when clear.
+      flushRaf();
+      expect(scrollSpy).toHaveBeenCalledTimes(3);
     } finally {
+      rafSpy.mockRestore();
+      cafSpy.mockRestore();
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: prevInnerH });
     }
   });
