@@ -440,22 +440,30 @@ export function ProgramDetailPage() {
   }
 
   if (!isNew && (!existing || existing.deleted)) {
+    // The page keeps its h1 (and the way back) when the program is missing, like the routine page does.
     return (
-      <div className="mx-auto max-w-2xl p-4 lg:p-6">
-        <EmptyState
-          title={PROGRAM_COPY.notFoundTitle}
-          description={PROGRAM_COPY.notFoundDescription}
-          action={
-            <Button
-              variant="secondary"
-              onPress={() => {
-                void navigate({ to: '/train/programs' });
-              }}
-            >
-              Back to programs
-            </Button>
-          }
+      <div className="flex flex-col">
+        <PageHeader
+          sticky
+          title="Program"
+          backLink={{ to: '/train/programs', label: 'Programs' }}
         />
+        <div className="mx-auto w-full max-w-2xl p-4 lg:p-6">
+          <EmptyState
+            title={PROGRAM_COPY.notFoundTitle}
+            description={PROGRAM_COPY.notFoundDescription}
+            action={
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  void navigate({ to: '/train/programs' });
+                }}
+              >
+                Back to programs
+              </Button>
+            }
+          />
+        </div>
       </div>
     );
   }

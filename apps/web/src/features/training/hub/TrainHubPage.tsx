@@ -9,8 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { BookOpen, Calendar, Dumbbell, History, ListChecks, Play } from 'lucide-react';
 import type { TableRecord } from '@castiron/core/schema';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { listAll } from '@/db';
+import { useSettings } from '@/db';
 import { formatDayHeading } from '@/lib/dates';
 import { formatDuration, formatNumber } from '@/lib/format';
 import { Button } from '@/ui/Button';
@@ -22,6 +21,8 @@ import { startEmptyWorkout } from '../actions';
 import { GymSwitcher } from '../components/GymSwitcher';
 import { CAPS_LABEL, CARD, INTERACTIVE, ROW_LIST } from '../components/look';
 import { useActiveWorkout, useAllExercises, useCompletedWorkouts } from '../data';
+import { WorkoutRowStats } from '../history/WorkoutRowStats';
+import { useWorkoutSummaries } from '../history/workoutSummaries';
 import { PROGRAM_COPY } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
 import { usePrograms, useRoutines } from '../routines/data';
@@ -49,16 +50,14 @@ function PrimaryActionSection({ ctx }: { readonly ctx: TrainHubSectionContext })
   if (!active) return null;
 
   const elapsed = Math.max(0, Math.floor((nowMs - active.startedAt) / 1000));
+  // Resume leads the card (Q3-3-6, Kavin's rule: key actions where users look, early in the Tab order); the floating
+  // workout bar stays the way back from every other page.
   return (
     <Card
       variant="highlight"
       title={`Workout in progress · ${active.name || 'Workout'} (${formatDuration(elapsed, 'elapsed')})`}
     >
       <div className="flex flex-col gap-3">
-        <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-          {active.exercises.length} {active.exercises.length === 1 ? 'exercise' : 'exercises'}{' '}
-          added. Pick up right where you left off.
-        </p>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="primary"
@@ -72,6 +71,10 @@ function PrimaryActionSection({ ctx }: { readonly ctx: TrainHubSectionContext })
           </Button>
           <GymSwitcher />
         </div>
+        <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+          {active.exercises.length} {active.exercises.length === 1 ? 'exercise' : 'exercises'}{' '}
+          added.
+        </p>
       </div>
     </Card>
   );
@@ -118,51 +121,52 @@ function QuickAccessSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
     },
   ];
 
-  // Graphite Grid: one bordered grid of four cells with hairline dividers (2×2 on phones, a single
-  // row of four from 40rem), so the shortcuts read as one index rather than four floating cards.
+  // Graphite Grid: one bordered grid of cells with hairline dividers, so the shortcuts read as one index rather than
+  // four floating cards (Q3-3-26). The column count follows the grid's own width in rem (a container query), so it
+  // follows the text size too and never the window: the shell stops at 1440 px, and from 1024 px the hub's left column
+  // is never wider than about 36rem, so a window breakpoint once squeezed four tiles into 140 px each.
+  // - one column below 18rem (200% text on phones), two from 18rem, four from 44rem (each tile then about 11rem);
+  // - inside a tile the label and meta sit beside the icon while they have 6rem, else they move under it.
+  // So "142 available" stays on one line from 320 to 1920 px, and 200% text wraps whole words without clipping.
   return (
-    <section
-      aria-label="Training library and history"
-      className={`${CARD} grid grid-cols-2 gap-px overflow-clip bg-line-subtle sm:grid-cols-4`}
-    >
-      {tiles.map(({ to, label, meta, Icon }) => (
-        <Link
-          key={to}
-          to={to}
-          className={`flex min-h-[64px] min-w-0 items-center gap-3 bg-surface-raised px-3 py-2.5 no-underline focus-visible:-outline-offset-2 ${INTERACTIVE}`}
-        >
-          <span
-            aria-hidden="true"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-sm)] bg-surface-sunken text-accent-text"
+    <div className="@container">
+      <section
+        aria-label="Training library and history"
+        className={`${CARD} grid grid-cols-1 gap-px overflow-clip bg-line-subtle @[18rem]:grid-cols-2 @[44rem]:grid-cols-4`}
+      >
+        {tiles.map(({ to, label, meta, Icon }) => (
+          <Link
+            key={to}
+            to={to}
+            className={`flex min-h-[64px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 bg-surface-raised px-3 py-2.5 no-underline focus-visible:-outline-offset-2 ${INTERACTIVE}`}
           >
-            <Icon className="h-[18px] w-[18px]" />
-          </span>
-          <span className="flex min-w-0 flex-col">
-            <span className="text-[length:var(--text-base)] font-bold leading-tight text-fg">
-              {label}
+            <span
+              aria-hidden="true"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-sm)] bg-surface-sunken text-accent-text"
+            >
+              <Icon className="h-[18px] w-[18px]" />
             </span>
-            <span className="text-[length:var(--text-sm)] leading-tight text-fg-muted tabular-nums">
-              {meta}
+            <span className="flex min-w-0 flex-[1_1_6rem] flex-col">
+              <span className="text-[length:var(--text-base)] font-bold leading-tight text-fg">
+                {label}
+              </span>
+              <span className="text-[length:var(--text-sm)] leading-tight text-fg-muted tabular-nums">
+                {meta}
+              </span>
             </span>
-          </span>
-        </Link>
-      ))}
-    </section>
+          </Link>
+        ))}
+      </section>
+    </div>
   );
 }
 
 function RecentWorkoutsSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
   const recent = ctx.completedWorkouts.slice(0, 5);
-  const allSets = useLiveQuery(() => listAll('sets'), []);
-
-  const workingSetsByWorkout = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const s of allSets ?? []) {
-      if (s.deleted || s.completedAt === null || s.kind === 'warmup') continue;
-      counts.set(s.workoutId, (counts.get(s.workoutId) ?? 0) + 1);
-    }
-    return counts;
-  }, [allSets]);
+  // Set counts, volume and PRs come from the `workoutSummaries` derived cache instead of a live read of
+  // every set (K68): the hub no longer re-reads the whole `sets` table on each logged set.
+  const { value: summaries } = useWorkoutSummaries(recent.map((w) => w.id));
+  const massUnit = useSettings().units.mass;
 
   if (recent.length === 0) {
     return (
@@ -191,7 +195,6 @@ function RecentWorkoutsSection({ ctx }: { readonly ctx: TrainHubSectionContext }
             workout.endedAt !== null
               ? Math.max(0, (workout.endedAt - workout.startedAt) / 1000)
               : 0;
-          const setCount = workingSetsByWorkout.get(workout.id) ?? 0;
           return (
             <li key={workout.id}>
               <Link
@@ -208,10 +211,11 @@ function RecentWorkoutsSection({ ctx }: { readonly ctx: TrainHubSectionContext }
                   </span>
                   <span className={`min-w-0 ${CAPS_LABEL}`}>{formatDayHeading(workout.day)}</span>
                 </div>
-                <span className="text-[length:var(--text-sm)] text-fg-muted tabular-nums">
-                  {formatDuration(durationSec, 'summary')} · {formatNumber(setCount)}{' '}
-                  {setCount === 1 ? 'working set' : 'working sets'}
-                </span>
+                <WorkoutRowStats
+                  durationSec={durationSec}
+                  summary={summaries?.[workout.id]}
+                  massUnit={massUnit}
+                />
               </Link>
             </li>
           );
@@ -289,8 +293,14 @@ export function TrainHubPage({
   const leftSections = ordered.filter((s) => s.column === 'left');
   const rightSections = ordered.filter((s) => s.column === 'right');
 
+  // While a workout runs, the floating workout bar sits above the tab bar on phones (the shell reserves its height
+  // there, Q3F-1) and bottom-right from 1024 px, where `main` keeps only its own padding; so from 1024 px the hub adds
+  // the bar's height plus a gap and its last Recent row stays clear (Q3-3-6).
   return (
-    <div className="flex flex-col">
+    <div
+      data-testid="train-hub"
+      className={`flex flex-col ${activeWorkout ? 'lg:pb-[calc(var(--workout-bar-h)+1rem)]' : ''}`}
+    >
       <PageHeader
         sticky
         title={

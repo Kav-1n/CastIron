@@ -16,7 +16,7 @@ import {
   createRouter,
   Outlet,
 } from '@tanstack/react-router';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MUSCLES, type GymProfile } from '@castiron/core/schema';
@@ -657,9 +657,11 @@ describe('Training UI components & screens (B6a)', () => {
         ).toBeInTheDocument();
 
         await user.type(screen.getByLabelText(/^Name/i), 'Zercher Squat');
-        const quadCheckboxes = screen.getAllByRole('checkbox', { name: 'Quadriceps' });
-        const firstQuad = quadCheckboxes[0];
-        if (firstQuad) await user.click(firstQuad);
+        await user.click(
+          within(screen.getByRole('group', { name: /^Primary/ })).getByRole('button', {
+            name: 'Quadriceps',
+          }),
+        );
         await user.click(screen.getByRole('button', { name: /Create exercise/i }));
         await waitFor(() => {
           expect(onSaved).toHaveBeenCalled();

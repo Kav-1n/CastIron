@@ -1100,7 +1100,7 @@ describe('Training core logic', () => {
         q: 'a'.repeat(SEARCH_PARAM_MAX + 100),
         selected: '',
       });
-      expect(Object.keys(cappedHistory).sort()).toEqual(['q', 'selected']);
+      expect(Object.keys(cappedHistory).sort()).toEqual(['month', 'program', 'q', 'selected']);
       expect(cappedHistory).toEqual({
         q: 'a'.repeat(SEARCH_PARAM_MAX),
         selected: undefined,
@@ -1109,6 +1109,14 @@ describe('Training core logic', () => {
         q: '1234',
         selected: undefined,
       });
+      // Q3-3-14: the Program and Month filters. A month must be a real `YYYY-MM`.
+      expect(parseHistorySearch({ program: 'none', month: '2026-12' })).toEqual({
+        program: 'none',
+        month: '2026-12',
+      });
+      for (const month of ['2026-13', '2026-1', '12-2026', 202612, '2026-12-01']) {
+        expect(parseHistorySearch({ month }).month, String(month)).toBeUndefined();
+      }
     });
   });
 

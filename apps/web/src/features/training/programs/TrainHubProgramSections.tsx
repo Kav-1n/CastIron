@@ -419,7 +419,7 @@ export function HubDesktopRoutinesSection({ ctx }: { readonly ctx: TrainHubSecti
               <Link
                 to="/train/routines/$id"
                 params={{ id: routine.id }}
-                className="block min-h-[44px] min-w-0 flex-1 truncate py-3 text-[length:var(--text-sm)] leading-5 font-semibold text-fg no-underline hover:text-accent-text"
+                className="block min-h-[44px] min-w-0 flex-1 truncate py-2.5 text-[length:var(--text-base)] leading-6 font-semibold text-fg no-underline hover:text-accent-text"
               >
                 {routine.name}
               </Link>
