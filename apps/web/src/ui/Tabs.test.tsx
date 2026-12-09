@@ -108,4 +108,51 @@ describe('ui/Tabs overflow cues and active-tab scrolling (Q3-2-12)', () => {
     expect(list).toHaveAttribute('data-overflow-left', 'true');
     expect(list).toHaveAttribute('data-overflow-right', 'true');
   });
+
+  it('clears the 2rem edge fade at both 100% (16px) and 200% (32px) root font sizes (m3)', () => {
+    const origFontSize = document.documentElement.style.fontSize;
+
+    function ControlledTabs({ selected }: { readonly selected: string }) {
+      return (
+        <Tabs selectedKey={selected} onSelectionChange={() => undefined}>
+          <TabList aria-label="Food tabs">
+            <Tab id="search">Search</Tab>
+            <Tab id="recent">Recent</Tab>
+            <Tab id="frequent">Frequent</Tab>
+            <Tab id="mine">Mine</Tab>
+            <Tab id="quick">Quick</Tab>
+          </TabList>
+          <TabPanel id="search">Search</TabPanel>
+          <TabPanel id="recent">Recent</TabPanel>
+          <TabPanel id="frequent">Frequent</TabPanel>
+          <TabPanel id="mine">Mine</TabPanel>
+          <TabPanel id="quick">Quick</TabPanel>
+        </Tabs>
+      );
+    }
+
+    try {
+      for (const rootPx of [16, 32] as const) {
+        document.documentElement.style.fontSize = `${String(rootPx)}px`;
+        const { rerender, unmount } = render(<ControlledTabs selected="quick" />);
+        const list = screen.getByRole('tablist', { name: 'Food tabs' });
+        const tabs = screen.getAllByRole('tab');
+        // 5 tabs x 100px = 500px inside 260px viewport -> maxScroll = 240px.
+        // Start scrolled to the far right (240px) so "Frequent" (index 2, x=200..300) sits behind the left edge (-40..60).
+        mockHorizontalOverflow(list, tabs, { clientWidth: 260, tabWidth: 100 });
+        list.scrollLeft = 240;
+
+        // Switch selection to "Frequent" via controlled prop + resize event (drives Tabs' scrollSelectedTabIntoView directly).
+        rerender(<ControlledTabs selected="frequent" />);
+        fireEvent(window, new Event('resize'));
+
+        const freqRect = screen.getByRole('tab', { name: 'Frequent' }).getBoundingClientRect();
+        // Left edge of selected tab must clear the full 2rem fade (32px at 16px root, 64px at 32px root).
+        expect(freqRect.left).toBeGreaterThanOrEqual(2 * rootPx);
+        unmount();
+      }
+    } finally {
+      document.documentElement.style.fontSize = origFontSize;
+    }
+  });
 });

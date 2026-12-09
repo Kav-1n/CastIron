@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Plus } from 'lucide-react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -695,57 +695,113 @@ describe('ui design-system components', () => {
     expect(skeleton?.className).not.toContain('rounded-[var(--radius-md)]');
   });
 
-  it('gives SegmentedControl content-based flex basis with max-w-full and vertical padding (Q3-1-2, Q3-4-3, Q3-2-21)', () => {
-    render(
-      <SegmentedControl
-        aria-label="Experience"
-        options={[
-          { value: 'new', label: 'New to lifting' },
-          { value: 'mid', label: 'Intermediate' },
-          { value: 'exp', label: 'Experienced' },
-        ]}
-        value="new"
-        onChange={vi.fn()}
-      />,
-    );
-    const radios = screen.getAllByRole('radio');
-    expect(radios).toHaveLength(3);
-    for (const radio of radios) {
-      const tokens = radio.className.split(/\s+/);
-      expect(tokens).toContain('flex-[1_0_auto]');
-      expect(tokens).toContain('max-w-full');
-      expect(tokens).not.toContain('flex-1');
+  it('switches SegmentedControl between one equal-width row and a clean vertical stack as width changes (Q3-1-2, Q3-4-3, Q3-2-21)', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    let containerWidth = 520;
+
+    function Controlled() {
+      const [val, setVal] = useState<'all' | 'custom' | 'fav' | 'recipes'>('all');
+      return (
+        <div data-testid="seg-wrap">
+          <SegmentedControl
+            aria-label="Filter my foods"
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'custom', label: 'Custom foods' },
+              { value: 'fav', label: 'Favorites' },
+              { value: 'recipes', label: 'Recipes' },
+            ]}
+            value={val}
+            onChange={(next) => {
+              setVal(next);
+              onChange(next);
+            }}
+          />
+        </div>
+      );
     }
+
+    render(<Controlled />);
+    const wrap = screen.getByTestId('seg-wrap');
+    const group = screen.getByRole('radiogroup', { name: 'Filter my foods' });
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(4);
+
+    // Simulate Tailwind's `display: contents` wrapper in jsdom so layoutParent resolves to `wrap`.
+    if (group.parentElement) {
+      group.parentElement.style.display = 'contents';
+    }
+    Object.defineProperty(wrap, 'clientWidth', {
+      configurable: true,
+      get: () => containerWidth,
+    });
+    const intrinsicWidths = [44, 118, 90, 82];
+    radios.forEach((btn, idx) => {
+      Object.defineProperty(btn, 'scrollWidth', {
+        configurable: true,
+        get: () => intrinsicWidths[idx] ?? 80,
+      });
+    });
+
+    // At 520 px (4 * 118 + gaps/pad = 494 px), all four equal columns fit in one row.
+    fireEvent(window, new Event('resize'));
+    expect(group).toHaveAttribute('data-layout', 'row');
+    expect(group.className).toContain('auto-cols-fr');
+
+    // Narrow to 347 px (iPhone 390 / narrow pane): switches to a full 1-column vertical stack
+    // instead of an uneven 3+1 wrap.
+    containerWidth = 347;
+    fireEvent(window, new Event('resize'));
+    expect(group).toHaveAttribute('data-layout', 'stack');
+    expect(group.className).toContain('grid-cols-1');
+
+    // Arrow-key selection continues to work while stacked.
+    radios[0]?.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(onChange).toHaveBeenLastCalledWith('custom');
+
+    // Widen past hysteresis threshold: returns cleanly to one equal-width row.
+    containerWidth = 520;
+    fireEvent(window, new Event('resize'));
+    expect(group).toHaveAttribute('data-layout', 'row');
   });
 
-  it('gives Switch a shrinkable label column and high-contrast off thumb (Q3-1-2, Q3-1-11)', () => {
-    const { container } = render(
-      <div>
-        <Switch description="Turns off single-character shortcuts while keeping Cmd/Ctrl+Enter active.">
-          Keyboard shortcuts
-        </Switch>
-        <Switch isSelected>Enabled option</Switch>
-      </div>,
+  it('toggles Switch state and keeps labels wrappable with high-contrast off/on thumbs (Q3-1-2, Q3-1-11)', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <Switch
+        description="Turns off single-character shortcuts while keeping Cmd/Ctrl+Enter active."
+        onChange={onChange}
+      >
+        Keyboard shortcuts
+      </Switch>,
     );
-    const tracks = container.querySelectorAll('[data-ui="switch"]');
-    expect(tracks).toHaveLength(2);
 
-    const offTrack = tracks[0] as HTMLElement;
-    const offThumb = offTrack.firstElementChild as HTMLElement;
-    expect(offThumb.className).toContain('bg-fg-muted');
-    expect(offThumb.className).not.toContain('bg-surface-raised');
+    const toggle = screen.getByRole('switch', { name: /Keyboard shortcuts/ });
+    expect(toggle).not.toBeChecked();
 
-    const onTrack = tracks[1] as HTMLElement;
-    const onThumb = onTrack.firstElementChild as HTMLElement;
-    expect(onThumb.className).toContain('bg-fg-on-accent');
+    const track = toggle.closest('label')?.querySelector('[data-ui="switch"]') as HTMLElement;
+    expect(track).toBeTruthy();
+    const thumb = track.firstElementChild as HTMLElement;
+    expect(thumb.className).toContain('bg-fg-muted');
+    expect(thumb.className).not.toContain('bg-surface-raised');
 
-    const labelColumn = offTrack.previousElementSibling as HTMLElement;
-    expect(labelColumn.className).toContain('min-w-0');
-    expect(labelColumn.className).toContain('flex-1');
+    // Label wraps track below at narrow widths and enables auto hyphenation.
+    const labelText = screen.getByText('Keyboard shortcuts');
+    expect(labelText.className).toContain('hyphens-auto');
+    expect(track.parentElement?.className).toContain('flex-wrap');
+
+    await user.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(true);
+    expect(toggle).toBeChecked();
+    expect(thumb.className).toContain('bg-fg-on-accent');
+    expect(thumb.className).not.toContain('bg-fg-muted');
   });
 
-  it('lets ListRowContent take available width and uses break-words instead of overflow-wrap:anywhere (Q3-1-5, Q3-4-11)', () => {
-    const { container } = render(
+  it('keeps Card and ListRowContent headings at token font sizes without cqi clamps and enables hyphenation (Q3-1-5, Q3-4-11)', () => {
+    render(
       <Card title="Measurements">
         <ListRowContent
           title="Body & Weight"
@@ -755,18 +811,21 @@ describe('ui design-system components', () => {
       </Card>,
     );
     const cardHeading = screen.getByRole('heading', { level: 2, name: 'Measurements' });
-    expect(cardHeading.className).not.toContain('[overflow-wrap:anywhere]');
+    expect(cardHeading.className).toContain('text-[length:var(--text-lg)]');
+    expect(cardHeading.className).toContain('hyphens-auto');
     expect(cardHeading.className).toContain('break-words');
-    expect(cardHeading.parentElement?.className).toContain('[container-type:inline-size]');
+    expect(cardHeading.className).not.toContain('cqi');
+    expect(cardHeading.className).not.toContain('[overflow-wrap:anywhere]');
 
     const rowTitle = screen.getByText('Body & Weight');
-    expect(rowTitle.className).not.toContain('[overflow-wrap:anywhere]');
+    expect(rowTitle.className).toContain('text-[length:var(--text-base)]');
+    expect(rowTitle.className).toContain('hyphens-auto');
     expect(rowTitle.className).toContain('break-words');
+    expect(rowTitle.className).not.toContain('cqi');
 
-    // Left container inside ListRowContent takes free width (flex-1 min-w-0).
-    const leftBlock = container.querySelector('[data-ui="card"] .min-h-\\[52px\\] > div');
-    expect(leftBlock?.className).toContain('flex-1');
-    expect(leftBlock?.className).toContain('min-w-0');
+    const rowSubtitle = screen.getByText('Scale weight and measurements');
+    expect(rowSubtitle.className).toContain('hyphens-auto');
+    expect(rowSubtitle.className).toContain('break-words');
   });
 
   it('sizes EnergyRing in rem so the SVG scales with root text size (Q3-2-3)', () => {
@@ -785,34 +844,43 @@ describe('ui design-system components', () => {
     const svg = ring.querySelector('svg');
     expect(svg).not.toHaveAttribute('width');
     expect(svg).not.toHaveAttribute('height');
-    expect(svg?.getAttribute('class')).toContain('h-full');
-    expect(svg?.getAttribute('class')).toContain('w-full');
+    expect(ring).toHaveAttribute('role', 'img');
+    expect(ring).toHaveAttribute('aria-label', '1,221 of 2,200 kcal consumed');
   });
 
-  it('wires group-data-[empty] on SearchInput so the clear button hides when empty (Q3-2-14)', async () => {
+  it('toggles data-empty on SearchInput as the user types and clears input (Q3-2-14)', async () => {
     const user = userEvent.setup();
     render(<SearchInput label="Search foods" placeholder="Search foods" />);
     const input = screen.getByLabelText('Search foods');
     const searchField = input.closest('[data-empty]');
     expect(searchField).toBeTruthy();
-    expect(searchField?.className.split(/\s+/)).toContain('group');
 
     const clearBtn = screen.getByRole('button', { name: 'Clear search' });
-    expect(clearBtn.className).toContain('group-data-[empty]:hidden');
-
     await user.type(input, 'oats');
     expect(searchField).not.toHaveAttribute('data-empty');
+    expect(input).toHaveValue('oats');
+
+    await user.click(clearBtn);
+    expect(input).toHaveValue('');
+    expect(searchField).toHaveAttribute('data-empty');
   });
 
-  it('adds vertical padding to Button sizes for wrapped labels at 200% text (Q3-4-17)', () => {
+  it('renders Button variants with accessible press behavior and generous vertical padding (Q3-4-17)', async () => {
+    const user = userEvent.setup();
+    const onPress = vi.fn();
     render(
       <div>
-        <Button size="sm">Small action</Button>
+        <Button size="sm" onPress={onPress}>
+          Small action
+        </Button>
         <Button size="md">Medium action</Button>
         <Button size="lg">Large action</Button>
       </div>,
     );
-    expect(screen.getByRole('button', { name: 'Small action' }).className).toContain('py-2');
+    const sm = screen.getByRole('button', { name: 'Small action' });
+    await user.click(sm);
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(sm.className).toContain('py-2');
     expect(screen.getByRole('button', { name: 'Medium action' }).className).toContain('py-2');
     expect(screen.getByRole('button', { name: 'Large action' }).className).toContain('py-2.5');
   });

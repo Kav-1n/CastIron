@@ -884,35 +884,73 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
 
         const result = await page.evaluate(() => {
           const broken: string[] = [];
-          const titles = Array.from(
-            document.querySelectorAll<HTMLElement>('main [data-ui="card"] a .font-medium'),
+          const sizeIssues: string[] = [];
+          const rootPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+          const expectedTitlePx = rootPx; // --text-base = 1rem
+          const expectedSubPx = rootPx * 0.875; // --text-sm = 0.875rem
+
+          const rows = Array.from(
+            document.querySelectorAll<HTMLElement>('main [data-ui="card"] a'),
           );
-          for (const el of titles) {
-            const textNode = el.firstChild;
-            if (!textNode || textNode.nodeType !== Node.TEXT_NODE) continue;
-            const text = textNode.textContent ?? '';
-            const wordRe = /\S+/g;
-            let match = wordRe.exec(text);
-            while (match !== null) {
-              const range = document.createRange();
-              range.setStart(textNode, match.index);
-              range.setEnd(textNode, match.index + match[0].length);
-              const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
-              const distinctLines = new Set(rects.map((r) => Math.round(r.top))).size;
-              if (distinctLines > 1) {
-                broken.push(
-                  `"${match[0]}" in "${text}" split across ${String(distinctLines)} lines`,
+          for (const row of rows) {
+            const titleEl = row.querySelector<HTMLElement>('.font-medium');
+            const spans = Array.from(row.querySelectorAll<HTMLElement>('span'));
+            if (titleEl) {
+              const titlePx = Number.parseFloat(getComputedStyle(titleEl).fontSize);
+              if (Math.abs(titlePx - expectedTitlePx) > 0.5) {
+                sizeIssues.push(
+                  `title "${titleEl.textContent.trim()}" fontSize=${titlePx.toFixed(1)}px expected ${expectedTitlePx.toFixed(1)}px`,
                 );
               }
-              match = wordRe.exec(text);
+            }
+            for (const span of spans) {
+              if (span.getAttribute('aria-hidden') === 'true') continue;
+              // Check direct text nodes inside every span in the row (titles, subtitles, trailing).
+              for (const child of Array.from(span.childNodes)) {
+                if (child.nodeType !== Node.TEXT_NODE) continue;
+                const text = child.textContent ?? '';
+                if (!text.trim()) continue;
+                if (titleEl && span !== titleEl && span.className.includes('text-fg-muted')) {
+                  const subPx = Number.parseFloat(getComputedStyle(span).fontSize);
+                  const titlePx = Number.parseFloat(getComputedStyle(titleEl).fontSize);
+                  if (subPx >= titlePx) {
+                    sizeIssues.push(
+                      `subtitle "${text.trim()}" (${subPx.toFixed(1)}px) >= title (${titlePx.toFixed(1)}px)`,
+                    );
+                  }
+                  if (Math.abs(subPx - expectedSubPx) > 0.5) {
+                    sizeIssues.push(
+                      `subtitle "${text.trim()}" fontSize=${subPx.toFixed(1)}px expected ${expectedSubPx.toFixed(1)}px`,
+                    );
+                  }
+                }
+                const wordRe = /[^\s/-]+/g;
+                let match = wordRe.exec(text);
+                while (match !== null) {
+                  const range = document.createRange();
+                  range.setStart(child, match.index);
+                  range.setEnd(child, match.index + match[0].length);
+                  const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+                  const distinctLines = new Set(rects.map((r) => Math.round(r.top))).size;
+                  if (distinctLines > 1) {
+                    broken.push(
+                      `"${match[0]}" in "${text.trim()}" split across ${String(distinctLines)} lines`,
+                    );
+                  }
+                  match = wordRe.exec(text);
+                }
+              }
             }
           }
           const overflow =
             document.documentElement.scrollWidth - document.documentElement.clientWidth;
-          return { titleCount: titles.length, broken, overflow };
+          return { rowCount: rows.length, broken, sizeIssues, overflow };
         });
 
-        expect(result.titleCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(8);
+        expect(result.rowCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(8);
+        expect(result.sizeIssues, `token font sizes at ${String(vp.width)}px (200% text)`).toEqual(
+          [],
+        );
         expect(result.broken, `mid-word breaks at ${String(vp.width)}px (200% text)`).toEqual([]);
         expect(result.overflow, `horizontal overflow at ${String(vp.width)}px`).toBeLessThanOrEqual(
           1,

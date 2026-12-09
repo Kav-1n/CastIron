@@ -369,7 +369,7 @@ test.describe('settings sections, install card, and SW update deferral (PL-8, PL
             }
           }
 
-          // Check every Switch stays inside its enclosing card and viewport.
+          // Check every Switch stays inside its enclosing card and viewport, and labels/descriptions do not break mid-word.
           const switches = Array.from(document.querySelectorAll<HTMLElement>('[data-ui="switch"]'));
           for (const sw of switches) {
             const swRect = sw.getBoundingClientRect();
@@ -379,6 +379,36 @@ test.describe('settings sections, install card, and SW update deferral (PL-8, PL
               issues.push(
                 `Switch spills past card/viewport: right=${swRect.right.toFixed(1)} cardRight=${cardRight.toFixed(1)} vw=${String(vw)}`,
               );
+            }
+            const labelCol = sw.previousElementSibling;
+            if (labelCol instanceof HTMLElement) {
+              for (const span of Array.from(labelCol.querySelectorAll<HTMLElement>('span'))) {
+                const textNode = span.firstChild;
+                if (!textNode || textNode.nodeType !== Node.TEXT_NODE) continue;
+                const text = textNode.textContent ?? '';
+                const wordRe = /[^\s/-]+/g;
+                let match = wordRe.exec(text);
+                while (match !== null) {
+                  const range = document.createRange();
+                  range.setStart(textNode, match.index);
+                  range.setEnd(textNode, match.index + match[0].length);
+                  const wordRects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+                  const rectsByLine = new Map<number, number>();
+                  for (const r of wordRects) {
+                    const y = Math.round(r.top);
+                    rectsByLine.set(y, (rectsByLine.get(y) ?? 0) + 1);
+                  }
+                  // A real `hyphens: auto` break emits >= 2 rects on the first line (prefix + generated hyphen).
+                  // A single rect on the first line across multiple lines is an unhyphenated mid-word chop.
+                  const firstLineRects = [...rectsByLine.values()][0] ?? 0;
+                  if (rectsByLine.size > 1 && firstLineRects < 2) {
+                    issues.push(
+                      `Switch word "${match[0]}" broke mid-word without hyphen across ${String(rectsByLine.size)} lines`,
+                    );
+                  }
+                  match = wordRe.exec(text);
+                }
+              }
             }
           }
 
@@ -395,7 +425,7 @@ test.describe('settings sections, install card, and SW update deferral (PL-8, PL
       }
     });
 
-    test('[Q3-1-11] off Switch thumb meets >= 3:1 WCAG 1.4.11 contrast against its track in dark and light themes', async ({
+    test('[Q3-1-11] off and on Switch thumbs meet WCAG 1.4.11 contrast in light, dark, light-HC, and dark-HC themes', async ({
       page,
     }) => {
       await seedRecords(page, RETURNING_SETTINGS);
@@ -404,12 +434,32 @@ test.describe('settings sections, install card, and SW update deferral (PL-8, PL
       await expect(
         page.getByRole('switch', { name: /Keep undo messages until I dismiss them/i }),
       ).not.toBeChecked();
+      await expect(page.getByRole('switch', { name: /^Keyboard shortcuts/i })).toBeChecked();
 
-      for (const theme of ['dark', 'light'] as const) {
-        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-        await page.evaluate((t) => {
-          document.documentElement.dataset.theme = t;
-        }, theme);
+      const cases = [
+        { name: 'dark', theme: 'dark', contrast: 'no-preference', min: 3.0 },
+        { name: 'light', theme: 'light', contrast: 'no-preference', min: 3.0 },
+        { name: 'dark-hc', theme: 'dark', contrast: 'more', min: 4.5 },
+        { name: 'light-hc', theme: 'light', contrast: 'more', min: 4.5 },
+      ] as const;
+
+      for (const c of cases) {
+        await page.emulateMedia({
+          colorScheme: c.theme,
+          contrast: c.contrast,
+          reducedMotion: 'reduce',
+        });
+        await page.evaluate(
+          ({ t, hc }) => {
+            document.documentElement.dataset.theme = t;
+            if (hc) {
+              document.documentElement.dataset.contrast = 'more';
+            } else {
+              delete document.documentElement.dataset.contrast;
+            }
+          },
+          { t: c.theme, hc: c.contrast === 'more' },
+        );
         await page.evaluate(
           () =>
             new Promise<void>((resolve) => {
@@ -427,28 +477,35 @@ test.describe('settings sections, install card, and SW update deferral (PL-8, PL
             if (!m) throw new Error(`Could not parse color: ${css}`);
             return [Number(m[1]) / 255, Number(m[2]) / 255, Number(m[3]) / 255];
           };
-          const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+          const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
           const lum = ([r, g, b]: [number, number, number]) =>
             0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-
-          const offTrack = document.querySelector<HTMLElement>(
-            '[data-ui="switch"]:not([data-selected])',
-          );
-          if (!offTrack || !offTrack.firstElementChild) {
-            throw new Error('Missing off switch track or thumb');
-          }
-          const trackBg = getComputedStyle(offTrack).backgroundColor;
-          const thumbBg = getComputedStyle(offTrack.firstElementChild).backgroundColor;
-          const l1 = lum(parseRgb(trackBg));
-          const l2 = lum(parseRgb(thumbBg));
-          const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
-          return { trackBg, thumbBg, ratio };
+          const measure = (selector: string) => {
+            const track = document.querySelector<HTMLElement>(selector);
+            if (!track || !track.firstElementChild) {
+              throw new Error(`Missing switch for ${selector}`);
+            }
+            const trackBg = getComputedStyle(track).backgroundColor;
+            const thumbBg = getComputedStyle(track.firstElementChild).backgroundColor;
+            const l1 = lum(parseRgb(trackBg));
+            const l2 = lum(parseRgb(thumbBg));
+            const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+            return { trackBg, thumbBg, ratio };
+          };
+          return {
+            off: measure('[data-ui="switch"]:not([data-selected])'),
+            on: measure('[data-ui="switch"][data-selected]'),
+          };
         });
 
         expect(
-          result.ratio,
-          `${theme} off switch thumb (${result.thumbBg}) on track (${result.trackBg}) contrast ${result.ratio.toFixed(2)}:1`,
-        ).toBeGreaterThanOrEqual(3.0);
+          result.off.ratio,
+          `${c.name} off thumb (${result.off.thumbBg}) on track (${result.off.trackBg}) = ${result.off.ratio.toFixed(2)}:1`,
+        ).toBeGreaterThanOrEqual(c.min);
+        expect(
+          result.on.ratio,
+          `${c.name} on thumb (${result.on.thumbBg}) on track (${result.on.trackBg}) = ${result.on.ratio.toFixed(2)}:1`,
+        ).toBeGreaterThanOrEqual(c.min);
       }
     });
   });

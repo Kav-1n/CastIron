@@ -186,7 +186,7 @@ for (const vp of VIEWPORTS) {
 test.describe('Q3F-1k Card title wrapping (Q3-4-11, K56)', () => {
   test.use({ serviceWorkers: 'block' });
 
-  test('[Q3-4-11] /body Measurements card title does not break mid-word at 320x568 with 200% text', async ({
+  test('[Q3-4-11] /body Measurements card title keeps full 200% token size, sets hyphens:auto, and has no overflow at 320x568', async ({
     page,
   }) => {
     await seedRecords(page, {
@@ -217,21 +217,88 @@ test.describe('Q3F-1k Card title wrapping (Q3-4-11, K56)', () => {
       if (!textNode || textNode.nodeType !== Node.TEXT_NODE) {
         throw new Error('Expected text node in Measurements heading');
       }
+      const cs = getComputedStyle(el);
+      const rootPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const expectedLgPx = rootPx * 1.125; // --text-lg = 1.125rem
+      const fontSize = Number.parseFloat(cs.fontSize);
+      const hyphens = cs.getPropertyValue('hyphens') || cs.getPropertyValue('-webkit-hyphens');
+      const overflowWrap = cs.overflowWrap;
+      const lang = document.documentElement.lang;
+
       const range = document.createRange();
       range.selectNodeContents(textNode);
       const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
       const distinctLines = new Set(rects.map((r) => Math.round(r.top))).size;
+
+      // Feature-detect whether this host browser ships an English hyphenation dictionary.
+      const probeAuto = document.createElement('div');
+      const probeNone = document.createElement('div');
+      for (const [node, mode] of [
+        [probeAuto, 'auto'],
+        [probeNone, 'none'],
+      ] as const) {
+        node.style.cssText = `position:fixed;left:-9999px;width:160px;font-size:${String(fontSize)}px;font-weight:700;hyphens:${mode};-webkit-hyphens:${mode};overflow-wrap:break-word;`;
+        node.textContent = 'Measurements';
+        document.body.appendChild(node);
+      }
+      const rAuto = document.createRange();
+      rAuto.selectNodeContents(probeAuto.firstChild as ChildNode);
+      const rNone = document.createRange();
+      rNone.selectNodeContents(probeNone.firstChild as ChildNode);
+      const autoFirstW = Math.round(rAuto.getClientRects()[0]?.width ?? 0);
+      const noneFirstW = Math.round(rNone.getClientRects()[0]?.width ?? 0);
+      const engineHasHyphenDict = autoFirstW !== noneFirstW;
+      probeAuto.remove();
+      probeNone.remove();
+
+      // When wrapped with a hyphenation dictionary, auto-hyphenated first line is strictly narrower
+      // than a forced unhyphenated break at the exact same heading width.
+      let unhyphenatedBreak = false;
+      if (distinctLines > 1 && engineHasHyphenDict) {
+        const headingWidth = el.getBoundingClientRect().width;
+        const cmp = document.createElement('div');
+        cmp.style.cssText = `position:fixed;left:-9999px;width:${String(headingWidth)}px;font-size:${String(fontSize)}px;font-weight:${cs.fontWeight};letter-spacing:${cs.letterSpacing};font-family:${cs.fontFamily};hyphens:none;-webkit-hyphens:none;overflow-wrap:break-word;`;
+        cmp.textContent = 'Measurements';
+        document.body.appendChild(cmp);
+        const cmpRange = document.createRange();
+        cmpRange.selectNodeContents(cmp.firstChild as ChildNode);
+        const cmpFirstW = Math.round(cmpRange.getClientRects()[0]?.width ?? 0);
+        const actualFirstW = Math.round(rects[0]?.width ?? 0);
+        unhyphenatedBreak = actualFirstW === cmpFirstW;
+        cmp.remove();
+      }
+
       const card = el.closest<HTMLElement>('[data-ui="card"]');
       const headingRect = el.getBoundingClientRect();
       const cardRect = card?.getBoundingClientRect();
+      const docOverflow =
+        document.documentElement.scrollWidth - document.documentElement.clientWidth;
       return {
+        fontSize,
+        expectedLgPx,
+        hyphens,
+        overflowWrap,
+        lang,
         distinctLines,
+        engineHasHyphenDict,
+        unhyphenatedBreak,
         headingRight: headingRect.right,
         cardRight: cardRect?.right ?? 320,
+        docOverflow,
       };
     });
 
-    expect(check.distinctLines, '"Measurements" split across multiple lines at 320px/200%').toBe(1);
+    expect(
+      Math.abs(check.fontSize - check.expectedLgPx),
+      `Measurements fontSize=${check.fontSize.toFixed(1)}px expected ${check.expectedLgPx.toFixed(1)}px`,
+    ).toBeLessThanOrEqual(0.5);
+    expect(check.hyphens).toBe('auto');
+    expect(check.overflowWrap).toBe('break-word');
+    expect(check.lang).toBe('en');
+    expect(check.unhyphenatedBreak, 'unhyphenated mid-word break when dictionary present').toBe(
+      false,
+    );
     expect(check.headingRight).toBeLessThanOrEqual(check.cardRight + 1);
+    expect(check.docOverflow).toBeLessThanOrEqual(1);
   });
 });

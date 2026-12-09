@@ -173,5 +173,36 @@ test.describe('Add food', () => {
       return new Set(rects.map((r) => Math.round(r.top))).size;
     });
     expect(lines, '"Quick Add" should stay on one line at 1440x900').toBe(1);
+
+    // Quick Add and Multi-Add share equal widths on one row (n1).
+    const quickWidths = await page
+      .getByRole('radiogroup', { name: 'Quick add mode' })
+      .evaluate((group) =>
+        Array.from(group.querySelectorAll<HTMLElement>('[data-ui="segmented-item"]')).map((el) =>
+          Math.round(el.getBoundingClientRect().width),
+        ),
+      );
+    expect(quickWidths).toHaveLength(2);
+    expect(Math.abs((quickWidths[0] ?? 0) - (quickWidths[1] ?? 0))).toBeLessThanOrEqual(1);
+
+    // Mine filter at 1440x900 must never wrap into an uneven 3+1 layout (m2): either 1 row or a full stack of 4.
+    await page.goto(`/food/${today}/add?tab=mine`);
+    const mineGroup = page.getByRole('radiogroup', { name: 'Show' });
+    await expect(mineGroup).toBeVisible({ timeout: 15_000 });
+    const rowCounts = await mineGroup.evaluate((group) => {
+      const items = Array.from(group.querySelectorAll<HTMLElement>('[data-ui="segmented-item"]'));
+      const byTop = new Map<number, number>();
+      for (const item of items) {
+        const top = Math.round(item.getBoundingClientRect().top / 4) * 4;
+        byTop.set(top, (byTop.get(top) ?? 0) + 1);
+      }
+      return Array.from(byTop.values());
+    });
+    const isSingleRow = rowCounts.length === 1 && rowCounts[0] === 4;
+    const isFullStack = rowCounts.length === 4 && rowCounts.every((c) => c === 1);
+    expect(
+      isSingleRow || isFullStack,
+      `Mine filter wrapped unevenly at 1440x900: rowCounts=${JSON.stringify(rowCounts)}`,
+    ).toBe(true);
   });
 });
