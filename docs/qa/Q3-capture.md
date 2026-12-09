@@ -61,8 +61,10 @@ are captured as the visible screen only.
 
 ## Data, clock and determinism
 
-- **Clock:** Sunday 6 December 2026, 18:30 UTC, time zone UTC, locale en-US (Q1's clock pinning through
-  `e2e/support`). Dates in the images follow from it.
+- **Clock:** Sunday 6 December 2026, 18:30 UTC, time zone UTC, locale en-US (Q1's `installClock` plus
+  `page.clock.setFixedTime`, so `Date.now()` and `new Date()` stay frozen across runs and projects without drifting
+  live timers while `requestAnimationFrame`, `setTimeout` and `page.clock.runFor` keep working). Dates in the images
+  follow from it.
 - **Profiles** (`e2e/visual/support/profile.ts`, built with Q1's seeding helpers, fixture-catalog foods, no lorem):
   - `empty`: a first run, nothing stored (`/welcome` and the empty states).
   - `seeded`: 12 weeks of an Upper/Lower 4-day program (sessions and PRs), daily diaries, a recipe, a saved meal,
@@ -71,8 +73,9 @@ are captured as the visible screen only.
   - `active`: `seeded` plus an Upper A workout in progress (bench press done, the row next).
 - **Theme:** `emulateMedia({ colorScheme })` and the stored `castiron.theme` preference together (K55).
 - **Drawn before the shot:** the route's heading, no skeletons or `aria-busy` loading markers, no muscle-map
-  placeholder, every chart drawn, lazy images decoded, fonts ready, the page height unchanged over two frames on
-  three checks in a row, and finite animations finished. `reducedMotion: 'reduce'`, caret hidden, no sleeps.
+  placeholder, every chart drawn, lazy images decoded, fonts ready, the page height and `main aside` height unchanged
+  over two frames on three checks in a row, and finite animations finished. `reducedMotion: 'reduce'`, caret hidden, no
+  sleeps.
 - **Service worker** blocked, so the network stubs (held chunks, failures, Open Food Facts) apply to every request.
 - **Console guard:** every capture uses the `e2e/support/test.ts` fixture. Only captures that stub a failure allow
   their own expected messages, in their own describe block (failed chunk, `openfoodfacts.org`, offline asset loads).
@@ -94,10 +97,10 @@ scripts/heavy.sh timeout 3600 npx playwright test -c e2e/visual/playwright.visua
 Q3_README=1 npx playwright test -c e2e/visual/playwright.visual.config.ts --grep @readme
 ```
 
-Tags: `@shell`, `@food`, `@train`, `@body` (the audit areas), `@flows` (taps and time), `@readme` (skipped unless
-`Q3_README=1`). The global teardown rebuilds every manifest and contact sheet from what is on disk, so a one-area run
-refreshes its sheet and keeps the others. Delete `.shots/Q3` first for a clean set. The root `playwright.config.ts`
-never matches `*.visual.ts`, so CI does not run the capture.
+Tags: `@shell`, `@food`, `@train`, `@body` (the audit areas), `@flows` (taps and time), `@harness` (desktop Chromium
+`shoot()` invariant self-check), `@readme` (skipped unless `Q3_README=1`). The global teardown rebuilds every manifest
+and contact sheet from what is on disk, so a one-area run refreshes its sheet and keeps the others. Delete `.shots/Q3`
+first for a clean set. The root `playwright.config.ts` never matches `*.visual.ts`, so CI does not run the capture.
 
 ## Files
 
@@ -109,6 +112,7 @@ never matches `*.visual.ts`, so CI does not run the capture.
 | `train-states.visual.ts` | the logger (active, number pad, rest timer, Add exercise, exercise options, Discard, finish summary, share card), plate calculator, 12-exercise workout, the workout bar over Train screens, readiness prompt held and open, muscle map held and failed, small and 200% text |
 | `body-states.visual.ts` | Numbers-light over nine screens, onboarding steps whose chunk fails, small and 200% text |
 | `flows.visual.ts` | the design README §3 flows and logging a food from search, with taps and time |
+| `harness.visual.ts` | `@harness` self-check verifying desktop Chromium `shoot()` fires no `matchMedia` change or width-changing `resize` events and keeps Today's right rail mounted |
 | `readme.visual.ts` | the README set |
 | `support/*.ts` | profiles, the capture helpers (`settle`, `shoot`, held and failed requests), the route table, the small-size loop, the teardown |
 
@@ -130,11 +134,35 @@ by holding the diary's chunk, releasing it and shooting the first frame that sho
 its chunk loads) is caught by holding the prompt's chunk after tapping Start; the image shows the screen unchanged,
 which is the finding.
 
+### States not captured in Q3-0 (and audit extra captures)
+
+Secondary states from `docs/design/screens/*.md` omitted from Q3-0's base set (add via `e2e/visual/q3-<n>-extra.visual.ts`
+when an audit or fix task needs them):
+
+- **Body & Check-in (`screens/body.md`):** `MetricSheet` (Log weigh-in / measurement sheet), WB-5 low-intake gentle
+  check-in card (standard and number-free variants), and check-in warm-up (`TG-2`) / already-checked-in states.
+- **Food (`screens/food.md`):** Completeness pill dialog, Copy-day dialog, and the Quick Add sheet opened from Today.
+- **Train (`screens/train.md`):** PG-8 multi-gym states (2+ gyms switcher, Adapt-for-gym start sheet, equipment
+  mismatch notice — `seeded` seeds one gym) and PG-5 deload prompt banner.
+- **Cross-cutting:** read-only (`v > known`) banner and Data invalid-import error state.
+
+Extra capture files added on audit branches cover additional states beyond Q3-0's base set:
+
+- `e2e/visual/q3-1-extra.visual.ts` (`Kav1n/q3-1-audit`, `c21c65c`): N12 Today check-in notice chunk held past the 6 s
+  safety timer then failed (`held`, `released`, `error`), scrolled sticky page headers at 200% text on `/today` and
+  `/more`, and the K57 M2 n-3 `ActiveWorkoutBar` chunk-failure error card at 320 px and 390 px.
+- `e2e/visual/q3-2-extra.visual.ts` (`Kav1n/q3-2-audit`, `b6e168d`): Food diary chronological `Timeline` mode (`NU-1`),
+  `Micronutrients` drawer (`NU-7`), multi-select `BulkBar` (`NU-8`), search `ServingPicker` (`FD-2`), and `Ask your AI`
+  steps with the privacy notice dismissed plus its matched/unmatched/skipped review list (`FD-11`).
+
 ## Caveats for the auditors
 
-- **Fixed chrome in full-page images.** On desktop the sidebar is `position: fixed`, so in a full-page image it stays
-  at the top 900 px. On the iPhone the tab bar and the floating workout bar are drawn where they sit in the first
-  screen. Judge chrome on the `.first.png` (or the screen-only images), and content on the full page.
+- **Fixed chrome in full-page images.** `shoot()` captures `.first.png` first (at the project's viewport size) before
+  the full-page image. On desktop Chromium, full-page shots resize viewport height to the document height (keeping
+  width 1440 so Blink does not fire `matchMedia` change events and remount responsive rails), so the sticky `h-dvh`
+  sidebar extends to the full-page height and floating bottom chrome sits at the bottom of the full page. On iPhone
+  WebKit (`fullPage: true`), the tab bar and floating workout bar sit where they appear in the first screen. Judge
+  viewport chrome on `.first.png` (or `screenOnly` images), and long content on the full page.
 - **The iPhone project bypasses the CSP** (`bypassCSP: true`): WebKit's screenshot injects a style that the app's
   CSP would refuse, which would trip the console guard. The 200% text captures need it anyway.
 - **200% text** is the root font size set to 200% (32 px), the way a browser's text zoom works; it is not iOS Dynamic
@@ -166,8 +194,10 @@ are counted in the area of their route.
 
 One row per slug; each state lists its widths and themes. Legend: `390` and `320` = iPhone (WebKit, 2x), `1440` =
 desktop (Chromium, 1x), `1080` = the share card image; `L` = light, `D` = dark; `²` = 200% text. `empty` is the
-first run (no data) and `loaded` the seeded 12-week profile; slugs that share a route (for example the `account-*`
-rows) are sections or dialogs of that route.
+first run (no data) and `loaded` the seeded 12-week profile; slugs that share a route are sections or dialogs of that
+route. The six signed-out `/account/$flow` slugs (`account-delete`, `account-kit`, `account-passphrase`,
+`account-reset`, `account-sessions`, `account-signout`) all redirect to `/account` in the signed-out profiles,
+confirming the redirect guard (`Q3-1-12` tracks a signed-in capture).
 
 ### shell
 
@@ -269,7 +299,7 @@ rows) are sections or dialogs of that route.
 | `onboarding-program` | `/onboarding/program` | **empty** 1440D 1440L 390D 390L · **error-chunk** 1440D 390D · **loaded** 1440D 1440L 390D 390L · **small** 320D · **text200** 320D² 390D² |
 | `onboarding-summary` | `/onboarding/summary` | **empty** 1440D 1440L 390D 390L · **loaded** 1440D 1440L 390D 390L |
 | `onboarding-units` | `/onboarding/units` | **empty** 1440D 1440L 390D 390L · **loaded** 1440D 1440L 390D 390L |
-| `root` | `/welcome` | **empty** 1440D 1440L 390D 390L · **loaded** 1440D 1440L 390D 390L |
+| `root` | `/welcome, /today` | **empty** 1440D 1440L 390D 390L · **loaded** 1440D 1440L 390D 390L |
 | `targets` | `/targets` | **empty** 1440D 1440L 390D 390L · **loaded** 1440D 1440L 390D 390L · **numbers-light** 1440D 390D · **small** 320D · **text200** 320D² 390D² |
 | `welcome` | `/welcome` | **empty** 1440D 1440L 390D 390L · **loaded** 1440D 1440L 390D 390L · **small** 320D · **text200** 320D² 390D² |
 

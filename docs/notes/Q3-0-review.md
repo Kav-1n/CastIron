@@ -158,3 +158,64 @@ However, visual inspection of the generated PNGs uncovered **1 major harness def
 | `/home/kav1nraavii/orca/shared/heavy.sh timeout 3600 npx playwright test -c e2e/visual/playwright.visual.config.ts --grep @body` | `60 passed, 6 skipped, 0 failed (3.2m)` — `.shots/Q3/manifest.json`: `136` captures, `200` PNG files |
 | `timeout 120 npx playwright test -c e2e/visual/playwright.visual.config.ts --project=desktop-chromium -g "numbers-light" --trace on` | `1 passed (34.2s)`; trace confirmed `Loading progress` remount at `12562.765 ms` during `fullPage: true` screenshot (`12129.182..12565.771 ms`) |
 | Minimal Chromium `matchMedia` reproducer (`fullPage: false` vs `fullPage: true` vs `setViewportSize`) | `fullPage: false`: `[]`; `fullPage: true`: fired `change` on `(min-width: 64rem)` and `(min-width: 75rem)`; `setViewportSize({ width: 1440, height: 1200 })` + `fullPage: false`: `[]` |
+
+---
+
+## Q3-0F fix
+
+Every finding from the review above (1 major, 2 minor, 3 nit) is fixed on `Kav1n/q3-capture-review` on top of `f78ee3e`.
+
+### Finding-by-finding changes and proof
+
+1. **Major 1 (`shoot()` Chromium `matchMedia` remount):**
+   - **Change:** `e2e/visual/support/capture.ts:243-267` now captures `.first.png` (`fullPage: false`) **before** any full-page capture when `scrolls` is true. On Chromium, full-page capture temporarily grows viewport height via `page.setViewportSize({ width: viewport.width, height: captureHeight })` + `fullPage: false` and restores `viewport` in `finally` (avoiding Blink `captureBeyondViewport`). `iphone-webkit` stays on `fullPage: true` (confirmed 0 `matchMedia` change events in WebKit). Added `Correction (Q3-0F)` bullet under `docs/notes/Q3-0.md:121-122` (original text preserved). Updated the full-page fixed-chrome caveat in `docs/qa/Q3-capture.md:158-165`.
+   - **Fixed bottom chrome check:**
+     - `iphone-webkit` (`today__workout-bar-dark__390.png`, `.first.png`, `today__workout-bar-bottom-dark__390.png`): tab bar and floating workout bar land in the exact same positions as before, with `Weight trend` and `Progress` loaded.
+     - `desktop-chromium`: `.first.png` (`today__workout-bar-dark__1440.first.png`) and `screenOnly` (`today__workout-bar-bottom-dark__1440.png`) place the floating workout bar at the exact 900 px viewport bottom-right (identical to before, with `Progress` now loaded behind it). On the full-page `.png` (`today__workout-bar-dark__1440.png`), growing viewport height extends the sticky `h-dvh` sidebar cleanly to the bottom of the full page and moves the floating workout bar to the bottom-right of the full page (below `Progress` rather than floating across its middle).
+   - **Break-and-revert tally (`e2e/visual/harness.visual.ts:1-109`):**
+     - **Old `shoot()` (`fullPage: true`):** **FAILED** (`5926 ms`) — `matchMediaChanges=3` (`(min-width: 42rem)`, `(min-width: 64rem)`, `(min-width: 75rem)`), `resizeEvents=1 (widthChanging=0)`.
+     - **New `shoot()` (`.first.png` first, Chromium `setViewportSize` + `fullPage: false`):** **PASSED** (`6673 ms`) — `matchMediaChanges=0`, `resizeEvents=2 (widthChanging=0)` (height-only grow `900 -> fullHeight` and restore `fullHeight -> 900`), `asideConnected=true`, `loadingMounts=0`, `clockDriftMs=0`.
+
+2. **Minor 2 (`heightStable()` desktop right-rail blind spot):**
+   - **Change:** `e2e/visual/support/capture.ts:165-183` now checks both `document.documentElement.scrollHeight` and `Math.round(document.querySelector('main aside')?.getBoundingClientRect().height ?? 0)` across two animation frames. Documented in `docs/qa/Q3-capture.md:75-78`.
+   - **Proof:** Exercised across every `@shell` (55 passed) and `@body` (27 passed) desktop capture with 0 timeouts or unsettled right-rail frames.
+
+3. **Minor 3 (omitted screen-spec states & audit extra captures):**
+   - **Change:** Added "States not captured in Q3-0 (and audit extra captures)" in `docs/qa/Q3-capture.md:136-156`, listing the omitted secondary states (`MetricSheet`, WB-5 low-intake card, TG-2 warm-up / already-checked-in, Food Completeness / Copy-day / Today Quick Add sheet, PG-8 multi-gym states, PG-5 deload banner, read-only `v > known` banner, Data invalid-import error) and naming every state added by `e2e/visual/q3-1-extra.visual.ts` (`Kav1n/q3-1-audit`, `c21c65c`) and `e2e/visual/q3-2-extra.visual.ts` (`Kav1n/q3-2-audit`, `b6e168d`), inspected via `git show` without merging. Also added `harness.visual.ts` / `@harness` to `docs/qa/Q3-capture.md:99-102,114-116`.
+
+4. **Nit 4 (`installClock` ticking timer drift):**
+   - **Change:** `e2e/visual/support/capture.ts:65-70` calls `await page.clock.setFixedTime(new Date(CLOCK_ISO))` immediately after `installClock(page, CLOCK_ISO)`, freezing `Date.now()` / `new Date()` while keeping `requestAnimationFrame`, `setTimeout`, `performance.now()`, and `page.clock.runFor` working. Documented in `docs/qa/Q3-capture.md:64-67`.
+   - **Proof:** `harness.visual.ts` verified `clockDriftMs=0`; visual inspection confirmed the active workout timer renders identically as `24:00` on both `desktop-chromium` (`today__workout-bar-dark__1440.png`, `.first.png`, `today__workout-bar-bottom-dark__1440.png`) and `iphone-webkit` (`today__workout-bar-dark__390.png`, `.first.png`, `today__workout-bar-bottom-dark__390.png`).
+
+5. **Nit 5 (`root` route column):**
+   - **Change:** `docs/qa/Q3-capture.md:302` updated `root` route from `/welcome` to `/welcome, /today`.
+
+6. **Nit 6 (six signed-out `/account/$flow` slugs):**
+   - **Change:** `docs/qa/Q3-capture.md:196-200` added a clear note explaining that `account-delete`, `account-kit`, `account-passphrase`, `account-reset`, `account-sessions`, and `account-signout` all redirect to `/account` in the signed-out profiles to confirm the redirect guard, and that `Q3-1-12` tracks a signed-in capture.
+
+### Re-capture runs and visual verification
+
+| Run | Command | Counts | PNG files | Load average (`before` → `after`) |
+|---|---|---|---|---|
+| 1 (`@shell`, desktop) | `heavy.sh timeout 3600 npx playwright test -c e2e/visual/playwright.visual.config.ts --grep @shell --project=desktop-chromium --workers=1 --trace=off` | `55 passed, 9 skipped, 0 failed (10.9m)` | `162` | `22.08 26.18 28.62` → `53.48 51.73 44.31` |
+| 2 (`@body`, desktop) | `heavy.sh timeout 3600 npx playwright test -c e2e/visual/playwright.visual.config.ts --grep @body --project=desktop-chromium --workers=1 --trace=off` | `27 passed, 6 skipped, 0 failed (5.3m)` | `80` added (`242` total) | `54.30 51.99 44.52` → `44.22 47.19 45.41` |
+| 3 (workout-bar, iPhone) | `nice -n 10 timeout 300 npx playwright test -c e2e/visual/playwright.visual.config.ts e2e/visual/shell-states.visual.ts --grep "today with the workout bar" --project=iphone-webkit --workers=1 --trace=off` | `1 passed, 0 skipped, 0 failed (1.5m)` | `6` added (`248` total) | `45.87 47.14 45.47` → `55.31 50.43 46.83` |
+| Harness check (new) | `nice -n 10 timeout 180 npx playwright test -c e2e/visual/playwright.visual.config.ts e2e/visual/harness.visual.ts --project=desktop-chromium --workers=1 --reporter=json` | `1 passed, 0 skipped, 0 failed (6.7s)` | `0` (temp cleaned in `finally`) | `23.07 27.63 29.27` |
+| Harness check (old, break-and-revert) | Same command with old `shoot()` | `0 passed, 0 skipped, 1 failed (5.9s)` | `0` (temp cleaned in `finally`) | `28.11 28.87 29.71` |
+
+**Desktop Today visual check (all confirmed loaded in both `.png` and `.first.png`):**
+- `shell/today__loaded-light__1440.png` and `.first.png` — `Weight trend` and `Progress` fully rendered.
+- `shell/today__loaded-dark__1440.png` and `.first.png` — `Weight trend` and `Progress` fully rendered.
+- `shell/today__workout-bar-dark__1440.png` and `.first.png` — `Weight trend` and `Progress` fully rendered; workout timer pinned at `24:00`.
+- `shell/today__workout-bar-bottom-dark__1440.png` — `Weight trend` and `Progress` fully rendered; workout bar at bottom-right (`24:00`).
+- `shell/today__numbers-light-dark__1440.png` and `.first.png` — `Weight trend` hidden (Numbers-light), `Progress` fully rendered.
+- `body/root__loaded-light__1440.png` and `.first.png` — `Weight trend` and `Progress` fully rendered.
+- `body/root__loaded-dark__1440.png` and `.first.png` — `Weight trend` and `Progress` fully rendered.
+
+### Static checks (after all edits)
+
+- `npm run e2e -- --list` → `Total: 1383 tests in 82 files` (unchanged)
+- `npx prettier --check e2e/visual/support/capture.ts e2e/visual/harness.visual.ts docs/qa/Q3-capture.md docs/notes/Q3-0.md docs/notes/Q3-0-review.md` → `All matched files use Prettier code style!`
+- `LINT_BASE=f78ee3e npm run lint:changed` → `linting 2 changed file(s) (since f78ee3e)`, 0 errors, 0 warnings
+- `npm run typecheck` → passed, 0 errors
+- `test-results/` deleted; `.shots/Q3/` kept (gitignored, 248 PNGs).
