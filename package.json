@@ -32,6 +32,7 @@
     "data:check-dist": "node tools/data/src/check-dist.ts",
     "build": "npm run data:ensure && npm run build -w @castiron/web",
     "check:bundle": "node scripts/check-bundle.ts",
+    "check:case": "node scripts/check-case-clash.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:scripts": "node --test scripts/*.test.ts",
@@ -42,7 +43,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "audit": "npm audit --audit-level=high",
-    "ci": "npm run format:check && npm run lint && npm run typecheck && npm run test:coverage && npm run test:scripts && npm run build && npm run check:bundle && npm run e2e && npm run audit"
+    "ci": "npm run format:check && npm run check:case && npm run lint && npm run typecheck && npm run test:coverage && npm run test:scripts && npm run build && npm run check:bundle && npm run e2e && npm run audit"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
