@@ -45,6 +45,8 @@ describe('Today card chunk failure (Q3F-1 m-2)', () => {
 
   it('shows Retry after one grace period, not two, and Retry loads the card', async () => {
     chunk.failures = 1;
+    // Offline while the chunk fails, so quietChunk does not import it once more after the grace period (R1).
+    const offline = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     // React reports the caught chunk error; the boundary handles it.
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     // Only the timers the grace period uses are fake; module loading and React's scheduler stay real.
@@ -63,6 +65,8 @@ describe('Today card chunk failure (Q3F-1 m-2)', () => {
     const retry = screen.getByRole('button', RETRY);
     expect(screen.getByTestId('progress-today-error')).toBeTruthy();
 
+    // Back online, the user's Retry loads the card.
+    offline.mockRestore();
     vi.useRealTimers();
     fireEvent.click(retry);
     expect(await screen.findByTestId('today-progress')).toBeTruthy();

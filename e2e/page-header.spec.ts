@@ -368,9 +368,11 @@ interface PinCase {
 /**
  * Q3-1-1: a pinned header never covers more than a quarter of the viewport. At 100% text the phone and desktop
  * headers stay pinned; at 200% text on a phone they are taller than the cap, so they scroll away with the page
- * instead of covering half the screen. The phone pin/unpin pair uses /progress: its title and section links make
- * the tallest phone header at 200% text (338 px of 844), and neither Q3F-2 nor Q3F-1k changes it. The food diary is
- * checked on desktop only, because Q3F-2 makes its phone header scroll with the page on purpose.
+ * instead of covering half the screen. The unpin cases use headers this branch owns and that no batch-15 peer
+ * changes, each measured above the cap at 200% text: /today at 390x844 (31.6%) and 320x568 (46.9%), and the
+ * Settings index (m-3) in phone landscape 667x375 (101.8 px, 27.1%). /progress is not used at 200%: Q3F-3c puts its
+ * section links on one scrolling row, and that header (169.8 px, 20.1% at 390x844) rightly stays pinned. The food
+ * diary is checked on desktop only, because Q3F-2 makes its phone header scroll with the page on purpose.
  */
 const PIN_CASES: readonly PinCase[] = [
   { path: '/today', width: 390, height: 844, zoom: '100%', pinned: true },
@@ -379,8 +381,8 @@ const PIN_CASES: readonly PinCase[] = [
   { path: '/today', width: 1440, height: 900, zoom: '100%', pinned: true },
   { path: '/food', width: 1440, height: 900, zoom: '100%', pinned: true },
   { path: '/today', width: 390, height: 844, zoom: '200%', pinned: false },
-  { path: '/progress', width: 390, height: 844, zoom: '200%', pinned: false },
   { path: '/today', width: 320, height: 568, zoom: '200%', pinned: false },
+  { path: '/settings', width: 667, height: 375, zoom: '200%', pinned: false },
 ];
 
 async function settleFrames(page: import('@playwright/test').Page): Promise<void> {
