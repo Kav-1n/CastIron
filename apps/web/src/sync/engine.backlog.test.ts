@@ -1,0 +1,275 @@
+/**
+ * The push backlog and the offline signal (Q3-1s-1, Q3-1s-5). A run pushes at most `MAX_PUSH_ROUNDS` × 200 rows;
+ * with more queued it must stay `syncing` with the pending count and continue after `CONTINUE_DELAY_MS`, not report
+ * "up to date" and wait 5 minutes. The `offline` window event publishes Offline at once.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetLog } from '../lib/log.ts';
+import { putMany } from '../db/write.ts';
+import { resetDatabase, water } from '../db/test/helpers.ts';
+import {
+  BACKOFF_BASE_MS,
+  CONTINUE_DELAY_MS,
+  DEBOUNCE_MS,
+  MAX_PUSH_ROUNDS,
+  stopEngine,
+} from './engine.ts';
+import { getSyncStatus, resetSyncStatusForTests } from './status.ts';
+import {
+  disposeDevices,
+  engineFor,
+  makeDevice,
+  signUpDirect,
+  type Device,
+} from './test/harness.ts';
+import {
+  createReferenceServer,
+  errorResponse,
+  type ReferenceServer,
+} from './test/referenceServer.ts';
+
+const PULL = '/api/sync/pull';
+const PUSH = '/api/sync/push';
+const ROWS = 1200;
+
+let server: ReferenceServer;
+let device: Device;
+
+function requests(path: string): number {
+  return server.log.filter((e) => e.path === path).length;
+}
+
+/** Lets fake-indexeddb (setImmediate, not faked) and promise chains settle. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
+function setOnLine(value: boolean): void {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => value });
+}
+
+/** Polls on real `setImmediate` turns (fake timers don't move) until `check` holds. */
+async function until(check: () => boolean | Promise<boolean>): Promise<void> {
+  const deadline = performance.now() + 30_000;
+  while (performance.now() < deadline) {
+    if (await check()) return;
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  throw new Error(
+    `condition not reached: ${requests(PUSH)} pushes, ${getSyncStatus().pending} pending`,
+  );
+}
+
+/**
+ * Starts the engine and waits for its first run to stop at the round cap. `requestSync()` right after `start()` would
+ * queue a second full run behind the first and hide the pause.
+ */
+async function startAndHitCap(engine: ReturnType<typeof engineFor>): Promise<void> {
+  engine.start();
+  await until(
+    () =>
+      requests(PUSH) === MAX_PUSH_ROUNDS &&
+      getSyncStatus().pending === ROWS - MAX_PUSH_ROUNDS * 200,
+  );
+  await settle();
+}
+
+async function queue(count: number): Promise<void> {
+  const ops = Array.from({ length: count }, () => ({
+    op: 'put' as const,
+    table: 'waterLogs' as const,
+    record: water(),
+  }));
+  await putMany(ops, device.db);
+}
+
+beforeEach(async () => {
+  await resetDatabase();
+  resetSyncStatusForTests();
+  resetLog();
+  setOnLine(true);
+  server = createReferenceServer();
+  device = await makeDevice(server, 'backlog');
+  await signUpDirect(device, 'lifter');
+});
+
+afterEach(async () => {
+  await stopEngine();
+  if (device.engine) await device.engine.stop();
+  vi.useRealTimers();
+  setOnLine(true);
+  await disposeDevices([device]);
+});
+
+describe('a backlog over the round cap (Q3-1s-1)', () => {
+  it(`stays syncing with ${ROWS} queued rows and continues after the pause until the outbox is empty`, async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    await queue(ROWS);
+    expect(await device.db.outbox.count()).toBe(ROWS);
+    const engine = engineFor(device);
+    await startAndHitCap(engine);
+
+    // The first run pushed the cap and must not claim the rest is backed up.
+    expect(requests(PUSH)).toBe(MAX_PUSH_ROUNDS);
+    expect(await device.db.outbox.count()).toBe(ROWS - MAX_PUSH_ROUNDS * 200);
+    expect(getSyncStatus().state).toBe('syncing');
+    expect(getSyncStatus().pending).toBe(ROWS - MAX_PUSH_ROUNDS * 200);
+    const pulls = requests(PULL);
+
+    // Nothing more inside the pause: at most 5 requests per 5 s keeps a backlog under the server's 120 a minute.
+    await vi.advanceTimersByTimeAsync(CONTINUE_DELAY_MS - 1);
+    await settle();
+    expect(requests(PUSH)).toBe(MAX_PUSH_ROUNDS);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await until(() => getSyncStatus().state === 'upToDate');
+    expect(await device.db.outbox.count()).toBe(0);
+    expect(getSyncStatus().pending).toBe(0);
+    expect(requests(PUSH)).toBe(MAX_PUSH_ROUNDS + 1);
+    // A continuation only pushes.
+    expect(requests(PULL)).toBe(pulls);
+    await engine.stop();
+  }, 60_000);
+
+  it('lets a local write during the pause ride on the continuation instead of an extra run', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    await queue(ROWS);
+    const engine = engineFor(device);
+    await startAndHitCap(engine);
+    const pulls = requests(PULL);
+
+    await queue(1);
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS + 1);
+    await settle();
+    expect(requests(PUSH)).toBe(MAX_PUSH_ROUNDS);
+    expect(requests(PULL)).toBe(pulls);
+
+    await vi.advanceTimersByTimeAsync(CONTINUE_DELAY_MS);
+    await until(() => getSyncStatus().state === 'upToDate');
+    expect(await device.db.outbox.count()).toBe(0);
+    // 201 rows left: one full batch of 200 and one of 1, both in the continuation.
+    expect(requests(PUSH)).toBe(MAX_PUSH_ROUNDS + 2);
+    await engine.stop();
+  }, 60_000);
+
+  it('reports up to date after exactly the cap when the last round empties the outbox', async () => {
+    await queue(MAX_PUSH_ROUNDS * 200);
+    const engine = engineFor(device);
+    engine.start();
+    await engine.requestSync();
+    expect(await device.db.outbox.count()).toBe(0);
+    expect(getSyncStatus().state).toBe('upToDate');
+    expect(requests(PUSH)).toBe(MAX_PUSH_ROUNDS);
+    await engine.stop();
+  }, 60_000);
+
+  it('honours a 429 with Retry-After during a continuation', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    let clock = 1_000_000;
+    await queue(ROWS);
+    const engine = engineFor(device, { now: () => clock });
+    await startAndHitCap(engine);
+    expect(getSyncStatus().state).toBe('syncing');
+
+    let limited = true;
+    server.intercept((request) => {
+      if (request.path !== PUSH || !limited) return null;
+      limited = false;
+      return errorResponse('rate_limited', {}, { 'Retry-After': '30' });
+    });
+    clock += CONTINUE_DELAY_MS;
+    await vi.advanceTimersByTimeAsync(CONTINUE_DELAY_MS);
+    await until(() => getSyncStatus().state === 'retrying');
+    const pushes = requests(PUSH);
+    expect(await device.db.outbox.count()).toBe(ROWS - MAX_PUSH_ROUNDS * 200);
+
+    // Inside the 30 s wait nothing is sent, not even by a continuation timer.
+    clock += 29_000;
+    await vi.advanceTimersByTimeAsync(29_000);
+    await settle();
+    expect(requests(PUSH)).toBe(pushes);
+
+    clock += 1_000;
+    await vi.advanceTimersByTimeAsync(1_000);
+    await until(() => getSyncStatus().state === 'upToDate');
+    expect(await device.db.outbox.count()).toBe(0);
+    await engine.stop();
+  }, 60_000);
+
+  it('backs off instead of looping when no round is accepted', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    await queue(20);
+    const engine = engineFor(device);
+    engine.start();
+    await engine.requestSync();
+    expect(getSyncStatus().state).toBe('upToDate');
+
+    // Every batch is refused as rebuilt (`batch_id_reused`, 422): no round is ever accepted.
+    await queue(5);
+    const removeFault = server.intercept((request) =>
+      request.path === PUSH ? errorResponse('batch_id_reused') : null,
+    );
+    await engine.requestSync();
+    expect(getSyncStatus().state).toBe('retrying');
+    const pushes = requests(PUSH);
+    // No continuation: the next attempt waits for the backoff, not the 5 s pause.
+    await vi.advanceTimersByTimeAsync(BACKOFF_BASE_MS * 0.8 - 1);
+    await settle();
+    expect(requests(PUSH)).toBe(pushes);
+    removeFault();
+    await vi.advanceTimersByTimeAsync(BACKOFF_BASE_MS);
+    await until(() => getSyncStatus().state === 'upToDate');
+    await engine.stop();
+  }, 60_000);
+});
+
+describe('the offline signal (Q3-1s-5)', () => {
+  it('publishes Offline at once on the offline event and syncs on online', async () => {
+    const engine = engineFor(device);
+    engine.start();
+    await engine.requestSync();
+    expect(getSyncStatus().state).toBe('upToDate');
+    const pulls = requests(PULL);
+
+    setOnLine(false);
+    window.dispatchEvent(new Event('offline'));
+    await settle();
+    expect(getSyncStatus().state).toBe('offline');
+    expect(requests(PULL)).toBe(pulls);
+
+    setOnLine(true);
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => {
+      expect(getSyncStatus().state).toBe('upToDate');
+    });
+    expect(requests(PULL)).toBe(pulls + 1);
+    await engine.stop();
+  });
+
+  it('starts offline without a request and runs the first sync when the network returns', async () => {
+    setOnLine(false);
+    const engine = engineFor(device);
+    engine.start();
+    await settle();
+    expect(getSyncStatus().state).toBe('offline');
+    expect(requests(PULL)).toBe(0);
+
+    setOnLine(true);
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => {
+      expect(getSyncStatus().state).toBe('upToDate');
+    });
+    expect(requests(PULL)).toBe(1);
+    await engine.stop();
+  });
+
+  it('ignores the offline event after the engine stops', async () => {
+    const engine = engineFor(device);
+    engine.start();
+    await engine.requestSync();
+    await engine.stop();
+    window.dispatchEvent(new Event('offline'));
+    await settle();
+    expect(getSyncStatus().state).toBe('upToDate');
+  });
+});
