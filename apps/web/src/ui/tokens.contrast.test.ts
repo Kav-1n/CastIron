@@ -139,11 +139,29 @@ function cvdDeltaE76(hexA: string, hexB: string, matrix: Matrix3): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
+function hexToHsl(hex: string): readonly [number, number, number] {
+  const [r, g, b] = hexToRgb(hex);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l * 100];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h: number;
+  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+  else if (max === g) h = ((b - r) / d + 2) * 60;
+  else h = ((r - g) / d + 4) * 60;
+  return [h, s * 100, l * 100];
+}
+
 interface ContrastPair {
   readonly fg: string;
   readonly bg: string;
   readonly min: number;
   readonly hcMin: number;
+  /** Optional Dark / Dark HC overrides (used for Kavin's 2026-12-09 03:45 UTC Dark heat-ramp decision). */
+  readonly darkMin?: number;
+  readonly darkHcMin?: number;
 }
 
 const CONTRAST_PAIRS: readonly ContrastPair[] = [
@@ -244,14 +262,20 @@ const CONTRAST_PAIRS: readonly ContrastPair[] = [
   { fg: '--muscle-secondary', bg: '--muscle-body', min: 2.0, hcMin: 3.0 },
   { fg: '--muscle-primary', bg: '--muscle-secondary', min: 1.5, hcMin: 1.5 },
 
-  // Muscle-map heat ramp
+  // Muscle-map heat ramp (Light/Light HC adjacent >= 1.5:1; Dark 1.38 / Dark HC 1.43 per Kavin's
+  // 2026-12-09 03:45 UTC decision to keep the Dark ramp running grey -> amber -> orange -> red)
   { fg: '--muscle-0', bg: '--surface-raised', min: 1.5, hcMin: 1.5 },
-  { fg: '--muscle-1', bg: '--muscle-0', min: 1.5, hcMin: 1.5 },
-  { fg: '--muscle-2', bg: '--muscle-1', min: 1.5, hcMin: 1.5 },
-  { fg: '--muscle-3', bg: '--muscle-2', min: 1.5, hcMin: 1.5 },
-  { fg: '--muscle-4', bg: '--muscle-3', min: 1.5, hcMin: 1.5 },
+  { fg: '--muscle-1', bg: '--muscle-0', min: 1.5, hcMin: 1.5, darkMin: 1.38, darkHcMin: 1.43 },
+  { fg: '--muscle-2', bg: '--muscle-1', min: 1.5, hcMin: 1.5, darkMin: 1.38, darkHcMin: 1.43 },
+  { fg: '--muscle-3', bg: '--muscle-2', min: 1.5, hcMin: 1.5, darkMin: 1.38, darkHcMin: 1.43 },
+  { fg: '--muscle-4', bg: '--muscle-3', min: 1.5, hcMin: 1.5, darkMin: 1.38, darkHcMin: 1.43 },
   { fg: '--muscle-4', bg: '--muscle-0', min: 3.0, hcMin: 3.0 },
   { fg: '--muscle-stroke', bg: '--surface-raised', min: 3.0, hcMin: 4.5 },
+
+  // Progress overview workout calendar
+  { fg: '--calendar-day-active', bg: '--surface-raised', min: 3.0, hcMin: 4.5 },
+  { fg: '--calendar-day-empty', bg: '--surface-raised', min: 1.5, hcMin: 1.5 },
+  { fg: '--calendar-day-active', bg: '--calendar-day-empty', min: 3.0, hcMin: 4.5 },
 ];
 
 const CVD_GROUPS = [
@@ -370,8 +394,8 @@ describe('ui/tokens.css contrast, parity, CVD, and sync with docs/design/tokens.
       for (const [themeName, palette, required] of [
         ['Light', palettes.Light, pair.min],
         ['Light HC', palettes['Light HC'], pair.hcMin],
-        ['Dark', palettes.Dark, pair.min],
-        ['Dark HC', palettes['Dark HC'], pair.hcMin],
+        ['Dark', palettes.Dark, pair.darkMin ?? pair.min],
+        ['Dark HC', palettes['Dark HC'], pair.darkHcMin ?? pair.hcMin],
       ] as const) {
         const fgHex = palette[pair.fg];
         const bgHex = palette[pair.bg];
@@ -391,7 +415,7 @@ describe('ui/tokens.css contrast, parity, CVD, and sync with docs/design/tokens.
     expect(failures).toEqual([]);
   });
 
-  it('keeps chart series 1–6, core macros, and muscle roles separated (Machado 2009 protan & deutan ΔE76 >= 10) in all four states', () => {
+  it('keeps charts, core macros, and muscle roles separated (Machado 2009 ΔE76 >= 10) in all four states', () => {
     const palettes = parseFourPalettes(css);
     const failures: string[] = [];
 
@@ -441,6 +465,43 @@ describe('ui/tokens.css contrast, parity, CVD, and sync with docs/design/tokens.
           `${themeName} ${String(steps[i])} vs --surface-raised should exceed ${String(steps[i - 1])}`,
         ).toBeGreaterThan(ratios[i - 1] as number);
       }
+    }
+  });
+
+  it('uses saturated red hues for the top two heat steps (--muscle-3 and --muscle-4) in all four states', () => {
+    const palettes = parseFourPalettes(css);
+
+    for (const [themeName, palette] of Object.entries(palettes)) {
+      for (const token of ['--muscle-3', '--muscle-4'] as const) {
+        const hex = palette[token];
+        expect(hex, `${themeName} ${token}`).toBeDefined();
+        const [hue, sat] = hexToHsl(hex as string);
+        const distFromRed = Math.min(hue, 360 - hue);
+        expect(
+          distFromRed,
+          `${themeName} ${token} (${String(hex)}) hue ${hue.toFixed(1)}° should be within 15° of red`,
+        ).toBeLessThanOrEqual(15);
+        expect(
+          sat,
+          `${themeName} ${token} (${String(hex)}) saturation ${sat.toFixed(1)}% should exceed 60%`,
+        ).toBeGreaterThan(60);
+      }
+    }
+  });
+
+  it('matches calendar tokens to --accent and --muscle-0, and aligns --muscle-0 with --muscle-body', () => {
+    const palettes = parseFourPalettes(css);
+
+    for (const [themeName, palette] of Object.entries(palettes)) {
+      expect(palette['--calendar-day-active'], `${themeName} --calendar-day-active`).toBe(
+        palette['--accent'],
+      );
+      expect(palette['--calendar-day-empty'], `${themeName} --calendar-day-empty`).toBe(
+        palette['--muscle-0'],
+      );
+      expect(palette['--muscle-0'], `${themeName} --muscle-0 vs --muscle-body`).toBe(
+        palette['--muscle-body'],
+      );
     }
   });
 });
