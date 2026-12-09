@@ -156,9 +156,9 @@ const VARIANT_CLASSES: Readonly<Record<ButtonVariant, string>> = {
 };
 
 const SIZE_CLASSES: Readonly<Record<ButtonSize, string>> = {
-  sm: 'min-h-[44px] min-w-[44px] px-3 text-[length:var(--text-sm)]',
-  md: 'min-h-[44px] min-w-[44px] px-4 text-[length:var(--text-base)]',
-  lg: 'min-h-[50px] min-w-[44px] px-5 text-[length:var(--text-base)]',
+  sm: 'min-h-[44px] min-w-[44px] px-3 py-2 text-[length:var(--text-sm)]',
+  md: 'min-h-[44px] min-w-[44px] px-4 py-2 text-[length:var(--text-base)]',
+  lg: 'min-h-[50px] min-w-[44px] px-5 py-2.5 text-[length:var(--text-base)]',
 };
 
 const BASE_BUTTON =

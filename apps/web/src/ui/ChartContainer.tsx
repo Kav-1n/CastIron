@@ -129,7 +129,9 @@ export function ChartContainer<R extends string = string>({
     };
   }, []);
 
-  const hasData = labels.length > 0 && series.some((s) => s.values.some((v) => v !== null));
+  const hasData =
+    labels.length > 0 &&
+    series.some((s) => s.values.some((v) => typeof v === 'number' && Number.isFinite(v)));
 
   const resolvedX = useMemo(
     () => (xValues && xValues.length === labels.length ? [...xValues] : labels.map((_, i) => i)),
@@ -290,18 +292,23 @@ export function ChartContainer<R extends string = string>({
               const style =
                 CHART_SERIES_STYLES[idx % CHART_SERIES_STYLES.length] ?? CHART_SERIES_STYLES[0];
               const dashAttr = style && style.dash.length > 0 ? style.dash.join(' ') : undefined;
+              const swatchColor = `var(${style?.colorToken ?? '--chart-1'})`;
               return (
                 <span key={s.id} className="inline-flex items-center gap-1.5">
                   <svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true">
-                    <line
-                      x1="1"
-                      y1="5"
-                      x2="21"
-                      y2="5"
-                      stroke={`var(${style?.colorToken ?? '--chart-1'})`}
-                      strokeWidth={style?.strokeWidth ?? 2}
-                      strokeDasharray={dashAttr}
-                    />
+                    {s.pointsOnly ? (
+                      <circle cx="11" cy="5" r="3.5" fill={swatchColor} />
+                    ) : (
+                      <line
+                        x1="1"
+                        y1="5"
+                        x2="21"
+                        y2="5"
+                        stroke={swatchColor}
+                        strokeWidth={style?.strokeWidth ?? 2}
+                        strokeDasharray={dashAttr}
+                      />
+                    )}
                   </svg>
                   <span>{s.label}</span>
                 </span>

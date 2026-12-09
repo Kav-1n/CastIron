@@ -694,4 +694,135 @@ describe('ui design-system components', () => {
     expect(skeleton?.className).toContain('rounded-[var(--radius-lg)]');
     expect(skeleton?.className).not.toContain('rounded-[var(--radius-md)]');
   });
+
+  it('gives SegmentedControl content-based flex basis with max-w-full and vertical padding (Q3-1-2, Q3-4-3, Q3-2-21)', () => {
+    render(
+      <SegmentedControl
+        aria-label="Experience"
+        options={[
+          { value: 'new', label: 'New to lifting' },
+          { value: 'mid', label: 'Intermediate' },
+          { value: 'exp', label: 'Experienced' },
+        ]}
+        value="new"
+        onChange={vi.fn()}
+      />,
+    );
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(3);
+    for (const radio of radios) {
+      const tokens = radio.className.split(/\s+/);
+      expect(tokens).toContain('flex-[1_0_auto]');
+      expect(tokens).toContain('max-w-full');
+      expect(tokens).not.toContain('flex-1');
+    }
+  });
+
+  it('gives Switch a shrinkable label column and high-contrast off thumb (Q3-1-2, Q3-1-11)', () => {
+    const { container } = render(
+      <div>
+        <Switch description="Turns off single-character shortcuts while keeping Cmd/Ctrl+Enter active.">
+          Keyboard shortcuts
+        </Switch>
+        <Switch isSelected>Enabled option</Switch>
+      </div>,
+    );
+    const tracks = container.querySelectorAll('[data-ui="switch"]');
+    expect(tracks).toHaveLength(2);
+
+    const offTrack = tracks[0] as HTMLElement;
+    const offThumb = offTrack.firstElementChild as HTMLElement;
+    expect(offThumb.className).toContain('bg-fg-muted');
+    expect(offThumb.className).not.toContain('bg-surface-raised');
+
+    const onTrack = tracks[1] as HTMLElement;
+    const onThumb = onTrack.firstElementChild as HTMLElement;
+    expect(onThumb.className).toContain('bg-fg-on-accent');
+
+    const labelColumn = offTrack.previousElementSibling as HTMLElement;
+    expect(labelColumn.className).toContain('min-w-0');
+    expect(labelColumn.className).toContain('flex-1');
+  });
+
+  it('lets ListRowContent take available width and uses break-words instead of overflow-wrap:anywhere (Q3-1-5, Q3-4-11)', () => {
+    const { container } = render(
+      <Card title="Measurements">
+        <ListRowContent
+          title="Body & Weight"
+          subtitle="Scale weight and measurements"
+          showChevron
+        />
+      </Card>,
+    );
+    const cardHeading = screen.getByRole('heading', { level: 2, name: 'Measurements' });
+    expect(cardHeading.className).not.toContain('[overflow-wrap:anywhere]');
+    expect(cardHeading.className).toContain('break-words');
+    expect(cardHeading.parentElement?.className).toContain('[container-type:inline-size]');
+
+    const rowTitle = screen.getByText('Body & Weight');
+    expect(rowTitle.className).not.toContain('[overflow-wrap:anywhere]');
+    expect(rowTitle.className).toContain('break-words');
+
+    // Left container inside ListRowContent takes free width (flex-1 min-w-0).
+    const leftBlock = container.querySelector('[data-ui="card"] .min-h-\\[52px\\] > div');
+    expect(leftBlock?.className).toContain('flex-1');
+    expect(leftBlock?.className).toContain('min-w-0');
+  });
+
+  it('sizes EnergyRing in rem so the SVG scales with root text size (Q3-2-3)', () => {
+    const { container } = render(
+      <EnergyRing
+        consumed={1221}
+        target={2200}
+        centerValue="979"
+        centerLabel="kcal left"
+        ariaLabel="1,221 of 2,200 kcal consumed"
+      />,
+    );
+    const ring = container.querySelector('[data-ui="energy-ring"]') as HTMLElement;
+    expect(ring.style.width).toBe('5.5rem');
+    expect(ring.style.height).toBe('5.5rem');
+    const svg = ring.querySelector('svg');
+    expect(svg).not.toHaveAttribute('width');
+    expect(svg).not.toHaveAttribute('height');
+    expect(svg?.getAttribute('class')).toContain('h-full');
+    expect(svg?.getAttribute('class')).toContain('w-full');
+  });
+
+  it('wires group-data-[empty] on SearchInput so the clear button hides when empty (Q3-2-14)', async () => {
+    const user = userEvent.setup();
+    render(<SearchInput label="Search foods" placeholder="Search foods" />);
+    const input = screen.getByLabelText('Search foods');
+    const searchField = input.closest('[data-empty]');
+    expect(searchField).toBeTruthy();
+    expect(searchField?.className.split(/\s+/)).toContain('group');
+
+    const clearBtn = screen.getByRole('button', { name: 'Clear search' });
+    expect(clearBtn.className).toContain('group-data-[empty]:hidden');
+
+    await user.type(input, 'oats');
+    expect(searchField).not.toHaveAttribute('data-empty');
+  });
+
+  it('adds vertical padding to Button sizes for wrapped labels at 200% text (Q3-4-17)', () => {
+    render(
+      <div>
+        <Button size="sm">Small action</Button>
+        <Button size="md">Medium action</Button>
+        <Button size="lg">Large action</Button>
+      </div>,
+    );
+    expect(screen.getByRole('button', { name: 'Small action' }).className).toContain('py-2');
+    expect(screen.getByRole('button', { name: 'Medium action' }).className).toContain('py-2');
+    expect(screen.getByRole('button', { name: 'Large action' }).className).toContain('py-2.5');
+  });
+
+  it('renders BrandMark with #0e1116 dark canvas background (Q3-1-16)', () => {
+    render(<BrandMark decorative={false} />);
+    const svg = screen.getByRole('img', { name: 'Castiron' });
+    const rect = svg.querySelector('rect');
+    const innerHub = svg.querySelectorAll('circle')[1];
+    expect(rect).toHaveAttribute('fill', '#0e1116');
+    expect(innerHub).toHaveAttribute('fill', '#0e1116');
+  });
 });
