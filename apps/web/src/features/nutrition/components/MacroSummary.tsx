@@ -7,7 +7,8 @@ import type { DailyTargets, EnergyUnit } from '@castiron/core/schema';
 import { formatEnergy, formatMacro, formatNumber } from '@/lib/format';
 import { SegmentedControl } from '@/ui/RadioGroup';
 import { EnergyRing, MeterBar, type MacroTone } from '@/ui/Progress';
-import type { NutrientSum, SummaryKey } from '../format';
+import { keepUnit, type NutrientSum, type SummaryKey } from '../format';
+import { NoBreakUnits } from './NoBreakUnits';
 
 export interface MacroSummaryProps {
   readonly totals: Readonly<Record<SummaryKey, NutrientSum>>;
@@ -88,7 +89,7 @@ const BARS: readonly {
 ];
 
 function grams(value: number): string {
-  return formatMacro(value);
+  return keepUnit(formatMacro(value));
 }
 
 function macroSubtext(
@@ -114,7 +115,7 @@ export function MacroSummary({
     return (
       <div data-testid="macro-summary" className={`flex flex-col gap-1 ${className}`.trim()}>
         <p className="text-[length:var(--text-lg)] font-semibold text-fg">
-          {totalsLine(totals, energyUnit, numbersLight)}
+          <NoBreakUnits text={totalsLine(totals, energyUnit, numbersLight)} />
         </p>
         <p className="text-[length:var(--text-sm)] text-fg-muted">
           Targets are off. Showing totals only.
@@ -138,7 +139,7 @@ export function MacroSummary({
         }
     : {
         value: energyParts(energy, energyUnit).value,
-        label: `/ ${formatEnergy(target, energyUnit)}`,
+        label: `/ ${keepUnit(formatEnergy(target, energyUnit))}`,
       };
 
   const displayControl = onShowRemainingChange ? (

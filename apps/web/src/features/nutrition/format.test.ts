@@ -8,9 +8,12 @@ import {
   entryEnergy,
   foodCount,
   isEnergyDerived,
+  keepUnit,
+  keepUnitsInText,
   macroLine,
   macroLineSpoken,
   missingText,
+  splitUnitTokens,
   sumNutrient,
   sumText,
   summarize,
@@ -117,6 +120,33 @@ describe('nutrition/format sums', () => {
     expect(macroLineSpoken({ proteinG: 26, fatG: 3 })).toBe('Protein 26 grams, fat 3 grams');
     expect(foodCount(1)).toBe('1 food');
     expect(foodCount(3)).toBe('3 foods');
+  });
+
+  it('splits value+unit tokens for nowrap rendering and keeps string-only units non-breaking', () => {
+    expect(splitUnitTokens(macroLine({ proteinG: 11, carbsG: 53, fatG: 5.5 }, true))).toEqual([
+      { text: 'P 11 g', nowrap: true },
+      { text: ' · ', nowrap: false },
+      { text: 'C 53 g', nowrap: true },
+      { text: ' · ', nowrap: false },
+      { text: 'F 5.5 g', nowrap: true },
+    ]);
+    expect(splitUnitTokens('1,840 kcal · 148 g P · — C · 56 g F · 21 g fiber')).toEqual([
+      { text: '1,840 kcal', nowrap: true },
+      { text: ' · ', nowrap: false },
+      { text: '148 g P', nowrap: true },
+      { text: ' · ', nowrap: false },
+      { text: '— C', nowrap: true },
+      { text: ' · ', nowrap: false },
+      { text: '56 g F', nowrap: true },
+      { text: ' · ', nowrap: false },
+      { text: '21 g fiber', nowrap: true },
+    ]);
+    expect(splitUnitTokens('80 g')).toEqual([{ text: '80 g', nowrap: true }]);
+    expect(splitUnitTokens('2 fl oz')).toEqual([{ text: '2 fl oz', nowrap: true }]);
+    expect(keepUnit('150 g')).toBe('150\u00a0g');
+    expect(keepUnitsInText('average 462 kcal against 2,200 kcal')).toBe(
+      'average 462\u00a0kcal against 2,200\u00a0kcal',
+    );
   });
 });
 

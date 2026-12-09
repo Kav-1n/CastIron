@@ -12,6 +12,7 @@ import { ActionMenu } from '@/ui/Menu';
 import { Checkbox } from '@/ui/Switch';
 import type { DiaryEntryRecord, DiarySection } from '../data';
 import { EntryBadges, entryBadgeKinds } from '../components/EntryBadges';
+import { NoBreakUnits } from '../components/NoBreakUnits';
 import {
   amountText,
   entryEnergy,
@@ -179,7 +180,7 @@ function EntryRow({
                   {index > 0 ? <span aria-hidden="true">{' · '}</span> : null}
                   {index > 0 ? <span className="sr-only">,</span> : null}
                   {index > 0 ? ' ' : null}
-                  {part}
+                  <NoBreakUnits text={part} />
                 </span>
               ))}
             </span>
@@ -188,7 +189,7 @@ function EntryRow({
         <span className="flex shrink-0 flex-col items-end gap-0.5">
           {energy ? (
             <span className="text-[length:var(--text-sm)] font-medium tabular-nums text-fg">
-              {energy.text}
+              <NoBreakUnits text={energy.text} />
             </span>
           ) : null}
           {energy?.marker ? (
@@ -196,7 +197,7 @@ function EntryRow({
           ) : null}
           {macros !== '' ? (
             <span className="text-[length:var(--text-sm)] tabular-nums text-fg-muted">
-              {macros}
+              <NoBreakUnits text={macros} />
             </span>
           ) : null}
         </span>
@@ -235,11 +236,11 @@ export function EntryList({
             id={`timeline-${day}`}
             tabIndex={-1}
             data-section-heading="timeline"
-            className="min-w-0 break-words text-[length:var(--text-base)] font-semibold text-fg outline-none"
+            className="flex min-w-0 flex-wrap items-baseline gap-x-2 break-words text-[length:var(--text-base)] font-semibold text-fg outline-none"
           >
-            By time
-            <span className="ms-2 font-normal text-fg-muted">
-              {sectionTotal(list, energyUnit, numbersLight)}
+            <span>By time</span>
+            <span className="font-normal tabular-nums text-fg-muted">
+              <NoBreakUnits text={sectionTotal(list, energyUnit, numbersLight)} />
             </span>
           </h2>
           <IconButton
@@ -287,13 +288,13 @@ export function EntryList({
                 id={headingId}
                 tabIndex={-1}
                 data-section-heading={group.key}
-                className="min-w-0 break-words text-[length:var(--text-base)] font-semibold text-fg outline-none"
+                className="flex min-w-0 flex-wrap items-baseline gap-x-2 break-words text-[length:var(--text-base)] font-semibold text-fg outline-none"
               >
-                {group.name}
+                <span>{group.name}</span>
                 {total !== '' ? (
-                  <span className="ms-2 inline-block whitespace-nowrap font-normal tabular-nums text-fg-muted">
+                  <span className="font-normal tabular-nums text-fg-muted">
                     <span className="sr-only">, total </span>
-                    {total}
+                    <NoBreakUnits text={total} />
                   </span>
                 ) : null}
               </h2>

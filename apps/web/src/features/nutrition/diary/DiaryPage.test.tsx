@@ -580,6 +580,12 @@ describe('DiaryPage UX audit fixes (Q3-2-1, Q3-2-6, Q3-2-10, Q3-2-16, Q3-2-19)',
     const { container } = render(<DiaryPage day={DAY} />);
     const row = screen.getByRole('button', { name: /^Edit Rice/ });
     expect(row).toHaveTextContent(/P 10 g/);
+    const nowrapTokens = [...row.querySelectorAll('span.whitespace-nowrap')].map(
+      (el) => el.textContent,
+    );
+    expect(nowrapTokens).toEqual(expect.arrayContaining(['100 g', 'P 10 g', '200 kcal']));
+    const lunchHeading = screen.getByRole('heading', { level: 2, name: /^Lunch/ });
+    expect(lunchHeading.querySelector('span.whitespace-nowrap')?.textContent).toBe('200 kcal');
     expect(container.querySelectorAll('[data-ui="card"]').length).toBeGreaterThanOrEqual(3);
   });
 

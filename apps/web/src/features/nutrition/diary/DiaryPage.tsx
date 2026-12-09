@@ -302,7 +302,7 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
         }
         actions={
           <>
-            <span className="min-w-0 [&_button]:gap-1 [&_button]:px-2 [&_button]:whitespace-nowrap">
+            <span className="inline-flex min-w-0 [&_button]:min-h-[44px] [&_button]:gap-1 [&_button]:px-2 [&_button]:leading-none min-[380px]:[&_button]:whitespace-nowrap">
               <CompletenessPill day={day} completeness={completeness} />
             </span>
             <ActionMenu
