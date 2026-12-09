@@ -891,7 +891,7 @@ describe('ui design-system components', () => {
     expect(ring.style.width).toBe('4rem');
     expect(ring.style.height).toBe('4rem');
 
-    // B16 2e: 5-digit numbers ("19,251") step down in font size to stay inside the ring arc.
+    // B16 2e/n5: class-name check only; the E2E [EnergyRing5d] geometry test carries the real guard.
     rerender(
       <EnergyRing
         consumed={21589}
@@ -901,9 +901,24 @@ describe('ui design-system components', () => {
         ariaLabel="21,589 of 2,338 kcal consumed, over by 19,251"
       />,
     );
-    const fiveDigit = screen.getByText('19,251');
+    const fiveDigit = ring.querySelector('[data-ring-value]') as HTMLElement;
+    expect(fiveDigit).toHaveTextContent('19,251');
     expect(fiveDigit.className).toContain('text-[length:var(--text-sm)]');
     expect(fiveDigit.className).not.toContain('text-[length:var(--text-lg)]');
+
+    // B16 m2/n4: long Consumed labels split onto two lines inside [data-ring-label] while keeping text intact.
+    rerender(
+      <EnergyRing
+        consumed={850}
+        target={2200}
+        centerValue="850"
+        centerLabel="/ 2,200 kcal"
+        ariaLabel="850 of 2,200 kcal consumed"
+      />,
+    );
+    const consumedLbl = ring.querySelector('[data-ring-label]') as HTMLElement;
+    expect(consumedLbl.textContent).toBe('/ 2,200 kcal');
+    expect(consumedLbl.querySelector('br')).not.toBeNull();
   });
 
   it('hides SearchInput clear button when empty and toggles data-empty on input (Q3-2-14, R-n3)', async () => {

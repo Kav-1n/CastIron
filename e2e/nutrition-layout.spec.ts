@@ -703,31 +703,6 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
       diaryEntries: [diaryEntry(OATS, { day: today, grams: 80, sectionId: SECTION_IDS.breakfast })],
     });
 
-    if (info.project.name === 'desktop-chromium') {
-      // M1: desktop 1440x900 opens embedded pane on Recent and shows Ask AI in one tap.
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`/food/${today}`);
-      await expect(page.getByRole('tab', { name: 'Recent', selected: true })).toBeVisible({
-        timeout: 15_000,
-      });
-      const recentAsk = page.getByRole('link', { name: 'Ask AI about a meal photo' });
-      await expect(recentAsk).toBeVisible();
-      await recentAsk.click();
-      await expect(page.getByRole('heading', { name: 'Ask your AI' })).toBeVisible({
-        timeout: 15_000,
-      });
-      // B16 n1/m2: accept the privacy notice (Continue) and press the real "Back to Recent" button.
-      await page.getByRole('button', { name: 'Continue' }).click();
-      const backRecent = page.getByRole('button', { name: 'Back to Recent' });
-      await expect(backRecent).toBeVisible();
-      await backRecent.click();
-      await expect(page).toHaveURL(new RegExp(`/food/${today}/add\\?.*tab=recent`));
-      await expect(page.getByRole('tab', { name: 'Recent', selected: true })).toBeVisible({
-        timeout: 15_000,
-      });
-      await expect(recentAsk).toBeFocused();
-    }
-
     await page.goto(`/food/${today}`);
     await expect(page.getByRole('heading', { level: 1, name: /^Food diary/ })).toBeVisible({
       timeout: 15_000,
@@ -790,11 +765,8 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
       timeout: 15_000,
     });
     const notNow = page.getByRole('button', { name: 'Not now' });
-    if (await notNow.isVisible()) {
-      await notNow.click();
-    } else {
-      await page.getByRole('button', { name: 'Back to Search' }).click();
-    }
+    await expect(notNow).toBeVisible({ timeout: 15_000 });
+    await notNow.click();
     await expect(page).toHaveURL(new RegExp(`/food/${today}/add\\?.*tab=search`));
     await expect(askAiLink).toBeVisible({ timeout: 15_000 });
     await expect(askAiLink).toBeFocused();
@@ -815,8 +787,38 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
       vis.bottom,
       'M3: focused Ask AI link bottom above tab bar / viewport edge',
     ).toBeLessThanOrEqual(vis.maxBottom + 1);
+
+    if (info.project.name === 'desktop-chromium') {
+      // M1: desktop 1440x900 opens embedded pane on Recent and shows Ask AI in one tap.
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '';
+      });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/food/${today}`);
+      await expect(page.getByRole('tab', { name: 'Recent', selected: true })).toBeVisible({
+        timeout: 15_000,
+      });
+      const recentAsk = page.getByRole('link', { name: 'Ask AI about a meal photo' });
+      await expect(recentAsk).toBeVisible();
+      await recentAsk.click();
+      await expect(page.getByRole('heading', { name: 'Ask your AI' })).toBeVisible({
+        timeout: 15_000,
+      });
+      // B16 n1/m2: accept the privacy notice (Continue) and press the real "Back to Recent" button.
+      await page.getByRole('button', { name: 'Continue' }).click();
+      const backRecent = page.getByRole('button', { name: 'Back to Recent' });
+      await expect(backRecent).toBeVisible();
+      await backRecent.click();
+      await expect(page).toHaveURL(new RegExp(`/food/${today}/add\\?.*tab=recent`));
+      await expect(page.getByRole('tab', { name: 'Recent', selected: true })).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(recentAsk).toBeFocused();
+    }
   });
 
+  // Smoke test for cold-load Ask AI focus/scroll; deterministic rAF/stateKey race guard lives in
+  // AddFoodPage.test.tsx (B16 M1).
   test('[AskAI] cold load at 320x568 / 200% keeps Ask AI on-screen after Not now and Back (m1, n1)', async ({
     page,
   }) => {
@@ -971,7 +973,9 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
         const rowSelectors = [
           '[data-testid="macro-summary"] p',
           '[data-testid="macro-summary"] [role="meter"]',
+          '[data-testid="diary-week-strip"]',
           '[data-testid="diary-week-strip"] p',
+          '[data-diary-section]',
           '[data-diary-section] h2',
           '[data-testid="diary-timeline"] h2',
           '[data-entry-row]',
@@ -1050,7 +1054,7 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
     await scanPage(`/food/${today}?mode=timeline`, 'Timeline 320/200%');
   });
 
-  test('[EnergyRing5d] 5-digit ring number stays inside inner arc at 100% and 200% text (2e)', async ({
+  test('[EnergyRing5d] ring value and Consumed label stay inside inner arc at 100% and 200% text (2e, m2, n4)', async ({
     page,
   }) => {
     test.setTimeout(60_000);
@@ -1065,52 +1069,131 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
     const ring = page.locator('[data-ui="energy-ring"]').first();
     await expect(ring).toBeVisible({ timeout: 15_000 });
 
-    for (const scale of ['100%', '200%'] as const) {
-      await page.evaluate((s) => {
-        document.documentElement.style.fontSize = s;
-      }, scale);
-      await page.evaluate(
-        () =>
-          new Promise<void>((resolve) => {
-            requestAnimationFrame(() => {
-              requestAnimationFrame(() => {
-                resolve();
-              });
-            });
-          }),
-      );
-      const geom = await page.evaluate(() => {
+    const measureRing = () =>
+      page.evaluate(() => {
         const ringEl = document.querySelector<HTMLElement>('[data-ui="energy-ring"]');
-        const valEl = ringEl?.querySelector<HTMLElement>('div > span:first-child');
-        if (!ringEl || !valEl) return null;
+        const valEl = ringEl?.querySelector<HTMLElement>('[data-ring-value]');
+        const lblEl = ringEl?.querySelector<HTMLElement>('[data-ring-label]');
+        if (!ringEl || !valEl || !lblEl) return null;
         const rr = ringEl.getBoundingClientRect();
-        const vr = valEl.getBoundingClientRect();
         const cx = rr.left + rr.width / 2;
         const cy = rr.top + rr.height / 2;
         // SVG viewBox 92, r=38, strokeWidth=8 -> inner radius = 34/92 of ring width.
         const innerR = (34 / 92) * rr.width;
-        const corners = [
-          [vr.left, vr.top],
-          [vr.right, vr.top],
-          [vr.left, vr.bottom],
-          [vr.right, vr.bottom],
-        ] as const;
-        const maxDist = Math.max(...corners.map(([x, y]) => Math.hypot(x - cx, y - cy)));
+        const maxDistFor = (el: HTMLElement) => {
+          const r = el.getBoundingClientRect();
+          const corners = [
+            [r.left, r.top],
+            [r.right, r.top],
+            [r.left, r.bottom],
+            [r.right, r.bottom],
+          ] as const;
+          return (
+            Math.round(Math.max(...corners.map(([x, y]) => Math.hypot(x - cx, y - cy))) * 10) / 10
+          );
+        };
         return {
-          text: valEl.textContent.trim(),
-          maxDist: Math.round(maxDist * 10) / 10,
+          valText: valEl.textContent.trim(),
+          valDist: maxDistFor(valEl),
+          lblText: lblEl.textContent.trim(),
+          lblDist: maxDistFor(lblEl),
           innerR: Math.round(innerR * 10) / 10,
         };
       });
-      expect(geom, `EnergyRing present at ${scale}`).not.toBeNull();
-      expect(geom?.text.length ?? 0, `5-digit value rendered at ${scale}`).toBeGreaterThanOrEqual(
-        6,
-      );
-      const arcMsg = [
-        `${scale}: "${geom?.text ?? ''}"`,
-        `max corner dist (${String(geom?.maxDist)}) < innerR (${String(geom?.innerR)})`,
-      ].join(' ');
-      expect(geom?.maxDist ?? 999, arcMsg).toBeLessThan(geom?.innerR ?? 0);
+
+    for (const mode of ['Remaining', 'Consumed'] as const) {
+      await page.getByRole('radio', { name: mode }).click();
+      for (const scale of ['100%', '200%'] as const) {
+        await page.evaluate((s) => {
+          document.documentElement.style.fontSize = s;
+        }, scale);
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  resolve();
+                });
+              });
+            }),
+        );
+        const geom = await measureRing();
+        expect(geom, `EnergyRing present (${mode} ${scale})`).not.toBeNull();
+        expect(
+          geom?.valText.length ?? 0,
+          `5-digit value (${mode} ${scale})`,
+        ).toBeGreaterThanOrEqual(6);
+        expect(
+          geom?.valDist ?? 999,
+          `${mode} ${scale} value "${geom?.valText ?? ''}" inside arc (${String(geom?.innerR)})`,
+        ).toBeLessThan(geom?.innerR ?? 0);
+        expect(
+          geom?.lblDist ?? 999,
+          `${mode} ${scale} label "${geom?.lblText ?? ''}" inside arc (${String(geom?.innerR)})`,
+        ).toBeLessThan(geom?.innerR ?? 0);
+      }
     }
+  });
+
+  test('[MacroSummary16rem] desktop stays side by side at 100% text while 390 px at 200% stacks (B16 m1)', async ({
+    page,
+  }, info) => {
+    test.setTimeout(90_000);
+    await seedRecords(page, {
+      targets: [defaultTargets({ mode: 'static' })],
+      checkIns: [makeCheckIn(shiftDay(today, -7), 2200)],
+      diaryEntries: [diaryEntry(OATS, { day: today, grams: 80, sectionId: SECTION_IDS.breakfast })],
+    });
+
+    const readLayout = () =>
+      page.evaluate(() => {
+        const sum = document.querySelector<HTMLElement>('[data-testid="macro-summary"]');
+        const ring = sum?.querySelector<HTMLElement>('[data-ui="energy-ring"]');
+        const meter = sum?.querySelector<HTMLElement>('[role="meter"]');
+        if (!sum || !ring || !meter) return null;
+        const rr = ring.getBoundingClientRect();
+        const mr = meter.getBoundingClientRect();
+        return {
+          sideBySide: mr.left >= rr.right - 2,
+          stacked: mr.top >= rr.bottom - 2,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+
+    if (info.project.name !== 'iphone-webkit') {
+      await page.setViewportSize({ width: 1024, height: 768 });
+      await page.goto(`/food/${today}`);
+      await expect(page.getByTestId('macro-summary')).toBeVisible({ timeout: 15_000 });
+      const food1024 = await readLayout();
+      expect(food1024?.sideBySide, '/food 1024x768 @ 100% stays side by side').toBe(true);
+      expect(food1024?.overflow, '/food 1024x768 @ 100% no overflow').toBe(0);
+
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto('/today');
+      await expect(page.getByTestId('macro-summary')).toBeVisible({ timeout: 15_000 });
+      const today1280 = await readLayout();
+      expect(today1280?.sideBySide, '/today 1280x800 @ 100% stays side by side').toBe(true);
+      expect(today1280?.overflow, '/today 1280x800 @ 100% no overflow').toBe(0);
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/food/${today}`);
+    await expect(page.getByTestId('macro-summary')).toBeVisible({ timeout: 15_000 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
+    const food390 = await readLayout();
+    expect(food390?.stacked, '/food 390x844 @ 200% stacks ring above meters').toBe(true);
+    expect(food390?.overflow, '/food 390x844 @ 200% no overflow').toBe(0);
   });
 });

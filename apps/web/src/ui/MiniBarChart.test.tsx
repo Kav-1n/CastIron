@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -339,5 +339,63 @@ describe('ui/MiniBarChart', () => {
     );
     expect(container.querySelector('p span.whitespace-nowrap')).toBeNull();
     expect(container.querySelector('p')?.textContent).toBe(summary);
+  });
+
+  it('makes the table wrapper keyboard-focusable only while it overflows (B16 B1)', async () => {
+    const user = userEvent.setup();
+    const callbacks: ResizeObserverCallback[] = [];
+    const OriginalRO = globalThis.ResizeObserver;
+    class StubRO {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    globalThis.ResizeObserver = StubRO;
+    try {
+      render(
+        <MiniBarChart
+          title="Energy intake"
+          summary="Summary"
+          bars={SAMPLE_BARS}
+          formatValue={(v) => `${String(v)} kcal`}
+          columns={{ label: 'Day', value: 'Energy', target: 'Target', note: 'Notes' }}
+          tone="energy"
+        />,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Show data table' }));
+      const table = screen.getByRole('table', { name: 'Energy intake data table' });
+      const wrap = table.parentElement as HTMLElement;
+
+      // Default jsdom widths (0 <= 0): no overflow, so no tabIndex or region role.
+      expect(wrap).not.toHaveAttribute('tabindex');
+      expect(wrap).not.toHaveAttribute('role');
+
+      // Simulate horizontal overflow (e.g. 320 px viewport).
+      let sw = 333;
+      const cw = 268;
+      Object.defineProperty(wrap, 'scrollWidth', { configurable: true, get: () => sw });
+      Object.defineProperty(wrap, 'clientWidth', { configurable: true, get: () => cw });
+      act(() => {
+        for (const cb of callbacks) cb([], {} as ResizeObserver);
+      });
+
+      expect(wrap).toHaveAttribute('tabindex', '0');
+      expect(wrap).toHaveAttribute('role', 'region');
+      expect(wrap).toHaveAttribute('aria-label', 'Energy intake data table');
+
+      // Once overflow resolves, keyboard focusability clears again.
+      sw = 268;
+      act(() => {
+        for (const cb of callbacks) cb([], {} as ResizeObserver);
+      });
+      expect(wrap).not.toHaveAttribute('tabindex');
+      expect(wrap).not.toHaveAttribute('role');
+    } finally {
+      globalThis.ResizeObserver = OriginalRO;
+    }
   });
 });

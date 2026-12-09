@@ -189,8 +189,9 @@ describe('nutrition/MacroSummary', () => {
       />,
     );
     const root = screen.getByTestId('macro-summary');
+    // Class-name sanity check only; the E2E layout tests in nutrition-layout.spec.ts carry the real guard (B16 n5).
     expect(root.className).toContain('@container');
-    expect(root.innerHTML).toContain('@[19rem]:flex-row');
+    expect(root.innerHTML).toContain('@[16rem]:flex-row');
     expect(root.innerHTML).not.toContain('min-[360px]:flex-row');
     expect(container.textContent).not.toContain('\u00a0');
   });

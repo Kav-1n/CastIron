@@ -844,4 +844,113 @@ describe('AddFoodPage UX audit fixes (Q3-2-4, Q3-2-8, Q3-2-9, Q3-2-13, Q3-2-17)'
     expect(screen.getByRole('radio', { name: 'Multi-Add' })).toBeChecked();
     expect(screen.getByRole('textbox', { name: 'Foods' })).toHaveValue('150 g chicken\n2 bananas');
   });
+
+  it('keeps Ask AI centred when router state changes before pending rAF frames run (B16 M1)', () => {
+    vi.useFakeTimers();
+    const pending = new Map<number, FrameRequestCallback>();
+    let nextId = 1;
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      const id = nextId++;
+      pending.set(id, cb);
+      return id;
+    });
+    const cafSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      pending.delete(id);
+    });
+    const scrollSpy = vi.fn();
+    const scrollDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollSpy,
+    });
+
+    try {
+      routerState.current = { focusAskAi: true, __TSR_key: 'k1' };
+      const { rerender } = render(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+
+      // Simulate cold-load hydration updating router state before any rAF fires.
+      routerState.current = { __TSR_key: 'k2' };
+      rerender(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+
+      // Flush every pending animation frame and follow-up timer.
+      act(() => {
+        for (let pass = 0; pass < 4 && pending.size > 0; pass += 1) {
+          const batch = [...pending.entries()];
+          pending.clear();
+          for (const [, cb] of batch) cb(performance.now());
+        }
+        vi.advanceTimersByTime(200);
+      });
+
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'center' });
+    } finally {
+      routerState.current = {};
+      if (scrollDesc) {
+        Object.defineProperty(Element.prototype, 'scrollIntoView', scrollDesc);
+      }
+      rafSpy.mockRestore();
+      cafSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('skips the 150 ms re-centre if the user scrolled away or blurred to document.body (B16 n1)', () => {
+    vi.useFakeTimers();
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
+    const cafSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    const scrollSpy = vi.fn();
+    const scrollDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value: scrollSpy,
+    });
+    let fakeScrollY = 200;
+    const scrollYDesc = Object.getOwnPropertyDescriptor(window, 'scrollY');
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => fakeScrollY });
+
+    try {
+      // Case 1: user scrolls away before 150 ms -> follow-up must not re-centre.
+      routerState.current = { focusAskAi: true, __TSR_key: 'scroll-case' };
+      const { rerender } = render(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+      const link = screen.getByRole('link', { name: 'Ask AI about a meal photo' });
+      expect(document.activeElement).toBe(link);
+      scrollSpy.mockClear();
+
+      fakeScrollY = 0;
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(scrollSpy).not.toHaveBeenCalled();
+
+      // Case 2: user blurs to document.body before 150 ms -> follow-up must not refocus or re-centre.
+      fakeScrollY = 200;
+      routerState.current = { focusAskAi: true, __TSR_key: 'blur-case' };
+      rerender(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+      expect(document.activeElement).toBe(link);
+      scrollSpy.mockClear();
+
+      link.blur();
+      expect(document.activeElement).toBe(document.body);
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(document.activeElement).toBe(document.body);
+      expect(scrollSpy).not.toHaveBeenCalled();
+    } finally {
+      routerState.current = {};
+      if (scrollDesc) {
+        Object.defineProperty(Element.prototype, 'scrollIntoView', scrollDesc);
+      }
+      if (scrollYDesc) {
+        Object.defineProperty(window, 'scrollY', scrollYDesc);
+      } else {
+        Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+      }
+      rafSpy.mockRestore();
+      cafSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

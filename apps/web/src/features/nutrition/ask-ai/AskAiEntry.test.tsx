@@ -95,7 +95,7 @@ describe('Add Food, Quick tab: Ask AI entry', () => {
     expect(row).toHaveAttribute('data-quick-mode-row');
     expect(row).toContainElement(toggle);
     expect(row?.lastElementChild).toBe(link);
-    // B16 n5: Quick tab Ask AI link matches the soft accent style and sparkle icon of other tabs.
+    // Class-name sanity check only; the E2E tests carry the real visual and layout guard (B16 n5).
     expect(link.className).toContain('bg-accent-soft');
     expect(link.querySelector('svg')).not.toBeNull();
   });
