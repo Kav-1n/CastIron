@@ -747,7 +747,7 @@ Every account transition below except re-signing in with the same `userId` and `
 | Different user, or `dekGen` changed (account reset elsewhere) | Clear `pendingBatch`. Ask: merge this device's data into the account (clear `recordSeq`, `cursor` and `foreign`, then the Merge flow) or discard it |
 | Reset account on this device | Server wipes records and increments `dek_gen` (§9.5); clear `pendingBatch`, `recordSeq`, `cursor` and `foreign`, store the new DEK and `dekGen`, then re-enqueue every local synced record |
 | Sign out, keep data | Clear `keys` and `pendingBatch` and call the crypto worker's `forget()`. Keep `identity` (with `signedIn: false`), the cursor, `recordSeq` and the outbox, and keep enqueueing writes, so the next sign-in pushes them |
-| Sign out, remove data | Delete the whole database (including photos, `foodCache`, `derived`, `diagnostics` and `keys`), every registered `castiron.*` device key (`lib/storage.ts`), and every `upc-*` Cache Storage cache (keeping the Workbox precache so the app still loads offline). The next start creates a new `nodeId` |
+| Sign out, remove data | Delete the whole database (including photos, `foodCache`, `derived`, `diagnostics` and `keys`), every registered `castiron.*` device key (`lib/storage.ts`), and every `upc-*` Cache Storage cache (keeping the Workbox precache so the app still loads offline), and this tab's `castiron.*` sessionStorage keys (`SESSION_KEYS` in `lib/storage.ts`: the navigation stack `castiron.navStack.v1`, with page titles, focus marks and page state) and the in-memory stack in `app/navStack.ts`. The next start creates a new `nodeId` |
 
 ### 5.4 Housekeeping
 Daily, at idle, in one tab (Web Lock `castiron-housekeeping`):
