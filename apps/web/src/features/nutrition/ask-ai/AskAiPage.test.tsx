@@ -41,12 +41,17 @@ import {
 vi.setConfig({ testTimeout: 20_000 });
 
 const navigateMock = vi.hoisted(() => vi.fn());
+const routerState = vi.hoisted((): { current: Record<string, unknown> } => ({ current: {} }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useNavigate: () => navigateMock,
   useParams: vi.fn(() => ({})),
   useSearch: vi.fn(() => ({})),
+  useLocation: (options?: { readonly select?: (location: unknown) => unknown }) => {
+    const location = { state: routerState.current };
+    return options?.select ? options.select(location) : location;
+  },
 }));
 
 vi.mock('@/db', async (importOriginal) => ({
@@ -1325,5 +1330,20 @@ describe('Ask your AI: accessibility', () => {
     await user.click(screen.getByRole('button', { name: 'Find foods' }));
     await screen.findByRole('button', { name: 'Add all (3)' });
     expect(countPrimary()).toBeLessThanOrEqual(1);
+  });
+
+  it('returns to the Search tab with focusAskAi when opened from the Search tab', async () => {
+    routerState.current = { askAiReturnTab: 'search' };
+    try {
+      const { user } = open({ notice: true });
+      await user.click(await screen.findByRole('button', { name: 'Not now' }));
+      expect(navigateMock).toHaveBeenLastCalledWith({
+        href: `/food/${DAY}/add?section=${sectionId}&tab=search`,
+        replace: true,
+        state: { focusAskAi: true },
+      });
+    } finally {
+      routerState.current = {};
+    }
   });
 });

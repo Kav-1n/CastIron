@@ -7,7 +7,7 @@
  */
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { ListPlus, ScanBarcode, X } from 'lucide-react';
+import { ListPlus, ScanBarcode, Sparkles, X } from 'lucide-react';
 import {
   buildSnapshot,
   customLoggable,
@@ -83,6 +83,10 @@ export const LIST_LIMIT = 20;
 export const SEARCH_UNAVAILABLE_TEXT =
   "Search isn't available right now. Recent, Mine and Quick still work.";
 const CANT_LOG_TEXT = "This food can't be logged at that amount. Open it to pick another.";
+
+/** Matches `Button` (`variant="soft"`, `size="md"`) so the Search-tab Ask AI link pairs cleanly with Scan. */
+const SEARCH_ASK_AI_LINK_CLASSES =
+  'inline-flex min-h-[44px] min-w-[44px] shrink-0 cursor-pointer select-none items-center justify-center gap-2 rounded-[8px] border border-transparent bg-accent-soft px-4 text-[length:var(--text-base)] font-semibold text-accent-text no-underline motion-safe:transition-colors duration-[var(--duration-instant)] hover:brightness-95 active:brightness-90';
 
 /** The two modes of the Quick tab (`screens/food.md` Route 3). */
 type QuickMode = 'quick' | 'multi';
@@ -889,11 +893,11 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
         {catalog.status === 'loading' && (tab === 'search' || trimmed !== '') ? (
           <Banner variant="info">{CATALOG_LOADING_TEXT}</Banner>
         ) : null}
-        <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <div
             ref={inputHost}
             data-food-search
-            className="min-w-0 flex-1"
+            className="min-w-[min(100%,220px)] flex-1"
             onFocusCapture={() => {
               setSearchActivated(true);
             }}
@@ -909,19 +913,45 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
                   setTypedTab('search');
                 }
               }}
-              autoFocus={!embedded && tab === 'search'}
+              autoFocus={!embedded && tab === 'search' && !focusAskAi}
             />
           </div>
-          <span ref={scanHost} className="shrink-0">
-            <Button
-              variant="soft"
-              aria-label={SCAN_TRIGGER_LABEL}
-              leadingIcon={<ScanBarcode aria-hidden="true" className="size-4" />}
-              onPress={openScan}
-            >
-              {SCAN_TRIGGER}
-            </Button>
-          </span>
+          <div className="flex flex-wrap items-center gap-2" data-search-actions>
+            <span ref={scanHost} className="shrink-0">
+              <Button
+                variant="soft"
+                aria-label={SCAN_TRIGGER_LABEL}
+                leadingIcon={<ScanBarcode aria-hidden="true" className="size-4" />}
+                onPress={openScan}
+              >
+                {SCAN_TRIGGER}
+              </Button>
+            </span>
+            {tab === 'search' ? (
+              <a
+                ref={askAiLink}
+                href={askAiHref}
+                aria-label={ASK_AI_BUTTON_NAME}
+                className={SEARCH_ASK_AI_LINK_CLASSES}
+                data-ask-ai-link
+                onClick={(event) => {
+                  if (
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  void navigate({ href: askAiHref, state: { askAiReturnTab: 'search' } });
+                }}
+              >
+                <Sparkles aria-hidden="true" className="size-4" />
+                {ASK_AI_BUTTON_TEXT}
+              </a>
+            ) : null}
+          </div>
         </div>
         {/* React Aria marks the Tabs root data-focus-visible while any field inside has keyboard focus, and the global
             focus rule would then ring the whole panel; the focused control keeps its own ring. */}

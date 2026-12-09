@@ -137,8 +137,29 @@ describe('Add Food, Quick tab: Ask AI entry', () => {
     expect(screen.getByRole('radio', { name: 'Quick Add' })).toBeChecked();
   });
 
-  it('is not on the Search tab', () => {
-    render(<AddFoodPage day={DAY} search={{}} />);
+  it('shows the Ask AI link on the Search tab beside Scan with the meal href and returns focus on focusAskAi', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<AddFoodPage day={DAY} search={{ section: LUNCH }} />);
+    const link = screen.getByRole('link', { name: ASK_AI_BUTTON_NAME });
+    expect(link).toHaveTextContent(ASK_AI_BUTTON_TEXT);
+    expect(link).toHaveAttribute('href', `/food/${DAY}/ask-ai?section=${LUNCH}`);
+    const scanBtn = screen.getByRole('button', { name: 'Scan a barcode' });
+    const actionsRow = link.closest('[data-search-actions]');
+    expect(actionsRow).toContainElement(scanBtn);
+    await user.click(link);
+    expect(navigateMock).toHaveBeenLastCalledWith({
+      href: `/food/${DAY}/ask-ai?section=${LUNCH}`,
+      state: { askAiReturnTab: 'search' },
+    });
+    unmount();
+
+    routerState.current = { focusAskAi: true, __TSR_key: 'k-search' };
+    render(<AddFoodPage day={DAY} search={{ tab: 'search', section: LUNCH }} />);
+    expect(screen.getByRole('link', { name: ASK_AI_BUTTON_NAME })).toHaveFocus();
+  });
+
+  it('does not duplicate the Ask AI link on Recent', () => {
+    render(<AddFoodPage day={DAY} search={{ tab: 'recent' }} />);
     expect(screen.queryByRole('link', { name: ASK_AI_BUTTON_NAME })).not.toBeInTheDocument();
   });
 });

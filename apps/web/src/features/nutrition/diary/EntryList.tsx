@@ -163,9 +163,9 @@ function EntryRow({
           if (isSelecting) onToggleSelected(entry.id, !isSelected);
           else onOpenEntry(entry, event.target as HTMLElement);
         }}
-        className="flex min-h-11 min-w-0 flex-1 cursor-default items-center gap-3 rounded-[var(--radius-md)] px-2 py-2 text-left data-[hovered]:bg-surface-interactive data-[pressed]:bg-surface-selected"
+        className="flex min-h-11 min-w-0 flex-1 flex-wrap cursor-default items-center justify-between gap-x-3 gap-y-1 rounded-[var(--radius-md)] px-2 py-2 text-left data-[hovered]:bg-surface-interactive data-[pressed]:bg-surface-selected"
       >
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-[min(100%,140px)] flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="line-clamp-2 break-words text-[length:var(--text-base)] text-fg">
               <span className="sr-only">{verb}</span> {entry.name}
@@ -230,12 +230,12 @@ export function EntryList({
         className="flex flex-col gap-1 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
         data-testid="diary-timeline"
       >
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <h2
             id={`timeline-${day}`}
             tabIndex={-1}
             data-section-heading="timeline"
-            className="text-[length:var(--text-base)] font-semibold text-fg outline-none"
+            className="min-w-0 break-words text-[length:var(--text-base)] font-semibold text-fg outline-none"
           >
             By time
             <span className="ms-2 font-normal text-fg-muted">
@@ -282,22 +282,22 @@ export function EntryList({
             className="flex flex-col gap-1 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
             data-diary-section={group.key}
           >
-            <div className="flex items-center justify-between gap-2 border-b border-line-subtle pb-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-line-subtle pb-1">
               <h2
                 id={headingId}
                 tabIndex={-1}
                 data-section-heading={group.key}
-                className="text-[length:var(--text-base)] font-semibold text-fg outline-none"
+                className="min-w-0 break-words text-[length:var(--text-base)] font-semibold text-fg outline-none"
               >
                 {group.name}
                 {total !== '' ? (
-                  <span className="ms-2 font-normal tabular-nums text-fg-muted">
+                  <span className="ms-2 inline-block whitespace-nowrap font-normal tabular-nums text-fg-muted">
                     <span className="sr-only">, total </span>
                     {total}
                   </span>
                 ) : null}
               </h2>
-              <div className="flex items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1">
                 {isOther ? null : (
                   <IconButton
                     aria-label={`Add food to ${group.name}`}
