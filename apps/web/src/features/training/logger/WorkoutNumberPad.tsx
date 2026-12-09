@@ -68,6 +68,12 @@ export interface WorkoutNumberPadProps {
 const RIR_CHIPS = [0, 1, 2, 3, 4] as const;
 const RPE_CHIPS = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10] as const;
 
+/** The pad's top bar: one row, or below a 16rem pad (K94) a grid with the label on its own full-width row. */
+const TOP_BAR = [
+  'flex items-center justify-between gap-2',
+  '@max-[16rem]:grid @max-[16rem]:grid-cols-[minmax(0,1fr)_auto] @max-[16rem]:gap-y-1',
+].join(' ');
+
 export function WorkoutNumberPad({
   isOpen,
   summary,
@@ -179,12 +185,15 @@ export function WorkoutNumberPad({
       data-ui="sheet"
       className="@container fixed right-0 bottom-0 left-0 z-[var(--z-sheet)] flex flex-col gap-2.5 border-t border-line-strong bg-surface-overlay px-3 pt-2.5 pb-[max(0.75rem,var(--safe-bottom))] shadow-[var(--shadow-lg)]"
     >
-      {/* Top bar */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 flex-1">
+      {/* Top bar. K94: when the pad is narrower than 16rem (large text) the label gets its own full-width row and the
+          exercise name shares the next row with the unit toggle, calculator and close buttons, so the label never wraps
+          word by word under the toggle and the pad fits a 320x568 screen at 200% text. The label column becomes
+          `contents` there so its two lines join the grid; wider pads keep the one-row look. */}
+      <div className={TOP_BAR}>
+        <div className="min-w-0 flex-1 @max-[16rem]:contents">
           <p
             data-ui="keypad-summary"
-            className="m-0 text-[length:var(--text-sm)] font-semibold text-fg"
+            className="m-0 text-[length:var(--text-sm)] font-semibold text-fg @max-[16rem]:col-span-2"
           >
             {summary}: <strong className="tabular-nums">{rawText || '—'}</strong>
             {isWeight ? ` ${unit}` : ''}
@@ -194,7 +203,7 @@ export function WorkoutNumberPad({
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5 @max-[16rem]:col-start-2">
           {isWeight ? (
             <div
               role="group"

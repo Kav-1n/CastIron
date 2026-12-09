@@ -1,11 +1,11 @@
 import { useLayoutEffect, type RefObject } from 'react';
 
 /**
- * K81 (B16-TRAIN): the logger header, with the KPI strip inside it, sticks to the top of the page only while it takes at
- * most a third of the viewport. With large text on a short screen (320x568 at 200% it is about 434 px of 568) a sticky
- * header would leave the sets about 134 px and sit over the rows the user taps, which fails WCAG 1.4.10 and 1.4.4. Too
- * tall, it scrolls away with the page like any other content, so the sets get the screen back; the totals stay one
- * scroll up. At 390x844 with 100% text the header is far under a third and keeps sticking as before.
+ * K81 (B16-TRAIN): the logger header, with the KPI strip inside it, sticks to the top of the page only while it takes
+ * at most a third of the viewport. With large text on a short screen (320x568 at 200% it is about 434 px of 568) a
+ * sticky header would leave the sets about 134 px and sit over the rows the user taps, which fails WCAG 1.4.10 and
+ * 1.4.4. Too tall, it scrolls away with the page like any other content, so the sets get the screen back; the totals
+ * stay one scroll up. At 390x844 with 100% text the header is far under a third and keeps sticking as before.
  *
  * The header is measured, not guessed from a media query: on iOS the root font follows Dynamic Type
  * (`-apple-system-body`), which media queries do not see, and the header's height depends on how its rows wrap. The
