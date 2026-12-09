@@ -398,22 +398,31 @@ test.describe('Q3F-3c r3: /progress/volume sub-nav pill width at 320px 200% text
     const active = list.locator('[aria-current="page"]');
     await expect(active).toBeVisible({ timeout: 10_000 });
 
-    await expect
-      .poll(
-        () =>
-          list.evaluate((ul) => {
-            const a = ul.querySelector<HTMLElement>('[aria-current="page"]');
-            if (!a) return 'missing';
-            const l = ul.getBoundingClientRect();
-            const r = a.getBoundingClientRect();
-            return r.width <= l.width && r.left >= l.left - 0.5 && r.right <= l.right + 0.5
-              ? 'whole'
-              : `pill ${r.left.toFixed(1)}..${r.right.toFixed(1)} (w=${r.width.toFixed(1)}) ` +
-                  `in row ${l.left.toFixed(1)}..${l.right.toFixed(1)} (w=${l.width.toFixed(1)})`;
-          }),
-        { message: 'Volume pill should sit whole inside 320px 200%-text row', timeout: 5_000 },
-      )
-      .toBe('whole');
-    await expect(active).toHaveText('Volume');
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.evaluate((t) => {
+        document.documentElement.dataset.theme = t;
+      }, theme);
+      await expect
+        .poll(
+          () =>
+            list.evaluate((ul) => {
+              const a = ul.querySelector<HTMLElement>('[aria-current="page"]');
+              if (!a) return 'missing';
+              const l = ul.getBoundingClientRect();
+              const r = a.getBoundingClientRect();
+              return r.width <= l.width && r.left >= l.left - 0.5 && r.right <= l.right + 0.5
+                ? 'whole'
+                : `pill ${r.left.toFixed(1)}..${r.right.toFixed(1)} (w=${r.width.toFixed(1)}) ` +
+                    `in row ${l.left.toFixed(1)}..${l.right.toFixed(1)} (w=${l.width.toFixed(1)})`;
+            }),
+          {
+            message: `Volume pill should sit whole inside 320px 200%-text row (${theme})`,
+            timeout: 5_000,
+          },
+        )
+        .toBe('whole');
+      await expect(active).toHaveText('Volume');
+    }
   });
 });

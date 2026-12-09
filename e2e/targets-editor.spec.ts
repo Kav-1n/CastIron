@@ -549,6 +549,12 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
           const rect = visibleEl.getBoundingClientRect();
           const barRect = bar.getBoundingClientRect();
           const barPosition = getComputedStyle(bar).position;
+          const tabBar = document.querySelector<HTMLElement>('nav[aria-label="Bottom navigation"]');
+          const tabBarRect = tabBar ? tabBar.getBoundingClientRect() : null;
+          const bottomLimit =
+            tabBarRect && tabBarRect.height > 0 && tabBarRect.top < window.innerHeight
+              ? Math.round(tabBarRect.top)
+              : window.innerHeight;
           const desc =
             active.id ||
             active.getAttribute('aria-label') ||
@@ -565,6 +571,7 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
             height: Math.round(rect.height),
             barBottom: Math.round(barRect.bottom),
             barPosition,
+            bottomLimit,
             viewportHeight: window.innerHeight,
           };
         });
@@ -582,11 +589,11 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
           check.top,
           `Focused "${check.desc}" clipped above viewport at ${label}: ${JSON.stringify(check)}`,
         ).toBeGreaterThanOrEqual(0);
-        if (check.height <= check.viewportHeight - 140) {
+        if (check.height <= check.bottomLimit - 60) {
           expect(
             check.bottom,
-            `Focused "${check.desc}" clipped below viewport at ${label}: ${JSON.stringify(check)}`,
-          ).toBeLessThanOrEqual(check.viewportHeight + 1);
+            `Focused "${check.desc}" overlapped tab bar at ${label}: ${JSON.stringify(check)}`,
+          ).toBeLessThanOrEqual(check.bottomLimit + 1);
         }
         if (check.barPosition === 'sticky') {
           expect(
@@ -638,5 +645,151 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
         )
         .toMatchObject({ ok: true });
     }
+  });
+
+  test('[B16-F1] keyboard focus on Targets radios clears the bottom tab bar and focus ring', async ({
+    page,
+  }) => {
+    await seedRecords(page, returningUser());
+
+    for (const [width, height, fontPct] of [
+      [320, 568, 200],
+      [390, 844, 100],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await openTargets(page);
+      if (fontPct !== 100) {
+        await page.evaluate((pct) => {
+          document.documentElement.style.fontSize = `${String(pct)}%`;
+          // Force WebKit to recalculate rem-based descendants immediately.
+          document.body.style.display = 'none';
+          document.body.getBoundingClientRect();
+          document.body.style.display = '';
+        }, fontPct);
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const h1 = document.querySelector('h1');
+              return h1 ? Number.parseFloat(getComputedStyle(h1).fontSize) : 0;
+            }),
+          )
+          .toBeGreaterThanOrEqual(40);
+      }
+
+      const view = `${String(width)}x${String(height)} @ ${String(fontPct)}%`;
+      const activityGroup = page.getByRole('radiogroup', { name: 'Activity level' });
+      const lightLabel = activityGroup
+        .locator('label')
+        .filter({ has: page.getByRole('radio', { name: /^Lightly active/ }) });
+
+      // Position Lightly active just above the tab bar so subsequent cards sit below the fold.
+      await lightLabel.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const tabBar = document.querySelector<HTMLElement>('nav[aria-label="Bottom navigation"]');
+        const tabTop = tabBar ? tabBar.getBoundingClientRect().top : window.innerHeight;
+        window.scrollTo(0, Math.max(0, r.top + window.scrollY - (tabTop - r.height - 8)));
+      });
+
+      // Focus the height input right above Activity level, then Tab into the radio group and
+      // step through every card with ArrowDown.
+      const heightInput = page.getByLabel('Height');
+      await heightInput.focus();
+      for (let tab = 0; tab < 6; tab += 1) {
+        await page.keyboard.press('Tab');
+        const inGroup = await activityGroup.evaluate((g) => g.contains(document.activeElement));
+        if (inGroup) break;
+      }
+      await expect
+        .poll(() => activityGroup.evaluate((g) => g.contains(document.activeElement)))
+        .toBe(true);
+
+      for (let step = 0; step < 5; step += 1) {
+        if (step > 0) {
+          await page.keyboard.press('ArrowDown');
+        }
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  resolve();
+                });
+              });
+            }),
+        );
+        const box = await page.evaluate(() => {
+          const active = document.activeElement;
+          const label = active instanceof Element ? active.closest('label') : null;
+          const tabBar = document.querySelector<HTMLElement>('nav[aria-label="Bottom navigation"]');
+          if (!label || !tabBar) return null;
+          const lr = label.getBoundingClientRect();
+          const tr = tabBar.getBoundingClientRect();
+          const cs = getComputedStyle(label);
+          const outlineW = cs.outlineStyle === 'none' ? 0 : Number.parseFloat(cs.outlineWidth) || 0;
+          const outlineOff = outlineW > 0 ? Number.parseFloat(cs.outlineOffset) || 0 : 0;
+          const ringOutset = outlineW + outlineOff;
+          return {
+            text: label.textContent.trim().slice(0, 28),
+            top: Math.round(lr.top),
+            bottom: Math.round(lr.bottom),
+            ringBottom: Math.round(lr.bottom + ringOutset),
+            ringOutset: Math.round(ringOutset),
+            tabTop: Math.round(tr.top),
+          };
+        });
+        expect(box, `Missing radio box at ${view} step ${String(step)}`).not.toBeNull();
+        if (!box) throw new Error('missing box');
+        expect(
+          box.ringBottom,
+          `Focused radio "${box.text}" + ring overlapped tab bar at ${view}: ${JSON.stringify(box)}`,
+        ).toBeLessThanOrEqual(box.tabTop);
+        expect(
+          box.top,
+          `Focused radio "${box.text}" clipped above viewport at ${view}: ${JSON.stringify(box)}`,
+        ).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+
+  test('[B16-F3] clicking a radio card partly below the fold selects it without scrolling', async ({
+    page,
+  }) => {
+    await seedRecords(page, returningUser());
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openTargets(page);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const h1 = document.querySelector('h1');
+          return h1 ? Number.parseFloat(getComputedStyle(h1).fontSize) : 0;
+        }),
+      )
+      .toBeGreaterThanOrEqual(40);
+
+    const activeRadio = page.getByRole('radio', { name: /^Active\b/ });
+    const activeLabel = page.locator('label').filter({ has: activeRadio });
+
+    // Place the card's top 70 px above the tab bar so the lower portion sits behind the tab bar.
+    await activeLabel.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const tabBar = document.querySelector<HTMLElement>('nav[aria-label="Bottom navigation"]');
+      const tabTop = tabBar ? tabBar.getBoundingClientRect().top : window.innerHeight;
+      window.scrollTo(0, Math.max(0, r.top + window.scrollY - (tabTop - 70)));
+    });
+    const beforeScrollY = await page.evaluate(() => Math.round(window.scrollY));
+
+    // Click the visible upper area directly so Playwright does not pre-scroll the element.
+    const pt = await activeLabel.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: Math.round(r.left + 40), y: Math.round(r.top + 24) };
+    });
+    await page.mouse.click(pt.x, pt.y);
+
+    await expect(activeRadio).toBeChecked();
+    const afterScrollY = await page.evaluate(() => Math.round(window.scrollY));
+    expect(afterScrollY).toBe(beforeScrollY);
   });
 });

@@ -942,33 +942,47 @@ describe('ui design-system components', () => {
     expect(innerHub).toHaveAttribute('fill', '#0e1116');
   });
 
-  it('keeps Radio chrome compact in px and scrolls clipped label into view on focus (B15B-FIX)', () => {
+  it('reveals a Radio card clear of the tab bar on keyboard focus only (F1, F3, F4)', async () => {
+    const user = userEvent.setup();
     render(
-      <RadioGroup label="Activity" value="light" onChange={vi.fn()}>
-        <Radio value="light" description="5,000-7,500 steps a day, or 1-3 workouts a week.">
-          Lightly active
-        </Radio>
-      </RadioGroup>,
+      <>
+        <button type="button">Before</button>
+        <RadioGroup label="Activity" value="light" onChange={vi.fn()}>
+          <Radio value="light" description="5,000-7,500 steps a day, or 1-3 workouts a week.">
+            Lightly active
+          </Radio>
+        </RadioGroup>
+        <nav aria-label="Bottom navigation" />
+      </>,
     );
     const input = screen.getByRole('radio', { name: /Lightly active/ });
     const label = input.closest('label') as HTMLElement;
-    expect(label).toBeTruthy();
-    expect(label.className).toContain('p-[12px]');
-    expect(label.className).toContain('gap-[12px]');
+    const tabBar = screen.getByRole('navigation', { name: 'Bottom navigation' });
 
-    const textCol = screen.getByText('Lightly active').parentElement as HTMLElement;
-    expect(textCol.className).toContain('min-w-0');
-    expect(textCol.className).toContain('flex-1');
-
-    const scrollSpy = vi.fn();
+    const observedMargins: string[] = [];
+    const scrollSpy = vi.fn(() => {
+      observedMargins.push(label.style.scrollMarginBottom);
+    });
     label.scrollIntoView = scrollSpy;
+    vi.spyOn(tabBar, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 488,
+      top: 488,
+      left: 0,
+      right: 320,
+      bottom: 568,
+      width: 320,
+      height: 80,
+      toJSON: () => ({}),
+    });
+    // Card sits inside the 568 px viewport (bottom 530) but overlaps the 80 px tab bar (top 488).
     vi.spyOn(label, 'getBoundingClientRect').mockReturnValue({
       x: 41,
-      y: 320,
-      top: 320,
+      y: 230,
+      top: 230,
       left: 41,
       right: 279,
-      bottom: 620,
+      bottom: 530,
       width: 238,
       height: 300,
       toJSON: () => ({}),
@@ -976,8 +990,17 @@ describe('ui design-system components', () => {
     const prevInnerH = window.innerHeight;
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 568 });
     try {
-      fireEvent.focus(input);
+      // Pointer click (F3): does not trigger scrollIntoView.
+      await user.click(label);
+      expect(scrollSpy).not.toHaveBeenCalled();
+
+      // Keyboard Tab focus (F1): scrolls with tab bar inset (80) + focus ring clearance (8) = 88px.
+      await user.click(screen.getByRole('button', { name: 'Before' }));
+      await user.tab();
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
       expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+      expect(observedMargins).toEqual(['88px']);
+      expect(label.style.scrollMarginBottom).toBe('');
     } finally {
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: prevInnerH });
     }
@@ -1008,6 +1031,24 @@ describe('SegmentedControl layout stability and wrapped-label measurement (R2-m1
     }
 
     globalThis.ResizeObserver = StubResizeObserver;
+    const rafQueue: FrameRequestCallback[] = [];
+    let nextRafId = 1;
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return nextRafId++;
+    });
+    const cafSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {
+      rafQueue.length = 0;
+    });
+    const flushRaf = () => {
+      act(() => {
+        while (rafQueue.length > 0) {
+          const cb = rafQueue.shift();
+          cb?.(performance.now());
+        }
+      });
+    };
+
     let containerWidth = 300;
     let itemWidth = 70;
     const prevFontSize = document.documentElement.style.fontSize;
@@ -1050,6 +1091,7 @@ describe('SegmentedControl layout stability and wrapped-label measurement (R2-m1
       act(() => {
         for (const cb of roCallbacks) cb();
       });
+      flushRaf();
       expect(group).toHaveAttribute('data-layout', 'row');
       expect(roInstances).toBe(1);
       expect(roDisconnects).toBe(0);
@@ -1058,6 +1100,7 @@ describe('SegmentedControl layout stability and wrapped-label measurement (R2-m1
       act(() => {
         for (const cb of roCallbacks) cb();
       });
+      flushRaf();
       expect(group).toHaveAttribute('data-layout', 'stack');
       expect(roInstances).toBe(1);
       expect(roDisconnects).toBe(0);
@@ -1066,24 +1109,28 @@ describe('SegmentedControl layout stability and wrapped-label measurement (R2-m1
       act(() => {
         for (const cb of roCallbacks) cb();
       });
+      flushRaf();
       expect(group).toHaveAttribute('data-layout', 'row');
       expect(roInstances).toBe(1);
       expect(roDisconnects).toBe(0);
+      expect(rafQueue).toHaveLength(0);
 
-      // Mutate only documentElement.style.fontSize (no resize event): MutationObserver updates it.
+      // With all rAF rechecks drained, mutate only documentElement.style.fontSize (no resize):
+      // MutationObserver microtask alone must drive the row -> stack switch (R-1).
       itemWidth = 140;
-      act(() => {
+      await act(async () => {
         document.documentElement.style.fontSize = '200%';
+        await Promise.resolve();
       });
-      await vi.waitFor(() => {
-        expect(group).toHaveAttribute('data-layout', 'stack');
-      });
+      expect(group).toHaveAttribute('data-layout', 'stack');
       expect(roInstances).toBe(1);
       expect(roDisconnects).toBe(0);
 
       unmount();
       expect(roDisconnects).toBe(1);
     } finally {
+      rafSpy.mockRestore();
+      cafSpy.mockRestore();
       document.documentElement.style.fontSize = prevFontSize;
       globalThis.ResizeObserver = originalRO;
     }
@@ -1091,14 +1138,14 @@ describe('SegmentedControl layout stability and wrapped-label measurement (R2-m1
 
   it('adds collapsed space width for multi-line wrapped labels when measuring row fit (R2-n1)', () => {
     let containerWidth = 208;
+    let mockRects = [
+      { width: 50, height: 20, top: 0, left: 0, right: 50, bottom: 20, x: 0, y: 0 },
+      { width: 40, height: 20, top: 20, left: 0, right: 40, bottom: 40, x: 0, y: 20 },
+    ];
     const origCreateRange = document.createRange.bind(document);
     const createRangeSpy = vi.spyOn(document, 'createRange').mockImplementation(() => {
       const r = origCreateRange();
-      r.getClientRects = () =>
-        [
-          { width: 50, height: 20, top: 0, left: 0, right: 50, bottom: 20, x: 0, y: 0 },
-          { width: 40, height: 20, top: 20, left: 0, right: 40, bottom: 40, x: 0, y: 20 },
-        ] as unknown as DOMRectList;
+      r.getClientRects = () => mockRects as unknown as DOMRectList;
       return r;
     });
 
@@ -1134,12 +1181,26 @@ describe('SegmentedControl layout stability and wrapped-label measurement (R2-m1
         btn.style.paddingRight = '5px';
       }
 
-      // Raw sum (50 + 40 = 90) + 10 pad = 100 -> 2*100 + 4 = 204 <= 208 (would wrongly stay row).
-      // With one collapsed space (~5 px), item = 105 -> 2*105 + 4 = 214 > 208 -> stacks cleanly.
+      // Two rects: raw sum (50 + 40 = 90) + 10 pad = 100 -> 2*100 + 4 = 204 <= 208 (would stay row).
+      // With 1 collapsed space (ceil(16*0.3) = 5), item = 105 -> 2*105 + 4 = 214 > 208 -> stacks.
       fireEvent(window, new Event('resize'));
       expect(group).toHaveAttribute('data-layout', 'stack');
 
       containerWidth = 220;
+      fireEvent(window, new Event('resize'));
+      expect(group).toHaveAttribute('data-layout', 'row');
+
+      // Three rects (R-4): same raw sum (30 + 30 + 30 = 90) + 10 pad, but (3 - 1) = 2 collapsed
+      // spaces (+10 px) -> item = 110 -> 2*110 + 4 = 224 > 220 + 1 -> stacks (would stay row with 1x).
+      mockRects = [
+        { width: 30, height: 20, top: 0, left: 0, right: 30, bottom: 20, x: 0, y: 0 },
+        { width: 30, height: 20, top: 20, left: 0, right: 30, bottom: 40, x: 0, y: 20 },
+        { width: 30, height: 20, top: 40, left: 0, right: 30, bottom: 60, x: 0, y: 40 },
+      ];
+      fireEvent(window, new Event('resize'));
+      expect(group).toHaveAttribute('data-layout', 'stack');
+
+      containerWidth = 230;
       fireEvent(window, new Event('resize'));
       expect(group).toHaveAttribute('data-layout', 'row');
     } finally {
