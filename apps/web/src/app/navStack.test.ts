@@ -1,7 +1,14 @@
-import { createMemoryHistory, type RouterHistory } from '@tanstack/react-router';
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  type RouterHistory,
+} from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { removeDeviceSessionData } from '@/lib/storage';
 import { runRestore } from './navRestore';
 import {
+  attachNavStack,
   createNavStack,
   NAV_STACK_STORAGE_KEY,
   pageTitle,
@@ -18,6 +25,9 @@ function fakeStorage() {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => {
       data.set(key, value);
+    },
+    removeItem: (key: string) => {
+      data.delete(key);
     },
   };
 }
@@ -165,6 +175,73 @@ describe('navStack', () => {
     expect(broken.getSnapshot().previous).toBeNull();
   });
 
+  it('forgets every earlier page and the stored copy on clear (data wipe)', () => {
+    let now = 0;
+    const storage = fakeStorage();
+    const history = createMemoryHistory({ initialEntries: ['/train/history'] });
+    const page = fakePage();
+    const stack = createNavStack(history, { page, storage, now: () => now });
+    stack.writeEntryState('history.query', 'Secret squat');
+    page.heading = 'History';
+    stack.markActivation({ kind: 'button', id: 'Open Secret squat', index: 0 });
+    history.push('/train/workout/w1');
+    page.heading = 'Secret squat day';
+    page.y = 300;
+    history.push('/account/signout');
+    expect(storage.data.get(NAV_STACK_STORAGE_KEY)).toContain('Secret squat');
+
+    const seen = vi.fn();
+    stack.subscribe(seen);
+    stack.markActivation({ kind: 'button', id: 'Sign out and remove data', index: 0 });
+    stack.clear();
+    expect(storage.data.has(NAV_STACK_STORAGE_KEY)).toBe(false);
+    expect(seen).toHaveBeenCalled();
+    expect(stack.getSnapshot().previous).toBeNull();
+    expect(stack.entry(0)).toBeUndefined();
+    expect(stack.entry(1)).toBeUndefined();
+    expect(stack.entry(2)).toMatchObject({
+      pathname: '/account/signout',
+      title: null,
+      focus: null,
+      state: {},
+    });
+
+    // The next navigation writes only what follows the wipe: no old title, focus mark or page state, and no mark
+    // from the click that started the wipe.
+    now += 100;
+    page.heading = 'Sign out';
+    history.push('/account');
+    const stored = storage.data.get(NAV_STACK_STORAGE_KEY) ?? '';
+    expect(stored).not.toContain('Secret squat');
+    expect(stored).not.toContain('remove data');
+    expect(Object.keys((JSON.parse(stored) as { entries: object }).entries)).toEqual(['2', '3']);
+  });
+
+  it("the app router's stack is cleared when the device's data is removed", () => {
+    const history = createMemoryHistory({ initialEntries: ['/train/history'] });
+    const router = createRouter({ routeTree: createRootRoute(), history });
+    const stack = attachNavStack(router, { persist: true });
+    stack.writeEntryState('history.query', 'Secret squat');
+    history.push('/train/workout/w1');
+    history.push('/account/signout');
+    expect(sessionStorage.getItem(NAV_STACK_STORAGE_KEY)).toContain('Secret squat');
+
+    removeDeviceSessionData();
+
+    expect(sessionStorage.getItem(NAV_STACK_STORAGE_KEY)).toBeNull();
+    expect(stack.getSnapshot().previous).toBeNull();
+    expect(stack.entry(0)).toBeUndefined();
+    expect(stack.entry(1)).toBeUndefined();
+    // Neither the next navigation nor pagehide brings the old pages back.
+    history.push('/account');
+    window.dispatchEvent(new Event('pagehide'));
+    const stored = sessionStorage.getItem(NAV_STACK_STORAGE_KEY) ?? '';
+    expect(stored).not.toContain('Secret squat');
+    expect(stored).not.toContain('/train/');
+    stack.detach();
+    sessionStorage.clear();
+  });
+
   it('restores the start entry after a Back that reloaded the document', () => {
     const storage = fakeStorage();
     const history = createMemoryHistory({ initialEntries: ['/train/history'] });
@@ -284,6 +361,13 @@ describe('navStack', () => {
     expect(pageTitle('/today', 'Good evening')).toBe('Today');
     expect(pageTitle('/food/2026-12-06', 'Sunday, December 6')).toBe('Food');
     expect(pageTitle('/food/2026-12-06/add', 'Add to Breakfast')).toBe('Add food');
+    // Ask your AI and the scanner sit beside or over the diary, whose h1 comes first in `main` (B16-CI-FIX item 3).
+    expect(pageTitle('/food/2026-12-06/ask-ai', 'Food diary, Today · Sunday, December 6')).toBe(
+      'Ask your AI',
+    );
+    expect(pageTitle('/food/2026-12-06/scan', 'Food diary, Today · Sunday, December 6')).toBe(
+      'Scan barcode',
+    );
     expect(pageTitle('/train/workout/w1', '  Upper\n A ')).toBe('Upper A');
     expect(pageTitle('/train/workout/w1', '')).toBeNull();
     expect(pageTitle('/body', 'x'.repeat(100))).toHaveLength(80);

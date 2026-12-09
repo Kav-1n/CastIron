@@ -21,6 +21,10 @@ interface RouteTitle {
 const ROUTE_TITLES: readonly RouteTitle[] = [
   { pattern: /^\/(?:today)?$/, back: 'Today', curated: true },
   { pattern: /^\/food\/[^/]+\/add(?:\/|$)/, back: 'Add food', document: 'Food', curated: true },
+  // On desktop Ask your AI sits in the diary's pane (with an h2) and the scanner opens as a dialog over the diary: the
+  // diary's h1 comes first in `main`, so the heading the stack reads is the diary's (B16-CI-FIX item 3).
+  { pattern: /^\/food\/[^/]+\/ask-ai$/, back: 'Ask your AI', document: 'Food', curated: true },
+  { pattern: /^\/food\/[^/]+\/scan$/, back: 'Scan barcode', document: 'Food', curated: true },
   { pattern: /^\/food\/library\/foods$/, back: 'Custom foods', document: 'Food', curated: true },
   { pattern: /^\/food\/library\/recipes$/, back: 'Recipes', document: 'Food', curated: true },
   { pattern: /^\/food\/library\/meals$/, back: 'Saved meals', document: 'Food', curated: true },

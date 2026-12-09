@@ -4,7 +4,7 @@
  */
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb, onDbEvent, type SyncIdentity } from '@/db';
-import { DEVICE_KEYS, removeStorage } from '@/lib/storage';
+import { DEVICE_KEYS, removeDeviceSessionData, removeStorage } from '@/lib/storage';
 
 let databaseRemovedInTab = false;
 
@@ -107,8 +107,8 @@ export function formatLastSynced(lastSyncAt: number | null, nowMs: number = Date
 }
 
 /**
- * Clears all registered device-local `castiron.*` keys and runtime non-precache service worker
- * caches after B4b's `signOut({ removeData: true })` or `deleteAccount(..., { keepLocalCopy: false })`
+ * Clears all registered device-local `castiron.*` keys, this tab's navigation stack and runtime non-precache service
+ * worker caches after B4b's `signOut({ removeData: true })` or `deleteAccount(..., { keepLocalCopy: false })`
  * has deleted IndexedDB (`screens/account-settings-data.md` §3.9).
  */
 export async function clearDeviceAfterWipe(): Promise<void> {
@@ -116,6 +116,9 @@ export async function clearDeviceAfterWipe(): Promise<void> {
   for (const key of DEVICE_KEYS) {
     removeStorage(key);
   }
+  // This tab's sessionStorage keys and their in-memory owners: the navigation stack holds page titles, button names and
+  // page state, and would write them again on the next navigation or on pagehide.
+  removeDeviceSessionData();
   if (typeof window !== 'undefined' && 'caches' in window) {
     try {
       const names = await window.caches.keys();

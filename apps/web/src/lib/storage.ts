@@ -127,3 +127,44 @@ export function subscribeDeviceKey(key: DeviceKey, listener: KeyListener): () =>
     }
   };
 }
+
+// --- Per-tab session data ---------------------------------------------------------------------------------------
+
+/**
+ * Every `castiron.*` key the app keeps in `sessionStorage` (per tab, gone when the tab closes). Removing this
+ * device's data removes them too ({@link removeDeviceSessionData}).
+ */
+export const SESSION_KEYS = [
+  // The tab's navigation stack (`app/navStack.ts`): page titles, focus marks, scroll positions and page state.
+  'castiron.navStack.v1',
+] as const;
+
+export type SessionKey = (typeof SESSION_KEYS)[number];
+
+const sessionWipeListeners = new Set<() => void>();
+
+/**
+ * Runs `listener` when this device's data is removed, so a module that keeps a {@link SessionKey} in memory (and
+ * would write it back) drops that copy too. `app/` registers here because `features/` may not import from `app/`.
+ */
+export function onDeviceSessionDataRemoved(listener: () => void): () => void {
+  sessionWipeListeners.add(listener);
+  return () => {
+    sessionWipeListeners.delete(listener);
+  };
+}
+
+/**
+ * Removes every {@link SESSION_KEYS} entry from this tab's `sessionStorage` and tells the in-memory owners, as part
+ * of "Sign out, remove data" and "Delete account" without a local copy.
+ */
+export function removeDeviceSessionData(): void {
+  for (const listener of sessionWipeListeners) listener();
+  for (const key of SESSION_KEYS) {
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch {
+      // Blocked storage: nothing was kept there.
+    }
+  }
+}

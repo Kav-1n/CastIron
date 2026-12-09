@@ -1,5 +1,6 @@
 import type { AnyRouter, HistoryLocation, RouterHistory } from '@tanstack/react-router';
 import type { NavBackSnapshot, NavBackSource, NavPrevious } from '@/ui/PageHeader';
+import { onDeviceSessionDataRemoved, type SessionKey } from '@/lib/storage';
 import { isCuratedTitle, sectionTitle } from './routeTitles';
 
 /**
@@ -19,7 +20,7 @@ import { isCuratedTitle, sectionTitle } from './routeTitles';
  * router renders the next page, so the DOM still shows the page being left.
  */
 
-export const NAV_STACK_STORAGE_KEY = 'castiron.navStack.v1';
+export const NAV_STACK_STORAGE_KEY: SessionKey = 'castiron.navStack.v1';
 const STORE_VERSION = 1;
 /** Entries kept on each side of the current one. */
 const KEEP_AROUND = 30;
@@ -60,7 +61,7 @@ export interface PageReader {
 
 export interface NavStackOptions {
   /** Where the stack is kept between reloads (null: memory only). */
-  readonly storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+  readonly storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
   readonly page?: PageReader;
   readonly now?: () => number;
   /**
@@ -82,6 +83,12 @@ export interface NavStack extends NavBackSource {
   readonly clearRestore: () => void;
   /** Writes the stack to storage (with the current scroll position). */
   readonly persist: () => void;
+  /**
+   * Forgets every page visited before this one (titles, focus marks, scroll positions, page state) and removes the
+   * stored copy, for a data wipe. The current entry stays, empty, so the stack keeps working; the next navigation
+   * writes only what follows.
+   */
+  readonly clear: () => void;
   readonly detach: () => void;
 }
 
@@ -345,6 +352,19 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
       restore = null;
     },
     persist,
+    clear: () => {
+      const current = entries.get(index);
+      entries = new Map();
+      if (current) entries.set(index, { ...freshEntry(history.location), key: current.key });
+      lastActivation = null;
+      restore = null;
+      try {
+        storage?.removeItem(NAV_STACK_STORAGE_KEY);
+      } catch {
+        // Blocked storage: nothing was kept there.
+      }
+      notify();
+    },
     detach: () => {
       unsubscribe();
       listeners.clear();
@@ -422,6 +442,11 @@ export function attachNavStack(
     restoreOnStart: options.persist ? startRestore(navigation?.type) : false,
   });
   stacks.set(router, stack);
+  if (options.persist) {
+    // Removing this device's data (lib/storage removeDeviceSessionData) forgets the pages visited in this tab too:
+    // the stack holds page titles (workout, routine and food names), button names and page state.
+    onDeviceSessionDataRemoved(stack.clear);
+  }
   if (typeof window === 'undefined' || typeof document === 'undefined') return stack;
 
   if (options.persist) {
