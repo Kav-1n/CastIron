@@ -6,11 +6,11 @@
  * and lazily loads `./oss-notices.json` so the ~168 KB licence texts never touch any other chunk.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from '@tanstack/react-router';
 import { DATA_ATTRIBUTIONS } from '@castiron/core/schema';
-import { ChevronLeft, ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
+import { PageHeader } from '@/ui/PageHeader';
 import { TextField } from '@/ui/TextField';
 
 export interface OssNoticePackage {
@@ -62,18 +62,16 @@ export function LicensesPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-3 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <Link
-          to="/about"
-          aria-label="Back to About Castiron"
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-md)] text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg"
-        >
-          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-        </Link>
-        <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-          Data sources &amp; licences
-        </h1>
-      </header>
+      <PageHeader
+        sticky
+        title="Data sources & licences"
+        backLink={{
+          to: '/about',
+          label: 'About',
+          ariaLabel: 'Back to About',
+          showLabel: true,
+        }}
+      />
 
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6 p-4 lg:p-6">
         <section aria-labelledby="datasets-heading" className="flex flex-col gap-3">

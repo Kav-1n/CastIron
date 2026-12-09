@@ -8,6 +8,23 @@ import { todayDay } from '@/lib/dates';
 
 const loader = vi.hoisted(() => ({ fail: false }));
 
+vi.mock('@tanstack/react-router', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  Link: ({
+    to,
+    children,
+    ...rest
+  }: {
+    readonly to: string;
+    readonly children?: React.ReactNode;
+    readonly [key: string]: unknown;
+  }) => (
+    <a href={to} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
 vi.mock('./checkInInput', async (importOriginal) => {
   const original = await importOriginal<typeof import('./checkInInput')>();
   return {

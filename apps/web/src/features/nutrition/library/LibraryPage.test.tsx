@@ -44,6 +44,19 @@ function lastHref(): string {
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
+  Link: ({
+    to,
+    children,
+    ...rest
+  }: {
+    readonly to: string;
+    readonly children?: React.ReactNode;
+    readonly [key: string]: unknown;
+  }) => (
+    <a href={to} {...rest}>
+      {children}
+    </a>
+  ),
   useNavigate: () => navigateMock,
   useParams: () => routerState.params,
   useSearch: () => routerState.search,
@@ -268,13 +281,39 @@ describe('lists', () => {
 });
 
 describe('custom food editor', () => {
-  it('starts empty for new and shows the creator title as h2', () => {
+  it('starts empty for new and shows the creator title as h1 on phone and h2 on desktop', () => {
     routerState.params = { id: 'new' };
+    const { unmount } = render(<FoodsRoute />);
+    expect(
+      screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.foodNew }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('link', { name: LIBRARY_COPY.backAria.foods })).toHaveTextContent(
+      LIBRARY_COPY.backLabel.foods,
+    );
+    expect(screen.getByRole('textbox', { name: /^Name/u })).toHaveValue('');
+    unmount();
+
+    vi.mocked(useMediaQuery).mockReturnValue(true);
     render(<FoodsRoute />);
+    expect(screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.title })).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 2, name: LIBRARY_COPY.foodNew }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /^Name/u })).toHaveValue('');
+  });
+
+  it('uses the stored item name as h1 on phone and h2 on desktop', () => {
+    data.customFoods = [food()];
+    routerState.params = { id: ID };
+    const { unmount } = render(<FoodsRoute />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Granola' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    unmount();
+
+    vi.mocked(useMediaQuery).mockReturnValue(true);
+    render(<FoodsRoute />);
+    expect(screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.title })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Granola' })).toBeInTheDocument();
   });
 
   it('prefills from the router state, scaled to per 100', () => {

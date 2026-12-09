@@ -280,7 +280,7 @@ export function CheckInPage() {
     <div ref={containerRef} className="mx-auto flex w-full max-w-[920px] flex-col gap-4 p-4 lg:p-6">
       <PageHeader
         title={CHECK_IN_TITLE}
-        backLink={{ to: '/today', label: 'Today', ariaLabel: 'Back to Today', hideOnDesktop: true }}
+        backLink={{ to: '/today', label: 'Today', ariaLabel: 'Back to Today', showLabel: true }}
         headingProps={{ tabIndex: -1 }}
       />
       <LowIntakeCard />

@@ -154,6 +154,13 @@ function BodyContent({ onRetryTrend }: { readonly onRetryTrend: () => void }) {
       <PageHeader
         title="Body"
         sticky
+        backLink={{
+          to: '/more',
+          label: 'More',
+          ariaLabel: 'Back to More',
+          showLabel: true,
+          hideOnDesktop: true,
+        }}
         actions={
           <>
             <RouterLink to="/body/photos" className={`${LINK_BUTTON_CLASS} lg:hidden`}>

@@ -20,7 +20,7 @@ import { sectionAt, sectionName } from '../../data';
 import { useCurrentDay } from '../../useCurrentDay';
 import { LIBRARY_COPY } from '../copy';
 import { archiveItem, saveItem, saveRecipeAndLog, unarchiveItem } from '../data';
-import { EditorShell, NotFoundPanel } from '../EditorShell';
+import { EditorShell, NotFoundPanel, type EditorHeaderConfig } from '../EditorShell';
 import { fieldsOf } from '../fields';
 import { ItemsSection } from '../ItemsSection';
 import { fitsRecord } from '../size';
@@ -38,10 +38,18 @@ const FORM_ID = 'recipe-form';
 
 export interface RecipeEditorProps {
   readonly id: string;
+  readonly header?: EditorHeaderConfig;
   readonly onClose: (to?: string) => void;
 }
 
-export function RecipeEditor({ id, onClose }: RecipeEditorProps) {
+const DEFAULT_RECIPE_HEADER: EditorHeaderConfig = {
+  headingLevel: 1,
+  backHref: '/food/library/recipes',
+  backLabel: LIBRARY_COPY.backLabel.recipes,
+  backAriaLabel: LIBRARY_COPY.backAria.recipes,
+};
+
+export function RecipeEditor({ id, header = DEFAULT_RECIPE_HEADER, onClose }: RecipeEditorProps) {
   const isNew = id === 'new';
   const stored = useLibraryRecord('recipes', isNew ? null : id);
   if (!isNew && stored === undefined) {
@@ -51,15 +59,17 @@ export function RecipeEditor({ id, onClose }: RecipeEditorProps) {
       </div>
     );
   }
-  if (!isNew && stored === null) return <NotFoundPanel onBack={onClose} />;
-  return <RecipeForm stored={isNew ? null : (stored ?? null)} onClose={onClose} />;
+  if (!isNew && stored === null) return <NotFoundPanel {...header} onBack={onClose} />;
+  return <RecipeForm stored={isNew ? null : (stored ?? null)} header={header} onClose={onClose} />;
 }
 
 function RecipeForm({
   stored,
+  header,
   onClose,
 }: {
   readonly stored: Recipe | null;
+  readonly header: EditorHeaderConfig;
   readonly onClose: (to?: string) => void;
 }) {
   const settings = useSettings();
@@ -136,7 +146,9 @@ function RecipeForm({
   };
 
   const errors = showErrors ? result.errors : {};
-  const title = stored ? LIBRARY_COPY.recipeEdit : LIBRARY_COPY.recipeNew;
+  const title = stored ? stored.name : LIBRARY_COPY.recipeNew;
+  const sectionHeadingLevel: 2 | 3 = header.headingLevel === 1 ? 2 : 3;
+  const SectionHeading = sectionHeadingLevel === 2 ? 'h2' : 'h3';
   // A calm note per nutrient some ingredient has no data for (never energy in Numbers-light).
   const visibleMissing = preview
     ? SUMMARY_KEYS.filter(
@@ -148,6 +160,7 @@ function RecipeForm({
 
   return (
     <EditorShell
+      {...header}
       title={title}
       formId={FORM_ID}
       isSaveDisabled={blocked}
@@ -199,6 +212,7 @@ function RecipeForm({
             </div>
             <ItemsSection
               heading={LIBRARY_COPY.ingredientsHeading}
+              headingLevel={sectionHeadingLevel}
               items={draft.ingredients}
               onChange={(change) => {
                 setDraft((current) => ({ ...current, ingredients: change(current.ingredients) }));
@@ -221,9 +235,9 @@ function RecipeForm({
                 data-testid="recipe-preview"
                 className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-4"
               >
-                <h3 className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
+                <SectionHeading className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
                   {LIBRARY_COPY.previewHeading}
-                </h3>
+                </SectionHeading>
                 <p className="m-0 text-[length:var(--text-sm)] text-fg">
                   <span className="font-medium">{LIBRARY_COPY.perServingHeadingPreview}: </span>
                   {totalsLine(preview.perServing, energyUnit, numbersLight)}

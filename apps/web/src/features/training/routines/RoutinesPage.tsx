@@ -516,7 +516,7 @@ export function RoutinesPage() {
       <PageHeader
         sticky
         title="Routines"
-        backLink={{ to: '/train', label: 'Train' }}
+        backLink={{ to: '/train', label: 'Train', ariaLabel: 'Back to Train', showLabel: true }}
         // With no routines the empty state carries the one "New routine" action (Q3-3-31).
         {...(routines?.length === 0
           ? {}

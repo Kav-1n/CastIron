@@ -1,10 +1,11 @@
 /**
  * The food library page (`/food/library/{foods,recipes,meals}[/$id]`, FD-4 to FD-7).
  *
- * On desktop (>= 1024 px) the list sits in a 380 px column and the editor opens beside it; on iPhone the list or the
- * editor takes the screen (the editor has a Back button). The h1 stays in the page (hidden visually under the iPhone
- * editor) so every screen has one h1 and the editor's title is its h2. The search text and the archived toggle live in
- * the URL (`?q=&archived=1`) so a reload or a shared link shows the same list.
+ * On desktop (>= 1024 px) the list sits in a 380 px column and the editor opens beside it: the page keeps a single
+ * `<h1>` ("Food library") and the editor's heading is an `<h2>` with no back link. On phone the list or the editor
+ * takes the screen: the list header links back to More, and the editor header carries the single `<h1>` (the item's
+ * name) and a back link to its section ("Custom foods", "Recipes", or "Saved meals"). The search text and the
+ * archived toggle live in the URL (`?q=&archived=1`) so a reload or a shared link shows the same list.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
@@ -14,6 +15,7 @@ import { Tab, TabList, TabPanel, Tabs } from '@/ui/Tabs';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { LIBRARY_COPY } from './copy';
+import type { EditorHeaderConfig } from './EditorShell';
 import { libraryHref } from './href';
 import { FoodEditor } from './foods/FoodEditor';
 import { LibraryBoundary } from './LibraryBoundary';
@@ -84,22 +86,39 @@ function LibraryPage({ tab, id, search }: LibraryPageProps) {
     go(to ?? libraryHref(tab, null, listSearch));
   };
 
+  const listHref = libraryHref(tab, null, listSearch);
+  const editorHeader: EditorHeaderConfig = {
+    headingLevel: isDesktop ? 2 : 1,
+    backHref: listHref,
+    backLabel: LIBRARY_COPY.backLabel[tab],
+    backAriaLabel: LIBRARY_COPY.backAria[tab],
+  };
+
   const editor =
     id === null ? null : tab === 'foods' ? (
-      <FoodEditor key={id} id={id} search={search} onClose={closeEditor} />
+      <FoodEditor key={id} id={id} search={search} header={editorHeader} onClose={closeEditor} />
     ) : tab === 'recipes' ? (
-      <RecipeEditor key={id} id={id} onClose={closeEditor} />
+      <RecipeEditor key={id} id={id} header={editorHeader} onClose={closeEditor} />
     ) : (
-      <MealEditor key={id} id={id} onClose={closeEditor} />
+      <MealEditor key={id} id={id} header={editorHeader} onClose={closeEditor} />
     );
 
   const hideList = editing && !isDesktop;
   return (
     <div className="flex min-h-full flex-col" data-testid="library-page">
-      <PageHeader
-        title={LIBRARY_COPY.title}
-        className={`px-4 pt-[calc(var(--space-4)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 ${editing ? 'max-lg:sr-only' : ''}`.trim()}
-      />
+      {hideList ? null : (
+        <PageHeader
+          title={LIBRARY_COPY.title}
+          backLink={{
+            to: '/more',
+            label: LIBRARY_COPY.backMoreLabel,
+            ariaLabel: LIBRARY_COPY.backMoreAria,
+            showLabel: true,
+            hideOnDesktop: true,
+          }}
+          className="px-4 pt-[calc(var(--space-4)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5"
+        />
+      )}
       <div
         className={`grid min-w-0 gap-6 px-0 lg:grid-cols-[380px_minmax(0,1fr)] lg:px-6 ${hideList ? '' : 'pb-6'}`}
       >
