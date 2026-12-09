@@ -78,6 +78,7 @@ describe('ActiveWorkoutBar on the logger route', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('hides on desktop while no rest timer runs, and shows again once one starts', async () => {
@@ -153,7 +154,21 @@ describe('ActiveWorkoutBar on the logger route', () => {
       pausedRemainingSec: null,
     });
 
-    const timeoutSpy = vi.spyOn(window, 'setTimeout');
+    // The 4,000 ms auto-dismiss is captured instead of scheduled, so it fires exactly when the test says and never on
+    // its own while a loaded run is still checking the banner (K64). Every other timer runs for real.
+    const realSetTimeout = window.setTimeout.bind(window);
+    const dismissTimers: (() => void)[] = [];
+    vi.spyOn(window, 'setTimeout').mockImplementation(((
+      handler: TimerHandler,
+      timeout?: number,
+      ...args: unknown[]
+    ) => {
+      if (timeout === 4000 && typeof handler === 'function') {
+        dismissTimers.push(handler as () => void);
+        return -dismissTimers.length;
+      }
+      return realSetTimeout(handler, timeout, ...args);
+    }) as typeof window.setTimeout);
     renderAt(
       <>
         <ActiveWorkoutBar />
@@ -167,12 +182,14 @@ describe('ActiveWorkoutBar on the logger route', () => {
       screen.getByRole('region', { name: 'Active workout and rest timer' }),
     ).toBeInTheDocument();
 
-    // Locate the 4,000 ms auto-dismiss callback registered by ActiveWorkoutBar and trigger it.
-    const dismissCall = timeoutSpy.mock.calls.find((call) => call[1] === 4000);
-    expect(dismissCall).toBeDefined();
-    const dismissFn = dismissCall?.[0] as () => void;
+    // The auto-dismiss is registered by a passive effect that React may flush after the banner text is in the DOM,
+    // so wait for it; then fire the latest one.
+    await waitFor(() => {
+      expect(dismissTimers.length).toBeGreaterThan(0);
+    });
+    const dismissFn = dismissTimers[dismissTimers.length - 1];
     act(() => {
-      dismissFn();
+      dismissFn?.();
     });
 
     await waitFor(() => {

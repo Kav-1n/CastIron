@@ -174,6 +174,10 @@ test.describe('Food diary', () => {
   test('[NU-2] delete shows an Undo toast; Undo and Mod+Z both restore', async ({ page }) => {
     await seedRecords(page, { diaryEntries: [diaryEntry(OATS, { day: today, grams: 50 })] });
     await openDiary(page);
+    // The entries can show while the totals skeleton is still up; when the macro summary and week strip replace it,
+    // the list below moves down. Tap the entry only after that, so the tap lands on it (K66).
+    await expect(page.getByTestId('macro-summary').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('diary-week-strip')).toBeVisible({ timeout: 15_000 });
 
     // Delete from the edit sheet, then the toast's Undo button.
     await entryButton(page, OATS.name).click();

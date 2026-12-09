@@ -122,7 +122,8 @@ describe('nutrition/AddFoodPage Open Food Facts chunk', () => {
     expect(screen.getByRole('searchbox', { name: 'Search foods' })).toHaveValue('chicken');
     expect(screen.getByRole('list', { name: 'Search results' })).toBeInTheDocument();
     expect(screen.queryByText("Couldn't show your diary")).not.toBeInTheDocument();
-    expect(chunk.loads).toBe(1);
+    // The first import and its one automatic re-import (K44), never more.
+    expect(chunk.loads).toBe(2);
 
     chunk.fail = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));

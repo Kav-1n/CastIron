@@ -56,6 +56,7 @@ describe('ActiveWorkoutSlot: the bar chunk fails (K57 M2)', () => {
     // The inner boundary (the bar's), not the host's silent one, caught it.
     expect(logged).toHaveBeenCalledWith('warn', 'training', 'widget.chunkFailed', {
       widget: 'activeWorkoutBar',
+      error: 'Error',
     });
 
     bar.online = true;
