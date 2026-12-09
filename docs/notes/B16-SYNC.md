@@ -199,3 +199,43 @@ final report to the coordinator.
 | `e2e/account-flows.spec.ts`, desktop-chromium, `--workers=1`, `nice -n 10`                  | 7 passed, 0 failed, 0 skipped                                   |  38.3 → 51.8 |
 
 `test-results/` was deleted after the runs.
+
+## Test fix (batch 16 trial)
+
+**Cause.** In the batch 16 trial merge, run at load 35, `engine.test.ts` "backs off exponentially while every run
+ends with the Merge flag set again (nit 1)" failed inside `until()`. The message was "hits 1, syncing, timers [2000]:
+expected false to be true", which means the retry had not reached its push yet. `until()` gave up after 50
+`settle()` calls (1,000 `setImmediate` turns). WebCrypto and fake-indexeddb finish in no fixed number of turns, so a
+turn count is no time bound: under load the chain needs more turns than that.
+
+**Change (test only, `engine.test.ts`).**
+
+- `until()` now keeps settling until `done()` holds or 10 s of real time pass (`UNTIL_MS`, read from
+  `performance.now()`, which is not in the `toFake` list). It then asserts with the trace, as before.
+- It still advances no fake timers, so the backoff delays the test checks stay exact. `vi.waitFor` is not used,
+  because it advances fake timers.
+- All five `until()` waits in this describe use it (`:458`, `:464`, `:469`, `:490`, `:516` after the change).
+- No other fixed-turn wait that B16-SYNC added needs this:
+  - The one `settle()` at the end of the "finding 1" test comes before a check that no pull happens. That checks an
+    absence, and there is no condition to wait for.
+  - The new `caughtErrors` and `AccountPage.states` tests use `findBy*` and `vi.waitFor`, which are already bounded
+    by time.
+
+**Proofs.** All Vitest runs use `--maxWorkers=2`; the load is the 1-minute average.
+
+- Mutation: `attempt = 0` before the Merge-flag backoff in `engine.ts` (the behaviour before nit 1). The nit 1 test
+  fails with `expected [ 2000, 2000 ] to deeply equal [ 2000, 4000 ]` (load 12.6).
+- After `git checkout -- engine.ts`, `git diff` on `engine.ts` is empty and the file passes, 27 of 27 (load 12.8).
+- Probe: each request in the nit 1 test spends 300 ms of real time over `setImmediate` turns.
+  - With the old `until()`, it fails with `hits 0, syncing, timers []`, at the first wait (load 13.3).
+  - With the new `until()`, it passes (load 13.3).
+- `heavy.sh` loop, `engine.test.ts` 10 times in a row: 10 of 10 passed, 27 tests each, 2.0–2.7 s per run
+  (load 11.6–13.9).
+- `vitest run apps/web/src/sync/`: 18 files, 307 passed (load 12.6).
+- `npx prettier --check` on `engine.test.ts`: clean. Added lines over 120 characters: none.
+- `npm run typecheck`: pass (load 12.3). `LINT_BASE=8a02a8b npm run lint:changed`: pass, 13 files (load 14.3).
+
+The probe was a scratch edit and is not committed. The server was quiet during these runs (load 12 to 14 against 35
+in the trial), so the 10-run loop alone does not reproduce the trial's load. The probe stands in for it: it slows
+every request by a fixed amount of real time. Under that slowdown the old turn-count bound runs out before the sync
+chain finishes, as in the trial (where it ran out at the second wait), and the new time bound passes.
