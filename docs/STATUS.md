@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-09 15:10 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-09 15:20 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## The final gate passed (2026-12-09 15:10 UTC); deploy-ready apart from Kavin's iPhone check and his OK
@@ -55,10 +55,11 @@ fixtures were put back afterwards.
 2. At the first deploy, with Kavin's Cloudflare login: the security first-deploy checklist (`docs/security/Q2-report.md`
    §8; the operator copy is `docs/deploy-cloudflare.md` §4.3). None of it can be tested locally.
 3. The real deploy only with Kavin's explicit OK.
-4. Batch 17, the performance follow-ups, on their own branches: K96 (the set-save tail) by the K68 author, and K97 and
-   K98 (WebKit timing inside the page; when the Today cards fill in on a cold visit) by the Q4 author, each reviewed by
-   the other model family, then the CI and a new gate before anything merges. The batch 16 follow-ups
-   (`docs/notes/B16-FOLLOWUPS.md`) wait for Kavin's iPhone findings, so that the UI fixes go in one round.
+4. Batch 17, the performance follow-ups, on their own branches (dispatched at 15:16, TASKS rows PERF-K96 and
+   PERF-MEASURE): K96 (the set-save tail) by the K68 author, and K97 and K98 (WebKit timing inside the page; when the
+   Today cards fill in on a cold visit) by the Q4 author, each reviewed by the other model family, then the CI and a
+   new gate before anything merges. The batch 16 follow-ups (`docs/notes/B16-FOLLOWUPS.md`) wait for Kavin's iPhone
+   findings, so that the UI fixes go in one round.
 
 **Outlook (15:10):** Deploy-ready now, apart from Kavin's iPhone check and his OK (promised for 18:00 to 21:00 UTC).
 Batch 17 does not change the preview build: it joins the branch only after its reviews, the CI and a new gate, and
