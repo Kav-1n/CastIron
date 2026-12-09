@@ -987,7 +987,7 @@ test.describe('shell fixes from the Q3-1 audit (Q3F-1)', () => {
     }
   });
 
-  test('[Q3-1-7, Q3-1-9] with a workout active, Today offers Resume workout and main clears the workout bar', async ({
+  test('[Q3-1-9] with a workout active, Today offers Resume workout instead of Start workout', async ({
     page,
   }) => {
     test.setTimeout(90_000);
@@ -1009,39 +1009,88 @@ test.describe('shell fixes from the Q3-1 audit (Q3F-1)', () => {
     // Q3-1-9: the quick action names what it does while a workout is active.
     await expect(quickActions.getByRole('button', { name: 'Resume workout' })).toBeVisible();
     await expect(quickActions.getByRole('button', { name: 'Start workout' })).toHaveCount(0);
+  });
 
-    // Q3-1-7: scrolled to the end, the last control on the page sits above the floating workout bar.
+  test('[Q3-1-7] with a workout active, the end of Today and More clears the floating workout bar at 100% and 200% text', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await seedRecords(page, RETURNING_USER);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/train');
+    await page.getByRole('button', { name: 'Start empty workout' }).click();
+    await expect(page).toHaveURL(/\/train\/workout\//);
+    const tabs = page.getByRole('navigation', { name: 'Bottom navigation' });
     const bar = page.getByRole('region', { name: 'Active workout and rest timer' });
-    await expect(bar).toBeVisible();
+
+    // Each page's real last control: Today's comes from the lazy Progress card, so wait for it
+    // before scrolling, or an earlier card above the loading skeleton would be measured instead.
+    const routes = [
+      { tab: 'Today', last: page.getByRole('link', { name: 'Open Progress', exact: true }) },
+      { tab: 'More', last: page.getByRole('link', { name: /^Diagnostics\b/ }) },
+    ] as const;
     for (const zoom of ['100%', '200%'] as const) {
-      await page.evaluate((z) => {
-        document.documentElement.style.fontSize = z === '100%' ? '' : z;
-      }, zoom);
-      await settle(page);
-      const m = await page.evaluate(() => {
-        const main = document.querySelector('main');
-        const scroller =
-          main && main.scrollHeight > main.clientHeight ? main : document.scrollingElement;
-        scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' });
-        const controls = [
-          ...(main?.querySelectorAll<HTMLElement>('a[href], button, [role="button"]') ?? []),
-        ].filter((el) => el.getBoundingClientRect().height > 0);
-        const lastBottom = Math.max(...controls.map((el) => el.getBoundingClientRect().bottom));
-        const floating = document.querySelector<HTMLElement>(
-          'aside[aria-label="Active session controls"]',
-        );
-        return {
-          lastBottom,
-          floatingTop: floating?.getBoundingClientRect().top ?? Number.NaN,
-        };
-      });
-      await settle(page);
-      expect
-        .soft(
-          m.lastBottom,
-          `${zoom}: last control bottom (${String(m.lastBottom)}) above the workout bar top (${String(m.floatingTop)})`,
-        )
-        .toBeLessThanOrEqual(m.floatingTop);
+      for (const route of routes) {
+        await tabs.getByRole('link', { name: route.tab, exact: true }).click();
+        await page.evaluate((z) => {
+          document.documentElement.style.fontSize = z === '100%' ? '' : z;
+        }, zoom);
+        await expect(bar).toBeVisible();
+        await expect(route.last).toBeVisible({ timeout: 15_000 });
+        const tag = `${route.tab} @ ${zoom}`;
+        // Scroll to the end twice: late layout (charts, fonts) can still grow the page after the first.
+        for (let pass = 0; pass < 2; pass += 1) {
+          await page.evaluate(() => {
+            const main = document.querySelector('main');
+            const scroller =
+              main && main.scrollHeight > main.clientHeight ? main : document.scrollingElement;
+            scroller?.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' });
+          });
+          await settle(page);
+        }
+        const lastBox = await route.last.boundingBox();
+        const m = await page.evaluate(() => {
+          const main = document.querySelector('main');
+          const visible = (el: Element): boolean => {
+            const r = el.getBoundingClientRect();
+            const style = getComputedStyle(el);
+            return (
+              r.height > 0 &&
+              r.width > 0 &&
+              style.visibility !== 'hidden' &&
+              style.position !== 'fixed' &&
+              !el.closest('.sr-only')
+            );
+          };
+          const inMain = [...(main?.querySelectorAll('*') ?? [])].filter(visible);
+          const controls = inMain.filter((el) => el.matches('a[href], button, [role="button"]'));
+          const floating = document.querySelector('aside[aria-label="Active session controls"]');
+          return {
+            lastControlBottom: Math.max(...controls.map((el) => el.getBoundingClientRect().bottom)),
+            contentBottom: Math.max(...inMain.map((el) => el.getBoundingClientRect().bottom)),
+            floatingTop: floating?.getBoundingClientRect().top ?? Number.NaN,
+          };
+        });
+        const namedBottom = lastBox ? lastBox.y + lastBox.height : Number.NaN;
+        expect
+          .soft(
+            namedBottom,
+            `${tag}: named last control bottom (${String(namedBottom)}) is the page's last control (${String(m.lastControlBottom)})`,
+          )
+          .toBeGreaterThanOrEqual(m.lastControlBottom - 0.5);
+        expect
+          .soft(
+            m.lastControlBottom,
+            `${tag}: last control bottom (${String(m.lastControlBottom)}) at or above the workout bar top (${String(m.floatingTop)})`,
+          )
+          .toBeLessThanOrEqual(m.floatingTop);
+        expect
+          .soft(
+            m.contentBottom,
+            `${tag}: last content block bottom (${String(m.contentBottom)}) at or above the workout bar top (${String(m.floatingTop)})`,
+          )
+          .toBeLessThanOrEqual(m.floatingTop);
+      }
     }
   });
 

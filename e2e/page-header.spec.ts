@@ -93,6 +93,7 @@ interface HeaderSnapshot {
   readonly status: {
     readonly inTitleGroup: boolean;
     readonly verticalOverlapWithH1: boolean;
+    readonly clearOfH1: boolean;
     readonly width: number;
     readonly height: number;
   } | null;
@@ -171,6 +172,10 @@ async function measureHeader(page: import('@playwright/test').Page): Promise<Hea
             inTitleGroup: titleGroup?.contains(statusEl) === true,
             verticalOverlapWithH1:
               statusRect.top < statusH1Rect.bottom && statusRect.bottom > statusH1Rect.top,
+            // Beside the title (right of it) or under it, never on top of it.
+            clearOfH1:
+              statusRect.left >= statusH1Rect.right - 0.5 ||
+              statusRect.top >= statusH1Rect.bottom - 0.5,
             width: Math.round(statusRect.width * 10) / 10,
             height: Math.round(statusRect.height * 10) / 10,
           }
@@ -307,6 +312,9 @@ test.describe('PageHeader title wrapping (K60)', () => {
               .soft(snap.status.verticalOverlapWithH1, `${tag}: status slot on the title's row`)
               .toBe(true);
           }
+          expect
+            .soft(snap.status.clearOfH1, `${tag}: status slot does not overlap the title`)
+            .toBe(true);
           expect.soft(snap.status.width, `${tag}: status width >= 44`).toBeGreaterThanOrEqual(44);
           expect.soft(snap.status.height, `${tag}: status height >= 44`).toBeGreaterThanOrEqual(44);
         }
@@ -359,17 +367,19 @@ interface PinCase {
 
 /**
  * Q3-1-1: a pinned header never covers more than a quarter of the viewport. At 100% text the phone and desktop
- * headers stay pinned (the food diary with its date strip too); at 200% text on a phone they are taller than the cap,
- * so they scroll away with the page instead of covering half the screen.
+ * headers stay pinned; at 200% text on a phone they are taller than the cap, so they scroll away with the page
+ * instead of covering half the screen. The phone pin/unpin pair uses /progress: its title and section links make
+ * the tallest phone header at 200% text (338 px of 844), and neither Q3F-2 nor Q3F-1k changes it. The food diary is
+ * checked on desktop only, because Q3F-2 makes its phone header scroll with the page on purpose.
  */
 const PIN_CASES: readonly PinCase[] = [
   { path: '/today', width: 390, height: 844, zoom: '100%', pinned: true },
   { path: '/more', width: 390, height: 844, zoom: '100%', pinned: true },
-  { path: '/food', width: 390, height: 844, zoom: '100%', pinned: true },
+  { path: '/progress', width: 390, height: 844, zoom: '100%', pinned: true },
   { path: '/today', width: 1440, height: 900, zoom: '100%', pinned: true },
   { path: '/food', width: 1440, height: 900, zoom: '100%', pinned: true },
   { path: '/today', width: 390, height: 844, zoom: '200%', pinned: false },
-  { path: '/food', width: 390, height: 844, zoom: '200%', pinned: false },
+  { path: '/progress', width: 390, height: 844, zoom: '200%', pinned: false },
   { path: '/today', width: 320, height: 568, zoom: '200%', pinned: false },
 ];
 
