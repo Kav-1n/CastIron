@@ -1,8 +1,8 @@
 /**
  * Exercise detail panel (PRD TR-1, TR-2, PG-6, PG-8; B6a deliverables 3, 4, 16, 21).
  *
- * Shows MuscleMap, equipment & load type in plain words, numbered instructions,
- * `ExerciseHistoryPanel`, and Exercise preferences persisted via `upsertByKey('exercisePrefs', ...)`.
+ * Shows `ExerciseHistoryPanel` first (NAV-D P5), then MuscleMap, equipment & load type in plain words,
+ * numbered instructions, and Exercise preferences persisted via `upsertByKey('exercisePrefs', ...)`.
  */
 import { useState } from 'react';
 import { decimalSeparatorFor, parseDecimal } from '@castiron/core/text';
@@ -224,6 +224,10 @@ export function ExerciseDetailView({
         </Banner>
       ) : null}
 
+      <Card title="History & PRs">
+        <ExerciseHistoryPanel exerciseId={exercise.id} />
+      </Card>
+
       <Card title="Muscles & setup">
         <div className="flex flex-col gap-4">
           <MuscleMap
@@ -264,10 +268,6 @@ export function ExerciseDetailView({
           </ol>
         </Card>
       ) : null}
-
-      <Card title="History & PRs">
-        <ExerciseHistoryPanel exerciseId={exercise.id} />
-      </Card>
 
       <Card title="Exercise preferences">
         <div className="flex flex-col gap-4">

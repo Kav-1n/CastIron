@@ -11,7 +11,7 @@
  * - Desktop uses `SplitPane` (`1fr` editor on left + `420px` Weekly Schedule & Muscle Volume Preview).
  */
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { ArrowDown, ArrowUp, Check, Plus, Trash2 } from 'lucide-react';
 import {
   NAME_MAX,
@@ -30,6 +30,7 @@ import { formatDayHeading, isDay, todayDay } from '@/lib/dates';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button, IconButton } from '@/ui/Button';
 import { Card } from '@/ui/Card';
+import { AlertDialog } from '@/ui/Dialog';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { PageHeader } from '@/ui/PageHeader';
 import { SegmentedControl } from '@/ui/RadioGroup';
@@ -41,7 +42,7 @@ import { ToggleButton } from '@/ui/ToggleButton';
 import { pushToast } from '@/ui/Toast';
 import { GymSwitcher } from '../components/GymSwitcher';
 import { CAPS_LABEL, QUIET_DISABLED_ICON, ROW_LIST } from '../components/look';
-import { useAllExercises } from '../data';
+import { useAllExercises, type ExerciseRecord } from '../data';
 import { useGyms, useSubstitutionLookup } from '../gyms';
 import { PG8_PROGRAM_COPY, PROGRAM_COPY } from '../progression/copy';
 import {
@@ -74,7 +75,120 @@ const WEEKDAYS = [
 /** Shown when the date picker was cleared (iOS Safari's Clear) or holds no valid day. */
 const PROGRAM_START_DATE_REQUIRED = 'Choose a start date.';
 
+const UNSAVED_PROGRAM_CHANGES_TITLE = 'Discard unsaved changes?';
+const UNSAVED_PROGRAM_CHANGES_BODY = 'Your edits to this program have not been saved yet.';
+
 const STANDARD_DELOAD_WEEKS = [4, 5, 6] as const;
+
+const DAY_EXERCISE_LINK_CLASS = [
+  'inline-flex min-h-[44px] min-w-0 items-center rounded-sm text-[length:var(--text-xs)]',
+  'font-medium text-accent-text underline underline-offset-2 outline-none',
+  '[overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-focus',
+].join(' ');
+
+const PROGRAM_ROUTINE_ROW_CLASS = [
+  'flex flex-col gap-0.5 rounded-[var(--radius-sm)] border border-line-subtle',
+  'bg-surface-sunken py-1 pr-1 pl-3',
+].join(' ');
+
+type PendingProgramLeave = { readonly kind: 'exercise'; readonly exerciseId: string } | null;
+
+function sameStringList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((item, idx) => item === b[idx]);
+}
+
+function sameSortedNumbers(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return false;
+  const sa = [...a].sort((x, y) => x - y);
+  const sb = [...b].sort((x, y) => x - y);
+  return sa.every((item, idx) => item === sb[idx]);
+}
+
+/**
+ * Exercise names inside a program day row (NAV-D P5): each name is a real link to
+ * `/train/exercises/$id` with a 44 px hit target, non-colour underline cue, and zero nested
+ * interactive controls.
+ */
+function ProgramDayExerciseLinks({
+  dayName,
+  slots,
+  exercisesById,
+  isDirty,
+  onGuardLeave,
+}: {
+  readonly dayName: string;
+  readonly slots: readonly RoutineExercise[];
+  readonly exercisesById: ReadonlyMap<string, ExerciseRecord>;
+  readonly isDirty: boolean;
+  readonly onGuardLeave: (exerciseId: string) => void;
+}) {
+  if (slots.length === 0) return null;
+  return (
+    <ul
+      aria-label={`${dayName} exercises`}
+      className="m-0 flex list-none flex-wrap items-center gap-x-1.5 gap-y-0 p-0"
+    >
+      {slots.map((slot, slotIdx) => {
+        const exName =
+          exercisesById.get(slot.exerciseId)?.name ??
+          slot.exerciseId.replace(/^fx:/, '').replace(/_/g, ' ');
+        return (
+          <li
+            key={`${slot.key}-${String(slotIdx)}`}
+            className="inline-flex min-w-0 items-center gap-1.5"
+          >
+            <Link
+              to="/train/exercises/$id"
+              params={{ id: slot.exerciseId }}
+              onKeyDown={(event) => {
+                if (
+                  !isDirty ||
+                  event.defaultPrevented ||
+                  event.repeat ||
+                  event.key !== 'Enter' ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                onGuardLeave(slot.exerciseId);
+              }}
+              onClick={(event) => {
+                if (
+                  !isDirty ||
+                  event.defaultPrevented ||
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                onGuardLeave(slot.exerciseId);
+              }}
+              className={DAY_EXERCISE_LINK_CLASS}
+            >
+              {exName}
+            </Link>
+            {slotIdx < slots.length - 1 ? (
+              <span
+                aria-hidden="true"
+                className="select-none text-[length:var(--text-xs)] text-fg-tertiary"
+              >
+                ·
+              </span>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 function formatInputNum(val: number): string {
   return new Intl.NumberFormat(undefined, {
@@ -218,6 +332,7 @@ export function ProgramDetailPage() {
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<PendingProgramLeave>(null);
 
   if (prevSyncKey !== syncKey) {
     setPrevSyncKey(syncKey);
@@ -247,7 +362,88 @@ export function ProgramDetailPage() {
       setGzclpTexts(initGzclpDraftTexts(existing, massUnit));
     }
     setErrorMsg(null);
+    setPendingLeave(null);
   }
+
+  const dirty = useMemo(() => {
+    if (readOnly) return false;
+    if (!isNew && !existing) return false;
+
+    const baseName = isNew ? (templateEval?.spec.name ?? '') : (existing?.name ?? '');
+    if (name !== baseName) return true;
+
+    const baseScheduleType = isNew
+      ? (templateEval?.spec.defaultSchedule.type ?? 'weekdays')
+      : (existing?.schedule.type ?? 'weekdays');
+    if (scheduleType !== baseScheduleType) return true;
+
+    if (scheduleType === 'weekdays') {
+      const baseWeekdays = isNew
+        ? templateEval?.spec.defaultSchedule.type === 'weekdays'
+          ? templateEval.spec.defaultSchedule.days
+          : [1, 3, 5]
+        : existing?.schedule.type === 'weekdays'
+          ? existing.schedule.days
+          : [1, 3, 5];
+      if (!sameSortedNumbers(weekdays, baseWeekdays)) return true;
+    }
+
+    const baseStartDay = isNew ? today : (existing?.startDay ?? today);
+    if (startDay !== baseStartDay) return true;
+
+    const baseDeload = isNew
+      ? (templateEval?.spec.defaultDeloadEveryWeeks ?? null)
+      : (existing?.deloadEveryWeeks ?? null);
+    if (deloadWeeks !== baseDeload) return true;
+
+    if (!(isNew && templateParam)) {
+      const baseRoutineIds = isNew ? [] : (existing?.routineIds ?? []);
+      if (!sameStringList(routineIds, baseRoutineIds)) return true;
+
+      const baseActive = isNew ? true : (existing?.active ?? false);
+      if (active !== baseActive) return true;
+    }
+
+    if (effectiveTemplateId === '531') {
+      const baseTm = init531DraftTexts(isNew ? null : (existing ?? null), massUnit);
+      if (MAIN_LIFTS.some((lift) => tmTexts[lift] !== baseTm[lift])) return true;
+    } else if (effectiveTemplateId === 'gzclp') {
+      const baseGzclp = initGzclpDraftTexts(isNew ? null : (existing ?? null), massUnit);
+      if (
+        MAIN_LIFTS.some(
+          (lift) =>
+            gzclpTexts.t1[lift] !== baseGzclp.t1[lift] ||
+            gzclpTexts.t2[lift] !== baseGzclp.t2[lift],
+        )
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }, [
+    active,
+    deloadWeeks,
+    effectiveTemplateId,
+    existing,
+    gzclpTexts,
+    isNew,
+    massUnit,
+    name,
+    readOnly,
+    routineIds,
+    scheduleType,
+    startDay,
+    templateEval,
+    templateParam,
+    tmTexts,
+    today,
+    weekdays,
+  ]);
+
+  const requestExerciseLeave = (exerciseId: string) => {
+    setPendingLeave({ kind: 'exercise', exerciseId });
+  };
 
   const routinesById = useMemo(() => new Map((routines ?? []).map((r) => [r.id, r])), [routines]);
 
@@ -446,7 +642,12 @@ export function ProgramDetailPage() {
         <PageHeader
           sticky
           title="Program"
-          backLink={{ to: '/train/programs', label: 'Programs' }}
+          backLink={{
+            to: '/train/programs',
+            label: 'Programs',
+            ariaLabel: 'Back to Programs',
+            showLabel: true,
+          }}
         />
         <div className="mx-auto w-full max-w-2xl p-4 lg:p-6">
           <EmptyState
@@ -707,15 +908,13 @@ export function ProgramDetailPage() {
                 {templateEval.routines.map((r) => (
                   <li key={r.name} className="flex flex-col gap-0.5 py-2.5">
                     <span className="text-[length:var(--text-sm)] font-bold text-fg">{r.name}</span>
-                    <span className="text-[length:var(--text-xs)] text-fg-tertiary">
-                      {r.adapted.slots
-                        .map(
-                          (slot) =>
-                            exercisesById.get(slot.exerciseId)?.name ??
-                            slot.exerciseId.replace(/^fx:/, '').replace(/_/g, ' '),
-                        )
-                        .join(' · ')}
-                    </span>
+                    <ProgramDayExerciseLinks
+                      dayName={r.name}
+                      slots={r.adapted.slots}
+                      exercisesById={exercisesById}
+                      isDirty={dirty}
+                      onGuardLeave={requestExerciseLeave}
+                    />
                   </li>
                 ))}
               </ul>
@@ -736,56 +935,66 @@ export function ProgramDetailPage() {
                       const routine = routinesById.get(rid);
                       const label = routine?.name ?? 'Routine';
                       return (
-                        <li
-                          key={`${rid}-${String(idx)}`}
-                          className="flex min-h-[52px] items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken py-1 pr-1 pl-3"
-                        >
-                          <span className="min-w-0 truncate text-[length:var(--text-sm)] font-semibold text-fg">
-                            <span className="inline-block min-w-[1.5ch] text-fg-tertiary tabular-nums">
-                              {idx + 1}.
-                            </span>{' '}
-                            {label}
-                          </span>
-                          {!readOnly ? (
-                            <div className="flex items-center gap-1">
-                              <IconButton
-                                aria-label={`Move ${label} up`}
-                                className={QUIET_DISABLED_ICON}
-                                isDisabled={idx === 0}
-                                onPress={() => {
-                                  setRoutineIds((prev) => {
-                                    const next = [...prev];
-                                    const [m] = next.splice(idx, 1);
-                                    if (m) next.splice(idx - 1, 0, m);
-                                    return next;
-                                  });
-                                }}
-                              >
-                                <ArrowUp className="h-4 w-4" aria-hidden="true" />
-                              </IconButton>
-                              <IconButton
-                                aria-label={`Move ${label} down`}
-                                className={QUIET_DISABLED_ICON}
-                                isDisabled={idx === routineIds.length - 1}
-                                onPress={() => {
-                                  setRoutineIds((prev) => {
-                                    const next = [...prev];
-                                    const [m] = next.splice(idx, 1);
-                                    if (m) next.splice(idx + 1, 0, m);
-                                    return next;
-                                  });
-                                }}
-                              >
-                                <ArrowDown className="h-4 w-4" aria-hidden="true" />
-                              </IconButton>
-                              <IconButton
-                                aria-label={`Remove ${label} from program`}
-                                onPress={() => {
-                                  setRoutineIds((prev) => prev.filter((_, i) => i !== idx));
-                                }}
-                              >
-                                <Trash2 className="h-4 w-4 text-danger-text" aria-hidden="true" />
-                              </IconButton>
+                        <li key={`${rid}-${String(idx)}`} className={PROGRAM_ROUTINE_ROW_CLASS}>
+                          <div className="flex min-h-[44px] items-center justify-between gap-2">
+                            <span className="min-w-0 truncate text-[length:var(--text-sm)] font-semibold text-fg">
+                              <span className="inline-block min-w-[1.5ch] text-fg-tertiary tabular-nums">
+                                {idx + 1}.
+                              </span>{' '}
+                              {label}
+                            </span>
+                            {!readOnly ? (
+                              <div className="flex items-center gap-1">
+                                <IconButton
+                                  aria-label={`Move ${label} up`}
+                                  className={QUIET_DISABLED_ICON}
+                                  isDisabled={idx === 0}
+                                  onPress={() => {
+                                    setRoutineIds((prev) => {
+                                      const next = [...prev];
+                                      const [m] = next.splice(idx, 1);
+                                      if (m) next.splice(idx - 1, 0, m);
+                                      return next;
+                                    });
+                                  }}
+                                >
+                                  <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                                </IconButton>
+                                <IconButton
+                                  aria-label={`Move ${label} down`}
+                                  className={QUIET_DISABLED_ICON}
+                                  isDisabled={idx === routineIds.length - 1}
+                                  onPress={() => {
+                                    setRoutineIds((prev) => {
+                                      const next = [...prev];
+                                      const [m] = next.splice(idx, 1);
+                                      if (m) next.splice(idx + 1, 0, m);
+                                      return next;
+                                    });
+                                  }}
+                                >
+                                  <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                                </IconButton>
+                                <IconButton
+                                  aria-label={`Remove ${label} from program`}
+                                  onPress={() => {
+                                    setRoutineIds((prev) => prev.filter((_, i) => i !== idx));
+                                  }}
+                                >
+                                  <Trash2 className="h-4 w-4 text-danger-text" aria-hidden="true" />
+                                </IconButton>
+                              </div>
+                            ) : null}
+                          </div>
+                          {routine && routine.exercises.length > 0 ? (
+                            <div className="pr-2">
+                              <ProgramDayExerciseLinks
+                                dayName={label}
+                                slots={routine.exercises}
+                                exercisesById={exercisesById}
+                                isDirty={dirty}
+                                onGuardLeave={requestExerciseLeave}
+                              />
                             </div>
                           ) : null}
                         </li>
@@ -878,12 +1087,55 @@ export function ProgramDetailPage() {
               : 'New custom program'
             : existing?.name || 'Program'
         }
-        backLink={{ to: '/train/programs', label: 'Programs' }}
+        backLink={{
+          to: '/train/programs',
+          label: 'Programs',
+          ariaLabel: 'Back to Programs',
+          showLabel: true,
+        }}
       />
 
       <div className="p-3 sm:p-4 lg:p-6">
         <SplitPane variant="main-inspector" primary={primaryEditor} secondary={volumeInspector} />
       </div>
+
+      <AlertDialog
+        isOpen={pendingLeave !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingLeave(null);
+        }}
+        title={UNSAVED_PROGRAM_CHANGES_TITLE}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              autoFocus
+              onPress={() => {
+                setPendingLeave(null);
+              }}
+            >
+              Keep editing
+            </Button>
+            <Button
+              variant="danger"
+              onPress={() => {
+                const target = pendingLeave;
+                setPendingLeave(null);
+                if (target) {
+                  void navigate({
+                    to: '/train/exercises/$id',
+                    params: { id: target.exerciseId },
+                  });
+                }
+              }}
+            >
+              Discard changes
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0">{UNSAVED_PROGRAM_CHANGES_BODY}</p>
+      </AlertDialog>
     </div>
   );
 }

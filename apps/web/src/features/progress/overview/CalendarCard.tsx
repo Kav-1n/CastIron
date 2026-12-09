@@ -9,9 +9,17 @@ import { addDays, dateFromDay, startOfWeek, type Day } from '@/lib/dates';
 import { Card } from '@/ui/Card';
 import { useWeeklyVolume } from '../derived';
 import { DataTable } from '../DataTable';
-import { DerivedGate, MUTED_CLASS, useLocale, useToday } from '../chrome';
+import {
+  DerivedGate,
+  MUTED_CLASS,
+  RouterLink,
+  STANDALONE_LINK_CLASS,
+  useLocale,
+  useToday,
+} from '../chrome';
 import { COPY } from '../copy';
 import { shortDayLabel } from '../dates';
+import { exerciseHref } from '../search';
 import { MAX_RECENT_PRS, MAX_RECENT_PRS_PHONE, PR_WEEKS } from './recentPrs';
 import { useRecentPrs } from './useRecentPrs';
 
@@ -247,22 +255,29 @@ function RecentPrs({ today }: { readonly today: Day }) {
   );
 }
 
-/** One line per record the list can show: three on a phone, five from `lg` up. */
+const PR_SKELETON_ROW_CLASS = 'min-h-[44px] items-center text-[length:var(--text-sm)]';
+const PR_ROW_CLASS = [
+  'min-h-[44px] flex-wrap items-center gap-x-1.5',
+  'text-[length:var(--text-sm)] text-fg',
+].join(' ');
+
+const PR_SKELETON_BAR_CLASS =
+  'inline-block w-3/4 rounded-[var(--radius-sm)] bg-surface-sunken motion-safe:animate-pulse';
+
+/** One row per record the list can show: three on a phone, five from `lg` up. */
 function RecentPrsSkeleton() {
   return (
     <div role="status" aria-label={COPY.loading} data-testid="recent-prs-loading">
-      <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-hidden="true">
-        {Array.from({ length: MAX_RECENT_PRS }, (_, index) => (
-          <li
-            key={index}
-            className={`${index >= MAX_RECENT_PRS_PHONE ? 'hidden lg:block' : ''} text-[length:var(--text-sm)]`}
-          >
-            {/* A non-breaking space gives the bar the height of one text line, as in the loaded list. */}
-            <span className="inline-block w-3/4 rounded-[var(--radius-sm)] bg-surface-sunken motion-safe:animate-pulse">
-              {'\u00a0'}
-            </span>
-          </li>
-        ))}
+      <ul className="m-0 flex list-none flex-col p-0" aria-hidden="true">
+        {Array.from({ length: MAX_RECENT_PRS }, (_, index) => {
+          const vis = index >= MAX_RECENT_PRS_PHONE ? 'hidden lg:flex' : 'flex';
+          return (
+            <li key={index} className={`${vis} ${PR_SKELETON_ROW_CLASS}`}>
+              {/* A non-breaking space gives the bar the height of one text line, as in the loaded list. */}
+              <span className={PR_SKELETON_BAR_CLASS}>{'\u00a0'}</span>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -283,18 +298,20 @@ function RecentPrsList({ today }: { readonly today: Day }) {
   if (prs === undefined) return <RecentPrsSkeleton />;
   if (prs.length === 0) return <p className={MUTED_CLASS}>{COPY.overview.recentPrsEmpty}</p>;
   return (
-    <ul className="m-0 flex list-none flex-col gap-1 p-0">
-      {prs.map((pr, index) => (
-        <li
-          key={`${pr.exerciseId}-${pr.day}`}
-          className={`${index >= MAX_RECENT_PRS_PHONE ? 'hidden lg:block' : ''} text-[length:var(--text-sm)] text-fg`.trim()}
-        >
-          {COPY.overview.prLine(
-            pr.name,
-            `${formatMass(pr.e1rmKg, unit, { precision: 'e1rm', locale })} ${COPY.overview.prEst} · ${shortDayLabel(pr.day, today, locale)}`,
-          )}
-        </li>
-      ))}
+    <ul className="m-0 flex list-none flex-col p-0">
+      {prs.map((pr, index) => {
+        const vis = index >= MAX_RECENT_PRS_PHONE ? 'hidden lg:flex' : 'flex';
+        const mass = formatMass(pr.e1rmKg, unit, { precision: 'e1rm', locale });
+        const dayText = shortDayLabel(pr.day, today, locale);
+        return (
+          <li key={`${pr.exerciseId}-${pr.day}`} className={`${vis} ${PR_ROW_CLASS}`}>
+            <RouterLink to={exerciseHref(pr.exerciseId)} className={STANDALONE_LINK_CLASS}>
+              {pr.name}
+            </RouterLink>
+            <span className="text-fg-muted">{`${mass} ${COPY.overview.prEst} · ${dayText}`}</span>
+          </li>
+        );
+      })}
     </ul>
   );
 }

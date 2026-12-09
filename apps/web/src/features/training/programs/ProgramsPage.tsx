@@ -89,7 +89,7 @@ export function ProgramsPage() {
       <PageHeader
         sticky
         title="Programs"
-        backLink={{ to: '/train', label: 'Train' }}
+        backLink={{ to: '/train', label: 'Train', ariaLabel: 'Back to Train', showLabel: true }}
         actions={
           <>
             <GymSwitcher />
