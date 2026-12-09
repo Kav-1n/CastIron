@@ -18,9 +18,10 @@ Branch `Kav1n/perf-k96b`, from `Kav1n/perf-k96` at 1485709. Worker: claude-opus-
   4x probe caught one such extra run starting. It no longer does that.
 - **Result:** no tick waits behind the inspector's full read any more. The 4x worst tick fell from 2.1 to 2.3 s to
   0.25 to 0.52 s.
-- **Trade-off (open):** at 1x on desktop-chromium the paged compute now overlaps ticks 1 to 6, which take 115 to
-  175 ms instead of 80 to 96 ms. tickSet persist p95 at 1x rose from about 84 ms to 122 to 174 ms, over the 100 ms
-  budget. Before, these ticks escaped only because the single long read happened to end before the first tap.
+- **Trade-off (fixed in round 2, at the end of this note):** at 1x on desktop-chromium the paged compute now
+  overlaps ticks 1 to 6, which take 115 to 175 ms instead of 80 to 96 ms. tickSet persist p95 at 1x rose from about
+  84 ms to 122 to 174 ms, over the 100 ms budget. Before, these ticks escaped only because the single long read
+  happened to end before the first tap.
 - Nothing visible changed. There is no schema or Dexie change, and no change to perf specs, configs, budgets or
   timers. housekeeping.ts is untouched.
 
@@ -162,10 +163,126 @@ Persist is `tickSetPersistIdb` in ms, ticks 1 to 20 in order. "Report only" mean
 
 ## Open issues and follow-ups
 
-1. **1x early-tick contention** (above): tickSet persist p95 at 1x is over the 100 ms budget on desktop-chromium
-   while the inspector's paged compute runs. Options for a follow-up: compute exercise stats incrementally (per
-   exercise, through the `[exerciseId+completedAt]` index) instead of from all sets; or move the compute off the
-   main thread. Both are larger than this task.
+1. **1x early-tick contention** (above): fixed in round 2 (below) by the per-exercise read.
 2. **The load-time single-request [sets] read** (#36 before, #33 after, about 0.95 s at 4x) is not identified. It
    is not `listAll` and not the perf harness. It can still delay tick 1 at 4x.
-3. The K96 review fix round is still pending on `Kav1n/perf-k96`.
+
+## Round 2 — per-exercise stats for the logger
+
+### Outcome
+
+- **The fix:** `useExerciseStats(exerciseId)` now computes only that exercise's stats, through the new
+  `readExerciseStats(exerciseId, db)`, cached under its own derived key `exerciseStats:<id>`. It reads the exercise's
+  sets through the `[exerciseId+completedAt]` index (one short range, an unfinished set has no key), plus the same
+  small tables as before (workouts, catalog, custom exercises, weigh-ins), and runs the same
+  `computeAllExerciseStats` on them. The callers that pass an id are the logger's inspector and history sheet
+  (`ExerciseHistoryPanel`), the exercise detail view and Progress's `ExerciseDetail`. `useExerciseStats()` with no id
+  (StrengthDetail) and `getExerciseStats` keep the full map and the paged read from round 1.
+- **The result is the same:** the computation groups by exercise, so one exercise's entry does not depend on the other
+  exercises' sets, and `readExerciseStats` sorts the sets by id, the order `listAll` returns. A test compares it with
+  the full map's entry on seeded data.
+- **The staleness check is unchanged:** the per-exercise value uses the same input tables and `calcVersion` in
+  getDerived, which records the table versions before it reads. Any write to `sets` leaves it stale.
+- **Result:** desktop-chromium 1x tickSet persist p95 is back under budget (67.7 and 93.7 ms in two counted runs, was
+  110.9 to 174 ms), and the 4x worst tick is 0.19 to 0.21 s (round 1: 0.25 to 0.52 s, 1485709: 2.1 to 2.3 s).
+- **History display:** the inspector's value is stored about 1.3 s after start at 1x (before: about 2.4 s), so it
+  shows earlier, not later. The first view of an exercise that has no stored per-exercise value computes it (a short
+  index read). Switching the logger's focused exercise no longer finds it in the one full map; each exercise is
+  computed once and then cached. No visible change otherwise; no schema, Dexie, perf spec, config, budget or timer
+  change.
+- Fix 2 (useDerived, round 1) and its tests are kept. The housekeeping test nit is fixed (below).
+
+### Tried in round 2 and dropped: writes first (variant a)
+
+- A small `lib/writeActivity.ts` counted running local writes (`runStamped`, `upsertByKey`), and `listAllPaged` waited
+  before each page until no write had run for 150 ms, capped at 2 s per scan.
+- desktop-chromium run 1, 1x (load 3.21): 116.7, 105.8, 95.9, 63.3, 30.3, 31.8, 33.9, 28.9, 41.8, 69.5, 30.6, 30.5,
+  34.2, 82.8, 70.7, 69.8, 110.9, 16.9, 17.4, 17. p95 110.9. UI p95 24. 4x (load 4.44): p95 185.4, max 188.8.
+- desktop-chromium run 2, 1x (load 6.26): 173.1, 90.2, 129.7, 99.9, 72.3, 41, 31.8, 33.5, 38.2, 93, 44.3, 55, 99.7,
+  87.5, 76.6, 115.8, 31.1, 17.4, 19.6, 18. p95 129.7. UI p95 24. 4x (load 7.92): p95 240, max 275.8.
+- Probe at 1x (load 5.45): the spec's gap between ticks (about 185 ms) is longer than the settle, so pages still ran
+  between ticks; after the 2 s cap the rest of the scan and the 130 to 190 ms synchronous compute landed on ticks 13
+  to 17, and the value was stored at 4.9 s. Housekeeping's purge also scans diaryEntries, waterLogs and then sets in
+  pages during ticks 1 to 15 (baseline contention). Over budget at 1x; dropped and removed, since the logger no
+  longer runs the full read.
+
+### Perf (round 2 build, `scripts/heavy.sh timeout 900 npm run perf:interactions -- --project=<p>`)
+
+- desktop-chromium run 1:
+  - 1x (load 6.79): 71.2, 63.3, 67.7, 50.8, 33, 32.4, 33.1, 33.3, 31, 37, 31.2, 30.4, 30.9, 33.8, 37.4, 25.6, 16.2,
+    17.4, 16.6, 18. **p95 67.7**, max 71.2. UI p95 40.
+  - 4x (load 6.09): 191.2, 63.5, 122.4, 107.8, 124.8, 117.6, 105.5, 65.6, 78.3, 89.2, 77.8, 66.8, 71.2, 82.2, 76.5,
+    76.4, 85.3, 61.5, 114.8, 86.9. p95 124.8, **max 191.2**. UI p95 40.
+- desktop-chromium run 2:
+  - 1x (load 6.97): 94.3, 74.9, 93.2, 93.7, 38.6, 55.1, 48.9, 34.4, 35.3, 48.3, 30.8, 41.3, 36.3, 31.1, 49.1, 35.3,
+    37.6, 19.2, 18.4, 18.2. **p95 93.7**, max 94.3. UI p95 32.
+  - 4x (load 7.51): 213.9, 61.3, 50.3, 103.4, 128.3, 122.4, 163.5, 132.7, 112.2, 104.9, 113, 58.7, 66.8, 62.4, 60.3,
+    64.2, 61.3, 64.6, 58.4, 72.6. p95 163.5, **max 213.9**. UI p95 40.
+  - Ticks 1 to 4 of run 2 (93 to 94 ms) are close to 1485709's early ticks (81 to 96 ms), which come from
+    housekeeping's paged purge and the load-time [sets] read, not from the stats.
+- iphone-webkit (load 6.11): 48, 35, 23, 17, 24, 22, 17, 17, 16, 16, 16, 13, 12, 13, 19, 14, 17, 15, 16, 15.
+  **p95 35** (round 1: 45; 1485709: 27). UI p95 100 (round 1: 105).
+- desktop-webkit:
+  - run 1 (load 11.41 at start, 16.65 at the end): 46, 23, 25, 20, 28, 16, 15, 13, 17, 23, 17, 20, 15, 14, 22, 12, 17,
+    17, 16, 12. **p95 28** (round 1: 21; 1485709: 32). UI p95 186, max 324.
+  - run 2, **report only** (load 15.98): persist p95 28, max 67. UI p95 168.
+  - Run 1 is the counted run (it started under load 12). Its p95 of 28 ms is within budget and better than
+    1485709's 32 ms, but above round 1's 21 ms, which ran at load 5.27. A repeat at low load was not possible: the
+    load stayed between 14 and 28 from 16:54 to 17:15 UTC, with both queue slots taken by the other project. Its UI
+    p95 (186 and 168 ms, round 1: 104 ms) was measured under this load too; the logger's per-exercise read is
+    smaller than round 1's paged full read, so nothing in this change adds main-thread work there. Repeat
+    desktop-webkit at low load before relying on it.
+- All runs passed (exit 0).
+
+### Probes (round 2 build, desktop-chromium; timing only, both above load 12)
+
+- 1x (load 18.85): page visible at 1135 ms, the inspector's derived value stored at 1280 to 1302 ms (1485709: the
+  compute ended at 2427 ms). Ticks 1 to 5 persisted in 78 to 92 ms; their read-write transactions took 60 to 72 ms
+  while housekeeping's paged purge ran (132 read-only [sets] pages from 683 to 4757 ms). From tick 7 on they took
+  6 to 17 ms.
+- 4x (load 15.32): visible at 2533 ms, the derived value stored at 4326 ms. Tick 1 persisted in 448 ms: its write
+  (#77, 3037 to 3400 ms) waited behind #36, the load-time single-request read-only [sets] transaction (1830 to
+  3379 ms, 1549 ms under this load).
+
+### Item 4: the load-time single-request [sets] read
+
+- Not identified (time-boxed). It is still there in the round 2 build (#36 above). Its stack is Dexie-internal (a
+  table call's own transaction, not `db.transaction`), so the probe cannot name the caller. Not `listAll` (round 1)
+  and not the perf harness (the harness's own reads show as `check`). It delays tick 1 at 4x only.
+
+### Housekeeping test nit (K96 review nit 1)
+
+- `housekeeping.paged.test.ts`: the queued id is now a page-1 row (`expired[3]`, `expired[4]`), so the test covers the
+  outbox check for a row the purge has already scanned.
+- Break check: with `&& queued[i] === undefined` removed from housekeeping.ts:107, "keeps a candidate restored or
+  queued in the outbox between the scan and the delete" fails (expected 1199 to be 1198); the other test passes.
+  Restored; `git diff apps/web/src/db/housekeeping.ts` is empty, and both tests pass.
+
+### Files changed in round 2
+
+- `apps/web/src/features/training/stats.ts`: `readExerciseStats`, `exerciseStatsKey`; useExerciseStats calls
+  useDerived with the per-exercise key and read when it gets an id.
+- `apps/web/src/features/training/stats.k96b.test.ts`: 2 new tests (equal to the full map's entry for two exercises
+  with warm-ups, a tombstone, an unfinished set, an active workout and ids out of index order; null for an exercise
+  without history and for `__proto__`; reads through `[exerciseId+completedAt]` and never calls the table's
+  `toArray`).
+- `apps/web/src/db/housekeeping.paged.test.ts`: the nit above.
+
+### Commands and results (round 2)
+
+- `npm run build` once (16:47), then every perf run and probe on that build.
+- `npm run typecheck`: exit 0 (load about 18).
+- `LINT_BASE=1485709 npm run lint:changed`: 8 files, exit 0.
+- `npx prettier --check` on the changed source and test files: all pass. Added lines over 120 characters: 0.
+- `npm run check:bundle`: PASS, 6.79 KB headroom (round 1: 6.80 KB).
+- `npx vitest run apps/web/src/db apps/web/src/features/training --maxWorkers=2` (repo root, load 18.6): 71 files,
+  827 tests passed (825 plus the 2 new).
+- `npx vitest run apps/web/src/db/housekeeping.paged.test.ts`: 2 passed; 1 failed with the outbox check removed
+  (above).
+
+### Open issues (round 2)
+
+1. The load-time single-request [sets] read (item 4) is still unnamed; it can delay tick 1 at 4x.
+2. StrengthDetail still computes the full map from all sets (paged since round 1). It is not on the logger.
+3. The derived table keeps one small row per exercise viewed. Nothing prunes them; each is recomputed when stale.
+4. desktop-webkit has one counted run (start load 11.41, rising to 16.65); repeat it at low load.
