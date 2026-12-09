@@ -3,8 +3,8 @@
  * `ARCHITECTURE.md` §17, PRD PL-4).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { ChevronLeft, Copy, RefreshCw, ShieldAlert, Trash2, Zap } from 'lucide-react';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Copy, RefreshCw, ShieldAlert, Trash2, Zap } from 'lucide-react';
 import {
   DB_VERSION,
   SYNCED_TABLES,
@@ -26,6 +26,7 @@ import { benchmarkKdf, syncNow, useSyncStatus } from '@/sync';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { AlertDialog } from '@/ui/Dialog';
+import { PageHeader } from '@/ui/PageHeader';
 import { Select, type SelectOption } from '@/ui/Select';
 import { TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
@@ -471,31 +472,24 @@ export function DiagnosticsPage() {
 
   return (
     <div className="flex flex-col">
-      <header className="sticky top-0 z-[var(--z-sticky)] flex items-center justify-between gap-3 border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-        <div className="flex items-center gap-3">
-          <Link
-            to="/more"
-            aria-label="Back to More"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[var(--radius-md)] text-fg-muted no-underline hover:bg-surface-interactive hover:text-fg lg:hidden"
+      <PageHeader
+        sticky
+        title="Diagnostics"
+        backLink={{ to: '/more', label: 'Back to More', hideOnDesktop: true }}
+        actions={
+          <Button
+            variant="primary"
+            size="sm"
+            leadingIcon={<Copy className="h-4 w-4" />}
+            isDisabled={busyAction !== null}
+            onPress={() => {
+              void handleCopyReport();
+            }}
           >
-            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          </Link>
-          <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-            Diagnostics
-          </h1>
-        </div>
-        <Button
-          variant="primary"
-          size="sm"
-          leadingIcon={<Copy className="h-4 w-4" />}
-          isDisabled={busyAction !== null}
-          onPress={() => {
-            void handleCopyReport();
-          }}
-        >
-          Copy report
-        </Button>
-      </header>
+            Copy report
+          </Button>
+        }
+      />
 
       <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-5 p-4 lg:p-6">
         <Card title="Diagnostic actions">

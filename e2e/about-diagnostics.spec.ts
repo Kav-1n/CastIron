@@ -250,3 +250,112 @@ test.describe('about, licences, and diagnostics (PL-5, WB-6, PL-4)', () => {
     });
   });
 });
+
+/** Q3-1-3: the flow header is the shared PageHeader; at 200% text its title, back link and actions still fit. */
+async function measureFlowHeader(
+  page: Page,
+  backName: RegExp,
+  actionName?: string,
+): Promise<{
+  readonly h1Text: string;
+  readonly h1Clipped: boolean;
+  readonly back: { readonly width: number; readonly height: number } | null;
+  readonly action: {
+    readonly left: number;
+    readonly right: number;
+    readonly height: number;
+  } | null;
+  readonly vw: number;
+  readonly overflow: number;
+}> {
+  const header = page.locator('main header').first();
+  const h1 = header.locator('h1');
+  await expect(h1).toBeVisible({ timeout: 15_000 });
+  const backBox = await header.getByRole('link', { name: backName }).boundingBox();
+  const actionBox = actionName
+    ? await header.getByRole('button', { name: actionName }).boundingBox()
+    : null;
+  const dims = await h1.evaluate((el) => ({
+    text: el.textContent,
+    clipped: el.scrollWidth > el.clientWidth,
+    vw: document.documentElement.clientWidth,
+    // The header's own boxes and text only: page content below it is out of this check's scope.
+    overflow: (() => {
+      const header = el.closest('header');
+      if (!header) return 0;
+      let right = header.getBoundingClientRect().right;
+      for (const node of header.querySelectorAll('*'))
+        right = Math.max(right, node.getBoundingClientRect().right);
+      const walker = document.createTreeWalker(header, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        right = Math.max(right, range.getBoundingClientRect().right);
+      }
+      return Math.ceil(right - document.documentElement.clientWidth);
+    })(),
+  }));
+  return {
+    h1Text: dims.text,
+    h1Clipped: dims.clipped,
+    back: backBox ? { width: backBox.width, height: backBox.height } : null,
+    action: actionBox
+      ? { left: actionBox.x, right: actionBox.x + actionBox.width, height: actionBox.height }
+      : null,
+    vw: dims.vw,
+    overflow: dims.overflow,
+  };
+}
+
+async function setTextSize(page: Page, zoom: '100%' | '200%'): Promise<void> {
+  await page.evaluate((z) => {
+    document.documentElement.style.fontSize = z === '100%' ? '' : z;
+  }, zoom);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+}
+
+test.describe('diagnostics header (Q3-1-3)', () => {
+  test('keeps the title and Copy report inside the screen at 320 and 390 px with 200% text', async ({
+    page,
+  }) => {
+    await seedRecords(page, {
+      settings: [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          onboardingCompletedAt: Date.UTC(2026, 11, 1, 12),
+        },
+      ],
+    });
+    for (const width of [320, 390] as const) {
+      for (const zoom of ['100%', '200%'] as const) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto('/diagnostics');
+        await setTextSize(page, zoom);
+        const tag = `/diagnostics @ ${String(width)}/${zoom}`;
+        const m = await measureFlowHeader(page, /Back to More/, 'Copy report');
+        expect.soft(m.h1Text, `${tag}: title`).toBe('Diagnostics');
+        expect.soft(m.h1Clipped, `${tag}: title not clipped`).toBe(false);
+        expect.soft(m.overflow, `${tag}: header inside the screen`).toBeLessThanOrEqual(0);
+        expect.soft(m.back?.width ?? 0, `${tag}: back link width`).toBeGreaterThanOrEqual(44);
+        expect.soft(m.back?.height ?? 0, `${tag}: back link height`).toBeGreaterThanOrEqual(44);
+        expect.soft(m.action, `${tag}: Copy report`).not.toBeNull();
+        expect
+          .soft(m.action?.left ?? -1, `${tag}: Copy report left edge`)
+          .toBeGreaterThanOrEqual(0);
+        expect
+          .soft(m.action?.right ?? 1e9, `${tag}: Copy report right edge`)
+          .toBeLessThanOrEqual(m.vw);
+        expect.soft(m.action?.height ?? 0, `${tag}: Copy report height`).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+});

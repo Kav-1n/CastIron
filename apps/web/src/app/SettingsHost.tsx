@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
-import { ChevronLeft } from 'lucide-react';
 import { ListGroup, ListRowContent } from '@/ui/Card';
+import { PageHeader } from '@/ui/PageHeader';
 import { SplitPane } from '@/ui/SplitPane';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import type { SettingsSectionContribution } from './contributions';
@@ -67,18 +67,11 @@ export function SettingsHost({ sectionSlug }: SettingsHostProps) {
     if (!isDesktop) {
       return (
         <div className="flex flex-col">
-          <header className="sticky top-0 z-[var(--z-sticky)] flex items-center gap-2 border-b border-line-subtle bg-surface px-2 pt-[calc(var(--space-2)+var(--safe-top))] pb-2">
-            <Link
-              to="/settings"
-              className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 rounded-[var(--radius-md)] px-2 text-[length:var(--text-sm)] font-semibold text-accent-text no-underline hover:bg-surface-interactive"
-            >
-              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-              <span>Settings</span>
-            </Link>
-            <h1 className="m-0 truncate text-[length:var(--text-xl)] font-semibold tracking-tight text-fg">
-              {matched.title}
-            </h1>
-          </header>
+          <PageHeader
+            sticky
+            backLink={{ to: '/settings', label: 'Settings', showLabel: true }}
+            title={matched.title}
+          />
           <div className="max-w-[680px] p-4">
             <SectionComponent />
           </div>
