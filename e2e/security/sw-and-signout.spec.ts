@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import { readNavStack } from '../fixtures/nav-stack';
 import { customFoodRecord } from '../nutrition-library-records';
 import { clientIpHeaders } from '../support/client-ip';
 import { seedRecords } from '../support/seed';
@@ -175,6 +176,11 @@ test.describe('Service worker isolation, sign-out wipe, and diagnostics privacy'
         .click();
       await page.getByRole('button', { name: 'Sign out', exact: true }).click();
 
+      // The tab's navigation stack remembers the pages before this one (titles can name workouts, routines, foods).
+      const stackBefore = await readNavStack(page);
+      expect(stackBefore?.length ?? 0).toBeGreaterThanOrEqual(2);
+      expect(stackBefore?.at(-1)?.pathname).toBe('/account/signout');
+
       const confirmDialog = page.getByRole('alertdialog');
       await expect(confirmDialog).toBeVisible();
       await confirmDialog.getByRole('button', { name: /Sign out & remove data/i }).click();
@@ -201,6 +207,11 @@ test.describe('Service worker isolation, sign-out wipe, and diagnostics privacy'
       expect(postSignOutState.ls).toEqual({});
       expect(postSignOutState.cacheNames.filter((n) => n.startsWith('upc-'))).toEqual([]);
       expect(postSignOutState.cacheNames).toContain('workbox-precache-v2-keep');
+      // Removing the data forgot every earlier page: only this flow's page and the /account it opened remain.
+      expect((await readNavStack(page))?.map((entry) => entry.pathname)).toEqual([
+        '/account/signout',
+        '/account',
+      ]);
     });
 
     test.describe('with deliberate 500 sync error', () => {

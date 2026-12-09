@@ -1,7 +1,9 @@
 import type { Page } from '@playwright/test';
+import { ASK_AI_PROMPT } from '@castiron/core/text';
 import { installAskAiMocks, setAskAiMocks } from '../fixtures/nutrition/ask-ai/mocks';
 import { jpegProblems } from '../fixtures/nutrition/ask-ai/jpeg';
 import { buildMealPhoto, inspectImage, mealFile } from '../fixtures/nutrition/ask-ai/photo';
+import { expectSafeNavStack, NAV_STACK_KEY, withoutNavStack } from '../fixtures/nav-stack';
 import { localDay } from '../fixtures/nutrition/records';
 import { toast } from '../fixtures/nutrition/toast';
 import { seedRecords } from '../support/seed';
@@ -308,7 +310,22 @@ test.describe('Third-party traffic absence and Ask your AI privacy (ADR-0008, AR
     const after = await captureStorageState(page, replyCanary);
     const addedLocalKeys = Object.keys(after.local).filter((k) => !(k in before.local));
     expect(addedLocalKeys).toEqual(['castiron.askAi.noticeSeen']);
-    expect(after.session).toEqual(before.session);
+    // sessionStorage: the one key allowed to change is the tab's navigation stack (NAV-B P3, `app/navStack.ts`),
+    // which the visit and Add all's move to the diary rewrite by design. It may hold only the v1 shape with in-app
+    // paths, and nothing of the meal: not the reply canary, the pasted markup, the prompt or a data:/blob: URL.
+    const navStackAfter = after.session[NAV_STACK_KEY];
+    expect(withoutNavStack(after.session)).toEqual(withoutNavStack(before.session));
+    expectSafeNavStack(navStackAfter, [
+      replyCanary,
+      '<script',
+      'q2-askai-canary',
+      'onerror',
+      'q2AskAiXss',
+      'Cooked white rice',
+      'Olive oil',
+      'Location data removed',
+      ASK_AI_PROMPT.split('\n')[0] ?? ASK_AI_PROMPT,
+    ]);
     expect(after.caches).toEqual(before.caches);
     expect(after.hasAnyBinaryInIdb).toBe(false);
     expect(after.idbHasReplyCanary).toBe(false);

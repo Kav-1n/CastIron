@@ -13,6 +13,8 @@ import {
 async function openCheckIn(page: Page): Promise<void> {
   await page.goto('/check-in');
   await expect(page.getByRole('heading', { level: 1, name: 'Weekly check-in' })).toBeVisible();
+  // The heading shows before the data loads; Tab-order and axe checks need the loaded page, not the skeleton.
+  await expect(page.getByRole('status', { name: 'Loading your weekly check-in' })).toHaveCount(0);
 }
 
 async function runCommand(page: Page, query: string): Promise<void> {

@@ -534,6 +534,10 @@ test.describe('Q4 axe sweep — open sheets & dialogs (light & dark)', () => {
       await expectNoAxeViolations(page, MODAL_AXE_OPTIONS);
     }
     await page.keyboard.press('Escape');
+    // Closing Workout complete navigates to /train (WorkoutLoggerPage onOpenChange). A goto started before that
+    // navigation lands races it on WebKit, so wait for /train and the closed sheet first.
+    await expect(page).toHaveURL(/\/train$/, { timeout: 15_000 });
+    await expect(summary).toHaveCount(0);
 
     // Delete confirmation dialog on completed workout
     await gotoAndWaitForHeading(page, `/train/workout/${A11Y_IDS.completedWorkout}`);

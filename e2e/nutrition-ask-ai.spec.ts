@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { askAiCalls, installAskAiMocks, setAskAiMocks } from './fixtures/nutrition/ask-ai/mocks';
 import { jpegProblems } from './fixtures/nutrition/ask-ai/jpeg';
+import { expectSafeNavStack, NAV_STACK_KEY, withoutNavStack } from './fixtures/nav-stack';
 import {
   ANSWER,
   ANSWER_LABELLED_ENERGY,
@@ -727,7 +728,17 @@ test.describe('Ask your AI: offline, and nothing kept', () => {
 
     const reviewing = await snapshotStorage(page);
     expect(changedKeys(before.local, reviewing.local)).toEqual(['castiron.askAi.noticeSeen']);
-    expect(changedKeys(before.session, reviewing.session)).toEqual([]);
+    // The visit to Ask your AI is a navigation, so the tab's navigation stack (NAV-B P3) may change; it must hold
+    // nothing of the meal (`fixtures/nav-stack.ts`).
+    expect(
+      changedKeys(withoutNavStack(before.session), withoutNavStack(reviewing.session)),
+    ).toEqual([]);
+    expectSafeNavStack(reviewing.session[NAV_STACK_KEY], [
+      "Here's my best estimate",
+      'Roasted chicken breast',
+      'Gochujang',
+      'Total: ~710 kcal',
+    ]);
     expect(changedKeys(before.caches, reviewing.caches)).toEqual([]);
     // The app's own diagnostics ring (ARCHITECTURE §17) may take a background line while the browser is offline;
     // Ask your AI writes nothing to it (it never logs). Every other store must be untouched.
