@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-09 15:54 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-09 16:11 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## The final gate passed (2026-12-09 15:10 UTC); deploy-ready apart from Kavin's iPhone check and his OK
@@ -56,9 +56,11 @@ fixtures were put back afterwards.
    §8; the operator copy is `docs/deploy-cloudflare.md` §4.3). None of it can be tested locally.
 3. The real deploy only with Kavin's explicit OK.
 4. Batch 17, the performance follow-ups, on their own branches (TASKS rows PERF-K96, PERF-MEASURE, PERF-K96b).
-   PERF-K96 (the set-save tail, 697 to 66 ms at p95) and PERF-MEASURE (WebKit timing inside the page; when the Today
-   cards fill in on a cold visit) finished at 15:43 and 15:47; their cross-family reviews run since 15:48 and 15:51.
-   PERF-K96b (one tick can still wait about 1 s behind a full read of the sets) runs since 15:53, then its review.
+   PERF-K96 (the set-save tail, 697 to 66 ms at p95) passed its cross-family review at 16:08 with two nits.
+   PERF-MEASURE (WebKit timing inside the page; when the Today cards fill in on a cold visit) failed its review at
+   16:04 on two harness faults (its report-only step could stop the gate; a silent fallback to the old timing); a
+   fix round runs since 16:09, then a re-check. PERF-K96b (one tick can still wait about 1 s behind a full read of
+   the sets) runs since 15:53, then its review.
    Then the CI and a new gate before anything merges. The K98 measure shows the cards fill in at about 18 s on a cold
    visit under applied slow 4G over the local HTTP/1.1 server; its app-side follow-ups (the catalog's validation off
    the main thread, a shallower chunk chain for the Today cards) are proposed for batch 18. The batch 16 follow-ups
