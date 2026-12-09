@@ -40,7 +40,7 @@ workout takes 2 taps from any page. Logging a recent food from Today takes 2. St
 6. Smaller ones: the workout screen's back button becomes "Minimise" and returns you where you were; a Settings gear
    on the More page; later, after a design pass, one "+" button on every phone tab.
 
-Each fix except the "+" button fits in about 2 hours of building, so all of them fit in one batch. The "+" button
+Each fix except the "+" button fits in about 2 hours of building. The "+" button
 needs your approval and a design pass first.
 
 **Taps before and after** (phone / desktop; "scroll" means a scroll is needed before the first tap)
