@@ -588,74 +588,84 @@ export function DiagnosticsPage() {
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card title="App & Service Worker">
-            <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2 text-[length:var(--text-sm)]">
-              <dt className="text-fg-muted">Version</dt>
-              <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">v{APP_VERSION}</dd>
+            {/* Q3F-1 M-1: one column until the card itself has room (a container query, so it also
+                follows the text size), and values wrap inside their own cell. */}
+            <div className="@container">
+              <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-2 text-[length:var(--text-sm)] @2xs:grid-cols-2">
+                <dt className="min-w-0 text-fg-muted">Version</dt>
+                <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                  v{APP_VERSION}
+                </dd>
 
-              <dt className="text-fg-muted">Build hash</dt>
-              <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">{BUILD_HASH}</dd>
+                <dt className="min-w-0 text-fg-muted">Build hash</dt>
+                <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                  {BUILD_HASH}
+                </dd>
 
-              <dt className="text-fg-muted">Display mode</dt>
-              <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                {isStandalone() ? 'standalone' : 'browser'}
-              </dd>
+                <dt className="min-w-0 text-fg-muted">Display mode</dt>
+                <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                  {isStandalone() ? 'standalone' : 'browser'}
+                </dd>
 
-              <dt className="text-fg-muted">Service worker</dt>
-              <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                {data?.sw.state ?? 'checking'}
-              </dd>
+                <dt className="min-w-0 text-fg-muted">Service worker</dt>
+                <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                  {data?.sw.state ?? 'checking'}
+                </dd>
 
-              <dt className="text-fg-muted">Update waiting</dt>
-              <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                {updateWaiting || data?.sw.updateWaiting ? 'yes' : 'no'}
-              </dd>
+                <dt className="min-w-0 text-fg-muted">Update waiting</dt>
+                <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                  {updateWaiting || data?.sw.updateWaiting ? 'yes' : 'no'}
+                </dd>
 
-              <dt className="text-fg-muted">Capabilities</dt>
-              <dd className="m-0 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] text-fg">
-                {[
-                  features.wakeLock ? 'wakeLock' : null,
-                  features.storagePersist ? 'persist' : null,
-                  features.webLocks ? 'locks' : null,
-                  features.getUserMedia ? 'camera' : null,
-                  features.switchInput ? 'switch' : null,
-                ]
-                  .filter((item): item is string => item !== null)
-                  .join(', ') || 'basic'}
-              </dd>
+                <dt className="min-w-0 text-fg-muted">Capabilities</dt>
+                <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] [overflow-wrap:anywhere] text-fg">
+                  {[
+                    features.wakeLock ? 'wakeLock' : null,
+                    features.storagePersist ? 'persist' : null,
+                    features.webLocks ? 'locks' : null,
+                    features.getUserMedia ? 'camera' : null,
+                    features.switchInput ? 'switch' : null,
+                  ]
+                    .filter((item): item is string => item !== null)
+                    .join(', ') || 'basic'}
+                </dd>
 
-              {kdfMs !== null ? (
-                <>
-                  <dt className="text-fg-muted">Argon2id (64 MiB)</dt>
-                  <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                    {formatNumber(kdfMs)} ms
-                  </dd>
-                </>
-              ) : null}
-            </dl>
+                {kdfMs !== null ? (
+                  <>
+                    <dt className="min-w-0 text-fg-muted">Argon2id (64 MiB)</dt>
+                    <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                      {formatNumber(kdfMs)} ms
+                    </dd>
+                  </>
+                ) : null}
+              </dl>
+            </div>
           </Card>
 
           <Card title="Storage & Catalog">
-            <div className="flex flex-col gap-3 text-[length:var(--text-sm)]">
-              <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2">
-                <dt className="text-fg-muted">Storage estimate</dt>
-                <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
+            <div className="@container flex flex-col gap-3 text-[length:var(--text-sm)]">
+              <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-2 @2xs:grid-cols-2">
+                <dt className="min-w-0 text-fg-muted">Storage estimate</dt>
+                <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
                   {data?.storage.usageBytes != null && data.storage.quotaBytes != null
                     ? `${formatByteSize(data.storage.usageBytes)} / ${formatByteSize(data.storage.quotaBytes)}`
                     : 'unavailable'}
                 </dd>
 
-                <dt className="text-fg-muted">Persisted</dt>
-                <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
+                <dt className="min-w-0 text-fg-muted">Persisted</dt>
+                <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
                   {data?.storage.persisted === null || data?.storage.persisted === undefined
                     ? 'unknown'
                     : String(data.storage.persisted)}
                 </dd>
 
-                <dt className="text-fg-muted">Dexie schema</dt>
-                <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">v{DB_VERSION}</dd>
+                <dt className="min-w-0 text-fg-muted">Dexie schema</dt>
+                <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                  v{DB_VERSION}
+                </dd>
 
-                <dt className="text-fg-muted">Catalog release</dt>
-                <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
+                <dt className="min-w-0 text-fg-muted">Catalog release</dt>
+                <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
                   {data?.catalog.release
                     ? `${data.catalog.release} (${data.catalog.source ?? 'bundle'})`
                     : 'not loaded'}
@@ -663,7 +673,7 @@ export function DiagnosticsPage() {
               </dl>
 
               {data && Object.keys(data.catalog.hashes).length > 0 ? (
-                <div className="rounded-[var(--radius-md)] bg-surface-sunken p-2.5 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] text-fg-muted">
+                <div className="rounded-[var(--radius-md)] bg-surface-sunken p-2.5 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] [overflow-wrap:anywhere] text-fg-muted">
                   {Object.entries(data.catalog.hashes).map(([name, sha]) => (
                     <div key={name}>
                       {name}: {sha.slice(0, 12)}
@@ -677,11 +687,16 @@ export function DiagnosticsPage() {
                   <p className="m-0 pb-1.5 text-[length:var(--text-xs)] font-semibold tracking-wider text-fg-muted uppercase">
                     Live row counts
                   </p>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] sm:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-x-4 gap-y-1 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] @2xs:grid-cols-2 @lg:grid-cols-3">
                     {Object.entries(data.tableCounts).map(([table, count]) => (
-                      <div key={table} className="flex items-baseline justify-between gap-2">
-                        <span className="truncate text-fg-muted">{table}</span>
-                        <span className="text-fg">{formatNumber(count)}</span>
+                      <div
+                        key={table}
+                        className="flex min-w-0 items-baseline justify-between gap-2"
+                      >
+                        <span className="min-w-0 [overflow-wrap:anywhere] text-fg-muted">
+                          {table}
+                        </span>
+                        <span className="shrink-0 text-fg">{formatNumber(count)}</span>
                       </div>
                     ))}
                   </div>
@@ -691,57 +706,59 @@ export function DiagnosticsPage() {
           </Card>
 
           <Card title="Sync & Clock" className="lg:col-span-2">
-            <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-2 text-[length:var(--text-sm)] sm:grid-cols-4">
-              <div>
-                <dt className="text-fg-muted">State</dt>
-                <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                  {syncStatus.state}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Signed in</dt>
-                <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                  {data?.signedIn ? 'true' : 'false'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Cursor</dt>
-                <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                  {data?.cursor != null ? formatNumber(data.cursor) : '—'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Outbox / Batch</dt>
-                <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                  {formatNumber(data?.outboxCount ?? 0)} /{' '}
-                  {formatNumber(data?.pendingBatchCount ?? 0)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Unreadable (foreign)</dt>
-                <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                  {formatNumber(foreignCount)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Attention reason</dt>
-                <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                  {resolveSyncAttentionCode(syncStatus) ?? 'none'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Node ID (prefix)</dt>
-                <dd className="m-0 font-[family-name:var(--font-mono)] text-fg">
-                  {data?.nodeIdPrefix ?? '—'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">HLC clock</dt>
-                <dd className="m-0 truncate font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] text-fg">
-                  {data?.clock ?? '—'}
-                </dd>
-              </div>
-            </dl>
+            <div className="@container">
+              <dl className="m-0 grid grid-cols-1 gap-x-6 gap-y-2 text-[length:var(--text-sm)] @2xs:grid-cols-2 @xl:grid-cols-4">
+                <div>
+                  <dt className="min-w-0 text-fg-muted">State</dt>
+                  <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                    {syncStatus.state}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="min-w-0 text-fg-muted">Signed in</dt>
+                  <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                    {data?.signedIn ? 'true' : 'false'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="min-w-0 text-fg-muted">Cursor</dt>
+                  <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                    {data?.cursor != null ? formatNumber(data.cursor) : '—'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="min-w-0 text-fg-muted">Outbox / Batch</dt>
+                  <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                    {formatNumber(data?.outboxCount ?? 0)} /{' '}
+                    {formatNumber(data?.pendingBatchCount ?? 0)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="min-w-0 text-fg-muted">Unreadable (foreign)</dt>
+                  <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                    {formatNumber(foreignCount)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="min-w-0 text-fg-muted">Attention reason</dt>
+                  <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                    {resolveSyncAttentionCode(syncStatus) ?? 'none'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="min-w-0 text-fg-muted">Node ID (prefix)</dt>
+                  <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] [overflow-wrap:anywhere] text-fg">
+                    {data?.nodeIdPrefix ?? '—'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="min-w-0 text-fg-muted">HLC clock</dt>
+                  <dd className="m-0 min-w-0 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] [overflow-wrap:anywhere] text-fg">
+                    {data?.clock ?? '—'}
+                  </dd>
+                </div>
+              </dl>
+            </div>
           </Card>
         </div>
 

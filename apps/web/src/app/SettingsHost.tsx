@@ -110,15 +110,12 @@ export function SettingsHost({ sectionSlug }: SettingsHostProps) {
     );
   }
 
-  // `/settings` index route
+  // `/settings` index route. Both phone headers are the shared sticky PageHeader, so its pin guard drops the pin
+  // when large text or a landscape phone makes the header taller than a quarter of the screen (Q3F-1 m-3).
   if (sections.length === 0) {
     return (
       <div className="flex flex-col">
-        <header className="sticky top-0 z-[var(--z-sticky)] border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4">
-          <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg lg:text-[length:var(--text-2xl)] lg:font-bold">
-            Settings
-          </h1>
-        </header>
+        <PageHeader sticky title="Settings" />
       </div>
     );
   }
@@ -128,11 +125,7 @@ export function SettingsHost({ sectionSlug }: SettingsHostProps) {
   if (!isDesktop || !firstSection) {
     return (
       <div className="flex flex-col">
-        <header className="sticky top-0 z-[var(--z-sticky)] border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3">
-          <h1 className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg">
-            Settings
-          </h1>
-        </header>
+        <PageHeader sticky title="Settings" />
         <div className="p-4">
           <SettingsSectionNav sections={sections} />
         </div>
