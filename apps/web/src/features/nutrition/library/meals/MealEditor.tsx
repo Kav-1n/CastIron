@@ -8,7 +8,6 @@ import { SAVED_MEAL_ITEMS_MAX, type SavedMeal, type SnapshotItem } from '@castir
 import { isReadOnlyRecord, useSettings, type PutInput } from '@/db';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
-import { LoadingSkeleton } from '@/ui/Feedback';
 import { Select } from '@/ui/Select';
 import { TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
@@ -18,7 +17,7 @@ import { foodCount, summarize } from '../../format';
 import { useCurrentDay } from '../../useCurrentDay';
 import { LIBRARY_COPY } from '../copy';
 import { archiveItem, logMealNow, saveItem, unarchiveItem } from '../data';
-import { EditorShell, NotFoundPanel, type EditorHeaderConfig } from '../EditorShell';
+import { EditorLoading, EditorShell, NotFoundPanel, type EditorHeaderConfig } from '../EditorShell';
 import { ItemsSection } from '../ItemsSection';
 import { fitsRecord } from '../size';
 import { useLibraryRecord } from '../useLibrary';
@@ -50,11 +49,7 @@ export function MealEditor({ id, header = DEFAULT_MEAL_HEADER, onClose }: MealEd
   const isNew = id === 'new';
   const stored = useLibraryRecord('savedMeals', isNew ? null : id);
   if (!isNew && stored === undefined) {
-    return (
-      <div className="px-4 lg:px-0">
-        <LoadingSkeleton lines={6} />
-      </div>
-    );
+    return <EditorLoading {...header} />;
   }
   if (!isNew && stored === null) return <NotFoundPanel {...header} onBack={onClose} />;
   return <MealForm stored={isNew ? null : (stored ?? null)} header={header} onClose={onClose} />;

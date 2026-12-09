@@ -476,3 +476,64 @@ describe('LibraryPage UX audit fixes (Q3-2-15)', () => {
     expect(screen.queryByText(/could not find/i)).not.toBeInTheDocument();
   });
 });
+
+describe('NAV-C fix round (F1 returnTo label & F2 loading h1)', () => {
+  it('derives the new-food back link label and aria-label from returnTo', () => {
+    routerState.params = { id: 'new' };
+    routerState.search = {
+      name: 'Custom granola',
+      returnTo: '/food/2026-12-06/add?meal=breakfast',
+    };
+    const { unmount } = render(<FoodsRoute />);
+    const link = screen.getByRole('link', { name: 'Back to Add food' });
+    expect(link).toHaveTextContent('Add food');
+    expect(link).toHaveAttribute('href', '/food/2026-12-06/add?meal=breakfast');
+    unmount();
+
+    routerState.search = { returnTo: '/food/2026-12-06' };
+    const second = render(<FoodsRoute />);
+    expect(screen.getByRole('link', { name: 'Back to Food diary' })).toHaveTextContent(
+      'Food diary',
+    );
+    second.unmount();
+
+    routerState.search = {};
+    render(<FoodsRoute />);
+    expect(screen.getByRole('link', { name: LIBRARY_COPY.backAria.foods })).toHaveTextContent(
+      LIBRARY_COPY.backLabel.foods,
+    );
+  });
+
+  it('keeps one h1 while an existing library item load is pending on phone and desktop', () => {
+    data.customFoods = undefined;
+    data.recipes = undefined;
+    data.savedMeals = undefined;
+    routerState.params = { id: ID };
+
+    const phoneFood = render(<FoodsRoute />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.backLabel.foods }),
+    ).toBeInTheDocument();
+    phoneFood.unmount();
+
+    const phoneRecipe = render(<RecipesRoute />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.backLabel.recipes }),
+    ).toBeInTheDocument();
+    phoneRecipe.unmount();
+
+    const phoneMeal = render(<MealsRoute />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.backLabel.meals }),
+    ).toBeInTheDocument();
+    phoneMeal.unmount();
+
+    vi.mocked(useMediaQuery).mockReturnValue(true);
+    render(<FoodsRoute />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.title })).toBeInTheDocument();
+  });
+});

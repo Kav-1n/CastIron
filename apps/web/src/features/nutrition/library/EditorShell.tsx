@@ -7,7 +7,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { Button } from '@/ui/Button';
-import { EmptyState } from '@/ui/Feedback';
+import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { LIBRARY_COPY } from './copy';
 
 export interface EditorHeaderConfig {
@@ -88,6 +88,15 @@ export function EditorShell({
       </header>
       <div className="flex flex-col gap-4 px-4 py-4 lg:px-0">{children}</div>
     </section>
+  );
+}
+
+export function EditorLoading({ headingLevel, backLabel }: EditorHeaderConfig) {
+  return (
+    <div className="px-4 lg:px-0">
+      {headingLevel === 1 ? <h1 className="sr-only">{backLabel}</h1> : null}
+      <LoadingSkeleton lines={6} />
+    </div>
   );
 }
 

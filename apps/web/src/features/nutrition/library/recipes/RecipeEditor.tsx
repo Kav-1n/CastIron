@@ -11,7 +11,6 @@ import { RECIPE_INGREDIENTS_MAX, type Recipe, type SnapshotItem } from '@castiro
 import { isReadOnlyRecord, useSettings, type PutInput } from '@/db';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
-import { LoadingSkeleton } from '@/ui/Feedback';
 import { TextAreaField, TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
 import { totalsLine } from '../../components/MacroSummary';
@@ -20,7 +19,7 @@ import { sectionAt, sectionName } from '../../data';
 import { useCurrentDay } from '../../useCurrentDay';
 import { LIBRARY_COPY } from '../copy';
 import { archiveItem, saveItem, saveRecipeAndLog, unarchiveItem } from '../data';
-import { EditorShell, NotFoundPanel, type EditorHeaderConfig } from '../EditorShell';
+import { EditorLoading, EditorShell, NotFoundPanel, type EditorHeaderConfig } from '../EditorShell';
 import { fieldsOf } from '../fields';
 import { ItemsSection } from '../ItemsSection';
 import { fitsRecord } from '../size';
@@ -53,11 +52,7 @@ export function RecipeEditor({ id, header = DEFAULT_RECIPE_HEADER, onClose }: Re
   const isNew = id === 'new';
   const stored = useLibraryRecord('recipes', isNew ? null : id);
   if (!isNew && stored === undefined) {
-    return (
-      <div className="px-4 lg:px-0">
-        <LoadingSkeleton lines={6} />
-      </div>
-    );
+    return <EditorLoading {...header} />;
   }
   if (!isNew && stored === null) return <NotFoundPanel {...header} onBack={onClose} />;
   return <RecipeForm stored={isNew ? null : (stored ?? null)} header={header} onClose={onClose} />;

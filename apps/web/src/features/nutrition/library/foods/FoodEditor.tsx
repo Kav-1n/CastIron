@@ -13,15 +13,14 @@ import { isReadOnlyRecord, useSettings, type PutInput } from '@/db';
 import { formatEnergy } from '@/lib/format';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
-import { LoadingSkeleton } from '@/ui/Feedback';
 import { pushToast } from '@/ui/Toast';
 import { readDecimal } from '../../numbers';
 import { safeReturnTo, RETURN_TO_MAX } from '../../returnTo';
 import { useCurrentDay } from '../../useCurrentDay';
 import { LIBRARY_COPY } from '../copy';
 import { archiveItem, saveFoodFixingEntry, saveItem, unarchiveItem } from '../data';
-import { EditorShell, NotFoundPanel, type EditorHeaderConfig } from '../EditorShell';
-import { libraryHref } from '../href';
+import { EditorLoading, EditorShell, NotFoundPanel, type EditorHeaderConfig } from '../EditorShell';
+import { backLinkForReturnTo, libraryHref } from '../href';
 import { fitsRecord } from '../size';
 import { useLibraryRecord, useLibraryRecords } from '../useLibrary';
 import type { FoodsSearch } from '../search';
@@ -68,11 +67,7 @@ export function FoodEditor({ id, search, header = DEFAULT_FOOD_HEADER, onClose }
   const isNew = id === 'new';
   const stored = useLibraryRecord('customFoods', isNew ? null : id);
   if (!isNew && stored === undefined) {
-    return (
-      <div className="px-4 lg:px-0">
-        <LoadingSkeleton lines={6} />
-      </div>
-    );
+    return <EditorLoading {...header} />;
   }
   if (!isNew && stored === null) {
     return <NotFoundPanel {...header} onBack={onClose} />;
@@ -236,7 +231,10 @@ function FoodForm({
   };
 
   const title = stored ? stored.name : LIBRARY_COPY.foodNew;
-  const backHref = stored ? header.backHref : (returnTo ?? header.backHref);
+  const returnBack = !stored && returnTo ? backLinkForReturnTo(returnTo) : null;
+  const backHref = returnBack && returnTo ? returnTo : header.backHref;
+  const backLabel = returnBack ? returnBack.label : header.backLabel;
+  const backAriaLabel = returnBack ? returnBack.ariaLabel : header.backAriaLabel;
   const kj = energyUnit === 'kj';
   const tooLarge = result.fields !== null && !fits;
 
@@ -244,6 +242,8 @@ function FoodForm({
     <EditorShell
       {...header}
       backHref={backHref}
+      backLabel={backLabel}
+      backAriaLabel={backAriaLabel}
       title={title}
       formId={FORM_ID}
       isSaveDisabled={saving || readOnly || tooLarge}
