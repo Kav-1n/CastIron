@@ -381,12 +381,12 @@ test.describe('Food library: links, URLs and search', () => {
     ).toBeVisible();
 
     await page.goto('/food/library/foods/00000000-0000-4000-8000-000000000001');
-    await expect(page.getByText('We could not find that item')).toBeVisible();
+    await expect(page.getByText("We couldn't find that item")).toBeVisible();
     await page.getByRole('button', { name: 'Back to the library' }).click();
     await expect(page).toHaveURL(/\/food\/library\/foods$/);
 
     await page.goto('/food/library/foods/%3Cscript%3E');
-    await expect(page.getByText(/not found|could not find/i).first()).toBeVisible();
+    await expect(page.getByText(/not found|could not find|couldn't find/i).first()).toBeVisible();
 
     // A returnTo outside the app is dropped: Cancel lands in the library, not on the other site.
     await page.goto('/food/library/foods/new?returnTo=https%3A%2F%2Fevil.example%2F');
