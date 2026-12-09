@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Tab as AriaTab,
   TabList as AriaTabList,
@@ -9,6 +9,32 @@ import {
   type TabProps as AriaTabProps,
   type TabsProps as AriaTabsProps,
 } from 'react-aria-components';
+
+const OVERFLOW_MASK_LEFT =
+  '[mask-image:linear-gradient(to_right,transparent_0%,black_2rem,black_100%)]';
+const OVERFLOW_MASK_RIGHT =
+  '[mask-image:linear-gradient(to_right,black_0%,black_calc(100%-2rem),transparent_100%)]';
+const OVERFLOW_MASK_BOTH =
+  '[mask-image:linear-gradient(to_right,transparent_0%,black_2rem,black_calc(100%-2rem),transparent_100%)]';
+
+function scrollSelectedTabIntoView(list: HTMLElement): void {
+  const maxScroll = Math.max(0, list.scrollWidth - list.clientWidth);
+  if (maxScroll <= 1) return;
+  const selected = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+  if (!selected) return;
+  const listRect = list.getBoundingClientRect();
+  const tabRect = selected.getBoundingClientRect();
+  if (listRect.width <= 0 || tabRect.width <= 0) return;
+  // Leave room for the 2rem edge fade cue when scrolling a partially clipped tab into view.
+  const pad = 24;
+  if (tabRect.left < listRect.left + pad) {
+    const delta = tabRect.left - listRect.left - pad;
+    list.scrollLeft = Math.max(0, list.scrollLeft + delta);
+  } else if (tabRect.right > listRect.right - pad) {
+    const delta = tabRect.right - listRect.right + pad;
+    list.scrollLeft = Math.min(maxScroll, list.scrollLeft + delta);
+  }
+}
 
 export interface TabsProps extends Omit<AriaTabsProps, 'className' | 'children'> {
   readonly className?: string;
@@ -28,10 +54,83 @@ export interface TabListProps<T extends object> extends Omit<AriaTabListProps<T>
 }
 
 export function TabList<T extends object>({ className = '', ...rest }: TabListProps<T>) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [overflow, setOverflow] = useState<{ readonly left: boolean; readonly right: boolean }>({
+    left: false,
+    right: false,
+  });
+
+  const updateOverflow = useCallback(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const maxScroll = Math.max(0, list.scrollWidth - list.clientWidth);
+    const left = maxScroll > 1 && list.scrollLeft > 1;
+    const right = maxScroll > 1 && list.scrollLeft < maxScroll - 1;
+    setOverflow((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, []);
+
+  const syncSelected = useCallback(() => {
+    const list = listRef.current;
+    if (!list) return;
+    scrollSelectedTabIntoView(list);
+    updateOverflow();
+  }, [updateOverflow]);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+
+    syncSelected();
+
+    list.addEventListener('scroll', updateOverflow, { passive: true });
+    window.addEventListener('resize', syncSelected);
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSelected) : null;
+    resizeObserver?.observe(list);
+
+    const mutationObserver =
+      typeof MutationObserver !== 'undefined' ? new MutationObserver(syncSelected) : null;
+    mutationObserver?.observe(list, {
+      attributes: true,
+      attributeFilter: ['aria-selected'],
+      subtree: true,
+      childList: true,
+    });
+
+    let cancelled = false;
+    const fonts = 'fonts' in document ? (document.fonts as FontFaceSet | undefined) : undefined;
+    if (fonts) {
+      void fonts.ready.then(() => {
+        if (!cancelled) syncSelected();
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      list.removeEventListener('scroll', updateOverflow);
+      window.removeEventListener('resize', syncSelected);
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+    };
+  }, [syncSelected, updateOverflow]);
+
+  const maskClass =
+    overflow.left && overflow.right
+      ? OVERFLOW_MASK_BOTH
+      : overflow.left
+        ? OVERFLOW_MASK_LEFT
+        : overflow.right
+          ? OVERFLOW_MASK_RIGHT
+          : '';
+
   return (
     <AriaTabList
       {...rest}
-      className={`flex items-center gap-1 overflow-x-auto border-b border-line-subtle ${className}`.trim()}
+      ref={listRef}
+      data-overflow-left={overflow.left ? 'true' : undefined}
+      data-overflow-right={overflow.right ? 'true' : undefined}
+      className={`flex items-center gap-1 overflow-x-auto border-b border-line-subtle ${maskClass} ${className}`.trim()}
     />
   );
 }
