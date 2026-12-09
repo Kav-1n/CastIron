@@ -247,8 +247,8 @@ theme. The light-theme states use the same classes and tokens.
 | `progress__empty-dark__390` | Q3-3-28 | Empty install: tabs on one row, nothing else changed. |
 | `progress__loaded-dark__1440` | Q3-3-28, Q3-3-13 | Before: a gap in the left column and an unlabeled calendar. After: the three summary cards in one row, Body trends at full width, labels M–S and "Sep 14", and recent PRs listed. This is a viewport-plus-scroll capture from the harness, checked against the E2E layout assertions. |
 | `progress-exercise-id__loaded-dark__390` | Q3-3-12 | Before: chart ticks overlap and carry the year. After: "Sep 14 · Oct 19 · Nov 23" are spaced apart, and the Sessions table reads "Nov 30". |
-| `progress-nutrition__loaded-dark__390` | Q3-3-30, Fiber | Before: the lines end in a sharp drop on today's partial day, and averages wrap ("2,796 / mg"). After: today is left out, with the line "The charts leave out today until you mark its diary complete.", "Fiber" is spelled the US way, and the Average column stays on one line. |
-| `body__loaded-dark__390` | `space: 80` side effect | The /body Weight trend at 390 px: its ticks are spaced farther apart and nothing else changed. The coordinator asked for this capture (msg_cc6f7a17d8b7). |
+| `progress-nutrition__loaded-dark__390` | Q3-3-30, Fiber | Before: the lines end in a sharp drop on today's partial day, and averages wrap ("2,796 / mg"). After: today is left out, with the line "The charts leave out today until you mark its diary complete.", "Fiber" is spelled the US way, and the Average column stays on one line. Corrected in the fix round: this after image was captured before the `ResizeObserver` commit, so its tab row still shows "Nutrition" scrolled out of view; the tab row in it is not the final behaviour (the review's WebKit capture of 78a4e2d shows the tab in view). |
+| `body__loaded-dark__390` | `space: 80` side effect | The /body Weight trend at 390 px, which the coordinator asked for (msg_cc6f7a17d8b7). Corrected in the fix round: the after image is identical to the before image, because the 30D chart at 390 px already had 3 ticks (Nov 6, Nov 17, Nov 29) more than 80 px apart. `space: 80` changes this chart only at 320 px, where the ticks reduce to Nov 6 and Nov 29. |
 
 Seen in the 320 px / 200% text captures but not mine: the bottom tab bar labels ("Train", "Progress", "More") run
 into each other. That is the app shell (ui/* or the shell owner), so I left it for the coordinator to route.
@@ -306,3 +306,150 @@ into each other. That is the app shell (ui/* or the shell owner), so I left it f
   - `test/helpers.ts`
 - `e2e/progress-exercise.spec.ts`, `e2e/progress-overview.spec.ts`, `e2e/progress-strength.spec.ts`
 - `docs/notes/Q3F-3c.md`
+
+## Fix round (review PASS WITH NITS, task_22fe20fd111f)
+
+Branch `Kav1n/q3f-3c-progress`, base `78a4e2d`. Commits: `ecbecba` (m1), `07033e1` (m2, n7 copy), `f3e8751` (m3),
+`9589b36` (m4), `caa93de` (n5), and this note (n6 and this section). `ui/ChartContainer.tsx`, VolumeDetail and the
+muscle-map files are unchanged. Every load average below is the 1-minute figure from `uptime` before and after the run;
+the server was shared and loaded (50 to 74) throughout.
+
+### m1. The current tab is whole at every width and text size (`chrome.tsx`)
+
+- **Change.** `SectionNav` scrolls the row to the current link's own start (its left edge less the row's
+  `scroll-padding-left`) whenever the link is not wholly in view. Before, it aligned the link's end, and WebKit's
+  `snap-x` with `snap-start` items snapped that scroll back to the first tab. A link wider than the row now shows its
+  start. The ResizeObserver watches the row as well as the link, so a narrower window (390 to 320 px without a reload)
+  re-reveals it. The row got `scroll-px-0.5` so the snap point and the scroll target agree with its 2 px padding.
+- **Test.** `e2e/progress-overview.spec.ts` `[Q3-3-28] the current tab is whole, start and end, at 390 and 320 px with
+  200% text`: for Strength Score, Volume & Freshness, Nutrition and Overview, at 390 px and then 320 px with 200% text,
+  the current link lies inside the row's box (±1 px), or, when wider than the row, starts at its left edge (within 5 px).
+- **Proof.**
+  - On the `78a4e2d` build: fails on iphone-webkit (`Strength Score at 390 px, 200% text`, received
+    `link 204..444 in row 28..362`; load 73.8 → 73.4) and on desktop-chromium (`link 205..446 in row 28..362`;
+    load 73.4 → 72.3).
+  - On the fix build: passes on both, inside the full spec runs below.
+
+### m2. An unfinished today is left out of every nutrition figure (`NutritionDetail.tsx`)
+
+- **Change.** When today has entries and is not marked complete, `NutritionBody` drops today from its input before
+  anything is computed: core's trend runs over the range ending yesterday (`range - 1` days), so the averages, both
+  chart summaries, the days-logged line ("N of 29 days logged" for 30D), the daily averages, the water average and the
+  micronutrient table (its basis line and row bases) all use the charts' days. `MIN_LOGGED_DAYS` stays 3 and counts
+  those days, so only today logged, or two finished days plus an unfinished today, shows the not-enough-data state;
+  marking today complete brings it back in.
+- **n7 copy.** The leave-out line is now a function of how many charts show: "The charts and averages leave out today
+  until you mark its diary complete.", or "The chart and averages …" in Numbers-light, which shows only the macro chart.
+- **Tests** (`nutrition/NutritionDetail.test.tsx`):
+  - new: an unfinished, light today (600 kcal, 4,000 ml water) is left out of the days-logged line (5 of 6),
+    energy (2,000 kcal), protein (120 g), water (2,000 ml), the micro basis (5 days) and the sodium row (1,500 mg);
+  - new: two finished days and an unfinished today show the empty state until today is marked complete (then 3 of 7);
+  - new: Numbers-light shows the singular line;
+  - updated: tests that used an unfinished today only as one more logged day now mark today complete
+    (`putDayStatus(ago(0), true)`), so their meaning and expected values are unchanged; the existing leave-out test
+    expects `todayLeftOut(false)`.
+- **E2E** (`e2e/progress-nutrition.spec.ts`, coordinator approved, msg_5b9adc3933ea and msg_574592ba8caa). Its seed
+  `diaryDays(12, FOOD)` ends on an unfinished today, so five lines follow the new behaviour:
+  - line 34: `'12 of 30 days logged'` → `'11 of 29 days logged'`
+  - line 39: `'7 of 7 days logged'` → `'6 of 6 days logged'`
+  - line 42: `'12 of 90 days logged'` → `'11 of 89 days logged'`
+  - line 50: `'12 logged days. Each average …'` → `'11 logged days. Each average …'`
+  - line 70: `waterLog(0, 500)` → `waterLog(-2, 500)`, so the test still checks a mean over two days with water
+    (1,000 ml); the unit test above proves today's water is left out while today is unfinished.
+- **Proof** (unit, jsdom): with `78a4e2d`'s `NutritionDetail.tsx` and `copy.ts` and the new test file,
+  4 failed / 17 passed (the three new tests, plus the leave-out test through the copy function); with the fix,
+  21 passed.
+
+### m3. Strength chart labels match the history table (`strengthView.ts`)
+
+- **Change.** Chart labels use `shortDayLabel(p.weekEnd, today, locale)`: "Dec 6" this year, "Dec 6, 2025" for a past
+  year. `weekLabel` (two-digit year, shown only when the range spanned years) and `spansYears` are deleted.
+- **Test** (`strength/strengthView.test.ts`, new): a history across a year end labels "Dec 28, 2025", "Jan 4", …; a
+  history wholly in a past year labels "Nov 30, 2025", "Dec 7, 2025".
+- **Proof** (unit): with `78a4e2d`'s `strengthView.ts`, 1 failed / 12 passed; with the fix, 13 passed.
+
+### m4. `[Q3-3-12]` now catches labels that run together (`e2e/progress-exercise.spec.ts`)
+
+- **Change.** A second `[Q3-3-12]` test seeds twelve weekly bench sessions ending on Dec 31 of last year, opens
+  `?range=all` at 390 px, checks every label carries last year (from the data table), and runs the ink-run check: no
+  run of ink in the x-axis label band may be wider than the widest label. The check moved into a shared helper,
+  `expectLabelsApart`, which the original test also uses. Five short labels (the original test) never touch at 390 px
+  with or without the spacing, which is why that test could not catch the regression.
+- **Proof** (desktop-chromium; the canvas check is Chromium-only, as before):
+  - with `space: 80` (the `78a4e2d` build): both `[Q3-3-12]` tests pass (load 50.1 → 54.9);
+  - with the line removed locally and rebuilt: the new test fails, `{"runs":[97,201],"widest":80.67}`, received 201
+    against at most 83.67 (load 57.8 → 60.3); the original test still passes;
+  - restored with `git checkout apps/web/src/ui/ChartContainer.tsx` (the removal was never committed), rebuilt: both
+    pass in the full exercise spec run below.
+- **Not asserted at 320 px, on purpose.** At 320 px, year labels with `space: 80` sit about 5 px apart ("Oct 15, 2025",
+  "Nov 19, 2025", "Dec 24, 2025"), under the check's 6 px join threshold, so a 320 px year-label assertion would fail
+  with the shipped spacing. That is a follow-up for the ChartContainer owner (below), not something this round may
+  change.
+
+### n5. Recent PRs error line (`CalendarCard.tsx`)
+
+- **Change.** When the recent records load fails (`failed === true`), the card shows a short muted line, "Your recent
+  records could not be loaded." (`COPY.overview.recentPrsError`, `data-testid="recent-prs-error"`), instead of the
+  empty copy "No personal records yet".
+- **Test** (`overview/OverviewPage.test.tsx`, new): a module mock of `./useRecentPrs` (the real hook unless a test turns
+  failure on) makes the load fail; the card shows the error line, not the empty copy or the skeleton.
+- **Proof** (unit): with `78a4e2d`'s `CalendarCard.tsx` (and the new copy string), 1 failed / 16 passed; with the fix,
+  17 passed.
+
+### n6. Picture descriptions
+
+The two rows in the Pictures table above are corrected: `body__loaded-dark__390.after.png` is identical to its before
+image (30D at 390 px already had three ticks more than 80 px apart; `space: 80` matters for that chart only at 320 px),
+and `progress-nutrition__loaded-dark__390.after.png` predates the `ResizeObserver` commit, so its tab row is not final.
+
+### Commands and results (fix tree unless stated)
+
+| Command | Result | Load (before → after) |
+|---|---|---|
+| `npx prettier --check` on the changed files | clean (after `--write` on three files) | — |
+| added lines over 120 characters (code and specs) | none; only the two corrected Pictures table rows are long, like the rest of that table | — |
+| `npm run typecheck` | exit 0 | 63.2 → (with lint) 53.8 |
+| `LINT_BASE=78a4e2da… npm run lint:changed` | exit 0, 11 changed files, rerun after the temporary capture spec was deleted | 42.2 |
+| `cd apps/web && npx vitest run --maxWorkers=2 src/features/progress` | 25 files, 209 tests passed | 53.2 → 52.3 |
+| `npm run build` | exit 0 | 62.2 → 61.7 |
+| `npm run check:bundle` | PASS, initial route 185.63 KB gzip, 14.37 KB headroom (was 185.72 / 14.28) | 61.7 |
+| `progress-overview` iphone-webkit | 12 passed (4.0 min) | 65.5 → 50.5 |
+| `progress-overview` desktop-chromium | 12 passed (2.0 min) | 50.5 → 52.3 |
+| `progress-strength` iphone-webkit | 7 passed, 1 skipped (Chromium-only) | 52.3 → 53.0 |
+| `progress-strength` desktop-chromium | 8 passed | 53.0 → 50.3 |
+| `progress-volume` iphone-webkit | 5 passed | 50.3 → 50.1 |
+| `progress-volume` desktop-chromium | 5 passed | 50.1 → 55.4 |
+| `progress-exercise` iphone-webkit | 5 passed, 2 skipped (the two Chromium-only `[Q3-3-12]` tests) | 55.4 → 60.0 |
+| `progress-exercise` desktop-chromium | 7 passed | 60.0 → 57.5 |
+| `progress-nutrition` desktop-chromium | 13 passed | 57.5 → 53.4 |
+| `journeys/food-logging` desktop-chromium (coordinator asked) | 1 passed: PR-4 still reads "3 of 30 days logged", since the journey marks today complete | 53.4 → 52.5 |
+
+E2E flags: `nice -n 10 npx playwright test <one spec> --project=<p> --workers=1 --retries=0 --trace=off`, one spec file
+per run, against one production build. `test-results/` was deleted afterwards.
+
+### Images (`.shots/Q3F-3c-fix/`, iphone-webkit)
+
+`before__` images are from the `78a4e2d` build and `after__` images from the fix build. A temporary capture spec made
+them and was deleted, never committed. Every WebKit capture run ends "failed" on the fixture's CSP console guard
+(Playwright's injected stylesheet); the images are written before that check.
+
+- `before__nav-strength__200pct-{light,dark}__390.png`: the current tab reads "Strength S…", cut off at the right.
+  `after__…`: "Strength Score" is whole.
+- `before__nav-volume__200pct-{light,dark}__320.png`: the current tab reads "/olume & Freshness", with its start cut
+  off. `after__…`: the tab starts at its first letter. It is wider than the 320 px row, so its end runs under the edge.
+- `before__nutrition-days-and-averages__light__390.png`: "10 of 30 days" and 2,060 kcal, with the unfinished today
+  counted. `after__…`: "9 of 29 days", 2,200 kcal, and the new line saying today is left out until it is finished.
+- `after__recent-prs-error__light__390.png` (after only, the line is new): the Recent personal records card reads "Your
+  recent records could not be loaded." The capture makes every `bodyMetrics` read throw in the page (an init script
+  patches `IDBObjectStore`/`IDBIndex` `getAll` and `openCursor`), so the `recentPrs` compute fails with no stored
+  list. Making `customExercises` reads throw did not show the line, probably because the card waits for the exercise
+  catalog to be ready first.
+
+### Follow-ups
+
+- **SectionNav edge fade (n7, first part, deferred).** A fade at the scroll edge would show that more tabs are hidden.
+- **ChartContainer x-axis spacing at 320 px.** With `space: 80`, year labels such as "Oct 15, 2025" sit about 5 px
+  apart at 320 px, which counts as running together under the 6 px rule. So `[Q3-3-12]` checks only 390 px. Spacing
+  based on label width belongs to the ChartContainer owner.
+- **D1 doc gap.** `progress.md` should say that nutrition leaves an unfinished today out of the averages and the
+  logged-days count too, not only out of the charts.
