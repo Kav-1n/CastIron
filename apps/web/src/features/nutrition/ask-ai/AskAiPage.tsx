@@ -13,6 +13,7 @@ import { readBooleanStorage, writeBooleanStorage } from '@/lib/storage';
 import { Button, IconButton } from '@/ui/Button';
 import { sectionAt, sectionName, type DiarySection } from '../data';
 import { DiaryErrorBoundary } from '../diary/DiaryErrorBoundary';
+import { ADD_TABS, type AddTab } from '../routes';
 import { useCurrentDay } from '../useCurrentDay';
 import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { AskSteps } from './AskStep';
@@ -36,7 +37,7 @@ import { usePhoto } from './usePhoto';
 declare module '@tanstack/react-router' {
   interface HistoryState {
     /** Which Add Food tab opened Ask your AI so Back / Not now returns focus there. */
-    askAiReturnTab?: 'search' | 'quick';
+    askAiReturnTab?: AddTab;
   }
 }
 
@@ -96,8 +97,14 @@ export function AskAiPage({ day, search }: AskAiPageProps) {
     };
   }, [noticeOpen]);
 
-  const returnTab = useLocation({ select: (location) => location.state.askAiReturnTab }) ?? 'quick';
-  const addHref = (tab: 'search' | 'quick' = 'quick'): string =>
+  const rawReturnTab = useLocation({ select: (location) => location.state.askAiReturnTab });
+  const returnTab: AddTab =
+    rawReturnTab === undefined
+      ? 'quick'
+      : (ADD_TABS as readonly string[]).includes(rawReturnTab)
+        ? rawReturnTab
+        : 'search';
+  const addHref = (tab: AddTab = 'quick'): string =>
     `/food/${day}/add?${sectionId === null ? '' : `section=${encodeURIComponent(sectionId)}&`}tab=${tab}`;
   const goBackToAdd = (): void => {
     void navigate({ href: addHref(returnTab), replace: true, state: { focusAskAi: true } });

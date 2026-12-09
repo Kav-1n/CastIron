@@ -69,7 +69,8 @@ function parseSimpleFraction(raw: string): number {
  * Converts a household volume unit to millilitres using US FDA nutrition-labeling metric equivalents
  * (21 CFR 101.9(b)(5)(viii)): 1 cup = 8 fl oz = 240 ml, 1 fl oz = 30 ml, 1 tbsp = 15 ml, 1 tsp = 5 ml.
  * Keeping every household volume unit in one consistent table matches USDA FoodData Central portions and
- * `multiAdd.ts` (`cup: 240, tbsp: 15, tsp: 5`).
+ * `multiAdd.ts` (`cup: 240, tbsp: 15, tsp: 5`). Note: direct volume conversions (`flOzToMl`, 29.5735 ml)
+ * in `resolveQuantity` / `snapshotDensity` remain US customary (~1.4% below the 30 ml label value).
  */
 function unitToMl(rawUnit: string): number | null {
   const u = rawUnit.toLowerCase().replace(/\./g, '').replace(/\s+/g, ' ');

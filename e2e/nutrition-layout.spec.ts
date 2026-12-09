@@ -181,22 +181,16 @@ function richDiaryEntries() {
 }
 
 test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix round)', () => {
-  test('[F1] desktop 1440x900 keeps embedded Add Food search in viewport and caps document height to diary', async ({
+  test('[F1] desktop 1440 and 1024 keep embedded Add Food sticky at top=0 and cap height to diary', async ({
     page,
   }, info) => {
     test.skip(info.project.name === 'iphone-webkit', 'Desktop split-pane layout test');
-    test.setTimeout(60_000);
-    await page.setViewportSize({ width: 1440, height: 900 });
+    test.setTimeout(90_000);
     await seedRecords(page, {
       targets: [defaultTargets({ mode: 'static' })],
       checkIns: [makeCheckIn(shiftDay(today, -7), 2200)],
       diaryEntries: richDiaryEntries(),
     });
-
-    await page.goto(`/food/${today}`);
-    const searchInput = page.getByRole('searchbox', { name: 'Search foods' });
-    await expect(searchInput).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole('list', { name: 'Recent foods' })).toBeVisible({ timeout: 15_000 });
 
     const measure = () =>
       page.evaluate(() => {
@@ -213,6 +207,7 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
           docH,
           innerH,
           diaryH: dr ? Math.round(dr.height) : 0,
+          asideTop: ar ? Math.round(ar.top) : -9999,
           asideH: ar ? Math.round(ar.height) : 0,
           asideScrollH: aside ? aside.scrollHeight : 0,
           inputTop: ir ? Math.round(ir.top) : -9999,
@@ -220,67 +215,88 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
         };
       });
 
-    const atTop = await measure();
-    expect(atTop.asideH, 'aside height capped at viewport height').toBeLessThanOrEqual(
-      atTop.innerH + 2,
-    );
-    expect(atTop.docH, 'document height follows diary, not tall Add Food pane').toBeLessThanOrEqual(
-      atTop.diaryH + 80,
-    );
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 1024, height: 700 },
+    ] as const) {
+      await page.setViewportSize(vp);
+      await page.goto(`/food/${today}`);
+      const searchInput = page.getByRole('searchbox', { name: 'Search foods' });
+      await expect(searchInput).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole('list', { name: 'Recent foods' })).toBeVisible({
+        timeout: 15_000,
+      });
 
-    await page.evaluate(() => {
-      window.scrollTo(0, 900);
-    });
-    await page.evaluate(
-      () =>
-        new Promise<void>((r) => {
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              r();
-            });
-          });
-        }),
-    );
-    const at900 = await measure();
-    expect(
-      at900.inputTop,
-      'search input top inside viewport at scrollY=900',
-    ).toBeGreaterThanOrEqual(0);
-    expect(
-      at900.inputBottom,
-      'search input bottom inside viewport at scrollY=900',
-    ).toBeLessThanOrEqual(at900.innerH);
+      const atTop = await measure();
+      expect(
+        atTop.asideH,
+        `${String(vp.width)}px: aside height capped at viewport height`,
+      ).toBeLessThanOrEqual(atTop.innerH + 2);
+      expect(
+        atTop.docH,
+        `${String(vp.width)}px: document height follows diary, not tall Add Food pane`,
+      ).toBeLessThanOrEqual(atTop.diaryH + 80);
 
-    await page.evaluate(() => {
-      window.scrollTo(0, document.documentElement.scrollHeight);
-    });
-    await page.evaluate(
-      () =>
-        new Promise<void>((r) => {
-          requestAnimationFrame(() => {
+      await page.evaluate(() => {
+        window.scrollTo(0, 900);
+      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((r) => {
             requestAnimationFrame(() => {
-              r();
+              requestAnimationFrame(() => {
+                r();
+              });
             });
-          });
-        }),
-    );
-    const atBottom = await measure();
-    expect(
-      atBottom.inputTop,
-      'search input top inside viewport at page bottom',
-    ).toBeGreaterThanOrEqual(0);
-    expect(
-      atBottom.inputBottom,
-      'search input bottom inside viewport at page bottom',
-    ).toBeLessThanOrEqual(atBottom.innerH);
+          }),
+      );
+      const at900 = await measure();
+      expect(
+        at900.inputTop,
+        `${String(vp.width)}px: search input top inside viewport at scrollY=900`,
+      ).toBeGreaterThanOrEqual(0);
+      expect(
+        at900.inputBottom,
+        `${String(vp.width)}px: search input bottom inside viewport at scrollY=900`,
+      ).toBeLessThanOrEqual(at900.innerH);
+
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((r) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                r();
+              });
+            });
+          }),
+      );
+      const atBottom = await measure();
+      expect(
+        atBottom.asideTop,
+        `${String(vp.width)}px: aside top stays at 0 at page bottom (M4)`,
+      ).toBeGreaterThanOrEqual(-1);
+      expect(atBottom.asideTop).toBeLessThanOrEqual(1);
+      expect(
+        atBottom.inputTop,
+        `${String(vp.width)}px: search input top inside viewport at page bottom`,
+      ).toBeGreaterThanOrEqual(0);
+      expect(
+        atBottom.inputBottom,
+        `${String(vp.width)}px: search input bottom inside viewport at page bottom`,
+      ).toBeLessThanOrEqual(atBottom.innerH);
+    }
 
     // Child-route branch (`/food/$day/add` at desktop) must also keep the aside capped and sticky.
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/food/${today}/add?tab=recent`);
     await expect(page.getByRole('searchbox', { name: 'Search foods' })).toBeVisible({
       timeout: 15_000,
     });
     await page.evaluate(() => {
-      window.scrollTo(0, 900);
+      window.scrollTo(0, document.documentElement.scrollHeight);
     });
     await page.evaluate(
       () =>
@@ -296,6 +312,7 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
     expect(childScrolled.asideH, 'child-route aside capped at viewport').toBeLessThanOrEqual(
       childScrolled.innerH + 2,
     );
+    expect(childScrolled.asideTop, 'child-route aside top stays at 0').toBeGreaterThanOrEqual(-1);
     expect(childScrolled.inputTop, 'child-route search input stays visible').toBeGreaterThanOrEqual(
       0,
     );
@@ -413,90 +430,114 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
     expect(geom.inputBottom, 'Search foods input inside viewport').toBeLessThanOrEqual(geom.innerH);
   });
 
-  for (const mode of ['off', 'on'] as const) {
-    test(`[F3] /food at 390x844 stays under 0.1 CLS in Chromium with targets ${mode}`, async ({
-      page,
-      browserName,
-    }) => {
-      test.skip(
-        browserName !== 'chromium',
-        'WebKit does not expose layout-shift PerformanceObserver',
-      );
-      test.setTimeout(60_000);
-      await page.setViewportSize({ width: 390, height: 844 });
+  for (const textScale of ['100%', '200%'] as const) {
+    for (const mode of ['off', 'on'] as const) {
+      test(`[F3] /food at 390x844 (${textScale} text) stays under 0.1 CLS with targets ${mode}`, async ({
+        page,
+        browserName,
+      }) => {
+        test.skip(
+          browserName !== 'chromium',
+          'WebKit does not expose layout-shift PerformanceObserver',
+        );
+        test.setTimeout(60_000);
+        await page.setViewportSize({ width: 390, height: 844 });
 
-      const records =
-        mode === 'off'
-          ? {
-              targets: [defaultTargets({ mode: 'off' })],
-              diaryEntries: richDiaryEntries(),
-            }
-          : {
-              targets: [defaultTargets({ mode: 'static' })],
-              checkIns: [makeCheckIn(shiftDay(today, -7), 2200)],
-              diaryEntries: richDiaryEntries(),
-            };
-      await seedRecords(page, records);
-      await page.addInitScript(() => {
-        const w = window as Window & {
-          __q3f2Cls?: number;
-          __q3f2Shifts?: { value: number; sources: string[] }[];
-        };
-        w.__q3f2Cls = 0;
-        w.__q3f2Shifts = [];
-        if (typeof PerformanceObserver !== 'undefined') {
-          const obs = new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) {
-              const s = entry as PerformanceEntry & {
-                value?: number;
-                hadRecentInput?: boolean;
-                sources?: {
-                  node?: Element | null;
-                  previousRect?: DOMRectReadOnly;
-                  currentRect?: DOMRectReadOnly;
-                }[];
-              };
-              if (!s.hadRecentInput && typeof s.value === 'number') {
-                w.__q3f2Cls = (w.__q3f2Cls ?? 0) + s.value;
-                w.__q3f2Shifts?.push({
-                  value: Math.round(s.value * 10000) / 10000,
-                  sources: (s.sources ?? []).map(
-                    (src) =>
-                      `${src.node?.tagName ?? '?'}.${src.node?.getAttribute('data-testid') ?? (src.node?.getAttribute('class') ?? '').slice(0, 24)}(${Math.round(src.previousRect?.top ?? 0)}->${Math.round(src.currentRect?.top ?? 0)})`,
-                  ),
-                });
+        const records =
+          mode === 'off'
+            ? {
+                targets: [defaultTargets({ mode: 'off' })],
+                diaryEntries: richDiaryEntries(),
               }
+            : {
+                targets: [defaultTargets({ mode: 'static' })],
+                checkIns: [makeCheckIn(shiftDay(today, -7), 2200)],
+                diaryEntries: richDiaryEntries(),
+              };
+        await seedRecords(page, records);
+        await page.addInitScript((scale) => {
+          if (scale !== '100%') {
+            const applyScale = () => {
+              const root = document.documentElement as HTMLElement | null;
+              if (root) {
+                root.style.fontSize = scale;
+                return true;
+              }
+              return false;
+            };
+            if (!applyScale()) {
+              const mo = new MutationObserver(() => {
+                if (applyScale()) mo.disconnect();
+              });
+              mo.observe(document, { childList: true });
             }
-          });
-          obs.observe({ type: 'layout-shift', buffered: true });
-        }
-      });
+          }
+          const w = window as Window & {
+            __q3f2Cls?: number;
+            __q3f2Shifts?: { value: number; sources: string[] }[];
+          };
+          w.__q3f2Cls = 0;
+          w.__q3f2Shifts = [];
+          if (typeof PerformanceObserver !== 'undefined') {
+            const obs = new PerformanceObserver((list) => {
+              for (const entry of list.getEntries()) {
+                const s = entry as PerformanceEntry & {
+                  value?: number;
+                  hadRecentInput?: boolean;
+                  sources?: {
+                    node?: Element | null;
+                    previousRect?: DOMRectReadOnly;
+                    currentRect?: DOMRectReadOnly;
+                  }[];
+                };
+                if (!s.hadRecentInput && typeof s.value === 'number') {
+                  w.__q3f2Cls = (w.__q3f2Cls ?? 0) + s.value;
+                  w.__q3f2Shifts?.push({
+                    value: Math.round(s.value * 10000) / 10000,
+                    sources: (s.sources ?? []).map((src) => {
+                      const id =
+                        src.node?.getAttribute('data-testid') ??
+                        (src.node?.getAttribute('class') ?? '').slice(0, 24);
+                      const fromY = Math.round(src.previousRect?.top ?? 0);
+                      const toY = Math.round(src.currentRect?.top ?? 0);
+                      return `${src.node?.tagName ?? '?'}.${id}(${String(fromY)}->${String(toY)})`;
+                    }),
+                  });
+                }
+              }
+            });
+            obs.observe({ type: 'layout-shift', buffered: true });
+          }
+        }, textScale);
 
-      await page.goto(`/food/${today}`);
-      await expect(page.getByTestId('macro-summary')).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByTestId('diary-week-strip')).toBeVisible({ timeout: 20_000 });
-      await page.waitForTimeout(500);
-      const { cls, shifts, summaryH, stripH } = await page.evaluate(() => {
-        const w = window as Window & {
-          __q3f2Cls?: number;
-          __q3f2Shifts?: { value: number; sources: string[] }[];
-        };
-        const card = document
-          .querySelector('[data-testid="macro-summary"]')
-          ?.closest<HTMLElement>('[data-ui="card"]');
-        const strip = document.querySelector<HTMLElement>('[data-testid="diary-week-strip"]');
-        return {
-          cls: w.__q3f2Cls ?? 0,
-          shifts: w.__q3f2Shifts ?? [],
-          summaryH: card ? Math.round(card.getBoundingClientRect().height) : 0,
-          stripH: strip ? Math.round(strip.getBoundingClientRect().height) : 0,
-        };
+        await page.goto(`/food/${today}`);
+        await expect(page.getByTestId('macro-summary')).toBeVisible({ timeout: 20_000 });
+        await expect(page.getByTestId('diary-week-strip')).toBeVisible({ timeout: 20_000 });
+        await page.waitForTimeout(500);
+        const { cls, shifts, summaryH, stripH } = await page.evaluate(() => {
+          const w = window as Window & {
+            __q3f2Cls?: number;
+            __q3f2Shifts?: { value: number; sources: string[] }[];
+          };
+          const card = document
+            .querySelector('[data-testid="macro-summary"]')
+            ?.closest<HTMLElement>('[data-ui="card"]');
+          const strip = document.querySelector<HTMLElement>('[data-testid="diary-week-strip"]');
+          return {
+            cls: w.__q3f2Cls ?? 0,
+            shifts: w.__q3f2Shifts ?? [],
+            summaryH: card ? Math.round(card.getBoundingClientRect().height) : 0,
+            stripH: strip ? Math.round(strip.getBoundingClientRect().height) : 0,
+          };
+        });
+        const clsMsg = [
+          `390x844 ${textScale} CLS targets ${mode} (${cls.toFixed(4)}`,
+          `card=${String(summaryH)}px, strip=${String(stripH)}px`,
+          `shifts=${JSON.stringify(shifts)}) < 0.1`,
+        ].join(', ');
+        expect(cls, clsMsg).toBeLessThan(0.1);
       });
-      expect(
-        cls,
-        `390x844 CLS with targets ${mode} (${cls.toFixed(4)}, card=${String(summaryH)}px, strip=${String(stripH)}px, shifts=${JSON.stringify(shifts)}) must be < 0.1`,
-      ).toBeLessThan(0.1);
-    });
+    }
   }
 
   test('[F7] EntryEditSheet sticky footer at 390x844 leaves no bleed gap below Delete/Save', async ({
@@ -542,7 +583,10 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
     await seedRecords(page, {});
 
     await page.goto('/food');
-    const heading = page.locator('main header h1').first();
+    const heading = page.getByRole('heading', {
+      level: 1,
+      name: 'Food diary, Today · Wed, Dec 23',
+    });
     await expect(heading).toBeVisible({ timeout: 15_000 });
     await expect(
       page.getByRole('button', { name: /Choose date, currently Today · Wed, Dec 23/ }),
@@ -626,13 +670,39 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
     }
   });
 
-  test('[AskAI] opens Ask your AI from the Search tab in one tap, returns focus on Back/Not now, and wraps cleanly at 320 px 200% text', async ({
+  test('[AskAI] shows Ask AI on Recent/Search and keeps focus on-screen after Not now (320/200%)', async ({
     page,
-  }) => {
-    test.setTimeout(60_000);
+  }, info) => {
+    test.setTimeout(90_000);
     await seedRecords(page, {
       diaryEntries: [diaryEntry(OATS, { day: today, grams: 80, sectionId: SECTION_IDS.breakfast })],
     });
+
+    if (info.project.name === 'desktop-chromium') {
+      // M1: desktop 1440x900 opens embedded pane on Recent and shows Ask AI in one tap.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/food/${today}`);
+      await expect(page.getByRole('tab', { name: 'Recent', selected: true })).toBeVisible({
+        timeout: 15_000,
+      });
+      const recentAsk = page.getByRole('link', { name: 'Ask AI about a meal photo' });
+      await expect(recentAsk).toBeVisible();
+      await recentAsk.click();
+      await expect(page.getByRole('heading', { name: 'Ask your AI' })).toBeVisible({
+        timeout: 15_000,
+      });
+      const notNowDesktop = page.getByRole('button', { name: 'Not now' });
+      if (await notNowDesktop.isVisible()) {
+        await notNowDesktop.click();
+      } else {
+        await page.getByRole('button', { name: 'Back to Add food' }).click();
+      }
+      await expect(page).toHaveURL(new RegExp(`/food/${today}/add\\?.*tab=recent`));
+      await expect(page.getByRole('tab', { name: 'Recent', selected: true })).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(recentAsk).toBeFocused();
+    }
 
     await page.goto(`/food/${today}`);
     await expect(page.getByRole('heading', { level: 1, name: /^Food diary/ })).toBeVisible({
@@ -655,22 +725,7 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
     expect(askBox?.height ?? 0).toBeGreaterThanOrEqual(44);
     expect(scanBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
-    // One tap into Ask your AI from the Search tab, then back via Not now returns to Search tab with focus.
-    await askAiLink.click();
-    await expect(page.getByRole('heading', { name: 'Ask your AI' })).toBeVisible({
-      timeout: 15_000,
-    });
-    const notNow = page.getByRole('button', { name: 'Not now' });
-    if (await notNow.isVisible()) {
-      await notNow.click();
-    } else {
-      await page.getByRole('button', { name: 'Back to Add food' }).click();
-    }
-    await expect(page).toHaveURL(new RegExp(`/food/${today}/add\\?.*tab=search`));
-    await expect(askAiLink).toBeVisible({ timeout: 15_000 });
-    await expect(askAiLink).toBeFocused();
-
-    // Verify clean wrapping and 44 px targets at 320 px with 200% text.
+    // M3: at 320x568 with 200% text, tap Ask AI -> Not now -> focused link stays inside viewport.
     await page.setViewportSize({ width: 320, height: 568 });
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '200%';
@@ -705,6 +760,48 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
     expect(wrap.askH).toBeGreaterThanOrEqual(44);
     expect(wrap.scanW).toBeGreaterThanOrEqual(44);
     expect(wrap.scanH).toBeGreaterThanOrEqual(44);
+
+    await askAiLink.click();
+    await expect(page.getByRole('heading', { name: 'Ask your AI' })).toBeVisible({
+      timeout: 15_000,
+    });
+    const notNow = page.getByRole('button', { name: 'Not now' });
+    if (await notNow.isVisible()) {
+      await notNow.click();
+    } else {
+      await page.getByRole('button', { name: 'Back to Add food' }).click();
+    }
+    await expect(page).toHaveURL(new RegExp(`/food/${today}/add\\?.*tab=search`));
+    await expect(askAiLink).toBeVisible({ timeout: 15_000 });
+    await expect(askAiLink).toBeFocused();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                resolve();
+              });
+            });
+          });
+        }),
+    );
+    const vis = await page.evaluate(() => {
+      const link = document.querySelector<HTMLElement>('[data-search-actions] [data-ask-ai-link]');
+      const tabBar = document.querySelector<HTMLElement>('nav[aria-label="Bottom navigation"]');
+      const lr = link?.getBoundingClientRect();
+      const tr = tabBar?.getBoundingClientRect();
+      return {
+        top: lr ? Math.round(lr.top) : -999,
+        bottom: lr ? Math.round(lr.bottom) : 9999,
+        maxBottom: tr && tr.height > 0 ? Math.round(tr.top) : window.innerHeight,
+      };
+    });
+    expect(vis.top, 'M3: focused Ask AI link top inside viewport').toBeGreaterThanOrEqual(0);
+    expect(
+      vis.bottom,
+      'M3: focused Ask AI link bottom above tab bar / viewport edge',
+    ).toBeLessThanOrEqual(vis.maxBottom + 1);
   });
 
   test('[Reflow320] /food/<day> with logged entries fits within 320 px at 200% text with section actions inside card', async ({

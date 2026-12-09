@@ -1332,8 +1332,25 @@ describe('Ask your AI: accessibility', () => {
     expect(countPrimary()).toBeLessThanOrEqual(1);
   });
 
-  it('returns to the Search tab with focusAskAi when opened from the Search tab', async () => {
-    routerState.current = { askAiReturnTab: 'search' };
+  it('returns to the originating AddTab with focusAskAi and falls back to search (M1)', async () => {
+    for (const tab of ['search', 'recent', 'frequent', 'mine', 'quick'] as const) {
+      routerState.current = { askAiReturnTab: tab };
+      try {
+        const { user } = open({ notice: true });
+        await user.click(await screen.findByRole('button', { name: 'Not now' }));
+        expect(navigateMock).toHaveBeenLastCalledWith({
+          href: `/food/${DAY}/add?section=${sectionId}&tab=${tab}`,
+          replace: true,
+          state: { focusAskAi: true },
+        });
+      } finally {
+        cleanup();
+        restoreBrowser();
+        routerState.current = {};
+      }
+    }
+
+    routerState.current = { askAiReturnTab: 'not-a-tab' };
     try {
       const { user } = open({ notice: true });
       await user.click(await screen.findByRole('button', { name: 'Not now' }));

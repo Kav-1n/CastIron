@@ -70,7 +70,7 @@ const EmbeddedAddFoodPage = retryableLazy(() =>
 );
 
 const DESKTOP_SPLIT_CLASS =
-  'min-h-full lg:gap-0 lg:[&>div]:min-h-dvh lg:[&>div]:border-r lg:[&>div]:border-line-subtle lg:[&>aside]:top-0 lg:[&>aside]:max-h-dvh lg:[&>aside]:overflow-y-auto lg:[&>aside]:border-l-0 lg:[&>aside]:pl-0';
+  'min-h-full lg:-mb-8 lg:gap-0 lg:[&>div]:min-h-dvh lg:[&>div]:pb-8 lg:[&>div]:border-r lg:[&>div]:border-line-subtle lg:[&>aside]:top-0 lg:[&>aside]:max-h-dvh lg:[&>aside]:overflow-y-auto lg:[&>aside]:border-l-0 lg:[&>aside]:pl-0';
 const HIDDEN_SPLIT_CLASS = 'gap-0 lg:grid-cols-1 [&>aside]:hidden';
 
 type CopyTarget =
@@ -268,19 +268,22 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
   const remaining = showRemaining ?? diary.showRemaining;
   const energyTargetKcal = dayTargets?.targets.energyKcal ?? null;
   const targetsLoading = dayTargets === undefined;
+  const bodyLoading = targetsLoading || dayRow === undefined || weekLoading;
   const targetsOff = dayTargets === null || targets.mode === 'off';
   const likelyHasWeekStrip = (entries?.length ?? 0) > 0 || (yesterdayEntries?.length ?? 0) > 0;
-  const summarySkeletonHeight = targetsOff
-    ? likelyHasWeekStrip
-      ? 'min-h-[268px]'
-      : 'min-h-[114px]'
-    : numbersLight
+  const summarySkeletonHeight = targetsLoading
+    ? 'min-h-[16.75rem]'
+    : targetsOff
       ? likelyHasWeekStrip
-        ? 'min-h-[354px]'
-        : 'min-h-[200px]'
-      : likelyHasWeekStrip
-        ? 'min-h-[414px] lg:min-h-[378px]'
-        : 'min-h-[260px] lg:min-h-[224px]';
+        ? 'min-h-[16.75rem]'
+        : 'min-h-[7.125rem]'
+      : numbersLight
+        ? likelyHasWeekStrip
+          ? 'min-h-[22.125rem]'
+          : 'min-h-[12.5rem]'
+        : likelyHasWeekStrip
+          ? 'min-h-[25.875rem] lg:min-h-[23.625rem]'
+          : 'min-h-[16.25rem] lg:min-h-[14rem]';
 
   return (
     <div className="flex flex-col" data-testid="diary-page">
@@ -299,7 +302,9 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
         }
         actions={
           <>
-            <CompletenessPill day={day} completeness={completeness} />
+            <span className="min-w-0 [&_button]:gap-1 [&_button]:px-2 [&_button]:whitespace-nowrap">
+              <CompletenessPill day={day} completeness={completeness} />
+            </span>
             <ActionMenu
               trigger={
                 <IconButton aria-label="More actions for this day">
@@ -339,51 +344,41 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
       />
 
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 lg:p-6">
-        {targetsLoading ? (
+        {bodyLoading ? (
           <LoadingSkeleton
             lines={2}
             label="Loading this day's totals"
-            className="min-h-[268px] w-full"
+            className={`${summarySkeletonHeight} w-full`}
           />
         ) : (
           <>
-            {dayRow === undefined || weekLoading ? (
-              <LoadingSkeleton
-                lines={2}
-                label="Loading this day's totals"
-                className={`${summarySkeletonHeight} w-full`}
+            <div
+              data-ui="card"
+              className="rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
+            >
+              <MacroSummary
+                totals={daySummary(dayRow)}
+                targets={dayTargets?.targets ?? null}
+                energyUnit={energyUnit}
+                numbersLight={numbersLight}
+                showRemaining={remaining}
+                onShowRemainingChange={(next) => {
+                  setShowRemaining(next);
+                  void updateDiarySettings(settings, { showRemaining: next });
+                }}
               />
-            ) : (
-              <>
-                <div
-                  data-ui="card"
-                  className="rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
-                >
-                  <MacroSummary
-                    totals={daySummary(dayRow)}
-                    targets={dayTargets?.targets ?? null}
-                    energyUnit={energyUnit}
-                    numbersLight={numbersLight}
-                    showRemaining={remaining}
-                    onShowRemainingChange={(next) => {
-                      setShowRemaining(next);
-                      void updateDiarySettings(settings, { showRemaining: next });
-                    }}
-                  />
-                </div>
-                <WeekStrip
-                  day={day}
-                  today={today}
-                  energyUnit={energyUnit}
-                  numbersLight={numbersLight}
-                  {...(modeOverride ? { modeOverride } : {})}
-                  onNavigate={go}
-                  dailyRows={weekDaily.value}
-                  targetRows={weekTargets}
-                  managed
-                />
-              </>
-            )}
+            </div>
+            <WeekStrip
+              day={day}
+              today={today}
+              energyUnit={energyUnit}
+              numbersLight={numbersLight}
+              {...(modeOverride ? { modeOverride } : {})}
+              onNavigate={go}
+              dailyRows={weekDaily.value}
+              targetRows={weekTargets}
+              managed
+            />
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SegmentedControl<DiaryMode>
@@ -447,7 +442,7 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
               <LoadingSkeleton
                 lines={6}
                 label="Loading this day"
-                className="min-h-[240px] w-full"
+                className="min-h-[15rem] w-full"
               />
             ) : list.length === 0 ? (
               <EmptyState
@@ -522,12 +517,16 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
               />
             )}
 
-            {dayRow === undefined || weekLoading || entries === undefined ? (
+            {entries === undefined ? (
               <div
                 data-ui="card"
                 className="rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
               >
-                <LoadingSkeleton lines={2} label="Loading water" className="min-h-[120px] w-full" />
+                <LoadingSkeleton
+                  lines={2}
+                  label="Loading water"
+                  className="min-h-[7.5rem] w-full"
+                />
               </div>
             ) : (
               <WaterPanel

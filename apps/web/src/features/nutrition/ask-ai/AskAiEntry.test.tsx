@@ -158,8 +158,22 @@ describe('Add Food, Quick tab: Ask AI entry', () => {
     expect(screen.getByRole('link', { name: ASK_AI_BUTTON_NAME })).toHaveFocus();
   });
 
-  it('does not duplicate the Ask AI link on Recent', () => {
-    render(<AddFoodPage day={DAY} search={{ tab: 'recent' }} />);
-    expect(screen.queryByRole('link', { name: ASK_AI_BUTTON_NAME })).not.toBeInTheDocument();
+  it('shows one Ask AI link on Recent, Frequent and Mine with each tab as askAiReturnTab (Q3F-2 M1)', async () => {
+    const user = userEvent.setup();
+    for (const tab of ['recent', 'frequent', 'mine'] as const) {
+      const { unmount } = render(<AddFoodPage day={DAY} search={{ tab, section: LUNCH }} />);
+      const links = screen.getAllByRole('link', { name: ASK_AI_BUTTON_NAME });
+      expect(links).toHaveLength(1);
+      const link = links[0];
+      expect(link).toBeDefined();
+      if (!link) throw new Error('missing link');
+      expect(link).toHaveAttribute('href', `/food/${DAY}/ask-ai?section=${LUNCH}`);
+      await user.click(link);
+      expect(navigateMock).toHaveBeenLastCalledWith({
+        href: `/food/${DAY}/ask-ai?section=${LUNCH}`,
+        state: { askAiReturnTab: tab },
+      });
+      unmount();
+    }
   });
 });

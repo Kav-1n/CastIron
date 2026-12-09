@@ -637,11 +637,29 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
   const chooseMode = (mode: QuickMode): void => {
     setModeChoice({ mode, key: stateKey });
   };
-  // `{ focusAskAi: true }` (Ask your AI's Not now and Back) puts focus on the Ask AI link when the Quick tab opens.
+  // `{ focusAskAi: true }` (Ask your AI's Not now and Back) restores focus to the Ask AI link on the return tab
+  // and scrolls it into view after route scroll restoration settles (Q3F-2 M3, N2).
   const askAiLink = useRef<HTMLAnchorElement | null>(null);
   const focusAskAi = locationState.focusAskAi === true;
   useEffect(() => {
-    if (focusAskAi) askAiLink.current?.focus();
+    if (!focusAskAi) return;
+    const link = askAiLink.current;
+    if (!link) return;
+    link.focus();
+    let frame2 = 0;
+    const frame1 = window.requestAnimationFrame(() => {
+      frame2 = window.requestAnimationFrame(() => {
+        if (!link.isConnected) return;
+        link.focus();
+        if (typeof link.scrollIntoView === 'function') {
+          link.scrollIntoView({ block: 'center' });
+        }
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(frame1);
+      window.cancelAnimationFrame(frame2);
+    };
   }, [focusAskAi, stateKey]);
 
   const closeHref = search.returnTo ?? `/food/${day}`;
@@ -927,7 +945,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
                 {SCAN_TRIGGER}
               </Button>
             </span>
-            {tab === 'search' ? (
+            {tab !== 'quick' ? (
               <a
                 ref={askAiLink}
                 href={askAiHref}
@@ -944,7 +962,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
                   )
                     return;
                   event.preventDefault();
-                  void navigate({ href: askAiHref, state: { askAiReturnTab: 'search' } });
+                  void navigate({ href: askAiHref, state: { askAiReturnTab: tab } });
                 }}
               >
                 <Sparkles aria-hidden="true" className="size-4" />
