@@ -955,4 +955,45 @@ describe('ui design-system components', () => {
     expect(rect).toHaveAttribute('fill', '#0e1116');
     expect(innerHub).toHaveAttribute('fill', '#0e1116');
   });
+
+  it('keeps Radio chrome compact in px and scrolls clipped label into view on focus (B15B-FIX)', () => {
+    render(
+      <RadioGroup label="Activity" value="light" onChange={vi.fn()}>
+        <Radio value="light" description="5,000-7,500 steps a day, or 1-3 workouts a week.">
+          Lightly active
+        </Radio>
+      </RadioGroup>,
+    );
+    const input = screen.getByRole('radio', { name: /Lightly active/ });
+    const label = input.closest('label') as HTMLElement;
+    expect(label).toBeTruthy();
+    expect(label.className).toContain('p-[12px]');
+    expect(label.className).toContain('gap-[12px]');
+
+    const textCol = screen.getByText('Lightly active').parentElement as HTMLElement;
+    expect(textCol.className).toContain('min-w-0');
+    expect(textCol.className).toContain('flex-1');
+
+    const scrollSpy = vi.fn();
+    label.scrollIntoView = scrollSpy;
+    vi.spyOn(label, 'getBoundingClientRect').mockReturnValue({
+      x: 41,
+      y: 320,
+      top: 320,
+      left: 41,
+      right: 279,
+      bottom: 620,
+      width: 238,
+      height: 300,
+      toJSON: () => ({}),
+    });
+    const prevInnerH = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 568 });
+    try {
+      fireEvent.focus(input);
+      expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: prevInnerH });
+    }
+  });
 });

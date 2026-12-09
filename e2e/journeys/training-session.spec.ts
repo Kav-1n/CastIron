@@ -311,7 +311,15 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
     await expect(movedHistoryRow).toBeVisible({ timeout: 20_000 });
     await expect(movedHistoryRow).toContainText(/55\s*m(?:in)?/i);
 
-    // Verify moved workout appears on Progress exercise history Sessions table under `Dec 1, 2026`
+    // Verify moved workout appears on Progress exercise history Sessions table with shortDayLabel
+    // (no year when movedDay is in the current year, year included otherwise; Q3-3-12 / Q3F-3c).
+    const sameYear = movedDay.slice(0, 4) === today.slice(0, 4);
+    const expectedMovedDate = new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      ...(sameYear ? {} : { year: 'numeric' }),
+      timeZone: 'UTC',
+    }).format(new Date(`${movedDay}T12:00:00Z`));
     await page.goto('/progress/exercise/fx:Barbell_Bench_Press_-_Medium_Grip');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('region', { name: 'Personal records' })).toContainText('90 kg');
@@ -320,7 +328,7 @@ test('[TD-1] [TD-2] [TR-3] [TR-4] [TR-7] [TR-9] [TR-10] [TR-12] [TR-13] [TR-14] 
       sessionsTable
         .getByRole('row')
         .filter({ hasText: 'Upper Bench & Pull' })
-        .filter({ hasText: 'Dec 1, 2026' })
+        .filter({ hasText: expectedMovedDate })
         .filter({ hasText: '111 kg' }),
     ).toBeVisible({ timeout: 20_000 });
 
