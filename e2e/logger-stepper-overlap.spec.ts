@@ -1,0 +1,347 @@
+import type { Page } from '@playwright/test';
+import { seedRecords } from './support/seed';
+import { expect, test } from './support/test';
+
+/**
+ * LG-1: a number must never be drawn over, or hidden under, the plus/minus controls next to it. Measures each place
+ * where it happened on the preview build (42f749b) at 390x844 and 320x568 with 100% and 200% text:
+ * - the routine editor's Min/Max reps steppers (`ui/NumberField`);
+ * - the rest timer's Custom popover stepper (`ui/NumberField` with a unit);
+ * - the rest timer bar on the logger: the countdown next to the -15s / +15s / Skip buttons (`ActiveWorkoutBar`);
+ * - the equipment plate inventory steppers (`ui/NumberField` with the "pairs" unit, and the add-plate field);
+ * - the Today workout bar, whose title was squeezed to one letter beside Resume at 200% text.
+ */
+
+const WORKOUT_ID = '00000000-0000-4000-8000-0000000a1601';
+const SLOT_A = '00000000-0000-4000-8000-0000000a1602';
+const ROUTINE_ID = '00000000-0000-4000-8000-0000000a1610';
+const BENCH = 'fx:Barbell_Bench_Press_-_Medium_Grip';
+
+const SIZES = [
+  { width: 390, height: 844 },
+  { width: 320, height: 568 },
+] as const;
+const TEXT = [100, 200] as const;
+
+function workingSet(id: string, order: number, reps: number, done: boolean) {
+  return {
+    id,
+    workoutId: WORKOUT_ID,
+    exerciseKey: SLOT_A,
+    exerciseId: BENCH,
+    order,
+    kind: 'working' as const,
+    weight: { value: 102.5, unit: 'kg' as const },
+    reps,
+    rir: 2,
+    rpe: null,
+    durationSec: null,
+    distance: null,
+    side: null,
+    completedAt: done ? Date.parse('2026-12-06T10:05:00Z') : null,
+    pain: false,
+    note: '',
+  };
+}
+
+async function seed(page: Page) {
+  await seedRecords(page, {
+    workouts: [
+      {
+        id: WORKOUT_ID,
+        day: '2026-12-06',
+        startedAt: Date.now() - 20 * 60_000,
+        endedAt: null,
+        status: 'active',
+        name: 'Upper A',
+        routineId: null,
+        programId: null,
+        programDayIndex: null,
+        isDeload: false,
+        notes: '',
+        readiness: null,
+        bodyweight: { value: 80, unit: 'kg' },
+        exercises: [
+          {
+            key: SLOT_A,
+            exerciseId: BENCH,
+            supersetGroup: null,
+            restSec: 120,
+            notes: '',
+            target: { sets: [], suggestion: null },
+          },
+        ],
+        gymAdapt: null,
+      },
+    ],
+    sets: [
+      workingSet('00000000-0000-4000-8000-0000000a1701', 1000, 12, true),
+      workingSet('00000000-0000-4000-8000-0000000a1702', 2000, 10, false),
+    ],
+    routines: [
+      {
+        id: ROUTINE_ID,
+        name: 'Upper A',
+        folder: '',
+        notes: '',
+        archived: false,
+        exercises: [
+          {
+            key: '00000000-0000-4000-8000-0000000a1611',
+            exerciseId: BENCH,
+            supersetGroup: null,
+            restSec: 120,
+            notes: '',
+            sets: [
+              {
+                kind: 'working',
+                reps: { min: 100, max: 120 },
+                load: null,
+                rir: 2,
+                durationSec: null,
+                distance: null,
+              },
+            ],
+            progression: { rule: 'double', increment: null },
+          },
+        ],
+      },
+    ],
+  });
+}
+
+async function setText(page: Page, text: (typeof TEXT)[number]) {
+  const base = await page.evaluate(() => {
+    const root = document.documentElement;
+    const saved = root.style.fontSize;
+    root.style.fontSize = '';
+    const px = parseFloat(getComputedStyle(root).fontSize);
+    root.style.fontSize = saved;
+    return px;
+  });
+  // Re-apply until the computed root size is the one asked for, so a late re-render cannot undo it.
+  await expect
+    .poll(() =>
+      page.evaluate((t) => {
+        document.documentElement.style.fontSize = t === 200 ? '200%' : '';
+        return parseFloat(getComputedStyle(document.documentElement).fontSize);
+      }, text),
+    )
+    .toBe((base * text) / 100);
+  // Two frames so layout has settled before measuring.
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+}
+
+/**
+ * For every visible stepper (`role=group` holding an input between two buttons): the value's box (input, wrapper and
+ * unit) must not share pixels with the − or + button (side by side or stacked), both buttons must sit inside the
+ * group's border box, and the input must not scroll (no clipped digits). Returns one line per problem.
+ */
+async function stepperProblems(page: Page, where: string) {
+  return page.evaluate((w) => {
+    const problems: string[] = [];
+    for (const group of document.querySelectorAll<HTMLElement>('[role="group"]')) {
+      const input = group.querySelector('input');
+      const buttons = [...group.querySelectorAll<HTMLElement>(':scope > button')];
+      const [decButton, incButton] = buttons;
+      const wrapper = input?.parentElement;
+      if (!input || !wrapper || !decButton || !incButton || buttons.length !== 2) continue;
+      if (group.getClientRects().length === 0) continue;
+      const name = input.getAttribute('aria-label') ?? input.labels?.[0]?.textContent ?? 'field';
+      const g = group.getBoundingClientRect();
+      const dec = decButton.getBoundingClientRect();
+      const inc = incButton.getBoundingClientRect();
+      const box = input.getBoundingClientRect();
+      const wrap = wrapper.getBoundingClientRect();
+      const unit = input.nextElementSibling?.getBoundingClientRect();
+      // The value's box: the input, its wrapper and the unit. A narrow field may stack the value above the buttons, so
+      // a problem is a box that shares pixels with a button in both directions.
+      const value = {
+        left: Math.min(box.left, wrap.left),
+        right: Math.max(box.right, wrap.right, unit?.right ?? 0),
+        top: Math.min(box.top, wrap.top),
+        bottom: Math.max(box.bottom, wrap.bottom),
+      };
+      const overlap = (b: DOMRect) => {
+        const x = Math.min(value.right, b.right) - Math.max(value.left, b.left);
+        const y = Math.min(value.bottom, b.bottom) - Math.max(value.top, b.top);
+        return x > 0.5 && y > 0.5 ? x : 0;
+      };
+      const tag = `${w} ${name} (${input.value})`;
+      if (overlap(inc)) problems.push(`${tag}: value runs ${overlap(inc).toFixed(1)}px under +`);
+      if (overlap(dec)) problems.push(`${tag}: value runs ${overlap(dec).toFixed(1)}px under −`);
+      if (
+        inc.right - g.right > 0.5 ||
+        g.left - dec.left > 0.5 ||
+        inc.bottom - g.bottom > 0.5 ||
+        dec.bottom - g.bottom > 0.5
+      )
+        problems.push(`${tag}: a button is cut off`);
+      if (inc.width < 44 || inc.height < 44 || dec.width < 44 || dec.height < 44) {
+        problems.push(`${tag}: a button is under 44 px`);
+      }
+      if (input.scrollWidth - input.clientWidth > 1) {
+        problems.push(
+          `${tag}: digits clipped by ${String(input.scrollWidth - input.clientWidth)}px`,
+        );
+      }
+    }
+    return problems;
+  }, where);
+}
+
+/** The rest bar's countdown text must not share any pixels with the -15s / +15s / Skip buttons. */
+async function restBarProblems(page: Page, where: string) {
+  return page.evaluate((w) => {
+    const region = document.querySelector<HTMLElement>(
+      '[aria-label="Active workout and rest timer"]',
+    );
+    const countdown = region?.querySelector<HTMLElement>('[data-testid="rest-countdown"]');
+    if (!region || !countdown) return [`${w}: no rest bar countdown`];
+    const range = document.createRange();
+    range.selectNodeContents(countdown);
+    const text = range.getBoundingClientRect();
+    const problems: string[] = [];
+    const bar = region.getBoundingClientRect();
+    if (text.right - bar.right > 0.5) problems.push(`${w}: countdown runs past the bar`);
+    for (const button of region.querySelectorAll<HTMLElement>('button')) {
+      const label = button.textContent.trim();
+      const r = button.getBoundingClientRect();
+      const x = Math.min(text.right, r.right) - Math.max(text.left, r.left);
+      const y = Math.min(text.bottom, r.bottom) - Math.max(text.top, r.top);
+      if (x > 0.5 && y > 0.5)
+        problems.push(`${w}: countdown drawn ${x.toFixed(1)}px over "${label}"`);
+      if (r.right - bar.right > 0.5 || bar.left - r.left > 0.5)
+        problems.push(`${w}: "${label}" runs out of the bar`);
+    }
+    return problems;
+  }, where);
+}
+
+test.describe('[LG-1] numbers never overlap plus/minus controls', () => {
+  test.beforeEach(async ({ page }) => {
+    await seed(page);
+  });
+
+  test('routine editor reps steppers at 390 and 320 px, 100% and 200% text', async ({ page }) => {
+    test.slow();
+    const problems: string[] = [];
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await page.goto(`/train/routines/${ROUTINE_ID}`);
+      const minReps = page.getByRole('textbox', { name: /Min reps/ }).first();
+      const openSet = page.getByRole('button', { name: /^Set 1/ }).first();
+      await expect(minReps.or(openSet)).toBeVisible({ timeout: 20_000 });
+      if (!(await minReps.isVisible())) await openSet.click();
+      await expect(minReps).toBeVisible();
+      for (const text of TEXT) {
+        await setText(page, text);
+        problems.push(...(await stepperProblems(page, `${String(size.width)}px ${String(text)}%`)));
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test('rest timer Custom popover stepper at 390 and 320 px, 100% and 200% text', async ({
+    page,
+  }) => {
+    test.slow();
+    const problems: string[] = [];
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await page.goto(`/train/workout/${WORKOUT_ID}`);
+      await expect(page.locator('[data-ui="set-row"]').first()).toBeVisible({ timeout: 20_000 });
+      for (const text of TEXT) {
+        await setText(page, text);
+        // Open the menu from the keyboard: a mouse press opens it and the release can pick the item under the pointer.
+        await page
+          .getByRole('button', { name: /^Rest 2:00/ })
+          .first()
+          .focus();
+        await page.keyboard.press('Enter');
+        await page.getByRole('menuitemradio', { name: 'Custom…' }).click();
+        const dialog = page.getByRole('dialog', { name: /Custom rest timer/ });
+        await expect(dialog).toBeVisible();
+        await setText(page, text);
+        problems.push(...(await stepperProblems(page, `${String(size.width)}px ${String(text)}%`)));
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test('rest timer bar countdown and its buttons at 390 and 320 px, 100% and 200% text', async ({
+    page,
+  }) => {
+    test.slow();
+    await page.setViewportSize(SIZES[0]);
+    await page.goto(`/train/workout/${WORKOUT_ID}`);
+    await page
+      .getByRole('checkbox', { name: /^Complete Set 2,/ })
+      .first()
+      .click();
+    const countdown = page.getByTestId('rest-countdown').first();
+    await expect(countdown).toBeVisible({ timeout: 10_000 });
+    const problems: string[] = [];
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      for (const text of TEXT) {
+        await setText(page, text);
+        await expect(countdown).toBeVisible();
+        problems.push(...(await restBarProblems(page, `${String(size.width)}px ${String(text)}%`)));
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test('equipment plate and add-plate steppers at 390 and 320 px, 100% and 200% text', async ({
+    page,
+  }) => {
+    test.slow();
+    const problems: string[] = [];
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await page.goto('/settings/equipment');
+      await expect(page.getByRole('textbox', { name: /^Pairs of/ }).first()).toBeVisible({
+        timeout: 20_000,
+      });
+      for (const text of TEXT) {
+        await setText(page, text);
+        problems.push(...(await stepperProblems(page, `${String(size.width)}px ${String(text)}%`)));
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  test('Today workout bar keeps its title readable beside Resume at 200% text', async ({
+    page,
+  }) => {
+    test.slow();
+    const problems: string[] = [];
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      await page.goto('/');
+      const region = page.getByRole('region', { name: 'Active workout and rest timer' }).first();
+      await expect(region).toBeVisible({ timeout: 20_000 });
+      for (const text of TEXT) {
+        await setText(page, text);
+        const where = `${String(size.width)}px ${String(text)}%`;
+        const title = await region.evaluate((r) => {
+          const t = r.querySelector<HTMLElement>('.truncate');
+          return t ? { client: t.clientWidth, scroll: t.scrollWidth } : null;
+        });
+        // The title ("Upper A · 20:00") may only truncate when it is wider than half the bar; it must never be
+        // squeezed to a letter or two next to Resume.
+        if (!title) problems.push(`${where}: no workout title`);
+        else if (title.client < Math.min(title.scroll, 96))
+          problems.push(
+            `${where}: title squeezed to ${String(title.client)}px of ${String(title.scroll)}px`,
+          );
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+});
