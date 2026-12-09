@@ -5,14 +5,25 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router';
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { Button } from './Button';
-import { PageHeader, type PageHeaderProps } from './PageHeader';
+import {
+  NavBackContext,
+  PageHeader,
+  safeBackHref,
+  type NavBackSource,
+  type NavPrevious,
+  type PageHeaderProps,
+} from './PageHeader';
 
-function renderWithRouter(props: PageHeaderProps) {
+function renderWithRouter(props: PageHeaderProps, source: NavBackSource | null = null) {
   const rootRoute = createRootRoute({
-    component: () => <PageHeader {...props} />,
+    component: () => (
+      <NavBackContext.Provider value={source}>
+        <PageHeader {...props} />
+      </NavBackContext.Provider>
+    ),
   });
   const indexRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -76,7 +87,8 @@ describe('PageHeader', () => {
       backLink: { to: '/more', label: 'Exercises', showLabel: true },
     });
 
-    const labelledBack = await screen.findByRole('link', { name: 'Exercises' });
+    // A labelled link without its own name reads "Back to <label>" (NAV-B: one back-link style).
+    const labelledBack = await screen.findByRole('link', { name: 'Back to Exercises' });
     expect(labelledBack).toHaveTextContent('Exercises');
     expect(labelledBack.className).toContain('min-h-[44px]');
     expect(labelledBack.className).toContain('min-w-[44px]');
@@ -164,5 +176,80 @@ describe('PageHeader', () => {
     const stacked = await actionBoxOf('Today');
     expect(stacked.row?.className).not.toContain('@container');
     expect(stacked.box?.className).not.toContain('basis-full');
+  });
+
+  describe('back navigation (NAV-B)', () => {
+    function fakeSource(previous: NavPrevious | null) {
+      const back = vi.fn();
+      // useSyncExternalStore needs the same snapshot object until something changes.
+      const snapshot = { key: 'k1', previous };
+      const source: NavBackSource = {
+        subscribe: () => () => undefined,
+        getSnapshot: () => snapshot,
+        back,
+        readEntryState: () => undefined,
+        writeEntryState: () => undefined,
+      };
+      return { source, back };
+    }
+
+    it('goes to the previous in-app page, names it and pops the history entry', async () => {
+      const title = 'Upper body volume block with supersets and accessory finishers';
+      const { source, back } = fakeSource({ href: '/more?tab=2', pathname: '/more', title });
+      renderWithRouter(
+        { title: 'Bench Press', backLink: { to: '/', label: 'Exercises', showLabel: true } },
+        source,
+      );
+      const link = await screen.findByRole('link', { name: `Back to ${title}` });
+      expect(link).toHaveAttribute('href', '/more?tab=2');
+      expect(link).toHaveAttribute('data-back-source', 'stack');
+      // A long name truncates visibly; the accessible name keeps all of it.
+      expect(link.querySelector('span')?.className).toContain('truncate');
+      expect(link).toHaveTextContent(title);
+      fireEvent.click(link);
+      expect(back).toHaveBeenCalledTimes(1);
+      // A modified click is left to the browser (new tab), with no pop.
+      fireEvent.click(link, { metaKey: true });
+      expect(back).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses the fixed parent at the first entry and never pops', async () => {
+      const { source, back } = fakeSource(null);
+      renderWithRouter(
+        { title: 'Bench Press', backLink: { to: '/more', label: 'Exercises', showLabel: true } },
+        source,
+      );
+      const link = await screen.findByRole('link', { name: 'Back to Exercises' });
+      expect(link).toHaveAttribute('href', '/more');
+      expect(link).toHaveAttribute('data-back-source', 'fallback');
+      fireEvent.click(link);
+      expect(back).not.toHaveBeenCalled();
+    });
+
+    it('accepts only the given route as a back target', () => {
+      const path = '/train/history';
+      expect(safeBackHref(path, path)).toBe(path);
+      expect(safeBackHref(`${path}?program=p1&month=2026-12`, path)).toBe(
+        `${path}?program=p1&month=2026-12`,
+      );
+      for (const bad of [
+        undefined,
+        42,
+        '',
+        'https://example.com/train/history',
+        '//example.com/train/history',
+        '/\\example.com',
+        '/train/historyx',
+        '/train/exercises',
+        `${path}?q=a b`,
+        `${path}?q=1#top`,
+        `${path}?next=//evil`,
+        `${path}?q=${'x'.repeat(600)}`,
+        `${path}\u0000`,
+        'javascript:alert(1)',
+      ]) {
+        expect(safeBackHref(bad, path)).toBeNull();
+      }
+    });
   });
 });

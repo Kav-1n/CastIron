@@ -25,7 +25,7 @@ import {
 } from './pwa';
 import { ALL_FEATURE_CONTRIBUTIONS, RegistryContext, buildRegistry } from './registry';
 import { createTestRouter } from './router';
-import { setShellLazyLoadersForTests } from './Shell';
+import { originTab, setShellLazyLoadersForTests } from './Shell';
 
 function stubDesktopMatchMedia(isDesktop: boolean) {
   vi.stubGlobal(
@@ -260,8 +260,9 @@ describe('app shell, Today, More, and SettingsHost', () => {
 
     await user.click(navLinks[0] as HTMLElement);
     expect(await screen.findByText('General settings panel content')).toBeInTheDocument();
+    // NAV-B: the back link goes to the previous in-app page (here Settings itself) and reads "Back to <page>".
     expect(
-      within(screen.getByRole('main')).getByRole('link', { name: 'Settings' }),
+      within(screen.getByRole('main')).getByRole('link', { name: /^Back to Settings/ }),
     ).toHaveAttribute('href', '/settings');
     unmount();
 
@@ -988,5 +989,23 @@ describe('app shell, Today, More, and SettingsHost', () => {
       expect(STATUS_ATTENTION_CODES[statusKey]).toBe(wireCode);
       expect(await errorCopy(wireCode)).toBe(STATUS_COPY[statusKey]);
     }
+  });
+});
+
+describe('originTab (NAV-B P6)', () => {
+  it('keeps check-in under Today and Targets under Progress when opened from there', () => {
+    expect(originTab('/check-in', '/today', 'phone')).toBe('/today');
+    expect(originTab('/check-in', '/', 'desktop')).toBe('/today');
+    expect(originTab('/targets', '/progress', 'phone')).toBe('/progress');
+    expect(originTab('/targets', '/progress/strength', 'phone')).toBe('/progress');
+  });
+
+  it('uses the usual mapping otherwise', () => {
+    // The desktop sidebar lists Targets itself.
+    expect(originTab('/targets', '/progress', 'desktop')).toBeNull();
+    expect(originTab('/check-in', '/more', 'phone')).toBeNull();
+    expect(originTab('/targets', '/today', 'phone')).toBeNull();
+    // Nothing kept (a new tab, a relaunch).
+    expect(originTab('/check-in', null, 'phone')).toBeNull();
   });
 });
