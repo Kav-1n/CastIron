@@ -167,6 +167,16 @@ export function EnergyRing({
   const dashArray = `${(ratio * circumference).toFixed(2)} ${circumference.toFixed(2)}`;
 
   const sizeRem = `${String(size / 16)}rem`;
+  const valueTextClass =
+    centerValue.length >= 8
+      ? 'text-[length:var(--text-xs)]'
+      : centerValue.length >= 6
+        ? 'text-[length:var(--text-sm)]'
+        : 'text-[length:var(--text-lg)]';
+  const labelTextClass =
+    centerLabel.length >= 10 || centerValue.length >= 6
+      ? 'text-[0.6875rem]'
+      : 'text-[length:var(--text-xs)]';
 
   return (
     <div
@@ -197,11 +207,22 @@ export function EnergyRing({
           className={`ring-fill motion-safe:transition-[stroke-dasharray] duration-[var(--duration-normal)] ${isOver ? 'stroke-[var(--nutrition-over)]' : 'stroke-[var(--macro-energy)]'}`}
         />
       </svg>
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-[14%] text-center">
-        <span className="text-[length:var(--text-lg)] font-bold leading-tight text-fg">
+      <div
+        className={[
+          'pointer-events-none absolute inset-0 flex flex-col',
+          'items-center justify-center px-[16%] text-center',
+        ].join(' ')}
+      >
+        <span
+          className={`max-w-full whitespace-nowrap font-bold leading-tight tabular-nums text-fg ${valueTextClass}`}
+        >
           {centerValue}
         </span>
-        <span className="text-[length:var(--text-xs)] text-fg-muted">{centerLabel}</span>
+        <span
+          className={`max-w-full whitespace-nowrap leading-tight text-fg-muted ${labelTextClass}`}
+        >
+          {centerLabel}
+        </span>
       </div>
     </div>
   );

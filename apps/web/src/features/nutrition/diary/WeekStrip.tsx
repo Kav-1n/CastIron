@@ -18,7 +18,7 @@ import { addDays, type Day } from '@/lib/dates';
 import { formatEnergy, formatMacro } from '@/lib/format';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { MiniBarChart, type MiniBarDatum } from '@/ui/MiniBarChart';
-import { keepUnit, keepUnitsInText } from '../format';
+import { NoBreakUnits } from '../components/NoBreakUnits';
 import type { DiaryMode } from '../routes';
 import {
   WEEK_STRIP_COPY,
@@ -111,17 +111,22 @@ function WeekStripInner({
       aria-label={model.title}
       data-ui="card"
       data-testid="diary-week-strip"
-      className="flex min-h-[138px] flex-col justify-center rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised px-2 py-1 shadow-[var(--shadow-sm)]"
+      className={[
+        'flex min-h-[138px] flex-col justify-center rounded-[var(--radius-lg)]',
+        'border border-line-subtle bg-surface-raised px-2 py-1',
+        'shadow-[var(--shadow-sm)] [&_td]:whitespace-nowrap',
+      ].join(' ')}
     >
       <MiniBarChart
         title={model.title}
         headingLevel="none"
-        summary={keepUnitsInText(model.summary)}
+        summary={model.summary}
+        summaryContent={<NoBreakUnits text={model.summary} />}
         bars={bars}
         tone={numbersLight ? 'protein' : 'energy'}
         plotHeight={30}
         compact
-        formatValue={(v) => keepUnit(numbersLight ? formatMacro(v) : formatEnergy(v, energyUnit))}
+        formatValue={(v) => (numbersLight ? formatMacro(v) : formatEnergy(v, energyUnit))}
         columns={{
           label: WEEK_STRIP_COPY.colDay,
           value: model.valueColumnHeading,

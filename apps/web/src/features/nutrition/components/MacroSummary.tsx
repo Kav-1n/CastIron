@@ -7,7 +7,7 @@ import type { DailyTargets, EnergyUnit } from '@castiron/core/schema';
 import { formatEnergy, formatMacro, formatNumber } from '@/lib/format';
 import { SegmentedControl } from '@/ui/RadioGroup';
 import { EnergyRing, MeterBar, type MacroTone } from '@/ui/Progress';
-import { keepUnit, type NutrientSum, type SummaryKey } from '../format';
+import type { NutrientSum, SummaryKey } from '../format';
 import { NoBreakUnits } from './NoBreakUnits';
 
 export interface MacroSummaryProps {
@@ -88,8 +88,13 @@ const BARS: readonly {
   { key: 'fiberG', label: 'Fiber', tone: 'fiber' },
 ];
 
+const METER_UNIT_CLASSES = [
+  '[&_.text-fg]:inline-flex [&_.text-fg]:flex-wrap [&_.text-fg]:items-baseline',
+  '[&_.text-fg]:gap-x-1.5 [&_.text-fg]:whitespace-nowrap [&_.text-fg>span]:ml-0',
+].join(' ');
+
 function grams(value: number): string {
-  return keepUnit(formatMacro(value));
+  return formatMacro(value);
 }
 
 function macroSubtext(
@@ -139,7 +144,7 @@ export function MacroSummary({
         }
     : {
         value: energyParts(energy, energyUnit).value,
-        label: `/ ${keepUnit(formatEnergy(target, energyUnit))}`,
+        label: `/ ${formatEnergy(target, energyUnit)}`,
       };
 
   const displayControl = onShowRemainingChange ? (
@@ -153,12 +158,16 @@ export function MacroSummary({
       onChange={(next) => {
         onShowRemainingChange(next === 'remaining');
       }}
+      className="w-full @[19rem]:w-auto"
     />
   ) : null;
 
   return (
-    <div data-testid="macro-summary" className={`flex flex-col gap-3 ${className}`.trim()}>
-      <div className="flex flex-col gap-3 min-[360px]:flex-row min-[360px]:items-center">
+    <div
+      data-testid="macro-summary"
+      className={`@container flex flex-col gap-3 ${className}`.trim()}
+    >
+      <div className="flex flex-col gap-3 @[19rem]:flex-row @[19rem]:items-center">
         {numbersLight ? null : (
           <div className="flex shrink-0 flex-col items-center gap-2">
             <EnergyRing
@@ -186,13 +195,15 @@ export function MacroSummary({
                 tone={bar.tone}
                 valueText={`${formatNumber(Math.round(value))} / ${grams(goal)}`}
                 {...(subtext ? { subtext } : {})}
-                className={hero ? 'text-[length:var(--text-lg)]' : ''}
+                className={`${METER_UNIT_CLASSES} ${hero ? 'text-[length:var(--text-lg)]' : ''}`.trim()}
               />
             );
           })}
         </div>
       </div>
-      {displayControl ? <div className="flex justify-end">{displayControl}</div> : null}
+      {displayControl ? (
+        <div className="flex w-full @[19rem]:justify-end">{displayControl}</div>
+      ) : null}
     </div>
   );
 }

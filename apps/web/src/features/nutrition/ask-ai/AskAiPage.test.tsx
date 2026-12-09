@@ -1130,6 +1130,50 @@ describe('Ask your AI: page', () => {
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });
 
+  it('names the back button after returnTab and returns focus after Continue (B16 m2, n1)', async () => {
+    const cases = [
+      ['search', 'Back to Search'],
+      ['recent', 'Back to Recent'],
+      ['frequent', 'Back to Frequent'],
+      ['mine', 'Back to Mine'],
+      ['quick', 'Back to Quick add'],
+    ] as const;
+
+    for (const [tab, expectedLabel] of cases) {
+      routerState.current = { askAiReturnTab: tab };
+      try {
+        const { user } = open({ notice: true });
+        await user.click(await screen.findByRole('button', { name: 'Continue' }));
+        const backBtn = screen.getByRole('button', { name: expectedLabel });
+        await user.click(backBtn);
+        expect(navigateMock).toHaveBeenLastCalledWith({
+          href: `/food/${DAY}/add?section=${sectionId}&tab=${tab}`,
+          replace: true,
+          state: { focusAskAi: true },
+        });
+      } finally {
+        cleanup();
+        restoreBrowser();
+        window.localStorage.removeItem(NOTICE_KEY);
+        routerState.current = {};
+      }
+    }
+
+    routerState.current = { askAiReturnTab: 'invalid-tab' };
+    try {
+      const { user } = open();
+      const backBtn = screen.getByRole('button', { name: 'Back to Search' });
+      await user.click(backBtn);
+      expect(navigateMock).toHaveBeenLastCalledWith({
+        href: `/food/${DAY}/add?section=${sectionId}&tab=search`,
+        replace: true,
+        state: { focusAskAi: true },
+      });
+    } finally {
+      routerState.current = {};
+    }
+  });
+
   it('puts the step and review headings one level below the page title: h2 on iPhone, h3 in the desktop pane', async () => {
     async function headingLevels(options: BrowserOptions) {
       const { user } = open(options);
@@ -1346,6 +1390,7 @@ describe('Ask your AI: accessibility', () => {
       } finally {
         cleanup();
         restoreBrowser();
+        window.localStorage.removeItem(NOTICE_KEY);
         routerState.current = {};
       }
     }

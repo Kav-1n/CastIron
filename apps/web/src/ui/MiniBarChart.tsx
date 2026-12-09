@@ -11,7 +11,7 @@
  * filled bar and rating-dot graphics so all text labels, `"—"` marks, cues, keys and target
  * ticks take OS system colours (`CanvasText`) in every forced-colour scheme.
  */
-import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Table as TableIcon } from 'lucide-react';
 import { ToggleButton } from './ToggleButton';
 
@@ -99,6 +99,8 @@ interface MiniBarChartBaseProps {
   readonly title: string;
   readonly headingLevel?: 2 | 3 | 4 | 'none';
   readonly summary: string;
+  /** Optional rich summary rendering the same words as `summary` (for example nowrap unit spans). */
+  readonly summaryContent?: ReactNode;
   readonly compact?: boolean;
   /** `true` always shows first/last labels; `'auto'` switches based on container width & text size. */
   readonly edgeLabelsOnly?: boolean | 'auto';
@@ -440,6 +442,7 @@ export function MiniBarChart(props: MiniBarChartProps) {
     title,
     headingLevel = 3,
     summary,
+    summaryContent,
     compact = false,
     edgeLabelsOnly = false,
     onNavigate,
@@ -739,7 +742,7 @@ export function MiniBarChart(props: MiniBarChartProps) {
           <div className="min-w-0 flex-1 basis-[11rem]">
             <Heading level={headingLevel} id={titleId} title={title} compact />
             <p className="m-0 text-[length:var(--text-xs)] leading-tight text-fg-muted">
-              {summary}
+              {summaryContent ?? summary}
             </p>
           </div>
           {toggle}
@@ -748,7 +751,7 @@ export function MiniBarChart(props: MiniBarChartProps) {
         <>
           <Heading level={headingLevel} id={titleId} title={title} compact={false} />
           <p className="m-0 text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
-            {summary}
+            {summaryContent ?? summary}
           </p>
         </>
       )}

@@ -890,6 +890,20 @@ describe('ui design-system components', () => {
     );
     expect(ring.style.width).toBe('4rem');
     expect(ring.style.height).toBe('4rem');
+
+    // B16 2e: 5-digit numbers ("19,251") step down in font size to stay inside the ring arc.
+    rerender(
+      <EnergyRing
+        consumed={21589}
+        target={2338}
+        centerValue="19,251"
+        centerLabel="kcal over"
+        ariaLabel="21,589 of 2,338 kcal consumed, over by 19,251"
+      />,
+    );
+    const fiveDigit = screen.getByText('19,251');
+    expect(fiveDigit.className).toContain('text-[length:var(--text-sm)]');
+    expect(fiveDigit.className).not.toContain('text-[length:var(--text-lg)]');
   });
 
   it('hides SearchInput clear button when empty and toggles data-empty on input (Q3-2-14, R-n3)', async () => {

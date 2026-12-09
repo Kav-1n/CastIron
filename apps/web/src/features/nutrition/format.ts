@@ -6,26 +6,13 @@ import { nutrientAmount } from '@castiron/core/nutrition';
 import type { EnergyUnit, NutritionSnapshot } from '@castiron/core/schema';
 import { formatEnergy, formatMacro, formatNumber } from '@/lib/format';
 
-/** Non-breaking space (U+00A0) for string-only props where spans cannot be rendered. */
-export const NBSP = '\u00a0';
-
-/** Replaces ASCII spaces in a value+unit string (e.g. "11 g", "415 kcal") with U+00A0. */
-export function keepUnit(text: string): string {
-  return text.replace(/ /g, NBSP);
-}
-
-/** Keeps unit tokens (g, kcal, kJ) attached to their leading number inside longer text. */
-export function keepUnitsInText(text: string): string {
-  return text.replace(/(\d) (kcal|kJ|g)\b/g, `$1${NBSP}$2`);
-}
-
 export interface UnitTextSegment {
   readonly text: string;
   readonly nowrap: boolean;
 }
 
 const UNIT_TOKEN_RE =
-  /(?:[PCF] )?(?:\d[\d.,]*|—) (?:g(?: (?:P|C|F|fiber))?|kcal|kJ|oz|ml|fl oz)\b|— (?:P|C|F|fiber)\b/gu;
+  /(?:\b[PCF] )?(?:\d[\d.,]*|—) (?:g(?: (?:P|C|F|fiber))?|kcal|kJ|oz|ml|fl oz)\b|— (?:P|C|F|fiber)\b/gu;
 
 /**
  * Splits formatted nutrition text into plain runs and unbreakable value+unit tokens ("P 11 g",

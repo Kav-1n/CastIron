@@ -176,6 +176,24 @@ describe('nutrition/MacroSummary', () => {
     await user.click(screen.getByRole('radio', { name: 'Consumed' }));
     expect(onChange).toHaveBeenCalledWith(false);
   });
+
+  it('uses container-query stacking and plain ASCII spaces with nowrap classes (Q4-BUG-4, n4)', () => {
+    const { container } = render(
+      <MacroSummary
+        totals={sums({ energyKcal: 1560, proteinG: 94, carbsG: 193, fatG: 24, fiberG: 19 })}
+        targets={TARGETS}
+        energyUnit="kcal"
+        numbersLight={false}
+        showRemaining
+        onShowRemainingChange={vi.fn()}
+      />,
+    );
+    const root = screen.getByTestId('macro-summary');
+    expect(root.className).toContain('@container');
+    expect(root.innerHTML).toContain('@[19rem]:flex-row');
+    expect(root.innerHTML).not.toContain('min-[360px]:flex-row');
+    expect(container.textContent).not.toContain('\u00a0');
+  });
 });
 
 function completeness(

@@ -286,4 +286,58 @@ describe('ui/MiniBarChart', () => {
     expect(tick?.className).not.toMatch(/\bz-10\b/);
     expect(tick?.parentElement?.className).toContain('isolate');
   });
+
+  it('renders optional summaryContent while keeping plain summary as aria-label (B16 n4)', () => {
+    const summary = 'Last 7 days: 1 logged, average 462 kcal.';
+    const { container, rerender } = render(
+      <MiniBarChart
+        title="Energy"
+        headingLevel="none"
+        compact
+        summary={summary}
+        summaryContent={
+          <>
+            Last 7 days: 1 logged, average <span className="whitespace-nowrap">462 kcal</span>.
+          </>
+        }
+        columns={{ label: 'Day', value: 'Energy' }}
+        formatValue={(v) => `${String(v)} kcal`}
+        bars={[
+          {
+            id: 'd1',
+            shortLabel: 'Mon',
+            fullLabel: 'Mon',
+            value: 462,
+            ariaLabel: 'Mon: 462 kcal',
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('img', { name: summary })).toBeInTheDocument();
+    const nowrap = container.querySelector('p span.whitespace-nowrap');
+    expect(nowrap?.textContent).toBe('462 kcal');
+    expect(container.querySelector('p')?.textContent).toBe(summary);
+
+    rerender(
+      <MiniBarChart
+        title="Energy"
+        headingLevel="none"
+        compact
+        summary={summary}
+        columns={{ label: 'Day', value: 'Energy' }}
+        formatValue={(v) => `${String(v)} kcal`}
+        bars={[
+          {
+            id: 'd1',
+            shortLabel: 'Mon',
+            fullLabel: 'Mon',
+            value: 462,
+            ariaLabel: 'Mon: 462 kcal',
+          },
+        ]}
+      />,
+    );
+    expect(container.querySelector('p span.whitespace-nowrap')).toBeNull();
+    expect(container.querySelector('p')?.textContent).toBe(summary);
+  });
 });

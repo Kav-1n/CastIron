@@ -829,4 +829,19 @@ describe('AddFoodPage UX audit fixes (Q3-2-4, Q3-2-8, Q3-2-9, Q3-2-13, Q3-2-17)'
       'Afternoon snack',
     );
   });
+
+  it('preserves typed Multi-Add lines across a section change without remounting (B16 N5)', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+
+    await user.click(screen.getByRole('radio', { name: 'Multi-Add' }));
+    const foodsBox = screen.getByRole('textbox', { name: 'Foods' });
+    await user.type(foodsBox, '150 g chicken{Enter}2 bananas');
+
+    const altSection = defaultSettings().diary.sections[2]?.id;
+    expect(altSection).toBeDefined();
+    rerender(<AddFoodPage day={DAY} search={{ tab: 'quick', section: altSection }} />);
+    expect(screen.getByRole('radio', { name: 'Multi-Add' })).toBeChecked();
+    expect(screen.getByRole('textbox', { name: 'Foods' })).toHaveValue('150 g chicken\n2 bananas');
+  });
 });
