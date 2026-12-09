@@ -1599,7 +1599,11 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
         className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-1.5 border-b border-line-subtle bg-surface-raised px-3 pt-[calc(var(--space-1)+var(--safe-top))] pb-1.5 lg:px-6 lg:pt-3 lg:pb-2"
       >
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-          <div className="flex min-w-0 flex-[1_1_7.5rem] items-center gap-1">
+          {/* A past workout's labelled back link and the wide "Share summary card" button do not both fit beside the
+              name at 390 px; the larger basis wraps the buttons under the name instead of squeezing it (NAV-B). */}
+          <div
+            className={`flex min-w-0 items-center gap-1 ${isActive ? 'flex-[1_1_7.5rem]' : 'flex-[1_1_15rem]'}`}
+          >
             {/* An active workout minimizes into the floating bar and goes back to where it was opened from; a past
                 workout goes back. The origin's name is visible, so the control says where it goes (NAV-B P7). */}
             <a
