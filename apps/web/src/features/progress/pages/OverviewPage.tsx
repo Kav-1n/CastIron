@@ -8,11 +8,17 @@ import {
 } from '../overview';
 import { CardBoundary, PageShell } from '../chrome';
 import { COPY } from '../copy';
+import { PhoneAddMenu } from '@/app/PhoneAddMenu';
 
 /** `/progress`: one card per area, each behind its own error boundary so one failure never blanks the page. */
 export function OverviewPage() {
   return (
-    <PageShell title={COPY.pageTitle} active="overview" testId="progress-overview">
+    <PageShell
+      title={COPY.pageTitle}
+      active="overview"
+      testId="progress-overview"
+      status={<PhoneAddMenu />}
+    >
       <div className="grid gap-4 lg:grid-cols-2">
         <CardBoundary name={COPY.overview.strengthCard}>
           <StrengthCard />

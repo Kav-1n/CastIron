@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button as AriaButton } from 'react-aria-components/Button';
+import { Link } from '@tanstack/react-router';
 import {
   AlertTriangle,
   ArrowUpCircle,
@@ -140,6 +141,11 @@ export interface SyncBadgeProps {
   readonly onSyncNow?: () => void;
   readonly popoverFooter?: ReactNode;
   readonly className?: string;
+  /**
+   * Phone link mode (NAV-1 P8): the badge becomes a link to this path (Account & Sync) instead of opening the
+   * details popover. Desktop surfaces leave it unset and keep the popover.
+   */
+  readonly linkTo?: string;
 }
 
 export function SyncBadge({
@@ -148,6 +154,7 @@ export function SyncBadge({
   onSyncNow,
   popoverFooter,
   className = '',
+  linkTo,
 }: SyncBadgeProps) {
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -162,7 +169,22 @@ export function SyncBadge({
   }, [copy.detail, copy.shortLabel, status.state]);
 
   const label = compact ? copy.shortLabel : copy.desktopLabel;
+  const badgeClass =
+    `inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-[var(--radius-full)] border px-3 text-[length:var(--text-xs)] font-semibold motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:brightness-95 ${TONE_CLASSES[status.state]} ${className}`.trim();
 
+  if (linkTo !== undefined) {
+    return (
+      <Link
+        to={linkTo}
+        data-ui="control"
+        aria-label={`Account & Sync, ${label}`}
+        className={`${badgeClass} no-underline`}
+      >
+        <SyncIcon state={status.state} />
+        <span className="truncate">{label}</span>
+      </Link>
+    );
+  }
   return (
     <>
       <AriaButton

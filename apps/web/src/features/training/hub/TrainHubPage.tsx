@@ -25,6 +25,7 @@ import { WorkoutRowStats } from '../history/WorkoutRowStats';
 import { useWorkoutSummaries } from '../history/workoutSummaries';
 import { PROGRAM_COPY } from '../progression/copy';
 import { useReadinessStart } from '../progression/useReadinessStart';
+import { PhoneAddMenu } from '@/app/PhoneAddMenu';
 import { usePrograms, useRoutines } from '../routines/data';
 import {
   EXTRA_HUB_SECTIONS,
@@ -303,6 +304,8 @@ export function TrainHubPage({
     >
       <PageHeader
         sticky
+        status={<PhoneAddMenu />}
+        statusHideOnDesktop
         title={
           <span className="inline-flex items-center gap-2">
             <Dumbbell className="h-5 w-5 shrink-0 text-accent-text" aria-hidden="true" />

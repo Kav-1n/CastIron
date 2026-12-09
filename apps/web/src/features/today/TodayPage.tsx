@@ -20,6 +20,7 @@ import { useIsDesktop } from '@/lib/useIsDesktop';
 import { Button } from '@/ui/Button';
 import { EmptyState } from '@/ui/Feedback';
 import { PageHeader } from '@/ui/PageHeader';
+import { PhoneAddMenu } from '@/app/PhoneAddMenu';
 import { TODAY_COPY } from './copy';
 import { partitionTodayCards, useIsRail } from './layout';
 import {
@@ -325,11 +326,14 @@ export function TodayPage({
 
   /* Phone only: the icon-only sync badge sits on the title row in the header's reserved status slot (Q3-1-6). */
   const headerStatus = isDesktop ? undefined : (
-    <InertBadgeBoundary fallback={<TodaySyncBadgeFallback />}>
-      <Suspense fallback={<TodaySyncBadgeFallback />}>
-        <LazyTodaySyncBadge />
-      </Suspense>
-    </InertBadgeBoundary>
+    <div className="flex items-center gap-1">
+      <InertBadgeBoundary fallback={<TodaySyncBadgeFallback />}>
+        <Suspense fallback={<TodaySyncBadgeFallback />}>
+          <LazyTodaySyncBadge />
+        </Suspense>
+      </InertBadgeBoundary>
+      <PhoneAddMenu />
+    </div>
   );
 
   const headerActions =

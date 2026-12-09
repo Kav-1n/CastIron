@@ -130,10 +130,19 @@ export interface PageShellProps {
   /** A link back to the parent screen, shown above the title. */
   readonly back?: { readonly to: string; readonly label: string };
   readonly actions?: ReactNode;
+  readonly status?: ReactNode;
   readonly children: ReactNode;
 }
 
-export function PageShell({ title, active, testId, back, actions, children }: PageShellProps) {
+export function PageShell({
+  title,
+  active,
+  testId,
+  back,
+  actions,
+  status,
+  children,
+}: PageShellProps) {
   return (
     <div className="flex flex-col" data-testid={testId}>
       <PageHeader
@@ -141,6 +150,7 @@ export function PageShell({ title, active, testId, back, actions, children }: Pa
         sticky
         {...(back ? { backLink: { to: back.to, label: back.label, showLabel: true } } : {})}
         {...(actions ? { actions } : {})}
+        {...(status ? { status, statusHideOnDesktop: true } : {})}
         below={<SectionNav active={active} />}
       />
       <div className="flex flex-col gap-5 p-4 lg:p-6">{children}</div>
