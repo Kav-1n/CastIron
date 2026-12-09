@@ -625,4 +625,154 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
       );
     }
   });
+
+  test('[AskAI] opens Ask your AI from the Search tab in one tap, returns focus on Back/Not now, and wraps cleanly at 320 px 200% text', async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await seedRecords(page, {
+      diaryEntries: [diaryEntry(OATS, { day: today, grams: 80, sectionId: SECTION_IDS.breakfast })],
+    });
+
+    await page.goto(`/food/${today}`);
+    await expect(page.getByRole('heading', { level: 1, name: /^Food diary/ })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Food -> Add (lands on default Search tab for Dinner)
+    await page.getByRole('button', { name: 'Add food to Dinner' }).click();
+    const askAiLink = page.getByRole('link', { name: 'Ask AI about a meal photo' });
+    await expect(askAiLink).toBeVisible({ timeout: 15_000 });
+    await expect(askAiLink).toHaveAttribute(
+      'href',
+      `/food/${today}/ask-ai?section=${SECTION_IDS.dinner}`,
+    );
+
+    const scanBtn = page.getByRole('button', { name: 'Scan a barcode' });
+    const askBox = await askAiLink.boundingBox();
+    const scanBox = await scanBtn.boundingBox();
+    expect(askBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+    expect(askBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(scanBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    // One tap into Ask your AI from the Search tab, then back via Not now returns to Search tab with focus.
+    await askAiLink.click();
+    await expect(page.getByRole('heading', { name: 'Ask your AI' })).toBeVisible({
+      timeout: 15_000,
+    });
+    const notNow = page.getByRole('button', { name: 'Not now' });
+    if (await notNow.isVisible()) {
+      await notNow.click();
+    } else {
+      await page.getByRole('button', { name: 'Back to Add food' }).click();
+    }
+    await expect(page).toHaveURL(new RegExp(`/food/${today}/add\\?.*tab=search`));
+    await expect(askAiLink).toBeVisible({ timeout: 15_000 });
+    await expect(askAiLink).toBeFocused();
+
+    // Verify clean wrapping and 44 px targets at 320 px with 200% text.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
+
+    const wrap = await page.evaluate(() => {
+      const doc = document.documentElement;
+      const ask = document.querySelector<HTMLElement>('[data-search-actions] [data-ask-ai-link]');
+      const scan = document.querySelector<HTMLElement>('[data-search-actions] button');
+      const ar = ask?.getBoundingClientRect();
+      const sr = scan?.getBoundingClientRect();
+      return {
+        overflow: Math.max(0, doc.scrollWidth - doc.clientWidth),
+        askW: ar ? Math.round(ar.width) : 0,
+        askH: ar ? Math.round(ar.height) : 0,
+        scanW: sr ? Math.round(sr.width) : 0,
+        scanH: sr ? Math.round(sr.height) : 0,
+      };
+    });
+    expect(wrap.overflow, '320 px / 200%: no horizontal overflow').toBe(0);
+    expect(wrap.askW).toBeGreaterThanOrEqual(44);
+    expect(wrap.askH).toBeGreaterThanOrEqual(44);
+    expect(wrap.scanW).toBeGreaterThanOrEqual(44);
+    expect(wrap.scanH).toBeGreaterThanOrEqual(44);
+  });
+
+  test('[Reflow320] /food/<day> with logged entries fits within 320 px at 200% text with section actions inside card', async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await seedRecords(page, {
+      targets: [defaultTargets({ mode: 'static' })],
+      checkIns: [makeCheckIn(shiftDay(today, -7), 2200)],
+      diaryEntries: [
+        diaryEntry(OATS, { day: today, grams: 80, sectionId: SECTION_IDS.breakfast }),
+        diaryEntry(YOGURT, { day: today, grams: 170, sectionId: SECTION_IDS.lunch }),
+      ],
+    });
+
+    await page.goto(`/food/${today}`);
+    await expect(page.getByRole('heading', { level: 2, name: /^Breakfast/ })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
+
+    const reflow = await page.evaluate(() => {
+      const doc = document.documentElement;
+      const cards = [...document.querySelectorAll<HTMLElement>('[data-diary-section]')];
+      const overflows: string[] = [];
+      for (const card of cards) {
+        const cr = card.getBoundingClientRect();
+        const buttons = [...card.querySelectorAll<HTMLElement>('button')];
+        for (const btn of buttons) {
+          const br = btn.getBoundingClientRect();
+          if (br.width === 0 || br.height === 0) continue;
+          if (br.right > cr.right + 1) {
+            overflows.push(
+              `${btn.getAttribute('aria-label') ?? btn.textContent.trim()}: right=${Math.round(br.right)} > cardRight=${Math.round(cr.right)}`,
+            );
+          }
+          if (br.width < 44 || br.height < 44) {
+            overflows.push(
+              `${btn.getAttribute('aria-label') ?? btn.textContent.trim()}: target=${Math.round(br.width)}x${Math.round(br.height)} < 44`,
+            );
+          }
+        }
+      }
+      return {
+        scrollWidth: doc.scrollWidth,
+        clientWidth: doc.clientWidth,
+        overflows,
+      };
+    });
+
+    expect(
+      reflow.scrollWidth,
+      `320 px / 200%: document scrollWidth (${String(reflow.scrollWidth)}) must not exceed clientWidth (${String(reflow.clientWidth)})`,
+    ).toBeLessThanOrEqual(reflow.clientWidth);
+    expect(reflow.overflows, 'section actions stay inside card with >= 44 px targets').toEqual([]);
+  });
 });
