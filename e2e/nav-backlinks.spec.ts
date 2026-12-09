@@ -27,16 +27,24 @@ import { expect, test } from './support/test';
 const FOOD_ID = '00000000-0000-4000-8000-00000000c101';
 const RECIPE_ID = '00000000-0000-4000-8000-00000000c102';
 const MEAL_ID = '00000000-0000-4000-8000-00000000c103';
+const LONG_FOOD_ID = '00000000-0000-4000-8000-00000000c104';
 
 const FOOD_NAME = 'Overnight oats blend';
 const RECIPE_NAME = 'Turkey chili pot';
 const MEAL_NAME = 'Post-workout shake';
+const LONG_FOOD_NAME = 'Extra crunchy cinnamon almond buckwheat breakfast granola clusters';
+const RETURN_TO_ADD_HREF =
+  '/food/library/foods/new?name=Custom%20granola' +
+  '&returnTo=%2Ffood%2F2026-12-06%2Fadd%3Fmeal%3Dbreakfast';
 
 async function seedNavFixtures(page: Page): Promise<void> {
   const staple = plainFood('Rolled oats', 380);
   await seedRecords(page, {
     settings: [returningSettings()],
-    customFoods: [{ ...customFoodRecord({ name: FOOD_NAME }), id: FOOD_ID }],
+    customFoods: [
+      { ...customFoodRecord({ name: FOOD_NAME }), id: FOOD_ID },
+      { ...customFoodRecord({ name: LONG_FOOD_NAME }), id: LONG_FOOD_ID },
+    ],
     recipes: [
       {
         ...recipeRecord({ name: RECIPE_NAME, ingredients: [snapshotItem(staple, 80)] }),
@@ -348,118 +356,235 @@ const STEP4_CASES: readonly SubPageCase[] = [
 const ALL_CASES: readonly SubPageCase[] = [...STEP3_CASES, ...STEP4_CASES];
 
 test.describe('NAV-C consistent header back links', () => {
-  test('phone (390x844): every Step 3 and Step 4 sub-page has a labelled back link before h1 that lands on its parent in one tap', async ({
+  test(
+    'phone (390x844): Step 3 and Step 4 sub-pages have a labelled back link before h1 ' +
+      'that lands on the parent in one tap',
+    async ({ page }) => {
+      test.setTimeout(180_000);
+      await seedNavFixtures(page);
+      await page.setViewportSize({ width: 390, height: 844 });
+
+      for (const c of ALL_CASES) {
+        await page.goto(c.path);
+        await expect(
+          page.getByRole('heading', { level: 1, name: c.expectedH1 }),
+          `${c.path}: expected h1 "${c.expectedH1}"`,
+        ).toBeVisible({ timeout: 15_000 });
+
+        const metrics = await readBackHeader(page, c.ariaLabel);
+        expect(metrics.h1Texts, `${c.path}: exactly one visible h1`).toEqual([c.expectedH1]);
+        expect(metrics.backCount, `${c.path}: one visible back link "${c.ariaLabel}"`).toBe(1);
+        expect(metrics.backText, `${c.path}: visible parent label`).toBe(c.parentLabel);
+        expect(metrics.backAria, `${c.path}: accessible name`).toBe(c.ariaLabel);
+        expect(metrics.backBeforeH1, `${c.path}: back link precedes h1 in DOM order`).toBe(true);
+        expect(
+          metrics.backBox?.width ?? 0,
+          `${c.path}: back link width >= 44`,
+        ).toBeGreaterThanOrEqual(44);
+        expect(
+          metrics.backBox?.height ?? 0,
+          `${c.path}: back link height >= 44`,
+        ).toBeGreaterThanOrEqual(44);
+
+        await page.locator('main header').getByRole('link', { name: c.ariaLabel }).click();
+        await expect(page, `${c.path}: one tap lands on parent`).toHaveURL(c.parentUrl, {
+          timeout: 15_000,
+        });
+        // Wait for the parent page's own h1 so the client transition & lazy chunk finish
+        // before the next `goto`.
+        await expect(
+          page.getByRole('heading', { level: 1, name: c.parentH1 }),
+          `${c.path}: parent page rendered`,
+        ).toBeVisible({ timeout: 15_000 });
+      }
+    },
+  );
+
+  test(
+    'desktop (1440x900): back links hide on sidebar roots & master-detail items, ' +
+      'and stay visible on non-sidebar sub-pages',
+    async ({ page }) => {
+      test.setTimeout(180_000);
+      await seedNavFixtures(page);
+      await page.setViewportSize({ width: 1440, height: 900 });
+
+      for (const c of ALL_CASES) {
+        await page.goto(c.path);
+        const isLibraryItem = /^\/food\/library\/(foods|recipes|meals)\/[^/]+$/.test(c.path);
+        const desktopH1 = isLibraryItem
+          ? 'Food library'
+          : c.path === '/settings/general'
+            ? 'Settings'
+            : c.expectedH1;
+        await expect(
+          page.getByRole('heading', { level: 1, name: desktopH1 }),
+          `${c.path} (desktop): expected h1 "${desktopH1}"`,
+        ).toBeVisible({ timeout: 15_000 });
+
+        const metrics = await readBackHeader(page, c.ariaLabel);
+        expect(metrics.h1Texts, `${c.path} (desktop): exactly one visible h1`).toEqual([desktopH1]);
+
+        if (c.hideOnDesktop) {
+          expect(metrics.backCount, `${c.path} (desktop): back link must be hidden`).toBe(0);
+        } else {
+          expect(metrics.backCount, `${c.path} (desktop): back link must stay visible`).toBe(1);
+          expect(metrics.backText, `${c.path} (desktop): visible parent label`).toBe(c.parentLabel);
+          expect(metrics.backBeforeH1, `${c.path} (desktop): back link precedes h1`).toBe(true);
+        }
+
+        if (isLibraryItem) {
+          await expect(
+            page.getByRole('heading', { level: 2, name: c.expectedH1 }),
+            `${c.path} (desktop): editor heading is h2 with item name`,
+          ).toBeVisible();
+        }
+      }
+    },
+  );
+
+  test(
+    '320x568 with 200% text: all headers, long library title, and returnTo fit ' +
+      'without horizontal scroll or overlap',
+    async ({ page }) => {
+      test.setTimeout(240_000);
+      await seedNavFixtures(page);
+      await page.setViewportSize({ width: 320, height: 568 });
+
+      const reflowCases: readonly {
+        readonly path: string;
+        readonly parentLabel: string;
+        readonly ariaLabel: string;
+        readonly expectedH1: string;
+      }[] = [
+        ...ALL_CASES,
+        {
+          path: `/food/library/foods/${LONG_FOOD_ID}`,
+          parentLabel: 'Custom foods',
+          ariaLabel: 'Back to Custom foods',
+          expectedH1: LONG_FOOD_NAME,
+        },
+        {
+          path: RETURN_TO_ADD_HREF,
+          parentLabel: 'Add food',
+          ariaLabel: 'Back to Add food',
+          expectedH1: 'New custom food',
+        },
+      ];
+
+      for (const c of reflowCases) {
+        await page.goto(c.path);
+        await expect(
+          page.getByRole('heading', { level: 1, name: c.expectedH1 }),
+          `${c.path} @ 320/200%: expected h1`,
+        ).toBeVisible({ timeout: 15_000 });
+        if (c.path === '/about/licenses') {
+          await expect(page.getByText('Loading open-source software notices…')).toHaveCount(0, {
+            timeout: 15_000,
+          });
+        }
+        await setTextZoom(page, '200%');
+
+        const metrics = await readBackHeader(page, c.ariaLabel);
+        const tag = `${c.path} @ 320x568 200%`;
+        expect(metrics.backCount, `${tag}: back link visible`).toBe(1);
+        expect(metrics.backText, `${tag}: visible parent label`).toBe(c.parentLabel);
+        expect(metrics.backBeforeH1, `${tag}: back link precedes h1`).toBe(true);
+        expect(metrics.overlaps, `${tag}: back link and h1 do not overlap`).toBe(false);
+        expect(metrics.backBox?.width ?? 0, `${tag}: back link width >= 44`).toBeGreaterThanOrEqual(
+          44,
+        );
+        expect(
+          metrics.backBox?.height ?? 0,
+          `${tag}: back link height >= 44`,
+        ).toBeGreaterThanOrEqual(44);
+        expect(
+          metrics.scrollWidth,
+          `${tag}: no horizontal overflow ` +
+            `(${String(metrics.scrollWidth)} > ${String(metrics.clientWidth)})`,
+        ).toBeLessThanOrEqual(metrics.clientWidth);
+      }
+    },
+  );
+});
+
+test.describe('NAV-C fix round: F1 returnTo back link and G About/Licences reflow', () => {
+  test('F1: new custom food opened from Add food names Add food and returns there in one tap', async ({
     page,
   }) => {
-    test.setTimeout(180_000);
     await seedNavFixtures(page);
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(RETURN_TO_ADD_HREF);
 
-    for (const c of ALL_CASES) {
-      await page.goto(c.path);
-      await expect(
-        page.getByRole('heading', { level: 1, name: c.expectedH1 }),
-        `${c.path}: expected h1 "${c.expectedH1}"`,
-      ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'New custom food' })).toBeVisible({
+      timeout: 15_000,
+    });
 
-      const metrics = await readBackHeader(page, c.ariaLabel);
-      expect(metrics.h1Texts, `${c.path}: exactly one visible h1`).toEqual([c.expectedH1]);
-      expect(metrics.backCount, `${c.path}: one visible back link "${c.ariaLabel}"`).toBe(1);
-      expect(metrics.backText, `${c.path}: visible parent label`).toBe(c.parentLabel);
-      expect(metrics.backAria, `${c.path}: accessible name`).toBe(c.ariaLabel);
-      expect(metrics.backBeforeH1, `${c.path}: back link precedes h1 in DOM order`).toBe(true);
-      expect(
-        metrics.backBox?.width ?? 0,
-        `${c.path}: back link width >= 44`,
-      ).toBeGreaterThanOrEqual(44);
-      expect(
-        metrics.backBox?.height ?? 0,
-        `${c.path}: back link height >= 44`,
-      ).toBeGreaterThanOrEqual(44);
+    const metrics = await readBackHeader(page, 'Back to Add food');
+    expect(metrics.h1Texts, 'single visible h1').toEqual(['New custom food']);
+    expect(metrics.backCount, 'one Back to Add food link').toBe(1);
+    expect(metrics.backText, 'visible parent label').toBe('Add food');
+    expect(metrics.backAria, 'accessible name').toBe('Back to Add food');
+    expect(metrics.backBeforeH1, 'back link precedes h1').toBe(true);
+    expect(metrics.backBox?.width ?? 0, 'back link width >= 44').toBeGreaterThanOrEqual(44);
+    expect(metrics.backBox?.height ?? 0, 'back link height >= 44').toBeGreaterThanOrEqual(44);
 
-      await page.locator('main header').getByRole('link', { name: c.ariaLabel }).click();
-      await expect(page, `${c.path}: one tap lands on parent`).toHaveURL(c.parentUrl, {
-        timeout: 15_000,
-      });
-      // Wait for the parent page's own h1 so the client transition & lazy chunk finish before the next `goto`.
-      await expect(
-        page.getByRole('heading', { level: 1, name: c.parentH1 }),
-        `${c.path}: parent page rendered`,
-      ).toBeVisible({ timeout: 15_000 });
-    }
+    await page.locator('main header').getByRole('link', { name: 'Back to Add food' }).click();
+    await expect(page).toHaveURL(/\/food\/2026-12-06\/add\?meal=breakfast$/, {
+      timeout: 15_000,
+    });
+    await expect(page.getByRole('heading', { level: 1, name: /^Add / })).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
-  test('desktop (1440x900): back links are hidden on sidebar roots & master-detail items, and visible on non-sidebar sub-pages', async ({
+  test('G: /about and /about/licenses fit 320x568 at 200% text with zero sideways scroll', async ({
     page,
   }) => {
-    test.setTimeout(180_000);
-    await seedNavFixtures(page);
-    await page.setViewportSize({ width: 1440, height: 900 });
-
-    for (const c of ALL_CASES) {
-      await page.goto(c.path);
-      const isLibraryItem = /^\/food\/library\/(foods|recipes|meals)\/[^/]+$/.test(c.path);
-      const desktopH1 = isLibraryItem
-        ? 'Food library'
-        : c.path === '/settings/general'
-          ? 'Settings'
-          : c.expectedH1;
-      await expect(
-        page.getByRole('heading', { level: 1, name: desktopH1 }),
-        `${c.path} (desktop): expected h1 "${desktopH1}"`,
-      ).toBeVisible({ timeout: 15_000 });
-
-      const metrics = await readBackHeader(page, c.ariaLabel);
-      expect(metrics.h1Texts, `${c.path} (desktop): exactly one visible h1`).toEqual([desktopH1]);
-
-      if (c.hideOnDesktop) {
-        expect(metrics.backCount, `${c.path} (desktop): back link must be hidden`).toBe(0);
-      } else {
-        expect(metrics.backCount, `${c.path} (desktop): back link must stay visible`).toBe(1);
-        expect(metrics.backText, `${c.path} (desktop): visible parent label`).toBe(c.parentLabel);
-        expect(metrics.backBeforeH1, `${c.path} (desktop): back link precedes h1`).toBe(true);
-      }
-
-      if (isLibraryItem) {
-        await expect(
-          page.getByRole('heading', { level: 2, name: c.expectedH1 }),
-          `${c.path} (desktop): editor heading is h2 with item name`,
-        ).toBeVisible();
-      }
-    }
-  });
-
-  test('320x568 with 200% text: Step 3 headers fit without horizontal scroll or back-link/h1 overlap', async ({
-    page,
-  }) => {
-    test.setTimeout(180_000);
     await seedNavFixtures(page);
     await page.setViewportSize({ width: 320, height: 568 });
 
-    for (const c of STEP3_CASES) {
-      await page.goto(c.path);
-      await expect(
-        page.getByRole('heading', { level: 1, name: c.expectedH1 }),
-        `${c.path} @ 320/200%: expected h1`,
-      ).toBeVisible({ timeout: 15_000 });
-      await setTextZoom(page, '200%');
+    await page.goto('/about');
+    await expect(page.getByRole('heading', { level: 1, name: 'About Castiron' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await setTextZoom(page, '200%');
 
-      const metrics = await readBackHeader(page, c.ariaLabel);
-      const tag = `${c.path} @ 320x568 200%`;
-      expect(metrics.backCount, `${tag}: back link visible`).toBe(1);
-      expect(metrics.backText, `${tag}: visible parent label`).toBe(c.parentLabel);
-      expect(metrics.backBeforeH1, `${tag}: back link precedes h1`).toBe(true);
-      expect(metrics.overlaps, `${tag}: back link and h1 do not overlap`).toBe(false);
-      expect(metrics.backBox?.width ?? 0, `${tag}: back link width >= 44`).toBeGreaterThanOrEqual(
-        44,
-      );
-      expect(metrics.backBox?.height ?? 0, `${tag}: back link height >= 44`).toBeGreaterThanOrEqual(
-        44,
-      );
-      expect(
-        metrics.scrollWidth,
-        `${tag}: no horizontal overflow (${String(metrics.scrollWidth)} > ${String(metrics.clientWidth)})`,
-      ).toBeLessThanOrEqual(metrics.clientWidth);
-    }
+    const aboutMetrics = await page.evaluate(() => {
+      const h2 = document.querySelector('main h2');
+      const card = h2?.closest('[data-ui="card"]');
+      const h2Rect = h2?.getBoundingClientRect() ?? null;
+      const cardRect = card?.getBoundingClientRect() ?? null;
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+        h2ClippedRight:
+          h2Rect !== null && cardRect !== null ? h2Rect.right > cardRect.right + 1 : true,
+        h2OverflowX: h2 !== null ? h2.scrollWidth > h2.clientWidth + 1 : true,
+      };
+    });
+    expect(
+      aboutMetrics.scrollWidth,
+      `/about scrollWidth ${String(aboutMetrics.scrollWidth)} <= 320`,
+    ).toBeLessThanOrEqual(320);
+    expect(aboutMetrics.h2ClippedRight, '/about brand heading fits inside its card').toBe(false);
+    expect(aboutMetrics.h2OverflowX, '/about brand heading does not clip horizontally').toBe(false);
+
+    await page.goto('/about/licenses');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Data sources & licences' }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Loading open-source software notices…')).toHaveCount(0, {
+      timeout: 15_000,
+    });
+    await setTextZoom(page, '200%');
+
+    const licMetrics = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(
+      licMetrics.scrollWidth,
+      `/about/licenses scrollWidth ${String(licMetrics.scrollWidth)} <= 320`,
+    ).toBeLessThanOrEqual(320);
   });
 });

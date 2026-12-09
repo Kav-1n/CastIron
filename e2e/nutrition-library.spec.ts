@@ -46,6 +46,7 @@ async function openLibrary(
   const isPhoneEditor = path !== '' && (page.viewportSize()?.width ?? 1280) < 1024;
   if (isPhoneEditor) {
     await expect(page.getByTestId('library-editor')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
   } else {
     await expect(page.getByRole('heading', { level: 1, name: 'Food library' })).toBeVisible({
       timeout: 15_000,
