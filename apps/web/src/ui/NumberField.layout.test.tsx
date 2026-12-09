@@ -31,7 +31,8 @@ describe('NumberField narrow layout (LG-1)', () => {
     ['default', {}, 'calc(90px+4rem)'],
     ['compact', { size: 'compact' as const }, 'calc(90px+3rem)'],
     ['with a unit', { unit: 's' }, 'calc(90px+5rem)'],
-    ['compact with a unit', { size: 'compact' as const, unit: 's' }, 'calc(90px+3rem)'],
+    // B16-TRAIN (LG-1 review N1): a compact field with a unit stacks 1rem earlier than one without, for the unit.
+    ['compact with a unit', { size: 'compact' as const, unit: 's' }, 'calc(90px+4rem)'],
   ])('%s: the field is a size container and stacks when narrow', (_, props, width) => {
     render(<NumberField label="Reps" defaultValue={100} {...props} />);
     const { root, group, value, dec, inc } = parts('Reps');
@@ -42,6 +43,26 @@ describe('NumberField narrow layout (LG-1)', () => {
     expect(value).toHaveClass(`${at}order-first`, `${at}basis-full`, `${at}border-b`);
     expect(dec).toHaveClass(`${at}flex-1`);
     expect(inc).toHaveClass(`${at}flex-1`, `${at}border-l-0`);
+  });
+
+  it('frames the group with an inset outline, so it is as tall as its 44 px buttons (LG-1 fix-check N1)', () => {
+    render(<NumberField label="Pairs" defaultValue={4} />);
+    const { group } = parts('Pairs');
+    expect(group).toHaveClass('outline-1', '-outline-offset-1', 'outline-line-control');
+    expect(group.className).not.toMatch(/(^|\s)border(-|\s|$)/);
+    // The frame utilities override the global focus ring, so the group restates it.
+    expect(group).toHaveClass(
+      'data-[focus-visible]:outline-2',
+      'data-[focus-visible]:outline-offset-2',
+      'data-[focus-visible]:outline-focus',
+    );
+  });
+
+  it('draws the invalid frame as a 2 px danger outline', () => {
+    render(<NumberField label="Pairs" defaultValue={4} errorMessage="Enter 1 to 20" />);
+    const { group } = parts('Pairs');
+    expect(group).toHaveClass('outline-2', '-outline-offset-2', 'outline-danger');
+    expect(group).not.toHaveClass('outline-line-control');
   });
 
   it('keeps the value wrapper unpositioned so the buttons always paint above any overflow', () => {
