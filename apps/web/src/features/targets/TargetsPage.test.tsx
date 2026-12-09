@@ -133,4 +133,20 @@ describe('TargetsPage', () => {
     expect(await screen.findByText(READ_ONLY_NOTICE)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save targets' })).toBeDisabled();
   });
+
+  it('(Q3-4-15) empty /targets has no disabled-and-checked mode radio, shows the incomplete-profile notice once, and jumps to Your details', async () => {
+    const user = userEvent.setup();
+    render(<TargetsPage />);
+    await screen.findByRole('button', { name: 'Save targets' });
+    const adaptive = screen.getByRole('radio', { name: /^Adaptive/ });
+    expect(adaptive.hasAttribute('disabled') && (adaptive as HTMLInputElement).checked).toBe(false);
+    expect(
+      screen.getAllByText(
+        'Complete your profile (height, age, activity) to enable Adaptive or Static targets',
+      ),
+    ).toHaveLength(1);
+    const jump = screen.getByRole('button', { name: /Complete details/i });
+    await user.click(jump);
+    expect(document.activeElement).not.toBe(jump);
+  });
 });

@@ -12,7 +12,6 @@ import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { Checkbox } from '@/ui/Switch';
-import { SplitPane } from '@/ui/SplitPane';
 import { announcePolite, pushToast } from '@/ui/Toast';
 import { buildCheckInInput } from './checkInInput';
 import {
@@ -48,7 +47,8 @@ import {
 } from './sections/ManualMacroSections';
 import { GoalSection, INCOMPLETE_PROFILE_NOTICE, ModeSection } from './sections/ModeGoalSections';
 import { ScheduleSection, WaterSection } from './sections/ScheduleSections';
-import { TargetsPreview } from './TargetsPreview';
+import { lifeStageIncrementKcal } from './fields/lifeStage';
+import { TargetsPreview, type TargetsPreviewMath } from './TargetsPreview';
 import { userFloorKcal } from './wellbeing/floor';
 import { useNumbersLight } from './wellbeing/useNumbersLight';
 
@@ -121,6 +121,7 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
   const [base, setBase] = useState(loaded.base);
   const { units } = useSettings();
   const numbersLight = useNumbersLight();
+  const detailsSectionRef = useRef<HTMLDivElement>(null);
 
   const [initial] = useState(() => ({
     draft: targetsDraftFrom(targets),
@@ -178,6 +179,40 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
   const isDisabled = readOnly || saving;
   const directionalMode = finalDraft.mode === 'adaptive' || finalDraft.mode === 'static';
   const profileComplete = assessment.valid;
+
+  const previewMath: TargetsPreviewMath | null =
+    directionalMode && proposal.status === 'ok'
+      ? {
+          source: proposal.tdee.source,
+          equation: proposal.inputs.basal.equation,
+          bmrKcal: proposal.inputs.basal.kcal,
+          tdeeKcal: proposal.tdee.estimateKcal,
+          sdKcal: proposal.tdee.sdKcal,
+          goal: proposal.inputs.goal.goal,
+          ratePctPerWeek: proposal.inputs.goalResult.ratePctPerWeek,
+          goalDeltaKcal: proposal.inputs.goalResult.deltaKcal,
+          lifeStageIncrementKcal: lifeStageIncrementKcal(profile.lifeStage),
+          macroPreset: proposal.inputs.macroInput?.preset ?? finalDraft.macros.preset,
+        }
+      : null;
+
+  const focusDetails = useCallback(() => {
+    const container = detailsSectionRef.current;
+    if (!container) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (typeof container.scrollIntoView === 'function') {
+      container.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+    const target =
+      document.getElementById('targets-birth-year') ??
+      document.getElementById('targets-height') ??
+      document.getElementById('targets-height-ft') ??
+      container.querySelector<HTMLElement>('input, button, select');
+    target?.focus();
+  }, []);
 
   // ---- messages ----
   const blockers: string[] = [];
@@ -404,9 +439,6 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
           profileComplete={profileComplete}
           onMode={onMode}
         />
-        {directionalMode && !profileComplete ? (
-          <Banner variant="info">{INCOMPLETE_PROFILE_NOTICE}</Banner>
-        ) : null}
       </Card>
       {showGoal ? (
         <Card title="Goal">
@@ -516,19 +548,21 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
           }}
         />
       </Card>
-      <Card title="Your details">
-        <ProfileFields
-          value={profile}
-          onChange={onProfile}
-          units={{ mass: units.mass, length: units.length, energy: units.energy }}
-          today={today}
-          numbersLight={numbersLight}
-          showWeight={!hasTrendWeight}
-          showLifeStage={false}
-          isDisabled={isDisabled}
-          idPrefix="targets"
-        />
-      </Card>
+      <div ref={detailsSectionRef}>
+        <Card title="Your details">
+          <ProfileFields
+            value={profile}
+            onChange={onProfile}
+            units={{ mass: units.mass, length: units.length, energy: units.energy }}
+            today={today}
+            numbersLight={numbersLight}
+            showWeight={!hasTrendWeight}
+            showLifeStage={false}
+            isDisabled={isDisabled}
+            idPrefix="targets"
+          />
+        </Card>
+      </div>
     </div>
   );
 
@@ -556,9 +590,22 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
         energyUnit={units.energy}
         numbersLight={numbersLight}
         emptyText={emptyPreview}
+        math={previewMath}
       />
       {blockers.map((text) => (
-        <Banner key={text} variant="warning">
+        <Banner
+          key={text}
+          variant="warning"
+          {...(text === INCOMPLETE_PROFILE_NOTICE
+            ? {
+                actions: (
+                  <Button variant="secondary" size="sm" onPress={focusDetails}>
+                    Complete details
+                  </Button>
+                ),
+              }
+            : {})}
+        >
           {text}
         </Banner>
       ))}
@@ -609,7 +656,15 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <SplitPane primary={form} secondary={preview} />
+      <div
+        data-split-pane="main-inspector"
+        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_var(--split-secondary-w)] lg:items-start"
+      >
+        <aside className="min-w-0 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:border-l lg:border-line-subtle lg:pl-6">
+          {preview}
+        </aside>
+        <div className="min-w-0 lg:col-start-1 lg:row-start-1">{form}</div>
+      </div>
     </div>
   );
 }

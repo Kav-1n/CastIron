@@ -418,4 +418,29 @@ describe('TargetsEditor', () => {
       expect((await getTargets()).waterMl).toBe(2000);
     });
   });
+
+  it('(Q3-4-10) surfaces Your targets before Target mode on mobile and shows Estimate + Why these numbers math (hidden in Numbers-light)', async () => {
+    await seed();
+    const user = await renderEditor();
+    const previewHeading = screen.getByRole('heading', { name: 'Your targets' });
+    const modeHeading = screen.getByRole('heading', { name: 'Target mode' });
+    expect(
+      Boolean(
+        previewHeading.compareDocumentPosition(modeHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    expect(screen.getByText(/Formula estimate \(±15%\)|Estimate \(±/i)).toBeInTheDocument();
+    const whyTrigger = screen.getByRole('button', { name: /Why these numbers\?/i });
+    await user.click(whyTrigger);
+    expect(screen.getByText(/BMR|Resting energy/i)).toBeInTheDocument();
+    expect(screen.getByText('Macro preset', { selector: 'dt' })).toBeInTheDocument();
+
+    // Numbers-light hides the uncertainty range and math breakdown
+    cleanup();
+    await seedNumbersLight();
+    renderPage();
+    await screen.findByRole('button', { name: 'Save targets' });
+    expect(screen.queryByRole('button', { name: /Why these numbers\?/i })).toBeNull();
+    expect(screen.queryByText(/Formula estimate|kcal|kJ/i)).toBeNull();
+  });
 });

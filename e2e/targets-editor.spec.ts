@@ -304,4 +304,89 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
     await expect(page.getByRole('button', { name: 'Keep safe floor' })).toBeVisible();
     await expectNoAxeViolations(page);
   });
+
+  test('[TG-1] (Q3-4-4) TargetsPreview macro grid has no overlapping cells or right-edge overflow at 320 and 390 px with 200% text', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', '200%-text reflow guard runs on desktop-chromium');
+    test.slow();
+    await seedRecords(page, returningUser());
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await openTargets(page);
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      const metrics = await page.evaluate(() => {
+        const dl = document.querySelector('[data-testid="targets-preview-macros"]');
+        const card = dl?.closest('[data-ui="card"]');
+        if (!dl || !card) return null;
+        const cardRect = card.getBoundingClientRect();
+        const items = Array.from(dl.children).map((row) => {
+          const dt = row.querySelector('dt');
+          const dd = row.querySelector('dd');
+          const dtRect = dt?.getBoundingClientRect();
+          const ddRect = dd?.getBoundingClientRect();
+          const rowRect = row.getBoundingClientRect();
+          return {
+            text: row.textContent.trim(),
+            rowRect: {
+              left: Math.round(rowRect.left),
+              right: Math.round(rowRect.right),
+              top: Math.round(rowRect.top),
+              bottom: Math.round(rowRect.bottom),
+            },
+            dtRight: Math.round(dtRect?.right ?? 0),
+            ddLeft: Math.round(ddRect?.left ?? 0),
+            ddRight: Math.round(ddRect?.right ?? 0),
+          };
+        });
+        let overlaps = false;
+        for (let i = 0; i < items.length; i += 1) {
+          const a = items[i]?.rowRect;
+          if (!a) continue;
+          for (let j = i + 1; j < items.length; j += 1) {
+            const b = items[j]?.rowRect;
+            if (!b) continue;
+            if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) {
+              overlaps = true;
+            }
+          }
+        }
+        return {
+          cardRight: Math.round(cardRect.right),
+          maxDdRight: Math.max(...items.map((i) => i.ddRight)),
+          dtDdOverlap: items.some(
+            (i) => i.dtRight > i.ddLeft + 1 && i.rowRect.bottom - i.rowRect.top < 70,
+          ),
+          overlaps,
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+        };
+      });
+      expect(metrics).not.toBeNull();
+      expect(metrics?.overlaps, `Macro cells overlapped at ${String(width)}px`).toBe(false);
+      expect(metrics?.dtDdOverlap, `dt/dd overlapped at ${String(width)}px`).toBe(false);
+      expect(
+        metrics?.maxDdRight ?? 9999,
+        `Macro value overflowed card at ${String(width)}px: ${JSON.stringify(metrics)}`,
+      ).toBeLessThanOrEqual((metrics?.cardRight ?? 0) + 1);
+      expect(metrics?.scrollWidth).toBeLessThanOrEqual(metrics?.clientWidth ?? width);
+    }
+  });
+
+  test('[TG-1] (Q3-4-10) mobile /targets surfaces Your targets above the form with Estimate and Why these numbers', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedRecords(page, returningUser());
+    await openTargets(page);
+    const previewBox = await page.getByRole('heading', { name: 'Your targets' }).boundingBox();
+    const modeBox = await page.getByRole('heading', { name: 'Target mode' }).boundingBox();
+    expect(previewBox?.y ?? 9999).toBeLessThan(modeBox?.y ?? 0);
+    await expect(page.getByText(/Formula estimate \(±15%\)|Estimate \(±/i)).toBeVisible();
+    await page.getByRole('button', { name: /Why these numbers\?/i }).click();
+    await expect(page.getByText(/Resting energy|BMR/i)).toBeVisible();
+  });
 });

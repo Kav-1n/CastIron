@@ -40,7 +40,7 @@ export const contributions: FeatureContributions = {
     {
       id: 'wellbeing',
       title: 'Wellbeing',
-      description: 'Numbers-light mode, pregnancy or breastfeeding, and your targets.',
+      description: 'Numbers-light mode, pregnancy or breastfeeding, and your targets',
       Component: WellbeingSection,
     },
   ],
@@ -91,6 +91,12 @@ export {
   UNDER_18_NOTICE,
   WB6_DISCLAIMER,
 } from './copy';
+
+export { MeasureInput } from './fields/MeasureInput';
+export {
+  ONBOARDING_MACRO_PRESETS,
+  type OnboardingMacroPreset,
+} from './sections/ManualMacroSections';
 
 /** The proposal code onboarding needs, loaded on demand (see `kit.ts`). */
 export function loadTargetsKit(): Promise<typeof import('./kit')> {
