@@ -2,22 +2,24 @@
 # Q4 strict performance pass — repeats every counted PRD §9 / ARCH §16 perf run in one quiet-window pass.
 #
 # Usage (run through the shared heavy queue so only this run and at most one other hold the host):
-#   E2E_PORT=4964 scripts/heavy.sh timeout 7200 scripts/perf/strict-run.sh
+#   E2E_PORT=4964 scripts/heavy.sh timeout 7200 scripts/perf/strict-run.sh [--allow-loaded]
 #
 # Options:
-#   --require-quiet     Exit 2 if 1-minute host load exceeds 12.00 before starting.
+#   --require-quiet     Default. Exit 2 if 1-minute host load exceeds 12.00 before starting.
+#   --allow-loaded      Allow starting when host load exceeds 12.00 (report-only / dry run).
 #   --skip-data-build   Reuse existing apps/web/public/data if manifest.json already has source="full".
 #   --keep-full-data    Do not restore fixture bundles after measurements finish (default: restore fixtures).
 
 set -euo pipefail
 
-REQUIRE_QUIET=0
+REQUIRE_QUIET=1
 SKIP_DATA_BUILD=0
 KEEP_FULL_DATA=0
 
 for arg in "$@"; do
   case "$arg" in
     --require-quiet) REQUIRE_QUIET=1 ;;
+    --allow-loaded) REQUIRE_QUIET=0 ;;
     --skip-data-build) SKIP_DATA_BUILD=1 ;;
     --keep-full-data) KEEP_FULL_DATA=1 ;;
     *)
@@ -44,12 +46,13 @@ export E2E_PORT="${E2E_PORT:-4964}"
 export E2E_PERF_MODE=strict
 
 LOAD1="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo 0)"
-echo "[strict-run] Starting Q4 strict perf pass at $(date -u +%Y-%m-%dT%H:%M:%SZ) | host load1m=${LOAD1} | E2E_PORT=${E2E_PORT}"
+echo "[strict-run] Starting Q4 strict perf pass at $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  "| host load1m=${LOAD1} | E2E_PORT=${E2E_PORT}"
 
 if [[ "$REQUIRE_QUIET" -eq 1 ]]; then
   IS_QUIET="$(node -e "process.stdout.write(Number('${LOAD1}') <= 12 ? '1' : '0')")"
   if [[ "$IS_QUIET" != "1" ]]; then
-    echo "[strict-run] ABORT: host load1m=${LOAD1} exceeds 12.00 (--require-quiet)." >&2
+    echo "[strict-run] ABORT: host load1m=${LOAD1} exceeds 12.00 (pass --allow-loaded to override)." >&2
     exit 2
   fi
 fi
@@ -60,6 +63,20 @@ if [[ -f "$MANIFEST_PATH" ]] && grep -q '"source":[[:space:]]*"full"' "$MANIFEST
   HAS_FULL_DATA=1
 fi
 
+if [[ "$HAS_FULL_DATA" -eq 0 ]]; then
+  if [[ "$SKIP_DATA_BUILD" -eq 1 ]]; then
+    echo "[strict-run] ERROR: --skip-data-build set but ${MANIFEST_PATH} is not source=full." >&2
+    exit 1
+  fi
+  AVAIL_KB="$(df -Pk /home | awk 'NR==2 {print $4}')"
+  if (( AVAIL_KB < 12 * 1024 * 1024 )); then
+    echo "[strict-run] ERROR: /home has less than 12 GB free (${AVAIL_KB} KiB); refusing full data:build." >&2
+    exit 75
+  fi
+fi
+
+# Install the restore trap only after the load, flag, and disk gates pass so early aborts
+# never wipe fixture bundles or trigger an unnecessary rebuild.
 restore_fixtures() {
   if [[ "$KEEP_FULL_DATA" -eq 0 ]]; then
     echo "[strict-run] Restoring fixture data bundles and rebuilding apps/web (K24)..."
@@ -72,15 +89,6 @@ restore_fixtures() {
 trap restore_fixtures EXIT
 
 if [[ "$HAS_FULL_DATA" -eq 0 ]]; then
-  if [[ "$SKIP_DATA_BUILD" -eq 1 ]]; then
-    echo "[strict-run] ERROR: --skip-data-build set but ${MANIFEST_PATH} is not source=full." >&2
-    exit 1
-  fi
-  AVAIL_KB="$(df -Pk /home | awk 'NR==2 {print $4}')"
-  if (( AVAIL_KB < 12 * 1024 * 1024 )); then
-    echo "[strict-run] ERROR: /home has less than 12 GB free (${AVAIL_KB} KiB); refusing full data:build." >&2
-    exit 75
-  fi
   echo "[strict-run] Building full catalog (npm run data:build)..."
   npm run data:build
 else
@@ -111,7 +119,10 @@ for (const c1 of r1.cases) {
   const diffPct = c2 && c1.median.lcpMs > 0
     ? Math.abs(c2.median.lcpMs - c1.median.lcpMs) / Math.max(c1.median.lcpMs, c2.median.lcpMs) * 100
     : 0;
-  console.log(`  ${c1.id.padEnd(7)} run1=${c1.median.lcpMs.toFixed(1)}ms run2=${(c2?.median.lcpMs ?? 0).toFixed(1)}ms diff=${diffPct.toFixed(1)}%`);
+  const r2Med = (c2?.median.lcpMs ?? 0).toFixed(1);
+  console.log(
+    `  ${c1.id.padEnd(7)} run1=${c1.median.lcpMs.toFixed(1)}ms run2=${r2Med}ms diff=${diffPct.toFixed(1)}%`,
+  );
 }
 '
 
