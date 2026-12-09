@@ -123,10 +123,10 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
     await expect(page).toHaveURL(/\/onboarding\/units$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Units' })).toBeFocused();
     await expect(page.getByRole('progressbar', { name: 'Step 1 of 6' })).toBeVisible();
-    await expect(page.getByTestId('units-example')).toContainText('176.37 lb');
+    await expect(page.getByTestId('units-example')).toContainText('176.4 lb · 5 ft 10 in');
     await page.getByRole('radio', { name: /^Metric/ }).focus();
     await page.keyboard.press('Space');
-    await expect(page.getByTestId('units-example')).toContainText('80 kg');
+    await expect(page.getByTestId('units-example')).toContainText('80.0 kg · 178 cm');
     await nextByKeyboard(page);
 
     // Step 2 of 6: focus.
@@ -320,4 +320,143 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
       await expectNoAxeViolations(page);
     }
   });
+
+  test('[ON-2] (Q3-4-2) birth Month, Year, and imperial Height fields stay readable without clipping at 320 and 390 px with 200% text', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', '200%-text reflow guard runs on desktop-chromium');
+    test.slow();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/onboarding/units');
+    await expect(page.getByRole('heading', { level: 1, name: 'Units' })).toBeVisible();
+    await page
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name: /^Imperial/ }) })
+      .click();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/focus$/);
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/profile$/);
+    await page.getByRole('button', { name: /^Month/ }).click();
+    await page.getByRole('option', { name: 'January' }).click();
+    await page.getByLabel('Year', { exact: true }).fill('1992');
+    await page.getByLabel('Feet', { exact: true }).fill('5');
+    await page.getByLabel('Inches', { exact: true }).fill('10');
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+
+      const metrics = await page.evaluate(() => {
+        const year = document.getElementById('onboarding-birth-year') as HTMLInputElement | null;
+        const ft = document.getElementById('onboarding-height-ft') as HTMLInputElement | null;
+        const inch = document.getElementById('onboarding-height-in') as HTMLInputElement | null;
+        const monthBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+          b.textContent.includes('January'),
+        );
+        const measure = (el: HTMLElement | null) => {
+          if (!el) return null;
+          const rect = el.getBoundingClientRect();
+          return {
+            width: Math.round(rect.width),
+            scrollWidth: el.scrollWidth,
+            clientWidth: el.clientWidth,
+            right: Math.round(rect.right),
+          };
+        };
+        const monthSpan = monthBtn?.querySelector('[data-rac]') as HTMLElement | null;
+        return {
+          clientWidth: document.documentElement.clientWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+          month: measure(monthSpan ?? monthBtn ?? null),
+          monthBtn: measure(monthBtn ?? null),
+          year: measure(year),
+          ft: measure(ft),
+          inch: measure(inch),
+        };
+      });
+      const { year, monthBtn, ft, inch } = metrics;
+      expect(year, `Year missing at ${String(width)}px`).not.toBeNull();
+      expect(monthBtn, `Month missing at ${String(width)}px`).not.toBeNull();
+      expect(ft, `Feet missing at ${String(width)}px`).not.toBeNull();
+      expect(inch, `Inches missing at ${String(width)}px`).not.toBeNull();
+      if (!year || !monthBtn || !ft || !inch) throw new Error('Expected profile input metrics');
+      // At 200% text (32px root), "1992" needs >= 4ch (~80px) of input width and must not clip internally.
+      expect(
+        year.scrollWidth,
+        `Year clipped at ${String(width)}px 200%: ${JSON.stringify(metrics)}`,
+      ).toBeLessThanOrEqual(year.clientWidth + 2);
+      expect(
+        monthBtn.width,
+        `Month button too narrow at ${String(width)}px 200%: ${JSON.stringify(metrics)}`,
+      ).toBeGreaterThanOrEqual(200);
+      expect(
+        ft.width,
+        `Feet input too narrow at ${String(width)}px 200%: ${JSON.stringify(metrics)}`,
+      ).toBeGreaterThanOrEqual(160);
+      expect(
+        inch.width,
+        `Inches input too narrow at ${String(width)}px 200%: ${JSON.stringify(metrics)}`,
+      ).toBeGreaterThanOrEqual(160);
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
+    }
+  });
+});
+
+test.describe('onboarding lazy step chunk failure (Q3-4-6)', () => {
+  test.use({
+    serviceWorkers: 'block',
+    allowedConsoleErrors: [
+      /Failed to load resource|Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module/i,
+    ],
+  });
+
+  for (const [step, pattern, heading, recoveredText] of [
+    [
+      'profile',
+      /\/assets\/ProfileFields-[^/]+\.js/,
+      'About you',
+      'Sex used for the energy equation',
+    ],
+    [
+      'program',
+      /\/assets\/ProgramOnboardingStep-[^/]+\.js/,
+      'Pick a starter program',
+      'Recommended for you',
+    ],
+  ] as const) {
+    test(`[ON-2] (Q3-4-6) ${step} chunk failure keeps onboarding chrome usable and Try again reloads the chunk`, async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== 'chromium', 'chunk-failure retry proof runs on desktop-chromium');
+      test.slow();
+      let failChunk = true;
+      await page.route(pattern, async (route) => {
+        if (failChunk) {
+          await route.abort('failed');
+        } else {
+          await route.continue();
+        }
+      });
+
+      await page.goto(`/onboarding/${step}`);
+      const retry = page.getByRole('button', { name: 'Try again' });
+      await expect(retry).toBeVisible({ timeout: 20_000 });
+      // Onboarding chrome stays intact: step heading, Back, Skip, progressbar.
+      await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Skip' })).toBeVisible();
+      await expect(page.getByRole('progressbar')).toBeVisible();
+
+      // Re-enable the chunk and press Try again -> chunk really reloads.
+      failChunk = false;
+      await retry.click();
+      await expect(page.getByText(recoveredText)).toBeVisible({ timeout: 20_000 });
+    });
+  }
 });

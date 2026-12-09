@@ -9,7 +9,7 @@
 import { decideCheckIn, waterTargetMl, type CheckInProposal } from '@castiron/core/nutrition';
 import { SINGLETON_IDS, type SettingsFields, type TargetsFields } from '@castiron/core/schema';
 import { getDayTargets, getSettings, getTargets, putMany, type WriteOp } from '@/db';
-import { loadTargetsKit } from '@/features/targets';
+import { assessProfile, loadTargetsKit } from '@/features/targets';
 import { todayDay, weekdayOf } from '@/lib/dates';
 import { wantsTargets, type OnboardingDraft } from './draft';
 import { shownGoal } from './goal';
@@ -31,8 +31,6 @@ export interface OnboardingPlan {
   readonly today: string;
 }
 
-const BALANCED = { preset: 'balanced', custom: null, leanMassMode: false } as const;
-
 /** Reads the stored data and works out what a finish would write. Writes nothing. */
 export async function planOnboarding(
   draft: OnboardingDraft,
@@ -45,7 +43,10 @@ export async function planOnboarding(
   let proposal: CheckInProposal | null = null;
   // The effective goal: a draft that became restricted after Lose or Gain was picked means Maintain.
   const effectiveGoal = shownGoal(draft, today);
-  if (wantsTargets(draft)) {
+  const assessment = assessProfile(draft.profile, today);
+  const macros = { preset: draft.macroPreset, custom: null, leanMassMode: false } as const;
+  const profileReadyForProposal = assessment.valid || assessment.under18 || assessment.under13;
+  if (wantsTargets(draft) && profileReadyForProposal) {
     const kit = await loadTargetsKit();
     const base = await kit.buildCheckInInput(today);
     const overlaid = kit.applyProfileDraft(base, draft.profile, today, { useDraftWeight: true });
@@ -55,7 +56,8 @@ export async function planOnboarding(
       mode: 'adaptive' as const,
       goal,
       ratePctPerWeek: draft.ratePctPerWeek,
-      macros: BALANCED,
+      goalWeightKg: draft.numbersLight ? null : draft.goalWeightKg,
+      macros,
       belowFloorAck: false,
       manual: null,
       ...(rerun
@@ -185,7 +187,11 @@ export async function finishOnboarding(
           mode: plan.mode,
           goal: plan.goal,
           ratePctPerWeek: draft.ratePctPerWeek,
-          macros: { ...BALANCED },
+          goalWeight:
+            draft.numbersLight || draft.goalWeightKg === null
+              ? null
+              : { value: draft.goalWeightKg, unit: 'kg' },
+          macros: { preset: draft.macroPreset, custom: null, leanMassMode: false },
           checkInWeekday: weekdayOf(today),
           waterMl: plan.waterMl,
           belowFloorAck: false,

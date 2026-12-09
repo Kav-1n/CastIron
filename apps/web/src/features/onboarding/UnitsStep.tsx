@@ -1,5 +1,6 @@
+import { cmToIn } from '@castiron/core/units';
 import { RadioGroup, Radio } from '@/ui/RadioGroup';
-import { formatEnergy, formatLength, formatMass, formatVolume } from '@/lib/format';
+import { formatEnergy, formatMass, formatNumber, formatVolume } from '@/lib/format';
 import type { OnboardingDraft, UnitChoices } from './draft';
 
 export interface StepProps {
@@ -18,13 +19,23 @@ const IMPERIAL: Pick<UnitChoices, 'mass' | 'length' | 'volume'> = {
   volume: 'floz',
 };
 
-/** The "Example: 80 kg · 178 cm · 2,200 kcal · 250 ml" line, in the chosen units. Numbers-light leaves out the energy and weight. */
+function formatHeightExample(cm: number, unit: UnitChoices['length']): string {
+  if (unit === 'in') {
+    const totalInches = Math.round(cmToIn(cm));
+    const feet = Math.floor(totalInches / 12);
+    const inches = totalInches - feet * 12;
+    return `${formatNumber(feet, { maximumFractionDigits: 0 })} ft ${formatNumber(inches, { maximumFractionDigits: 0 })} in`;
+  }
+  return `${formatNumber(cm, { maximumFractionDigits: 0 })} cm`;
+}
+
+/** The "Example: 80.0 kg · 178 cm · 2,200 kcal · 250 ml" line, in the chosen units. Numbers-light leaves out energy and weight. */
 export function unitsExample(units: UnitChoices, numbersLight: boolean): string {
   const parts = numbersLight
-    ? [formatLength(178, units.length), formatVolume(250, units.volume)]
+    ? [formatHeightExample(178, units.length), formatVolume(250, units.volume)]
     : [
-        formatMass(80, units.mass),
-        formatLength(178, units.length),
+        formatMass(80, units.mass, { precision: 'bodyweight' }),
+        formatHeightExample(178, units.length),
         formatEnergy(2200, units.energy),
         formatVolume(250, units.volume),
       ];

@@ -1,7 +1,6 @@
 import { Banner } from '@/ui/Banner';
 import { Card } from '@/ui/Card';
 import {
-  INVALID_TARGETS_NOTICE,
   LIFE_STAGE_GOAL_NOTICE,
   LOW_BMI_NOTICE,
   UNDER_18_NOTICE,
@@ -12,6 +11,8 @@ import type { UnitChoices } from './draft';
 import type { OnboardingPlan } from './finish';
 
 export const TARGETS_OFF_NOTICE = 'Targets are off for now — you can set them anytime in Targets.';
+const SUMMARY_INVALID_NOTICE =
+  "Castiron couldn't compute targets from your current details. Go back to About you to check them, or continue with targets off.";
 export const CALIBRATION_NOTE =
   'After 14 days of logging, Castiron will calibrate this to your real expenditure.';
 export const ENERGY_HIDDEN_NOTICE = 'Energy target set (hidden)';
@@ -40,7 +41,7 @@ export function noticeFor(
     case 'tracking':
       return { text: TARGETS_OFF_NOTICE, variant: 'info' };
     default:
-      return { text: INVALID_TARGETS_NOTICE, variant: 'info' };
+      return { text: SUMMARY_INVALID_NOTICE, variant: 'info' };
   }
 }
 
@@ -86,14 +87,19 @@ export function SummaryStep({ plan, units, numbersLight }: SummaryStepProps) {
                 </span>
               </p>
             )}
-            <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2" data-testid="summary-macros">
+            <dl
+              className="m-0 grid grid-cols-[repeat(auto-fit,minmax(min(9.25rem,100%),1fr))] gap-x-4 gap-y-2"
+              data-testid="summary-macros"
+            >
               {rows.map(([label, value]) => (
                 <div
                   key={label}
-                  className="flex items-baseline justify-between gap-2 border-b border-line-subtle pb-1"
+                  className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 border-b border-line-subtle pb-1"
                 >
                   <dt className="text-[length:var(--text-sm)] text-fg-muted">{label}</dt>
-                  <dd className="m-0 text-[length:var(--text-base)] text-fg">{value}</dd>
+                  <dd className="m-0 whitespace-nowrap text-[length:var(--text-base)] text-fg tabular-nums">
+                    {value}
+                  </dd>
                 </div>
               ))}
             </dl>
