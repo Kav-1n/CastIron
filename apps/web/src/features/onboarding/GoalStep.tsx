@@ -196,7 +196,9 @@ export function GoalStep({ draft, update, today }: ProfileStepProps) {
   return (
     <div className="flex flex-col gap-5">
       {canPreview && previewState.status === 'loading' ? (
-        <span role="status" aria-label="Loading target estimate" className="sr-only" />
+        <span role="status" aria-label="Loading target estimate" className="sr-only">
+          Loading target estimate
+        </span>
       ) : null}
       {restriction === null ? null : <Banner variant="wellbeing">{NOTICES[restriction]}</Banner>}
       <RadioGroup

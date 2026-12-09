@@ -1,5 +1,6 @@
 import {
   Component,
+  createRef,
   Suspense,
   useCallback,
   useEffect,
@@ -147,14 +148,29 @@ export class StepChunkBoundary extends Component<
   { readonly failed: boolean; readonly attempt: number }
 > {
   override state = { failed: false, attempt: 0 };
+  private pendingRecovery = false;
+  private readonly errorRef = createRef<HTMLDivElement>();
 
   static getDerivedStateFromError(): { failed: true } {
     return { failed: true };
   }
 
   override componentDidCatch(): void {
+    this.pendingRecovery = false;
     log('warn', 'onboarding', 'step.chunkFailed', { step: this.props.step });
     this.props.onFailedChange(this.props.step, true);
+  }
+
+  override componentDidUpdate(
+    _prevProps: Readonly<{ step: StepId }>,
+    prevState: Readonly<{ failed: boolean; attempt: number }>,
+  ): void {
+    if (this.pendingRecovery && !this.state.failed) {
+      this.pendingRecovery = false;
+      this.props.onRecovered?.();
+    } else if (this.state.failed && this.state.attempt > prevState.attempt) {
+      this.errorRef.current?.focus({ preventScroll: true });
+    }
   }
 
   override componentWillUnmount(): void {
@@ -168,22 +184,20 @@ export class StepChunkBoundary extends Component<
       return <div key={this.state.attempt}>{this.props.children}</div>;
     }
     return (
-      <ErrorState
-        title="This step didn't load"
-        description="Your answers are kept. Try again, or skip this step for now."
-        onRetry={() => {
-          this.props.onFailedChange(this.props.step, false);
-          this.setState(
-            (prev) => ({
+      <div ref={this.errorRef} tabIndex={-1} className="outline-none">
+        <ErrorState
+          title="This step didn't load"
+          description="Your answers are kept. Try again, or skip this step for now."
+          onRetry={() => {
+            this.pendingRecovery = true;
+            this.props.onFailedChange(this.props.step, false);
+            this.setState((prev) => ({
               failed: false,
               attempt: prev.attempt + 1,
-            }),
-            () => {
-              this.props.onRecovered?.();
-            },
-          );
-        }}
-      />
+            }));
+          }}
+        />
+      </div>
     );
   }
 }
