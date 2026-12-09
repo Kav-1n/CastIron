@@ -91,14 +91,10 @@ test.describe('Movement glyphs in the exercise library (TR-1)', () => {
       const href = await target.getByRole('link').getAttribute('href');
       expect(href).toMatch(/^\/train\/exercises\/.+/);
       await target.getByRole('link').click();
-      // Below 1024 px the click opens the detail page, whose header carries the name as the h1 (Q3F-3d, Q3-3-18).
-      // From 1024 px it only changes the split pane, which since Q3-3-18 shows no name: K85. The fix gives the pane
-      // the name as an h2 and checks it here again.
+      // Below 1024 px the click opens the detail page, whose header carries the name as the h1 (Q3-3-18).
+      // From 1024 px it updates the split pane, which shows the exercise name as an h2 (K85).
       if ((page.viewportSize()?.width ?? 0) >= 1024) {
-        info.annotations.push({
-          type: 'known-issue',
-          description: 'K85: the split pane shows no exercise name',
-        });
+        await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
       } else {
         await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
       }
