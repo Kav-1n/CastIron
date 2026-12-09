@@ -183,4 +183,14 @@ describe('nutrition/BulkBar (NU-8)', () => {
     await user.click(screen.getByRole('button', { name: 'Clear selection' }));
     expect(onDone).toHaveBeenCalledTimes(2);
   });
+
+  it('positions the sticky bar above --tabbar-h and --safe-bottom using --z-sticky (Q3-2-2)', () => {
+    renderBar([entry('a', 0)]);
+    const bar = screen.getByTestId('bulk-bar');
+    expect(bar.className).toContain('var(--tabbar-h)');
+    expect(bar.className).toContain('var(--safe-bottom)');
+    expect(bar.className).toContain('z-[var(--z-sticky)]');
+    expect(bar.className).not.toContain('--tabbar-height');
+    expect(bar.className).not.toMatch(/\bz-10\b/);
+  });
 });

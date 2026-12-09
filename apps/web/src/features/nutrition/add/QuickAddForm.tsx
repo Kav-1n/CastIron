@@ -52,6 +52,8 @@ export interface QuickAddFormProps {
   readonly extraFields?: ReactNode;
   /** More buttons at the start of the button row, for example Delete. */
   readonly secondaryActions?: ReactNode;
+  /** Pin the action row to the bottom of a scrolling Sheet body (`EntryEditSheet`, Q3-2-11). */
+  readonly stickyFooter?: boolean;
 }
 
 export function energyFieldLabel(unit: EnergyUnit): string {
@@ -73,6 +75,7 @@ export function QuickAddForm({
   mode = 'add',
   extraFields,
   secondaryActions,
+  stickyFooter = false,
 }: QuickAddFormProps) {
   const [draft, setDraft] = useState<QuickAddDraft>(initial);
   // Editing keeps the entry where it is, including "No section" for a Timeline entry; adding defaults to a section.
@@ -123,7 +126,7 @@ export function QuickAddForm({
 
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-3"
       aria-label="Quick add"
       noValidate
       onSubmit={(event) => {
@@ -161,7 +164,7 @@ export function QuickAddForm({
           </p>
         </div>
       )}
-      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-3">
         <TextField
           label="Protein (g)"
           inputMode="decimal"
@@ -203,7 +206,14 @@ export function QuickAddForm({
         />
       ) : null}
       {extraFields}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div
+        {...(stickyFooter ? { 'data-entry-sheet-footer': '' } : {})}
+        className={
+          stickyFooter
+            ? 'sticky bottom-0 z-[var(--z-sticky)] -mx-5 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-line-subtle bg-surface-overlay px-5 py-3 pb-[max(0.75rem,var(--safe-bottom))]'
+            : 'flex flex-wrap items-center justify-end gap-2'
+        }
+      >
         {secondaryActions}
         <span className="mr-auto hidden text-[length:var(--text-xs)] text-fg-muted min-[700px]:inline">
           {`Ctrl+Enter or ⌘+Enter to ${mode === 'edit' ? 'save' : 'add'}`}

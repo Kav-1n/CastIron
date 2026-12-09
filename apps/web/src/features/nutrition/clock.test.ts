@@ -18,6 +18,15 @@ describe('nutrition/clock', () => {
     expect(parseClock('000')).toEqual({ hours: 0, minutes: 0 });
   });
 
+  it('reads 12-hour AM/PM times (Q3-2-11)', () => {
+    expect(parseClock('7:30pm')).toEqual({ hours: 19, minutes: 30 });
+    expect(parseClock('1:30 PM')).toEqual({ hours: 13, minutes: 30 });
+    expect(parseClock('12:00 am')).toEqual({ hours: 0, minutes: 0 });
+    expect(parseClock('12:15 pm')).toEqual({ hours: 12, minutes: 15 });
+    expect(parseClock('0:30 am')).toBeNull();
+    expect(parseClock('13:00 pm')).toBeNull();
+  });
+
   it('rejects everything else', () => {
     for (const text of [
       '',
@@ -32,7 +41,6 @@ describe('nutrition/clock', () => {
       '12:345',
       '12,30',
       '12 30',
-      '7:30pm',
       'noon',
       '-1:00',
       '１２:３０',
