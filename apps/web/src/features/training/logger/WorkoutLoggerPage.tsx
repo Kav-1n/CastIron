@@ -273,10 +273,12 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
 
   // Finish summary, discard, delete, repeat/routine, and times dialogs.
   const repeatGuardId = useId();
-  // Undone planned sets at the moment Finish was tapped: opens the finish guard (Q3-3-4).
+  // Undone planned sets at the moment Finish was tapped: opens the finish guard (Q3-3-4). `opener` is the
+  // Finish button, so Keep training returns focus to it (K24: explicit openers over activeElement).
   const [finishGuard, setFinishGuard] = useState<{
     readonly done: number;
     readonly total: number;
+    readonly opener: HTMLElement | null;
   } | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -757,7 +759,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
 
   // Finish stays one tap for a fully logged workout; with planned working sets still undone it
   // asks first, naming how many, because finishing cannot be undone from the logger (Q3-3-4).
-  const requestFinish = () => {
+  const requestFinish = (opener: HTMLElement | null) => {
     if (finishingWorkoutIdRef.current === workout.id) return;
     const done = computeWorkoutKpiTotals({
       workout,
@@ -767,7 +769,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
     }).workingSetsDone;
     const total = Math.max(plannedWorkingSets, done);
     if (done < total) {
-      setFinishGuard({ done, total });
+      setFinishGuard({ done, total, opener });
       return;
     }
     void handleFinish();
@@ -1623,7 +1625,9 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                 size="sm"
                 isDisabled={finishing}
                 leadingIcon={<Check className="h-4 w-4" />}
-                onPress={requestFinish}
+                onPress={(e) => {
+                  requestFinish(e.target instanceof HTMLElement ? e.target : null);
+                }}
               >
                 Finish
               </Button>
@@ -1897,6 +1901,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
       {/* Finish guard: planned working sets are still undone (Q3-3-4) */}
       <AlertDialog
         isOpen={finishGuard !== null}
+        opener={finishGuard ? finishGuard.opener : null}
         onOpenChange={(open) => {
           if (!open) setFinishGuard(null);
         }}

@@ -21,3 +21,11 @@
   background: linear-gradient(to right, transparent, var(--surface-raised) 1em);
   pointer-events: none;
 }
+
+/* Forced colors drop the gradient, so the "…" would paint over the text: give it a solid Canvas backing. */
+@media (forced-colors: active) {
+  .workout-name:has(> textarea[data-clamped]:not(:focus))::after {
+    padding-left: 0.25em;
+    background: Canvas;
+  }
+}

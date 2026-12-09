@@ -351,6 +351,11 @@
     grid-row: 2;
   }
 
+  /* Previous now has about half the row, so long values ("BW +15×10") break at their <wbr> again. */
+  .set-row-prev-text {
+    white-space: normal;
+  }
+
   /* The RIR column header is hidden from here on: the cell carries its own visible caption. */
   .set-row-rir {
     grid-column: 3 / -1;
