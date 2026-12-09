@@ -449,4 +449,194 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
     await page.getByRole('button', { name: /Why these numbers\?/i }).click();
     await expect(page.getByText(/Resting energy|BMR/i)).toBeVisible();
   });
+
+  test('[TG-1] (MAJOR-1 / MINOR-1 / MINOR-2) mobile summary bar stays short or unsticky at 200% text, Shift+Tab never lands under it, and Review & save focuses Save', async ({
+    page,
+  }) => {
+    test.slow();
+    await seedRecords(page, returningUser());
+
+    for (const [width, height, fontSizePct] of [
+      [390, 844, 100],
+      [390, 844, 200],
+      [320, 568, 200],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await openTargets(page);
+      if (fontSizePct !== 100) {
+        await page.evaluate((pct) => {
+          document.documentElement.style.fontSize = `${String(pct)}%`;
+          // Force WebKit to recalculate rem-based descendants immediately.
+          document.body.style.display = 'none';
+          document.body.getBoundingClientRect();
+          document.body.style.display = '';
+        }, fontSizePct);
+        await expect
+          .poll(async () =>
+            page.evaluate(() => {
+              const h1 = document.querySelector('h1');
+              return h1 ? Number.parseFloat(getComputedStyle(h1).fontSize) : 0;
+            }),
+          )
+          .toBeGreaterThanOrEqual(40);
+      }
+      // Wait for ResizeObserver and layout to settle after viewport/text-size change.
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                resolve();
+              });
+            });
+          }),
+      );
+
+      const label = `${String(width)}x${String(height)} @ ${String(fontSizePct)}%`;
+      const barMetrics = await page.evaluate(() => {
+        const bar = document.querySelector<HTMLElement>('[data-testid="targets-mobile-summary"]');
+        if (!bar) return null;
+        const rect = bar.getBoundingClientRect();
+        return {
+          position: getComputedStyle(bar).position,
+          height: Math.round(rect.height),
+          viewportHeight: window.innerHeight,
+        };
+      });
+      expect(barMetrics, `Missing mobile summary bar at ${label}`).not.toBeNull();
+      if (!barMetrics) throw new Error(`Missing mobile summary bar at ${label}`);
+      const isSticky = barMetrics.position === 'sticky';
+      if (isSticky) {
+        expect(
+          barMetrics.height,
+          `Sticky bar too tall at ${label}: ${String(barMetrics.height)}px > 25% of ${String(barMetrics.viewportHeight)}px`,
+        ).toBeLessThanOrEqual(Math.ceil(barMetrics.viewportHeight * 0.25) + 1);
+      }
+
+      // Focus Save targets and Shift+Tab upward through at least 6 distinct form controls.
+      const saveButton = page.getByRole('button', { name: 'Save targets' });
+      await saveButton.scrollIntoViewIfNeeded();
+      await saveButton.focus();
+
+      const visited: string[] = [];
+      for (let step = 0; step < 24 && visited.length < 6; step += 1) {
+        await page.keyboard.press('Shift+Tab');
+        // Allow one animation frame for WebKit focus-clearance scroll adjustment.
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                resolve();
+              });
+            }),
+        );
+        const check = await page.evaluate(() => {
+          const active = document.activeElement as HTMLElement | null;
+          const bar = document.querySelector<HTMLElement>('[data-testid="targets-mobile-summary"]');
+          const main = document.querySelector('main');
+          if (!active || !bar || !main || !main.contains(active)) {
+            return { inMain: false as const };
+          }
+          if (bar.contains(active)) {
+            return { inMain: true as const, inBar: true as const };
+          }
+          const visibleEl =
+            active instanceof HTMLInputElement &&
+            (active.type === 'radio' || active.type === 'checkbox')
+              ? (active.closest('label') ?? active)
+              : active;
+          const activeRect = active.getBoundingClientRect();
+          const rect = visibleEl.getBoundingClientRect();
+          const barRect = bar.getBoundingClientRect();
+          const barPosition = getComputedStyle(bar).position;
+          const desc =
+            active.id ||
+            active.getAttribute('aria-label') ||
+            visibleEl.textContent.trim().slice(0, 30) ||
+            active.tagName;
+          return {
+            inMain: true as const,
+            inBar: false as const,
+            desc,
+            activeTop: Math.round(activeRect.top),
+            activeBottom: Math.round(activeRect.bottom),
+            top: Math.round(rect.top),
+            bottom: Math.round(rect.bottom),
+            height: Math.round(rect.height),
+            barBottom: Math.round(barRect.bottom),
+            barPosition,
+            viewportHeight: window.innerHeight,
+          };
+        });
+        if (!check.inMain || check.inBar) break;
+        if (!visited.includes(check.desc)) visited.push(check.desc);
+        expect(
+          check.activeTop,
+          `Focused control "${check.desc}" clipped above viewport at ${label}: ${JSON.stringify(check)}`,
+        ).toBeGreaterThanOrEqual(0);
+        expect(
+          check.activeBottom,
+          `Focused control "${check.desc}" clipped below viewport at ${label}: ${JSON.stringify(check)}`,
+        ).toBeLessThanOrEqual(check.viewportHeight + 1);
+        expect(
+          check.top,
+          `Focused "${check.desc}" clipped above viewport at ${label}: ${JSON.stringify(check)}`,
+        ).toBeGreaterThanOrEqual(0);
+        if (check.height <= check.viewportHeight - 140) {
+          expect(
+            check.bottom,
+            `Focused "${check.desc}" clipped below viewport at ${label}: ${JSON.stringify(check)}`,
+          ).toBeLessThanOrEqual(check.viewportHeight + 1);
+        }
+        if (check.barPosition === 'sticky') {
+          expect(
+            check.top,
+            `Focused "${check.desc}" overlapped sticky bar at ${label}: ${JSON.stringify(check)}`,
+          ).toBeGreaterThanOrEqual(check.barBottom - 1);
+        }
+      }
+      expect(
+        visited.length,
+        `Expected Shift+Tab to visit at least 6 form fields at ${label}, visited ${JSON.stringify(visited)}`,
+      ).toBeGreaterThanOrEqual(6);
+
+      // Scroll to top and click Review & save -> Save targets must receive focus and be fully visible below the bar.
+      await page.evaluate(() => {
+        window.scrollTo(0, 0);
+      });
+      await page.getByRole('button', { name: 'Review & save' }).click();
+      await expect
+        .poll(
+          async () =>
+            page.evaluate(() => {
+              const active = document.activeElement as HTMLElement | null;
+              const bar = document.querySelector<HTMLElement>(
+                '[data-testid="targets-mobile-summary"]',
+              );
+              if (!active || !bar) return { ok: false, reason: 'missing' };
+              const isSave = active.textContent.trim() === 'Save targets';
+              const rect = active.getBoundingClientRect();
+              const barRect = bar.getBoundingClientRect();
+              const sticky = getComputedStyle(bar).position === 'sticky';
+              const inView = rect.top >= 0 && rect.bottom <= window.innerHeight + 1;
+              const clearOfBar = !sticky || rect.top >= barRect.bottom - 1;
+              return {
+                ok: isSave && inView && clearOfBar,
+                isSave,
+                activeText: active.textContent.trim(),
+                top: Math.round(rect.top),
+                bottom: Math.round(rect.bottom),
+                barBottom: Math.round(barRect.bottom),
+                sticky,
+                viewportHeight: window.innerHeight,
+              };
+            }),
+          {
+            timeout: 5000,
+            message: `Review & save did not focus visible Save targets at ${label}`,
+          },
+        )
+        .toMatchObject({ ok: true });
+    }
+  });
 });
