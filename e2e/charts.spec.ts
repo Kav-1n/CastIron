@@ -53,6 +53,36 @@ test.use({ serviceWorkers: 'block' });
 const ENERGY_RE = /kcal|kJ|\bcal\b|calories|energy/i;
 const MODAL_AXE = { disableRules: ['landmark-one-main', 'page-has-heading-one'] };
 
+async function measureStripValueSplits(
+  page: Page,
+): Promise<{ readonly checked: number; readonly splits: readonly string[] }> {
+  return page.evaluate(() => {
+    const tbl = document.querySelector('[data-testid="diary-week-strip"] table');
+    const cells = [...(tbl?.querySelectorAll<HTMLElement>('tbody td.tabular-nums') ?? [])];
+    const unitRe = /\d[\d.,]* (?:kcal|kJ|g)\b/;
+    let checked = 0;
+    const splits: string[] = [];
+    for (const td of cells) {
+      const match = unitRe.exec(td.textContent.trim());
+      if (!match) continue;
+      checked += 1;
+      const node = td.firstChild;
+      if (!node || node.nodeType !== Node.TEXT_NODE) continue;
+      const idx = (node.textContent ?? '').indexOf(match[0]);
+      if (idx < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, idx);
+      range.setEnd(node, idx + match[0].length);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+      const first = rects[0];
+      if (first && rects.some((r) => Math.abs(r.top - first.top) > 2)) {
+        splits.push(match[0]);
+      }
+    }
+    return { checked, splits };
+  });
+}
+
 function seedDiaryWeekData() {
   const today = dayOffset(0);
   return {
@@ -282,6 +312,7 @@ for (const viewport of VIEWPORTS) {
             sw: wrap?.scrollWidth ?? 999,
             cw: wrap?.clientWidth ?? 0,
             tabIndex: wrap?.getAttribute('tabindex'),
+            role: wrap?.getAttribute('role'),
           };
         });
         expect(
@@ -289,6 +320,11 @@ for (const viewport of VIEWPORTS) {
           '390 px data table fits without sideways scroll',
         ).toBeLessThanOrEqual(wrapMetrics.cw + 1);
         expect(wrapMetrics.tabIndex).toBeNull();
+        expect(wrapMetrics.role).toBeNull();
+        // B16 m1-new: value cells keep number and unit on one line while status cells wrap.
+        const valueSplits = await measureStripValueSplits(page);
+        expect(valueSplits.checked).toBeGreaterThanOrEqual(13);
+        expect(valueSplits.splits, '390 px value cells keep number and unit together').toEqual([]);
       }
 
       for (const theme of ALL_THEME_VARIANTS) {
@@ -932,6 +968,9 @@ test('[NU-9] diary week strip data table passes axe at 320x568 and is keyboard-f
     expect(wrap.role).toBe('region');
     expect(wrap.ariaLabel).toBe('Last 7 days, energy data table');
   }
+  const valueSplits = await measureStripValueSplits(page);
+  expect(valueSplits.checked).toBeGreaterThanOrEqual(13);
+  expect(valueSplits.splits, '320 px value cells keep number and unit together').toEqual([]);
 
   for (const theme of ['light', 'dark'] as const) {
     await switchTheme(page, theme);

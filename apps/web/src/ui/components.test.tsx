@@ -919,6 +919,8 @@ describe('ui design-system components', () => {
     const consumedLbl = ring.querySelector('[data-ring-label]') as HTMLElement;
     expect(consumedLbl.textContent).toBe('/ 2,200 kcal');
     expect(consumedLbl.querySelector('br')).not.toBeNull();
+    // B16 n-b: stay on the type scale (--text-2xs, 11 px); E2E [EnergyRing5d] guards arc clearance.
+    expect(consumedLbl.className).toContain('text-[length:var(--text-2xs)]');
   });
 
   it('hides SearchInput clear button when empty and toggles data-empty on input (Q3-2-14, R-n3)', async () => {
