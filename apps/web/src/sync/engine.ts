@@ -179,6 +179,8 @@ export function createEngine(deps: EngineDeps = {}): Engine {
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let continueTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A full run was asked for while a continuation was pending; the continuation runs in full instead. */
+  let continueFull = false;
   let intervalTimer: ReturnType<typeof setInterval> | null = null;
   let unsubscribe: (() => void) | null = null;
 
@@ -209,6 +211,17 @@ export function createEngine(deps: EngineDeps = {}): Engine {
   function clearContinue(): void {
     if (continueTimer !== null) clearTimeout(continueTimer);
     continueTimer = null;
+    continueFull = false;
+  }
+
+  /**
+   * A trigger that arrived during a capped run waits for the continuation pause instead of starting a run at once
+   * (the pause keeps the request budget); a full request makes the continuation pull too.
+   */
+  function deferRerunToContinuation(): void {
+    if (rerun === null || continueTimer === null) return;
+    if (rerun === 'full') continueFull = true;
+    rerun = null;
   }
 
   /** Pushes the rest of a backlog after a short pause (see `CONTINUE_DELAY_MS`). */
@@ -216,7 +229,9 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     clearContinue();
     continueTimer = setTimeout(() => {
       continueTimer = null;
-      void run('continue');
+      const mode: Mode = continueFull ? 'full' : 'continue';
+      continueFull = false;
+      void run(mode);
     }, CONTINUE_DELAY_MS);
   }
 
@@ -363,7 +378,7 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     return second;
   }
 
-  async function runOnce(mode: Mode): Promise<void> {
+  async function runOnce(requested: Mode): Promise<void> {
     const db = dbOf();
     const identity = await getIdentity(db);
     if (identity?.signedIn !== true) {
@@ -371,6 +386,10 @@ export function createEngine(deps: EngineDeps = {}): Engine {
       return;
     }
     clearContinue();
+    // A Merge sign-in (§5.3) queues this device's records only after its pull (`completeMerge`). Until that has run, a
+    // push-only run would find an empty outbox and report "up to date" with nothing backed up, so it runs in full.
+    const mergePending = await getFlag(db, STATE.firstSyncPending);
+    const mode: Mode = mergePending ? 'full' : requested;
     const lastSyncAt = getSyncStatus().lastSyncAt;
     await publish(db, { state: 'syncing', lastSyncAt, message: null, attentionCode: null });
     let future = false;
@@ -443,6 +462,13 @@ export function createEngine(deps: EngineDeps = {}): Engine {
 
     attempt = 0;
     clearRetry();
+    if (await getFlag(db, STATE.firstSyncPending)) {
+      // The Merge pull took the 410 full-resync path, which does not queue the local records: not backed up yet.
+      // The continuation runs in full, so `completeMerge` gets another go.
+      await publish(db, { state: 'syncing', lastSyncAt, message: null, attentionCode: null });
+      scheduleContinue();
+      return;
+    }
     if ((await heldTooLargeCount(db)) > 0) {
       await publish(db, {
         state: 'needsAttention',
@@ -503,6 +529,7 @@ export function createEngine(deps: EngineDeps = {}): Engine {
           log('error', 'sync', 'engine.runFailed', { error: errorCode(err) });
           scheduleRetry();
         }
+        deferRerunToContinuation();
         next = rerun;
       }
     })();

@@ -15,6 +15,7 @@ import {
   stopEngine,
 } from './engine.ts';
 import { getSyncStatus, resetSyncStatusForTests } from './status.ts';
+import { getFlag, setFlag, STATE } from './state.ts';
 import {
   disposeDevices,
   engineFor,
@@ -75,12 +76,16 @@ async function startAndHitCap(engine: ReturnType<typeof engineFor>): Promise<voi
 }
 
 async function queue(count: number): Promise<void> {
-  const ops = Array.from({ length: count }, () => ({
-    op: 'put' as const,
-    table: 'waterLogs' as const,
-    record: water(),
-  }));
-  await putMany(ops, device.db);
+  await queueRecords(count);
+}
+
+async function queueRecords(count: number): Promise<ReturnType<typeof water>[]> {
+  const records = Array.from({ length: count }, () => water());
+  await putMany(
+    records.map((record) => ({ op: 'put' as const, table: 'waterLogs' as const, record })),
+    device.db,
+  );
+  return records;
 }
 
 beforeEach(async () => {
@@ -196,6 +201,48 @@ describe('a backlog over the round cap (Q3-1s-1)', () => {
     await engine.stop();
   }, 60_000);
 
+  it('sends nothing after stop() during the pause', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    await queue(ROWS);
+    const engine = engineFor(device);
+    await startAndHitCap(engine);
+    const pushes = requests(PUSH);
+    const pulls = requests(PULL);
+
+    await engine.stop();
+    await vi.advanceTimersByTimeAsync(CONTINUE_DELAY_MS * 3);
+    await settle();
+    expect(requests(PUSH)).toBe(pushes);
+    expect(requests(PULL)).toBe(pulls);
+    expect(await device.db.outbox.count()).toBe(ROWS - MAX_PUSH_ROUNDS * 200);
+  }, 60_000);
+
+  it('makes a sync asked for during a capped run wait for the pause, then pull and push', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    await queue(ROWS);
+    const engine = engineFor(device);
+    engine.start();
+    await until(() => requests(PUSH) >= 1);
+    // Still inside the first run's rounds: this asks for another full run.
+    expect(requests(PUSH)).toBeLessThan(MAX_PUSH_ROUNDS);
+    await engine.requestSync();
+    await settle();
+    expect(requests(PUSH)).toBe(MAX_PUSH_ROUNDS);
+    expect(getSyncStatus().state).toBe('syncing');
+    const pulls = requests(PULL);
+
+    await vi.advanceTimersByTimeAsync(CONTINUE_DELAY_MS - 1);
+    await settle();
+    expect(requests(PUSH)).toBe(MAX_PUSH_ROUNDS);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await until(() => getSyncStatus().state === 'upToDate');
+    expect(await device.db.outbox.count()).toBe(0);
+    // The request was for a full run, so the continuation pulls as well (in pages: 1,000 records just went up).
+    expect(requests(PULL)).toBeGreaterThan(pulls);
+    await engine.stop();
+  }, 60_000);
+
   it('backs off instead of looping when no round is accepted', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     await queue(20);
@@ -219,6 +266,45 @@ describe('a backlog over the round cap (Q3-1s-1)', () => {
     removeFault();
     await vi.advanceTimersByTimeAsync(BACKOFF_BASE_MS);
     await until(() => getSyncStatus().state === 'upToDate');
+    await engine.stop();
+  }, 60_000);
+});
+
+describe('a Merge sign-in that has not queued its local records yet (Q3F-1s fix round)', () => {
+  it('runs a push-only trigger in full so it never reports up to date before the merge', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const engine = engineFor(device);
+    engine.start();
+    await engine.requestSync();
+    expect(getSyncStatus().state).toBe('upToDate');
+
+    // A Merge sign-in whose pull has not finished: a local record that is not queued yet, and the flag still set.
+    const [local] = await queueRecords(1);
+    if (local === undefined) throw new Error('queueRecords returned no record');
+    await device.db.outbox.delete(local.id);
+    await setFlag(device.db, STATE.firstSyncPending, true);
+    // One ordinary queued write, so hiding the page triggers a push-only run.
+    await queue(1);
+    const pushes = requests(PUSH);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await until(
+        async () =>
+          requests(PUSH) > pushes &&
+          getSyncStatus().state !== 'syncing' &&
+          (await device.db.outbox.count()) === 0,
+      );
+      expect(getSyncStatus().state).toBe('upToDate');
+      // "Up to date" only once the merge has queued (and pushed) the local record.
+      expect(await getFlag(device.db, STATE.firstSyncPending)).toBe(false);
+      expect(server.records('lifter').has(local.id)).toBe(true);
+    } finally {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'visible',
+      });
+    }
     await engine.stop();
   }, 60_000);
 });
