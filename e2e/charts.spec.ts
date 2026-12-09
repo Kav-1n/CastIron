@@ -214,7 +214,8 @@ for (const viewport of VIEWPORTS) {
 
       const sheet = page.getByRole('dialog');
       await expect(sheet.getByText('Workout complete')).toBeVisible({ timeout: 15_000 });
-      await expect(sheet.getByText('600 kg', { exact: true })).toBeVisible();
+      // The core metrics Volume value: the "Set vol 600 kg" PR badge shows the same text in its own span.
+      await expect(sheet.getByRole('definition').filter({ hasText: /^600\skg$/ })).toBeVisible();
       await expect(sheet.getByTestId('session-comparison')).toHaveCount(0);
       await shot(page, info, 'tr15-hidden-dark');
     });

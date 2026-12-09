@@ -71,6 +71,14 @@ const W_PRIOR = '00000000-0000-4000-8000-00000000b62f';
 const SLOT_PRIOR = '00000000-0000-4000-8000-00000000b630';
 const SET_PRIOR = '00000000-0000-4000-8000-00000000b631';
 
+const W_ONE_TAP = '00000000-0000-4000-8000-00000000b632';
+const SLOT_ONE_TAP = '00000000-0000-4000-8000-00000000b633';
+const SETS_ONE_TAP = [
+  '00000000-0000-4000-8000-00000000b634',
+  '00000000-0000-4000-8000-00000000b635',
+  '00000000-0000-4000-8000-00000000b636',
+] as const;
+
 test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish & history (TR-3..TR-9, PG-6, WB-2)', () => {
   test('[TR-3] [TR-4] 1-tap set complete persists to IndexedDB within 100 ms, auto-starts rest timer, survives reload, and passes axe', async ({
     page,
@@ -717,6 +725,87 @@ test.describe('Q3F-3a logger and finish fixes (TR-3, TR-9, PR-2, PL-6)', () => {
     await expect(page.getByRole('dialog', { name: 'Workout complete' })).toBeVisible({
       timeout: 15_000,
     });
+  });
+
+  // Review F2: the shared finishWorkout() helper clicks through the guard, so this test alone proves that a
+  // fully logged workout still finishes in one tap.
+  test('[TR-9] Q3-3-4 Finish stays one tap once every working set is logged', async ({ page }) => {
+    await seedRecords(page, {
+      workouts: [
+        {
+          id: W_ONE_TAP,
+          day: '2026-12-06',
+          startedAt: Date.parse('2026-12-06T10:00:00Z'),
+          endedAt: null,
+          status: 'active',
+          name: 'One Tap Day',
+          routineId: null,
+          programId: null,
+          programDayIndex: null,
+          isDeload: false,
+          notes: '',
+          readiness: null,
+          bodyweight: { value: 85, unit: 'kg' },
+          exercises: [
+            {
+              key: SLOT_ONE_TAP,
+              exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+              supersetGroup: null,
+              restSec: 90,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
+          gymAdapt: null,
+        },
+      ],
+      sets: SETS_ONE_TAP.map((id, i) => ({
+        id,
+        workoutId: W_ONE_TAP,
+        exerciseKey: SLOT_ONE_TAP,
+        exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+        order: 1000 * (i + 1),
+        kind: 'working' as const,
+        weight: { value: 100, unit: 'kg' as const },
+        reps: 5,
+        rir: 2,
+        rpe: null,
+        durationSec: null,
+        distance: null,
+        side: null,
+        completedAt: null,
+        pain: false,
+        note: '',
+      })),
+    });
+
+    await page.goto(`/train/workout/${W_ONE_TAP}`);
+    await waitForCatalogReady(page);
+    await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // Log every working set (three seeded sets, so the slot shows no empty default row).
+    for (const n of [1, 2, 3]) {
+      await page
+        .getByRole('checkbox', {
+          name: new RegExp(`^Complete Set ${String(n)}, Barbell Bench Press`),
+        })
+        .click();
+      await expect(
+        page.getByRole('checkbox', {
+          name: new RegExp(`^Mark Set ${String(n)} incomplete, Barbell Bench Press`),
+        }),
+      ).toBeChecked();
+    }
+    await expect(page.getByRole('checkbox', { name: /^Complete Set/ })).toHaveCount(0);
+
+    // One tap: no guard, straight to the summary.
+    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Workout complete' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
   });
 
   test('[PR-2] [PL-6] Q3-3-5 exercise history opens from the options menu and the name at 390 px', async ({
