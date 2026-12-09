@@ -40,6 +40,7 @@ import { pushToast } from '@/ui/Toast';
 import { ToggleButton } from '@/ui/ToggleButton';
 import { ExerciseGlyphBadge } from '../components/MovementGlyph';
 import { MuscleMap } from '../components/MuscleMap';
+import { useActiveWorkout } from '../data';
 import {
   EQUIPMENT_LABELS,
   LOAD_TYPE_LABELS,
@@ -254,17 +255,26 @@ export function CustomExerciseEditor({
   const [restClass, setRestClass] = useState<RestClass>(existing?.restClass ?? 'compound');
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Counts failed submits, so a second tap with the same invalid fields brings the message back into view too.
+  const [errorSeq, setErrorSeq] = useState(0);
   const [saving, setSaving] = useState(false);
   const wide = useWideLayout();
   const errorRef = useRef<HTMLDivElement>(null);
+  // On phones the floating workout bar sits just above the tab bar, where a sticky action bar would ride under it.
+  const workoutActive = Boolean(useActiveWorkout());
 
-  // Create sits in the sticky bar at the bottom, so bring the message at the top into view when it appears.
+  const fail = (message: string) => {
+    setErrorMessage(message);
+    setErrorSeq((n) => n + 1);
+  };
+
+  // Create sits at the bottom, so bring the message at the top into view on every failed submit.
   useEffect(() => {
-    if (errorMessage === null) return;
+    if (errorMessage === null || errorSeq === 0) return;
     const banner = errorRef.current;
     // jsdom has no scrollIntoView; browsers all do.
     if (banner && 'scrollIntoView' in banner) banner.scrollIntoView({ block: 'nearest' });
-  }, [errorMessage]);
+  }, [errorMessage, errorSeq]);
 
   const togglePrimary = (muscle: Muscle, selected: boolean) => {
     if (selected) {
@@ -290,11 +300,11 @@ export function CustomExerciseEditor({
 
     const trimmedName = name.trim();
     if (trimmedName.length === 0 || primaryMuscles.length === 0) {
-      setErrorMessage('Name and at least one primary muscle are required.');
+      fail('Name and at least one primary muscle are required.');
       return;
     }
     if (trimmedName.length > NAME_MAX) {
-      setErrorMessage(`Exercise name can be at most ${String(NAME_MAX)} characters.`);
+      fail(`Exercise name can be at most ${String(NAME_MAX)} characters.`);
       return;
     }
 
@@ -308,7 +318,7 @@ export function CustomExerciseEditor({
     if (incrementText.trim().length > 0) {
       const parsed = parseDecimal(incrementText, { decimalSeparator: sep, allowNegative: false });
       if (!parsed.ok || parsed.value <= 0) {
-        setErrorMessage('Enter a positive number for default increment.');
+        fail('Enter a positive number for default increment.');
         return;
       }
       increment = { value: parsed.value, unit: existing?.increment?.unit ?? massUnit };
@@ -318,7 +328,7 @@ export function CustomExerciseEditor({
     if (loadType === 'bodyweight') {
       const parsed = parseDecimal(bwFractionText, { decimalSeparator: sep, allowNegative: false });
       if (!parsed.ok || parsed.value < 0 || parsed.value > 1) {
-        setErrorMessage('Bodyweight fraction must be between 0 and 1.');
+        fail('Bodyweight fraction must be between 0 and 1.');
         return;
       }
       bodyweightFraction = parsed.value;
@@ -340,7 +350,7 @@ export function CustomExerciseEditor({
 
     const validation = CustomExerciseFields.safeParse(fields);
     if (!validation.success) {
-      setErrorMessage(validation.error.issues[0]?.message ?? 'Please check the fields above.');
+      fail(validation.error.issues[0]?.message ?? 'Please check the fields above.');
       return;
     }
 
@@ -357,7 +367,7 @@ export function CustomExerciseEditor({
       });
       onSaved(saved);
     } catch {
-      setErrorMessage('Could not save this exercise. Check storage and try again.');
+      fail('Could not save this exercise. Check storage and try again.');
     } finally {
       setSaving(false);
     }
@@ -535,10 +545,13 @@ export function CustomExerciseEditor({
         </div>
 
         {/* The editors' sticky action bar: it rides above the tab bar on phones and at the bottom of the window on
-            desktop, with the main action last (on the right). */}
+            desktop, with the main action last (on the right). While a workout runs, phones show the floating workout
+            bar in that place, so there the actions simply end the form (the shell keeps room for the bar under it)
+            instead of riding under the bar. From 1024 px the bar floats bottom-right (380 px wide, 24 px in), so the
+            actions stay sticky and keep clear of it on the right. */}
         <div
           data-testid="custom-exercise-actions"
-          className="sticky bottom-[calc(var(--tabbar-h)+var(--safe-bottom))] z-[var(--z-sticky)] -mx-4 flex flex-wrap items-center gap-2 border-t border-line-subtle bg-surface px-4 py-3 lg:bottom-0 lg:-mx-6 lg:px-6"
+          className={`${workoutActive ? 'lg:sticky lg:pr-[calc(380px+2.25rem)]' : 'sticky lg:px-6'} bottom-[calc(var(--tabbar-h)+var(--safe-bottom))] z-[var(--z-sticky)] -mx-4 flex flex-wrap items-center gap-2 border-t border-line-subtle bg-surface px-4 py-3 lg:bottom-0 lg:-mx-6 lg:pl-6`}
         >
           {existing ? (
             <Button

@@ -16,9 +16,15 @@ import {
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listAll } from '@/db';
+import { listAll, put } from '@/db';
 import { CustomExerciseEditor } from './CustomExerciseEditor';
-import { SAMPLE_CATALOG, resetTrainingTestDb, seedCatalogExercises } from '../test/fixtures';
+import {
+  SAMPLE_CATALOG,
+  makeUuid,
+  makeWorkoutInput,
+  resetTrainingTestDb,
+  seedCatalogExercises,
+} from '../test/fixtures';
 
 function renderInRouter(ui: ReactNode) {
   const rootRoute = createRootRoute({ component: () => <>{ui}</> });
@@ -145,5 +151,55 @@ describe('CustomExerciseEditor (Q3-3-17)', () => {
     renderInRouter(<CustomExerciseEditor onSaved={() => {}} onCancel={() => {}} />);
     expect(await screen.findByRole('group', { name: /^Primary/ })).toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: 'Preview' })).not.toBeInTheDocument();
+  });
+
+  it('[Q3F-3d m-1] with a workout running, phones end the form with the actions; from 1024 px they clear the bar', async () => {
+    await put(
+      'workouts',
+      makeWorkoutInput({
+        id: makeUuid(4300),
+        name: 'Upper B',
+        status: 'active',
+        startedAt: Date.now(),
+      }),
+    );
+    renderInRouter(<CustomExerciseEditor onSaved={() => {}} onCancel={() => {}} />);
+
+    const bar = await screen.findByTestId('custom-exercise-actions');
+    // The floating workout bar sits above the tab bar on phones, so no sticky footer rides under it there.
+    await waitFor(() => {
+      expect(bar.className.split(/\s+/)).not.toContain('sticky');
+    });
+    const classes = bar.className.split(/\s+/);
+    expect(classes).toContain('lg:sticky');
+    // From 1024 px the bar floats bottom-right, 380 px wide and 24 px in: Create stays left of it.
+    expect(classes).toContain('lg:pr-[calc(380px+2.25rem)]');
+    expect(within(bar).getByRole('button', { name: 'Create exercise' })).toBeInTheDocument();
+  });
+
+  it('[Q3F-3d n-3] every invalid submit brings the message back into view', async () => {
+    const user = userEvent.setup();
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      value: scrollIntoView,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      renderInRouter(<CustomExerciseEditor onSaved={() => {}} onCancel={() => {}} />);
+      const bar = await screen.findByTestId('custom-exercise-actions');
+      await user.click(within(bar).getByRole('button', { name: 'Create exercise' }));
+      expect(await screen.findByText(/Name and at least one primary muscle/i)).toBeInTheDocument();
+      await waitFor(() => {
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      });
+      // The same message again (the user scrolled back down and tapped Create once more).
+      await user.click(within(bar).getByRole('button', { name: 'Create exercise' }));
+      await waitFor(() => {
+        expect(scrollIntoView).toHaveBeenCalledTimes(2);
+      });
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 });
