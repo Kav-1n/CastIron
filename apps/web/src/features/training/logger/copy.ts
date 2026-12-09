@@ -26,6 +26,44 @@ export const LOGGER_COPY = {
     time: 'Time',
     done: '✓',
   },
+  /** The docked number pad's field name (Q3-3-2). */
+  keypadField: (
+    field: 'weight' | 'reps' | 'effort' | 'duration' | 'distance',
+    effort: 'rir' | 'rpe',
+  ): string => {
+    switch (field) {
+      case 'weight':
+        return 'Weight';
+      case 'reps':
+        return 'Reps';
+      case 'effort':
+        return effort === 'rpe' ? 'RPE' : 'RIR';
+      case 'duration':
+        return 'Time';
+      case 'distance':
+        return 'Distance';
+    }
+  },
+  /** The number pad's summary: which set and which field is being typed into, e.g. "Set 1 · Weight". */
+  keypadSummary: (setLabel: string, fieldLabel: string): string => `${setLabel} · ${fieldLabel}`,
+  /** Confirmation before Finish when planned working sets are still undone (Q3-3-4). */
+  finishGuard: {
+    title: (undone: number): string =>
+      `Finish with ${String(undone)} ${undone === 1 ? 'set' : 'sets'} undone?`,
+    body: (done: string, total: string): string =>
+      `${done} of ${total} working sets are done. Only done sets count toward your volume, records and progression.`,
+    keepTraining: 'Keep training',
+    finish: 'Finish workout',
+  },
+  /** Exercise history from the logger on any width (Q3-3-5). */
+  history: {
+    menuItem: 'History',
+    dialogTitle: (exerciseName: string): string => `${exerciseName} history`,
+    /** Screen-reader description of the exercise-name button; its name stays the exercise name. */
+    nameHint: 'Opens the history of this exercise',
+    /** Footer link in the history sheet to the exercise's detail page. */
+    infoLink: 'Exercise info',
+  },
 } as const;
 
 /** Copy for the sticky workout KPI strip under the logger header (UI-refresh B4). */

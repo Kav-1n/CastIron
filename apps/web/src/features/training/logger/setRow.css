@@ -154,20 +154,43 @@
   justify-content: center;
 }
 
+/*
+ * Previous (Q3-3-3): the text may wrap once, before "×" (a <wbr> in SetRow), so "68.75×10" sits
+ * on two lines inside the 44 px cell at 390 px instead of being clipped at both ends into a
+ * different, plausible number. The text box is a flex item capped at the cell width, so anything
+ * still too long overflows at its end only: the leading digits of the weight are never cut.
+ */
 .set-row-prev {
   min-width: 0;
   min-height: 44px;
   font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
   color: var(--text-tertiary);
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  text-align: center;
   background: transparent;
   border: 0;
   padding: 0 0.125rem;
+}
+
+.set-row-prev-text {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+
+/* The RIR/RPE wrapper adds no box while the grid has an RIR column (stages 0 and 1). */
+.set-row-rir {
+  display: contents;
+}
+
+.set-row-rir-caption {
+  display: none;
 }
 
 .set-row-cell {
@@ -281,6 +304,10 @@
     justify-content: flex-start;
     padding-inline: 0.25rem;
   }
+
+  .set-row-prev-text {
+    white-space: nowrap;
+  }
 }
 
 /* Stage 2 (<= 16.75rem): RIR also moves to sub-line beside Previous */
@@ -324,9 +351,35 @@
     grid-row: 2;
   }
 
+  /* Previous now has about half the row, so long values ("BW +15×10") break at their <wbr> again. */
+  .set-row-prev-text {
+    white-space: normal;
+  }
+
+  /* The RIR column header is hidden from here on: the cell carries its own visible caption. */
   .set-row-rir {
     grid-column: 3 / -1;
     grid-row: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+  }
+
+  .set-row-rir-caption {
+    display: inline;
+    flex: none;
+    color: var(--text-tertiary);
+    font-size: var(--text-2xs);
+    font-weight: 700;
+    line-height: 1.25;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-caps);
+  }
+
+  .set-row-rir-cell {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 }
 
@@ -361,11 +414,17 @@
   }
 
   .set-row-rir {
+    flex: 1 1 auto;
     min-width: min(2.75rem, 100%);
+    max-width: 100%;
   }
 
   .set-row-prev {
     flex: 1 0 100%;
+    white-space: normal;
+  }
+
+  .set-row-prev-text {
     white-space: normal;
   }
 }

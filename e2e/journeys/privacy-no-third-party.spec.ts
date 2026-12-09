@@ -6,6 +6,7 @@ import {
   installResourceOriginTracker,
 } from '../support/network';
 import { installClock } from '../support/records';
+import { finishWorkout } from '../support/finish';
 
 /**
  * Journey 13: Privacy — zero third-party traffic (Deliverable 5, ARCH §13 "Anyone else: nothing").
@@ -110,7 +111,7 @@ test('[PL-1] [FD-3] [DP-1] full user journey with OFF consent denied makes zero 
   await page.getByRole('checkbox', { name: /Complete Set 1, Barbell Bench Press/i }).click();
   const skip = page.getByRole('button', { name: /^Skip$/i });
   if (await skip.isVisible()) await skip.click();
-  await page.getByRole('button', { name: 'Finish', exact: true }).click();
+  await finishWorkout(page);
   await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page).toHaveURL(/\/train$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Train' })).toBeVisible({

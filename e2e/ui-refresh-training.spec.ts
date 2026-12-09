@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
+import { finishWorkout } from './support/finish';
 
 const WORKOUT_ID = '00000000-0000-4000-8000-0000000b5001';
 const BENCH_KEY = '00000000-0000-4000-8000-0000000b5002';
@@ -422,7 +423,7 @@ test.describe('UI-refresh Part B: training logger', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await seedTwoExerciseWorkout(page);
     await openLogger(page);
-    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await finishWorkout(page);
     const sheet = page.getByRole('dialog', { name: 'Workout complete' });
     await expect(sheet.getByRole('button', { name: 'Share summary card' })).toBeVisible({
       timeout: 15_000,
@@ -486,7 +487,7 @@ test.describe('UI-refresh Part B: training logger', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await seedTwoExerciseWorkout(page);
     await openLogger(page);
-    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await finishWorkout(page);
     const sheet = page.getByRole('dialog', { name: 'Workout complete' });
     const save = sheet.getByRole('button', { name: 'Save as new routine' });
     const done = sheet.getByRole('button', { name: 'Done', exact: true });

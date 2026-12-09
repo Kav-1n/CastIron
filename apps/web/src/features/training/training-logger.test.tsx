@@ -19,7 +19,7 @@ import {
   createRoute,
   createRouter,
 } from '@tanstack/react-router';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb, getMeta, getRecord, getSettings, listAll, put, setMeta } from '@/db';
@@ -673,6 +673,11 @@ describe('Training logger, rest timer, history, library & settings interactions 
           ),
         );
         await user.click(firstEl(screen.getAllByRole('button', { name: 'Finish' })));
+        // Planned sets are still undone, so Finish asks first (Q3-3-4).
+        const guard = await screen.findByRole('alertdialog', {
+          name: /^Finish with \d+ sets? undone\?$/,
+        });
+        await user.click(within(guard).getByRole('button', { name: 'Finish workout' }));
         expect(
           await screen.findByText('Workout complete', {}, { timeout: 5000 }),
         ).toBeInTheDocument();

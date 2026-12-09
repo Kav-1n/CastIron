@@ -3,6 +3,9 @@ import { SETTINGS_DEFAULTS, SINGLETON_IDS, TARGETS_DEFAULTS } from '@castiron/co
 import { expectWithinBudget, startLoadSample } from './support/perf-budget';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
+import { settle, setTextScale, startSession } from './visual/support/capture';
+import { IDS } from './visual/support/profile';
+import { finishWorkout } from './support/finish';
 
 async function waitForCatalogReady(page: Page): Promise<void> {
   await expect
@@ -67,6 +70,14 @@ const SET_FINISH = '00000000-0000-4000-8000-00000000b62e';
 const W_PRIOR = '00000000-0000-4000-8000-00000000b62f';
 const SLOT_PRIOR = '00000000-0000-4000-8000-00000000b630';
 const SET_PRIOR = '00000000-0000-4000-8000-00000000b631';
+
+const W_ONE_TAP = '00000000-0000-4000-8000-00000000b632';
+const SLOT_ONE_TAP = '00000000-0000-4000-8000-00000000b633';
+const SETS_ONE_TAP = [
+  '00000000-0000-4000-8000-00000000b634',
+  '00000000-0000-4000-8000-00000000b635',
+  '00000000-0000-4000-8000-00000000b636',
+] as const;
 
 test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish & history (TR-3..TR-9, PG-6, WB-2)', () => {
   test('[TR-3] [TR-4] 1-tap set complete persists to IndexedDB within 100 ms, auto-starts rest timer, survives reload, and passes axe', async ({
@@ -599,7 +610,7 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
       timeout: 20_000,
     });
 
-    await page.getByRole('button', { name: 'Finish' }).click();
+    await finishWorkout(page);
     await expect(page.getByText('Workout complete')).toBeVisible();
     await expect(page.getByRole('heading', { name: /Personal records \(\d+\)/i })).toBeVisible();
     await expect(page.getByText(/Building · 1\/5 groups/i)).toBeVisible();
@@ -621,5 +632,331 @@ test.describe('Training logger, rest timer, supersets, warm-ups, plates, finish 
     await expect(page.getByRole('heading', { level: 1, name: 'History' })).toBeVisible();
     await expect(page.getByText('PR Push Day').first()).toBeVisible();
     await expectNoAxeViolations(page);
+  });
+});
+
+/**
+ * Q3F-3a: the logger and finish-sheet fixes from the Q3-3 audit (docs/qa/Q3-3.md). The seeded "active" profile
+ * (e2e/visual/support/profile.ts) is Upper A with the bench press done (3 of 14 planned working sets); the "long"
+ * profile has 12 exercises, including a Seated Cable Row whose previous set is 68.75×10.
+ */
+test.describe('Q3F-3a logger and finish fixes (TR-3, TR-9, PR-2, PL-6)', () => {
+  // Each test seeds a full profile and several run axe; on WebKit under a loaded server they take 45–60 s.
+  test.describe.configure({ timeout: 120_000 });
+  const ACTIVE_PATH = `/train/workout/${IDS.activeWorkout}`;
+
+  async function openLogger(
+    page: Page,
+    profile: 'active' | 'long',
+    viewport?: { readonly width: number; readonly height: number },
+  ): Promise<void> {
+    if (viewport) await page.setViewportSize(viewport);
+    await startSession(page, { profile, theme: 'dark' });
+    await page.goto(ACTIVE_PATH);
+    await settle(page);
+  }
+
+  test('[TR-3] Q3-3-2 the number pad keeps the edited set in view and names the set and field', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'iphone-webkit', 'The docked pad is the touch input.');
+    await openLogger(page, 'active');
+
+    const row = page.getByRole('region', { name: 'Barbell Bent-Over Row' });
+    const cell = row.getByRole('button', { name: /weight in/i }).first();
+    await cell.click();
+    const pad = page.getByRole('group', { name: 'Set value keypad' });
+    await expect(pad).toBeVisible({ timeout: 10_000 });
+    await expect(pad.locator('[data-ui="keypad-summary"]')).toHaveText(/^Set 1 · Weight: /);
+
+    // The edited row ends above the pad and starts below the sticky header (no blind typing).
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const active = document.querySelector('.set-row-cell[data-active="true"]');
+            const setRow = active?.closest('[data-ui="set-row"]') ?? active;
+            const padEl = document.querySelector('[aria-label="Set value keypad"]');
+            const header = document.querySelector('header');
+            if (!setRow || !padEl || !header) return 'missing';
+            const r = setRow.getBoundingClientRect();
+            const top = header.getBoundingClientRect().bottom;
+            const bottom = padEl.getBoundingClientRect().top;
+            return r.top >= top - 1 && r.bottom <= bottom + 1
+              ? 'visible'
+              : `row ${String(Math.round(r.top))}-${String(Math.round(r.bottom))}, room ${String(Math.round(top))}-${String(Math.round(bottom))}`;
+          }),
+        { timeout: 5_000 },
+      )
+      .toBe('visible');
+  });
+
+  test('[TR-3] Q3-3-3 the Previous column shows every value whole at 390 px', async ({ page }) => {
+    await openLogger(page, 'long', { width: 390, height: 844 });
+    const prev = page.locator('.set-row-prev').filter({ hasText: '68.75' }).first();
+    await expect(prev).toBeVisible();
+    const clipped = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLElement>('.set-row-prev'))
+        .filter(
+          (el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
+        )
+        .map((el) => el.innerText.replace(/\s+/g, '')),
+    );
+    expect(clipped).toEqual([]);
+  });
+
+  test('[TR-9] Q3-3-4 Finish with undone sets asks first; Keep training keeps the workout going', async ({
+    page,
+  }) => {
+    await openLogger(page, 'active');
+    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    const guard = page.getByRole('alertdialog', { name: 'Finish with 11 sets undone?' });
+    await expect(guard).toBeVisible({ timeout: 10_000 });
+    await expect(guard).toContainText('3 of 14 working sets are done.');
+    await expectNoAxeViolations(page, {
+      disableRules: ['landmark-one-main', 'page-has-heading-one'],
+    });
+
+    await guard.getByRole('button', { name: 'Keep training' }).click();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0, { timeout: 10_000 });
+    await expect(page.getByRole('dialog', { name: 'Workout complete' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Finish', exact: true })).toBeFocused();
+
+    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await guard.getByRole('button', { name: 'Finish workout' }).click();
+    await expect(page.getByRole('dialog', { name: 'Workout complete' })).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
+  // Review F2: the shared finishWorkout() helper clicks through the guard, so this test alone proves that a
+  // fully logged workout still finishes in one tap.
+  test('[TR-9] Q3-3-4 Finish stays one tap once every working set is logged', async ({ page }) => {
+    await seedRecords(page, {
+      workouts: [
+        {
+          id: W_ONE_TAP,
+          day: '2026-12-06',
+          startedAt: Date.parse('2026-12-06T10:00:00Z'),
+          endedAt: null,
+          status: 'active',
+          name: 'One Tap Day',
+          routineId: null,
+          programId: null,
+          programDayIndex: null,
+          isDeload: false,
+          notes: '',
+          readiness: null,
+          bodyweight: { value: 85, unit: 'kg' },
+          exercises: [
+            {
+              key: SLOT_ONE_TAP,
+              exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+              supersetGroup: null,
+              restSec: 90,
+              notes: '',
+              target: { sets: [], suggestion: null },
+            },
+          ],
+          gymAdapt: null,
+        },
+      ],
+      sets: SETS_ONE_TAP.map((id, i) => ({
+        id,
+        workoutId: W_ONE_TAP,
+        exerciseKey: SLOT_ONE_TAP,
+        exerciseId: 'fx:Barbell_Bench_Press_-_Medium_Grip',
+        order: 1000 * (i + 1),
+        kind: 'working' as const,
+        weight: { value: 100, unit: 'kg' as const },
+        reps: 5,
+        rir: 2,
+        rpe: null,
+        durationSec: null,
+        distance: null,
+        side: null,
+        completedAt: null,
+        pain: false,
+        note: '',
+      })),
+    });
+
+    await page.goto(`/train/workout/${W_ONE_TAP}`);
+    await waitForCatalogReady(page);
+    await expect(page.getByRole('heading', { name: 'Barbell Bench Press' }).first()).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // Log every working set (three seeded sets, so the slot shows no empty default row).
+    for (const n of [1, 2, 3]) {
+      await page
+        .getByRole('checkbox', {
+          name: new RegExp(`^Complete Set ${String(n)}, Barbell Bench Press`),
+        })
+        .click();
+      await expect(
+        page.getByRole('checkbox', {
+          name: new RegExp(`^Mark Set ${String(n)} incomplete, Barbell Bench Press`),
+        }),
+      ).toBeChecked();
+    }
+    await expect(page.getByRole('checkbox', { name: /^Complete Set/ })).toHaveCount(0);
+
+    // One tap: no guard, straight to the summary.
+    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Workout complete' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  });
+
+  test('[PR-2] [PL-6] Q3-3-5 exercise history opens from the options menu and the name at 390 px', async ({
+    page,
+  }) => {
+    await openLogger(page, 'active', { width: 390, height: 844 });
+    const card = page.getByRole('region', { name: 'Barbell Bench Press' });
+    const trigger = card.getByRole('button', { name: 'Barbell Bench Press options' });
+    await trigger.click();
+    await page.getByRole('menuitem', { name: 'History' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Barbell Bench Press history' });
+    await expect(sheet).toBeVisible({ timeout: 10_000 });
+    await expect(sheet.getByRole('heading', { name: 'Personal records' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(sheet.getByRole('link', { name: 'Exercise info' })).toBeVisible();
+    await expectNoAxeViolations(page, {
+      disableRules: ['landmark-one-main', 'page-has-heading-one'],
+    });
+    await sheet.getByRole('button', { name: 'Close Barbell Bench Press history' }).click();
+    await expect(sheet).toHaveCount(0, { timeout: 10_000 });
+    await expect(trigger).toBeFocused();
+
+    // The name is a button too; the heading keeps the exercise's own name.
+    await expect(
+      card.getByRole('heading', { level: 2, name: 'Barbell Bench Press', exact: true }),
+    ).toBeVisible();
+    await card.getByRole('button', { name: 'Barbell Bench Press', exact: true }).click();
+    await expect(sheet).toBeVisible({ timeout: 10_000 });
+    await expect(sheet.getByRole('heading', { name: 'Personal records' })).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
+  for (const [width, scale] of [
+    [320, 1],
+    [390, 2],
+  ] as const) {
+    test(`[TR-3] Q3-3-10 KPI values stay whole and the page fits at ${String(width)} px with ${String(scale * 100)}% text`, async ({
+      page,
+    }) => {
+      await openLogger(page, 'active', { width, height: 844 });
+      await setTextScale(page, scale);
+      await settle(page);
+      const report = await page.evaluate(() => {
+        const values = Array.from(
+          document.querySelectorAll<HTMLElement>('[data-ui="kpi-strip"] dd'),
+        ).map((dd) => {
+          const lineHeight = parseFloat(getComputedStyle(dd).lineHeight);
+          return {
+            text: dd.innerText,
+            oneLine: dd.getBoundingClientRect().height < lineHeight * 1.6,
+            fits: dd.scrollWidth <= dd.clientWidth + 1,
+          };
+        });
+        const captions = Array.from(
+          document.querySelectorAll<HTMLElement>('.set-row-rir-caption'),
+        ).filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none');
+        return {
+          values,
+          pageWidth: document.documentElement.scrollWidth,
+          viewport: window.innerWidth,
+          stacked: Array.from(document.querySelectorAll<HTMLElement>('.set-row-rir')).some(
+            (el) => getComputedStyle(el).display === 'flex',
+          ),
+          captions: captions.length,
+        };
+      });
+      expect(report.values).toHaveLength(3);
+      for (const value of report.values) {
+        expect(value, value.text).toMatchObject({ oneLine: true, fits: true });
+      }
+      expect(report.pageWidth).toBeLessThanOrEqual(report.viewport);
+      // Where the effort cell has its own row, it carries a visible RIR label.
+      if (report.stacked) expect(report.captions).toBeGreaterThan(0);
+      if (scale === 2) expect(report.stacked).toBe(true);
+    });
+  }
+
+  for (const width of [1440, 390]) {
+    test(`[TR-9] Q3-3-15 (K40) opening the finish summary moves nothing behind it at ${String(width)} px`, async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(browserName !== 'chromium', 'Only Chromium reports layout-shift entries.');
+      await page.addInitScript(() => {
+        const win = window as unknown as { __shifts?: number[] };
+        win.__shifts = [];
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries() as { value?: number }[]) {
+            if (typeof entry.value === 'number') win.__shifts?.push(entry.value);
+          }
+        }).observe({ type: 'layout-shift', buffered: true });
+      });
+      await openLogger(page, 'active', { width, height: width > 400 ? 900 : 844 });
+      await page.evaluate(() => {
+        (window as unknown as { __shifts: number[] }).__shifts = [];
+      });
+      await finishWorkout(page);
+      await settle(page, { ready: false });
+      // Every shift counts, user input or not: the K40 probe summed them all.
+      const total = await page.evaluate(() =>
+        (window as unknown as { __shifts: number[] }).__shifts.reduce((sum, v) => sum + v, 0),
+      );
+      test.info().annotations.push({ type: 'K40 CLS', description: total.toFixed(4) });
+      console.log(`K40 CLS at ${String(width)} px: ${total.toFixed(4)}`);
+      expect(total).toBeLessThan(0.1);
+    });
+  }
+
+  test('[TR-9] K41 the finish summary fits 390 px with 200% text', async ({ page }) => {
+    await openLogger(page, 'active', { width: 390, height: 844 });
+    await setTextScale(page, 2);
+    await settle(page);
+    await finishWorkout(page);
+    await settle(page, { ready: false });
+    const widths = await page.evaluate(() => ({
+      page: document.documentElement.scrollWidth,
+      viewport: window.innerWidth,
+    }));
+    expect(widths.page).toBeLessThanOrEqual(widths.viewport);
+  });
+
+  test('[PL-6] K68 F1 the desktop history panel follows edits to a completed workout', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === 'iphone-webkit', 'The history inspector is desktop-only.');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await startSession(page, { profile: 'seeded', theme: 'dark' });
+    await page.goto(`/train/workout/${IDS.lastWorkout}`);
+    await settle(page);
+
+    // Focus the first set's weight so the inspector shows that exercise's history.
+    const weight = page.locator('input[data-cell-field="weight"]').first();
+    await weight.click();
+    const panel = page.getByRole('region', { name: / — history$/ });
+    const heaviest = panel
+      .locator('dt', { hasText: /^Heaviest load$/ })
+      .locator('xpath=following-sibling::dd');
+    await expect(heaviest).toHaveText(/\d/, { timeout: 15_000 });
+    const before = Number.parseFloat((await heaviest.innerText()).replace(/,/g, ''));
+    expect(before).toBeGreaterThan(0);
+
+    // A new heaviest load in this completed workout must reach the panel without a remount.
+    const target = Math.ceil(before) + 15;
+    await weight.fill(String(target));
+    await weight.press('Tab');
+    await expect(heaviest).toHaveText(new RegExp(`^${String(target)}\\s?(kg|lb)$`), {
+      timeout: 10_000,
+    });
   });
 });

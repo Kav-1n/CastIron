@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
 import { seedRecords } from './support/seed';
 import { expect, expectNoAxeViolations, test } from './support/test';
+import { finishWorkout } from './support/finish';
 
 const WORKOUT_DAY = '2026-12-08';
 const WORKOUT_ID = '99999999-9999-4999-8999-999999999999';
@@ -161,7 +162,7 @@ test.describe('Training workout share card (B6b-2)', () => {
     await page.waitForLoadState('networkidle');
 
     // Finish workout -> open FinishSummarySheet
-    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    await finishWorkout(page);
     const sheet = page.getByRole('dialog');
     await expect(sheet).toBeVisible();
     await expectNoAxeViolations(page);
