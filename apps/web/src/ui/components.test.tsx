@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Plus } from 'lucide-react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -980,6 +980,170 @@ describe('ui design-system components', () => {
       expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
     } finally {
       Object.defineProperty(window, 'innerHeight', { configurable: true, value: prevInnerH });
+    }
+  });
+});
+
+describe('SegmentedControl layout stability and wrapped-label measurement (R2-m1, R2-n1)', () => {
+  it('keeps one ResizeObserver across row->stack->row and reacts via MutationObserver (R2-m1)', async () => {
+    const originalRO = globalThis.ResizeObserver;
+    let roInstances = 0;
+    let roDisconnects = 0;
+    const roCallbacks: (() => void)[] = [];
+
+    class StubResizeObserver {
+      private readonly cb: () => void;
+      constructor(cb: ResizeObserverCallback) {
+        roInstances += 1;
+        this.cb = () => {
+          cb([], this);
+        };
+        roCallbacks.push(this.cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        roDisconnects += 1;
+      }
+    }
+
+    globalThis.ResizeObserver = StubResizeObserver;
+    let containerWidth = 300;
+    let itemWidth = 70;
+    const prevFontSize = document.documentElement.style.fontSize;
+
+    try {
+      const { unmount } = render(
+        <div data-testid="r2m1-wrap">
+          <SegmentedControl
+            aria-label="Theme mode"
+            options={[
+              { value: 'system', label: 'System' },
+              { value: 'light', label: 'Light' },
+              { value: 'dark', label: 'Dark' },
+            ]}
+            value="system"
+            onChange={vi.fn()}
+          />
+        </div>,
+      );
+
+      const wrap = screen.getByTestId('r2m1-wrap');
+      const group = screen.getByRole('radiogroup', { name: 'Theme mode' });
+      const radios = screen.getAllByRole('radio');
+
+      if (group.parentElement) {
+        group.parentElement.style.display = 'contents';
+      }
+      Object.defineProperty(wrap, 'clientWidth', {
+        configurable: true,
+        get: () => containerWidth,
+      });
+      for (const btn of radios) {
+        Object.defineProperty(btn, 'scrollWidth', {
+          configurable: true,
+          get: () => itemWidth,
+        });
+      }
+
+      // Initial row -> stack -> row transitions through the single observer without disconnecting.
+      act(() => {
+        for (const cb of roCallbacks) cb();
+      });
+      expect(group).toHaveAttribute('data-layout', 'row');
+      expect(roInstances).toBe(1);
+      expect(roDisconnects).toBe(0);
+
+      containerWidth = 160;
+      act(() => {
+        for (const cb of roCallbacks) cb();
+      });
+      expect(group).toHaveAttribute('data-layout', 'stack');
+      expect(roInstances).toBe(1);
+      expect(roDisconnects).toBe(0);
+
+      containerWidth = 300;
+      act(() => {
+        for (const cb of roCallbacks) cb();
+      });
+      expect(group).toHaveAttribute('data-layout', 'row');
+      expect(roInstances).toBe(1);
+      expect(roDisconnects).toBe(0);
+
+      // Mutate only documentElement.style.fontSize (no resize event): MutationObserver updates it.
+      itemWidth = 140;
+      act(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      await vi.waitFor(() => {
+        expect(group).toHaveAttribute('data-layout', 'stack');
+      });
+      expect(roInstances).toBe(1);
+      expect(roDisconnects).toBe(0);
+
+      unmount();
+      expect(roDisconnects).toBe(1);
+    } finally {
+      document.documentElement.style.fontSize = prevFontSize;
+      globalThis.ResizeObserver = originalRO;
+    }
+  });
+
+  it('adds collapsed space width for multi-line wrapped labels when measuring row fit (R2-n1)', () => {
+    let containerWidth = 208;
+    const origCreateRange = document.createRange.bind(document);
+    const createRangeSpy = vi.spyOn(document, 'createRange').mockImplementation(() => {
+      const r = origCreateRange();
+      r.getClientRects = () =>
+        [
+          { width: 50, height: 20, top: 0, left: 0, right: 50, bottom: 20, x: 0, y: 0 },
+          { width: 40, height: 20, top: 20, left: 0, right: 40, bottom: 40, x: 0, y: 20 },
+        ] as unknown as DOMRectList;
+      return r;
+    });
+
+    try {
+      render(
+        <div data-testid="r2n1-wrap">
+          <SegmentedControl
+            aria-label="Quick add mode"
+            options={[
+              { value: 'quick', label: 'Quick Add' },
+              { value: 'multi', label: 'Multi Add' },
+            ]}
+            value="quick"
+            onChange={vi.fn()}
+          />
+        </div>,
+      );
+
+      const wrap = screen.getByTestId('r2n1-wrap');
+      const group = screen.getByRole('radiogroup', { name: 'Quick add mode' });
+      const radios = screen.getAllByRole('radio');
+
+      if (group.parentElement) {
+        group.parentElement.style.display = 'contents';
+      }
+      Object.defineProperty(wrap, 'clientWidth', {
+        configurable: true,
+        get: () => containerWidth,
+      });
+      for (const btn of radios) {
+        btn.style.fontSize = '16px';
+        btn.style.paddingLeft = '5px';
+        btn.style.paddingRight = '5px';
+      }
+
+      // Raw sum (50 + 40 = 90) + 10 pad = 100 -> 2*100 + 4 = 204 <= 208 (would wrongly stay row).
+      // With one collapsed space (~5 px), item = 105 -> 2*105 + 4 = 214 > 208 -> stacks cleanly.
+      fireEvent(window, new Event('resize'));
+      expect(group).toHaveAttribute('data-layout', 'stack');
+
+      containerWidth = 220;
+      fireEvent(window, new Event('resize'));
+      expect(group).toHaveAttribute('data-layout', 'row');
+    } finally {
+      createRangeSpy.mockRestore();
     }
   });
 });

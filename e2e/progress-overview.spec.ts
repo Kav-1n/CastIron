@@ -56,13 +56,7 @@ for (const viewport of VIEWPORTS) {
 
       await expect(page.getByRole('heading', { level: 1, name: 'Progress' })).toBeVisible();
       const nav = page.getByTestId('progress-nav');
-      for (const name of [
-        'Overview',
-        'Strength Score',
-        'Volume & Freshness',
-        'Nutrition',
-        'Targets',
-      ]) {
+      for (const name of ['Overview', 'Strength Score', 'Volume', 'Nutrition', 'Targets']) {
         await expect(nav.getByRole('link', { name })).toBeVisible();
       }
       await expect(page.getByTestId('overview-strength')).toContainText(/\d+ · /, {
@@ -235,7 +229,7 @@ test.describe('keyboard paths and 320 px reflow on all five Progress routes', ()
     await seedRecords(page, fullData());
     for (const [route, name] of [
       ['/progress/nutrition', 'Nutrition'],
-      ['/progress/volume', 'Volume & Freshness'],
+      ['/progress/volume', 'Volume'],
       ['/progress', 'Overview'],
     ] as const) {
       await page.goto(route);
@@ -265,7 +259,7 @@ test.describe('keyboard paths and 320 px reflow on all five Progress routes', ()
     await seedRecords(page, fullData());
     for (const [route, name] of [
       ['/progress/strength', 'Strength Score'],
-      ['/progress/volume', 'Volume & Freshness'],
+      ['/progress/volume', 'Volume'],
       ['/progress/nutrition', 'Nutrition'],
       ['/progress', 'Overview'],
     ] as const) {
@@ -316,7 +310,7 @@ test.describe('keyboard paths and 320 px reflow on all five Progress routes', ()
     const list = page.getByTestId('progress-nav').locator('ul');
     const first = list.getByRole('link', { name: 'Overview' });
     await expect(first).toHaveAttribute('aria-current', 'page', { timeout: 20_000 });
-    const names = ['Overview', 'Strength Score', 'Volume & Freshness', 'Nutrition', 'Targets'];
+    const names = ['Overview', 'Strength Score', 'Volume', 'Nutrition', 'Targets'];
     for (const [width, text] of [
       [390, '100%'],
       [390, '200%'],
@@ -369,7 +363,7 @@ test.describe('keyboard paths and 320 px reflow on all five Progress routes', ()
     await expect(page.getByTestId('progress-nav')).toBeVisible({ timeout: 20_000 });
     const targets = [
       ['Strength Score', /\/progress\/strength$/],
-      ['Volume & Freshness', /\/progress\/volume$/],
+      ['Volume', /\/progress\/volume$/],
       ['Nutrition', /\/progress\/nutrition$/],
       ['Overview', /\/progress$/],
     ] as const;
@@ -380,5 +374,46 @@ test.describe('keyboard paths and 320 px reflow on all five Progress routes', ()
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(url);
     }
+  });
+});
+
+test.describe('Q3F-3c r3: /progress/volume sub-nav pill width at 320px 200% text', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('[Q3-3-r3] /progress/volume active pill fits whole in its row at 320x568 with 200% text', async ({
+    page,
+  }) => {
+    await seedRecords(page, fullData());
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/progress/volume');
+    await expect(page.getByRole('heading', { level: 1, name: 'Volume & Freshness' })).toBeVisible({
+      timeout: 20_000,
+    });
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+
+    const list = page.getByTestId('progress-nav').locator('ul');
+    const active = list.locator('[aria-current="page"]');
+    await expect(active).toBeVisible({ timeout: 10_000 });
+
+    await expect
+      .poll(
+        () =>
+          list.evaluate((ul) => {
+            const a = ul.querySelector<HTMLElement>('[aria-current="page"]');
+            if (!a) return 'missing';
+            const l = ul.getBoundingClientRect();
+            const r = a.getBoundingClientRect();
+            return r.width <= l.width && r.left >= l.left - 0.5 && r.right <= l.right + 0.5
+              ? 'whole'
+              : `pill ${r.left.toFixed(1)}..${r.right.toFixed(1)} (w=${r.width.toFixed(1)}) ` +
+                  `in row ${l.left.toFixed(1)}..${l.right.toFixed(1)} (w=${l.width.toFixed(1)})`;
+          }),
+        { message: 'Volume pill should sit whole inside 320px 200%-text row', timeout: 5_000 },
+      )
+      .toBe('whole');
+    await expect(active).toHaveText('Volume');
   });
 });
