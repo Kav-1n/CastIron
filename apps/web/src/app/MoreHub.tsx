@@ -209,7 +209,10 @@ export function MoreHub() {
             <Link
               to="/settings"
               aria-label="Settings"
-              className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[8px] text-fg hover:bg-surface-interactive-hover"
+              className={[
+                'inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[8px] text-fg',
+                'hover:bg-surface-interactive-hover',
+              ].join(' ')}
             >
               <Settings className="h-5 w-5" aria-hidden="true" />
             </Link>

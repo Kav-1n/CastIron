@@ -545,10 +545,10 @@ test.describe('Q4 keyboard-only flows', () => {
     await expect(sheetTrigger).toBeFocused({ timeout: 5_000 });
   });
 
-  // Q4-BUG-3: On WebKit, SyncBadgePopover (`ui/SyncBadge.tsx`) unmounts immediately when `isOpen`
-  // flips to false on Escape without calling `useRestoreFocus`, dropping focus to `<body>`
-  // (Chromium returns focus to the SyncBadge trigger; owner: U1).
-  test.fixme('Q4-BUG-3: SyncBadge popover returns focus to SyncBadge trigger on Escape in WebKit', async ({
+  // Q4-BUG-3: On WebKit, SyncBadgePopover (`ui/SyncBadge.tsx`) used to unmount on Escape without
+  // restoring focus, dropping it to `<body>`. Fixed in NAV-A Part 2: the popover now returns focus
+  // to the SyncBadge trigger on Escape in every engine.
+  test('Q4-BUG-3: SyncBadge popover returns focus to SyncBadge trigger on Escape in WebKit', async ({
     page,
   }) => {
     await seedJourney(page, buildLoadedA11yDataset(localDay(), { includeActiveWorkout: false }));

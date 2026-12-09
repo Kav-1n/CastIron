@@ -176,8 +176,15 @@ export function SyncBadge({
   useRestoreFocus(isOpen, { opener });
 
   const label = compact ? copy.shortLabel : copy.desktopLabel;
-  const badgeClass =
-    `inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-[var(--radius-full)] border px-3 text-[length:var(--text-xs)] font-semibold motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:brightness-95 ${TONE_CLASSES[status.state]} ${className}`.trim();
+  const badgeClass = [
+    'inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-[var(--radius-full)] border px-3',
+    'text-[length:var(--text-xs)] font-semibold motion-safe:transition-colors duration-[var(--duration-fast)]',
+    'cursor-pointer select-none hover:brightness-95',
+    TONE_CLASSES[status.state],
+    className,
+  ]
+    .join(' ')
+    .trim();
 
   if (linkTo !== undefined) {
     return (

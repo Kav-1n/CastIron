@@ -1,16 +1,17 @@
-# NAV-A: phone headers (batch 16), Part 2: P1, P8 and Q4-BUG-3
+# NAV-A: phone headers (batch 16): Part 2 (P1, P8, Q4-BUG-3) and Part 3 (P9)
 
 Branch `Kav1n/nav-a-headers`, based on `582e214` (refs/coord/batch15b-wip, coordinator confirmed in msg_52cf1d7d1688).
-Part 1 (the P9 design sheet) is on `Kav1n/nav-p9-design` (`a001614`, pictures in `.shots/NAV-P9-design/index.html`);
-Kavin is choosing between A and B, and Part 3 (the P9 build) will come as its own handoff. This branch has no P9 code.
+Part 1 (the P9 design sheet) is on `Kav1n/nav-p9-design` (`a001614`, pictures in `.shots/NAV-P9-design/index.html`).
+Kavin chose option B. Part 3 (the P9 build) and the batch 15b merge are described in
+[Part 3](#part-3-p9-the-phone--option-b) at the end. The sections up to there describe Part 2.
 
 ## Outcome
 
 - **P1, Food header actions (phone only).** The Food diary title row now holds a `Log food` group with three
   controls: **Scan** (goes straight to the scanner), **Quick add** (Add Food on the Quick tab) and the primary
   **+ Add** (Add Food on the Recent tab, with Q3F-2's search box at the top). The Q3F-2 `lg:hidden` Scan and Quick
-  buttons in the body are gone, because they moved up. The per-meal "+" buttons stay. Desktop (`lg` and up) is unchanged:
-  the group is hidden, just as the body buttons were.
+  buttons in the body are gone, because they moved up. The per-meal "+" buttons stay. Desktop (`lg` and up) is
+  unchanged: the group is hidden, just as the body buttons were.
 - **P8, More title row (phone).** The More title row has the sync badge, icon only and **linking to Account & Sync**,
   and a 44 × 44 **gear linking to Settings**. The "Settings" row in the More list stays. On desktop the sidebar badge
   keeps its popover, and no gear is added.
@@ -41,13 +42,13 @@ per-meal "+" as before). The baseline is `p2b-review/.shots/NAV-1/flows`. The ne
 
 | File | Change |
 |---|---|
-| `apps/web/src/features/nutrition/diary/DiaryPage.tsx` | P1 header group (`status`, `statusHideOnDesktop`); Q3F-2 body buttons removed |
-| `apps/web/src/features/nutrition/diary/DiaryPage.test.tsx` | Empty-state test scoped outside the header group; new describe "DiaryPage phone header actions (NAV-A P1)" (2 tests, axe included) |
+| `…/nutrition/diary/DiaryPage.tsx` | P1 header group (`status`, `statusHideOnDesktop`); Q3F-2 body buttons gone |
+| `…/nutrition/diary/DiaryPage.test.tsx` | Empty-state test scoped outside the header; P1 describe (2 tests, axe) |
 | `apps/web/src/app/MoreHub.tsx` | P8 title row: `SyncBadge linkTo="/account" compact` and the Settings gear link |
-| `apps/web/src/app/Shell.test.tsx` | "renders /more" checks the gear and the badge link and that there is no header Sync button; the More row locator uses the full-name regex (also in the banner test) |
-| `apps/web/src/ui/SyncBadge.tsx` | `linkTo` prop (renders a router Link with the shared badge look); Q4-BUG-3 focus return |
+| `apps/web/src/app/Shell.test.tsx` | "renders /more": gear, badge link, no Sync button; More row full-name regex |
+| `apps/web/src/ui/SyncBadge.tsx` | `linkTo` prop (a router Link with the badge look); Q4-BUG-3 focus return |
 | `apps/web/src/ui/SyncBadge.test.tsx` (new) | Link mode; popover opens and Escape gives focus back to the trigger |
-| `e2e/nav-headers.spec.ts` (new) | 12 tests: P1 tap paths, P8 phone and desktop, Q4-BUG-3 × 4, fit at 320 × 568 with 200 % text |
+| `e2e/nav-headers.spec.ts` (new) | 12 tests: P1 taps, P8 phone and desktop, Q4-BUG-3 × 4, fit at 320 × 568, 200 % |
 | `e2e/shell.spec.ts` | Two locator edits allowed by the coordinator (msg_6f8d8fcfad28), listed below |
 | `e2e/support/accounts.ts` | `waitForSyncStatus` accepts the badge as a link too (listed below) |
 | `e2e/visual/nav.visual.ts` | Job locators find the new header controls first; job names unchanged (listed below) |
@@ -117,8 +118,8 @@ keyboard Escape tests (see Q4-BUG-3 below). The two pointer Escape tests were ad
 | Project | Load | Result |
 |---|---|---|
 | iphone-webkit | 39.85 | 5 / 5 passed (counts in the table above) |
-| desktop-chromium | 39.85 | 4 passed; `food-recent-from-food` failed waiting for the "Added" toast (failed again on a rerun, load 44.53) |
-| desktop-chromium, `food-recent-from-food` after the locator fix | 28.40 | passed, 3 taps (the same as the NAV-1 desktop baseline) |
+| desktop-chromium | 39.85 | 4 passed; `food-recent-from-food` failed on the "Added" toast (again on rerun, 44.53) |
+| desktop-chromium, `food-recent-from-food` after the fix | 28.40 | passed, 3 taps (same as NAV-1 desktop baseline) |
 | iphone-webkit, `food-recent-from-food` after the locator fix | 27.51 | passed, 2 taps |
 
 The desktop recent failure was not caused by NAV-A. The desktop path is unchanged (the header group is hidden at
@@ -168,17 +169,13 @@ fix is the locator change listed in item 4 above.
 2. **Pre-existing overflow, not NAV-A:** the Food macro rows overflow the page at 320 with 200 % text; the Progress heat
    map overflows at 320.
 
-## Open: waits for the batch 15b merge
+## Batch 15b merge (done in Part 3)
 
-`e2e/a11y/keyboard.spec.ts` comes only with refs/coord/batch15b. When the coordinator says it exists:
-
-1. Run `git merge --no-ff refs/coord/batch15b` (do not rebase).
-2. Check `df -h /`, and tell the coordinator first if it is under 12 GB free.
-3. Run `npm ci` (Q4 adds devDependencies), then `npm run build`.
-4. Remove the `test.fixme` at `e2e/a11y/keyboard.spec.ts:433`. Run that spec alone (`nice -n 10 --workers=1`) on
-   desktop-chromium and on iphone-webkit.
-5. Check the Q4 locators `e2e/a11y/axe.spec.ts:427` and `e2e/a11y/keyboard.spec.ts:438`. If they look for a Sync
-   status *button* on `/more` at phone width, change them to the link (locator only).
+`e2e/a11y/keyboard.spec.ts` came only with refs/coord/batch15b (`8a02a8b`). In Part 3 I merged it with
+`git merge --no-ff` (no rebase), checked `df -h /` (14 GB free), ran `npm ci` and rebuilt. The line numbers in the
+Part 2 plan were stale. On `8a02a8b` the Q4-BUG-3 `test.fixme` is at `keyboard.spec.ts:551`, and its `syncBtn` is at
+`:556`. It is now a plain test. `axe.spec.ts:427` and `keyboard.spec.ts:556` run on `/today`, not `/more`; the phone
+badge on `/today` stays a button, so P8 needed no Q4 locator change. The results are in Part 3.
 
 ## iPhone check for Kavin (Safari)
 
@@ -187,14 +184,264 @@ fix is the locator change listed in item 4 above.
 3. Tap **Quick add**: Add Food opens on the Quick tab. Go back.
 4. Tap **+ Add**: Add Food opens on Recent, with the search box at the top. Go back. Each meal still has its own "+".
 5. Tap **More**. The title row shows the sync badge and a gear.
-6. Tap the **gear**: Settings opens, and its back link returns to More.
+6. Tap the **gear**: Settings opens. Go back with the More link at the top (added by NAV-C in batch 16) or the More
+   tab.
 7. Tap the **sync badge**: Account & Sync opens, and its back link returns to More.
 8. In iOS Settings › Display & Brightness › Text Size (or Accessibility › Larger Text), make the text much larger.
-   Then repeat steps 1 and 5: the controls stay on the title row, nothing overlaps the title, and the labels may turn
-   into icons only.
+   Then repeat steps 1 and 5: the controls stay cleanly inside the header (they wrap below the title at 320 px),
+   nothing overlaps the title, and the labels may turn into icons only.
 
 ## Recommended follow-ups
 
-- Part 3 (P9) after Kavin picks A or B. Do not import `@/app/registry` into feature pages: it makes an import cycle
-  (the `t.routes` page error found in Part 1). Lazy-load the sheet body instead.
+- Part 3 (P9) is done; see below. Do not import `@/app/registry` into feature pages: it makes an import cycle (the
+  `t.routes` page error found in Part 1).
 - A stronger Q4-BUG-3 test, if the fix round wants one (see finding 1).
+
+# Part 3: P9, the phone "+" (option B)
+
+Task `task_2c4d64f9047e`, dispatch `ctx_24ca5b5fa3ee`. Kavin chose option B. Built on `debb698` on the same branch;
+the P9 commit is `825edb4`. Batch 15b (`8a02a8b`) is merged in `fe34297`. The review fixes, the K60 locator, the
+Q4-BUG-3 test and the note are in the last commit.
+
+## Outcome
+
+- **The "+" (phone only, below `lg`).** It sits at the right end of the title row on **Train**, the **Progress
+  overview** (`/progress` only) and **More**. On those tabs it comes after the sync badge; on More it comes after
+  P8's gear. It is a 44 × 44 tinted icon button named **"Add"**, with `aria-haspopup="dialog"`, `aria-expanded` and
+  the shared focus ring. Today and Food have no "+". Desktop has no "+" in any title row and keeps the sidebar
+  "+ Add". There is no floating button.
+- **The Add sheet.** The "+" opens a modal sheet with the heading **"Add"**:
+  - First, the group "Quick actions": Today's quick actions with the same words, icons and order. They come from
+    the same `registry.quickActions` list that Today renders, so the sheet always mirrors Today. With the E2E
+    fixture's features that is Log food, Quick add, + Water, Scan barcode, Start workout and Log weight.
+    + Water logs the first water preset in place (with no preset it opens the Food diary), as on Today.
+  - Then the group "More to log": **Weekly check-in** (only while a check-in is due), **Log measurement** and **Add
+    progress photo**.
+  - Focus moves into the sheet on open, and Tab stays inside. Escape and the Close button close it, and focus
+    returns to the "+". Every row is at least 44 px (48 px). Picking an action closes the sheet first, then
+    navigates.
+- **One shared list.** `MORE_ADD_ACTIONS` (in `app/PhoneAddMenu.tsx`) holds the three extra actions. The sheet
+  reads them, and so does the desktop palette (`app/commands.tsx`), after the quick actions. Today is unchanged: it
+  already renders `registry.quickActions`, the list the sheet uses.
+- **Fit.** At 320 and 390 px, light and dark, with 100 % and 200 % text, the title rows on Train, Progress and More
+  have no overlap, no sideways scroll and no clipped title. At 320 px with 200 % text, the More controls (badge,
+  gear, "+") take a second row under the title, which the spec allows only at 200 %. The sheet never scrolls
+  sideways.
+
+### Tap counts (phone, 390 × 844)
+
+| Job | From | Before (through the Today tab) | After P9 |
+|---|---|---|---|
+| Today's quick actions except Start workout | Train, Progress, More | 2 (Today tab, action) | **2** ("+", action) |
+| Start workout | Train | 1 (Train's own button) | **1** (unchanged); 2 through the "+" |
+| Start workout | Progress, More | 2 | **2** |
+| Log measurement | Train, Progress | 3 (More, Body & Weight, Log measurement) | **2** |
+| Add progress photo | Train, Progress | 2 (More, Progress photos) + Add photo | **2** + Add photo (unchanged) |
+
+On More itself the Body & Weight and Progress photos rows stay, so those jobs keep their old counts there.
+
+No count goes up. The back links are unchanged. Train's own Start button and Today's quick actions stay where they
+were.
+
+## Files changed (Part 3)
+
+| File | Change |
+|---|---|
+| `app/PhoneAddMenu.tsx` (new) | The "+" button, `MORE_ADD_ACTIONS`, the lazy sheet chunk and its boundary |
+| `app/PhoneAddSheetBody.tsx` (new) | The lazy Add sheet: both groups, `runAddAction`, the check-in-due filter |
+| `ui/PhoneAddSlot.tsx` (new) | `PhoneAddSlotContext` and `usePhoneAddSlot()` (approved, msg_994c5437b61e) |
+| `apps/web/src/app/Shell.tsx` | Only two imports and the provider around `<Outlet />` (lines below) |
+| `apps/web/src/features/training/hub/TrainHubPage.tsx` | Header only: the slot goes into the PageHeader `status` |
+| `apps/web/src/features/progress/chrome.tsx` | `PageShell` takes an optional `status` and passes it to PageHeader |
+| `apps/web/src/features/progress/pages/OverviewPage.tsx` | Header only: `status={phoneAdd}` on PageShell |
+| `apps/web/src/app/MoreHub.tsx` | `<PhoneAddMenu />` after the gear |
+| `apps/web/src/app/commands.tsx` | The palette adds `MORE_ADD_ACTIONS` after the quick actions |
+| `app/PhoneAddMenu.test.tsx` (new) | 9 tests: order, due filter, Today's words, aria, focus, Escape, Close, slot |
+| `apps/web/src/app/commands.dedupe.test.tsx` | Palette order of the three extra actions and their targets |
+| `e2e/nav-headers.spec.ts` | Fit tests for Train and Progress; new P9 describe (22 tests; 36 per project in all) |
+| `e2e/page-header.spec.ts` | K60 "More (200%)" case only (locator-level, below) |
+| `e2e/a11y/keyboard.spec.ts` | The Q4-BUG-3 `test.fixme` at line 551 is now a plain `test` |
+| `ui/SyncBadge.tsx`, `app/MoreHub.tsx` | Review fix 3: long className strings split, no visual change |
+| `docs/notes/NAV-A.md` | This section, the review fixes and the batch 15b section |
+
+`TodayPage.tsx` is unchanged (I reverted an early edit; the coordinator agreed). `PageHeader.tsx`, `router.tsx` and
+the other pages are untouched.
+
+### The exact Shell.tsx lines (NAV-B edits Shell.tsx too)
+
+`git diff -U0 debb698 825edb4 -- apps/web/src/app/Shell.tsx`:
+
+```diff
+@@ -34,0 +35 @@ import { Button } from '@/ui/Button';
++import { PhoneAddSlotContext } from '@/ui/PhoneAddSlot';
+@@ -38,0 +40 @@ import { isMoreTabPath } from './morePaths';
++import { PHONE_ADD_MENU } from './PhoneAddMenu';
+@@ -594 +596,3 @@ function ShellFrame() {
+-              <Outlet />
++              <PhoneAddSlotContext.Provider value={PHONE_ADD_MENU}>
++                <Outlet />
++              </PhoneAddSlotContext.Provider>
+```
+
+### Existing E2E specs changed (old header asserted)
+
+1. `e2e/page-header.spec.ts`, K60 case "More (200%)": `expectStatusOnRow1: true` became `expectStatus: true`. With
+   three controls on the More title row, the slot takes a second row at 320 px with 200 % text. The spec allows a
+   second row only at 200 %. The test still checks that the slot is in the title group, clear of the title and at
+   least 44 px, that there is no overflow, and that the title is one line.
+2. `e2e/a11y/keyboard.spec.ts:551`: `test.fixme` → `test` (the coordinator asked for it; Q4-BUG-3 was fixed in
+   Part 2). The comment above it now says it is fixed.
+
+`e2e/visual/nav.visual.ts` needed no change: its jobs from Train use Train's own buttons. The "Sync status" locators
+(`e2e/support/accounts.ts:238`, `theme.spec.ts:780`, `ui-refresh-today.spec.ts:899`, `a11y/axe.spec.ts:427`,
+`a11y/keyboard.spec.ts:556`) are unaffected: the last four run on `/today`, and `waitForSyncStatus` already accepts
+the link.
+
+## Checks (Part 3; load average at the start of each run)
+
+| Check | Load | Result |
+|---|---|---|
+| `npm run typecheck` (after the merge) | 49.26 | PASS |
+| `LINT_BASE=8a02a8b npm run lint:changed` (final) | 50.24 | PASS, 22 files (the throwaway capture spec deleted) |
+| `npm run typecheck` (final, before the commit) | 52.61 | PASS |
+| `prettier --write` on the changed files | about 40 | no changes besides `nav-headers.spec.ts` formatting |
+| vitest, 7 files (`--maxWorkers=2`; list below) | 49.26 | 63 / 63 PASS |
+| vitest SyncBadge, PhoneAddMenu, Shell after the review fixes | 39.54 | 3 files, 27 / 27 PASS |
+| `npm ci` after the merge (`df -h /`: 14 GB free) | 40.12 | PASS |
+| `npm run build` (tip, after the review fixes) | 22.59 | PASS |
+| `npm run check:bundle` | 21.42 | PASS, 10.43 KB headroom under the 200 KB gzip budget (12.24 KB in Part 2) |
+
+The 7 vitest files: PhoneAddMenu, commands.dedupe, commands, Shell, TodayPage, OverviewPage and PageHeader.
+
+### Fail before, pass after (`e2e/nav-headers.spec.ts`, one spec, `--workers=1`, `nice -n 10`)
+
+| Build | Project | Load | Result |
+|---|---|---|---|
+| Part 2 dist (`debb698`, no P9) | desktop-chromium | 49.80 | 12 failed, 12 passed |
+| Part 2 dist (`debb698`, no P9) | iphone-webkit, `-g` (below) | 30.50 | 7 failed, 1 passed |
+| tip | desktop-chromium | 48.77 | 36 / 36 passed |
+| tip | iphone-webkit | 48.22 | 36 / 36 passed |
+
+The WebKit fail-before run used `-g "opens the Add sheet|title row fits|keyboard: Enter opens"`.
+
+Before P9, every P9 test and the Train, Progress and More fit tests failed (the "+" was not found). The 12 that passed
+on desktop are the Part 2 tests and the "no + on Today, Food or desktop" guard, which is meant to pass before too. The
+one that passed on WebKit is the /food fit test (unchanged by P9). After the fail-before run I split the "2 taps"
+test into one test per action (15 tests), so that no test reloads the page between actions. Each split test starts
+by tapping the "+", the step that failed before.
+
+Fixes made while getting to green on the tip:
+
+- **Log weight:** `/body` opens the weigh-in sheet and then drops `?sheet=weight` from the URL (by design,
+  `BodyPage.tsx:54`). The test now checks that the URL is `/body` and that the "Log weigh-in" dialog is open.
+- **WebKit console errors** while one test ran all five actions in a loop. A `page.goto` cancelled the last page's
+  late loads: the scanner's zxing wasm and an idle chunk import ("Importing a module script failed", "Frame load
+  interrupted"). The split into one test per action removed both. Then: desktop-chromium 17 / 17 and iphone-webkit
+  17 / 17 for `-g "2 taps"` (loads 60.57 and 45.10).
+
+### Batch 15b specs (after the merge, on the tip build)
+
+| Spec | Project | Load | Result |
+|---|---|---|---|
+| `e2e/a11y/keyboard.spec.ts` (Q4-BUG-3 now a plain test) | desktop-chromium | 24.65 | 6 / 6 passed |
+| `e2e/a11y/keyboard.spec.ts` | iphone-webkit | 22.05 | 6 / 6 passed |
+| `e2e/a11y/axe.spec.ts` | desktop-chromium | 27.69 | 21 passed, 1 skipped, 2 failed (pre-existing, below) |
+| `e2e/a11y/axe.spec.ts -g "food library"` (rerun) | desktop-chromium | 22.33 | the same 2 failed |
+| `axe.spec.ts -g "food library"`, **base `8a02a8b`** (own build) | desktop-chromium | 40.18 | the same 2 failed |
+
+The two axe failures are "empty food library routes" (`axe.spec.ts:71`) and "loaded Food library routes" (`:210`).
+Both hit the 90 s test timeout while scanning six `/food/library/*` routes in two themes. They fail in the same way on
+the batch 15b base without NAV-A, and those routes have no P9 or P8 code, so they are not NAV-A's. They may pass on an
+idle server. Q4 may want a longer timeout for these two tests.
+
+### Regression specs on the tip (desktop-chromium, one spec per command, `--workers=1`)
+
+| Spec | Load | Result |
+|---|---|---|
+| `nutrition-diary` | 23.24 | 8 passed |
+| `shell` | 19.41 | 26 passed |
+| `ui-refresh-today` | 24.00 | 10 passed |
+| `training-hub-layout` | 29.11 | 6 passed |
+| `ui-refresh-training` | 36.61 | 27 passed |
+| `progress-overview` | 33.20 | 13 passed |
+| `page-header` | 30.65 | 1 failed (K60 "More (200%)"), 1 passed; after the locator change 2 passed (54.21) |
+| `page-header-stable` | 32.08 | 2 passed |
+| `theme` | 29.42 | 20 passed |
+| `body-weight` | 37.68 | 22 passed |
+
+### Pictures
+
+`.shots/NAV-A-P9/index.html` shows Train, Progress and More at 390 and 320 px, light and dark, 100 % and 200 % text:
+before, after with the sheet closed, and after with the sheet open. It also shows Today and Food after (no "+"), and
+the fit metrics. The pictures were taken on iphone-webkit with an uncommitted capture spec (deleted). The after
+run passed 14 / 14 (load 43.63). The metrics show no overlap, no clipped title, no target under 44 px and no
+sideways scroll in the sheet. Progress at 320 px with 200 % text scrolls sideways before and after (the heat map;
+pre-existing, not the header), and its subnav tab strip scrolls by design. At 320 px with 200 % text the More
+controls wrap below the title, and Train's header has two rows at 200 %; both are allowed at 200 %. Train's header
+grows from 62 to 77 px at 100 %, because the title row is now as tall as the 44 px "+". I also looked at the pictures
+by eye (Progress 390 light before and after, More 320 / 200 % closed, Train 390 dark open, More 390 dark open,
+Progress 320 / 200 % open); they look right.
+
+## Decisions
+
+- **The slot context.** Feature pages may not import `src/app` (ARCHITECTURE §2.1, §3.4), and `ui` may import only
+  `lib` and `core`. So the Shell provides the "+" element through `@/ui/PhoneAddSlot`, and Train and Progress put it
+  into their PageHeader `status`. More is in `app` and renders `<PhoneAddMenu />` directly. The context carries a
+  ReactNode, the stable element `PHONE_ADD_MENU`, because the `react-hooks/static-components` lint rule rejects
+  rendering a component taken from context. The value is the same on every render.
+- **The sheet body is a lazy chunk.** It is loaded with `retryableLazy(quietChunk(...))` inside a chunk boundary
+  (K57 bans plain `lazy`). It preloads on hover, focus and press. It reads the registry only inside that chunk, so
+  feature pages never import `@/app/registry` (the `t.routes` import cycle from Part 1). The eager part is small: the
+  bundle headroom went from 12.24 KB to 10.43 KB, part of which comes from batch 15b.
+- **Palette.** It shows "Weekly check-in" always, as before; only the phone sheet hides it when no check-in is due.
+  "Progress photos" in the palette is now **"Add progress photo"**, the same words as the sheet. An extra action
+  appears only if its feature registered a command with the same id, so a missing feature cannot leave a dead row.
+- **"Add progress photo" opens the `/body/photos` gallery.** Adding a photo is one more tap ("Add photo") there.
+  A direct `?add=1` would need a change to PhotosPage, which is not in my scope (follow-up).
+- **Wording.** "Weekly check-in", "Log measurement" and "Add progress photo" match the palette and the Body pages.
+
+## Review fixes (NAV-A-review 4687a83)
+
+1. **Minor, iPhone checklist step 6 (Part 2):** it now reads "Tap the gear: Settings opens. Go back with the More link
+   at the top (added by NAV-C in batch 16) or the More tab."
+2. **Nit, stale Q4 line numbers:** the batch 15b section now gives `keyboard.spec.ts:551` (the fixme) and `:556`
+   (`syncBtn`). It says that `axe.spec.ts:427` and `keyboard.spec.ts:556` run on `/today`, not `/more`, so P8 needed
+   no Q4 locator change.
+3. **Nit, line lengths:** the className strings at `SyncBadge.tsx:180` and `MoreHub.tsx:211` are now arrays joined with
+   `' '` (no visual change; I did the same for one new line in `PhoneAddSheetBody.tsx`). The note lines that were
+   over 120 characters are wrapped or shortened. Lines over 120 characters remain in `progress/chrome.tsx`, but
+   they are older and not mine.
+4. **Nit, iPhone checklist step 8:** "the controls stay on the title row" is now "the controls stay cleanly inside
+   the header (they wrap below the title at 320 px)".
+
+## Pre-existing failures (not NAV-A)
+
+- `axe.spec.ts:71` and `:210` (Food library routes) hit the 90 s timeout, the same on base `8a02a8b`.
+- `apps/web/src/features/training/b6b2-integration.test.tsx` fails with ENOENT
+  `apps/web/tools/data/fixtures/exercises.json` (a missing fixture).
+
+## Follow-ups
+
+- PhotosPage could take `?add=1` so that "Add progress photo" opens the picker directly (one tap less).
+- `MORE_ADD_ACTIONS` could move into the features' contributions (a `moreAddActions` contribution point), so the
+  list lives next to the features that own the routes.
+- A longer timeout for the two Food library axe tests (Q4).
+
+## iPhone check for Kavin, P9 (Safari)
+
+1. Open the app and tap **Train**. At the right end of the title row there is a **"+"**. Tap it: a sheet titled
+   **Add** opens. It first lists Today's quick actions, with the same words and order as on Today (for example Log
+   food, Quick add, + Water, Scan barcode, Start workout, Log weight), then Log measurement and Add progress photo
+   (and Weekly check-in, when one is due).
+2. Tap **Log food**: the sheet closes, and Add Food opens. Go back.
+3. Tap **Progress**, then the **"+"**. Tap **Close**: the sheet closes.
+4. Tap **More**. The title row shows the sync badge, the gear and the **"+"**. Open the "+" and swipe the sheet down
+   (or tap outside it): it closes.
+5. Open the "+" on More and tap **Log measurement**: Body opens with the measurement sheet.
+6. Tap **Today** and **Food**: neither has a "+".
+7. Make the text much larger (iOS Settings › Accessibility › Display & Text Size › Larger Text). Repeat steps 1, 3
+   and 4. The "+" stays inside the header (on More it may wrap below the title), nothing overlaps the title, and the
+   sheet does not scroll sideways.
+8. Turn on VoiceOver. On Train, move to the "+": it says "Add, button, pop-up" (or "dialog pop-up"). Double-tap: focus
+   goes into the sheet, and each row reads its words. Close it with the two-finger scrub (Z gesture) or with Close:
+   focus returns to the "+".

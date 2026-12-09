@@ -293,15 +293,18 @@ test.describe('NAV-A P9: the phone "+" and its Add sheet on Train, Progress and 
       }
     });
 
-    test(`${path}: each quick action is 2 taps from the tab through the "+"`, async ({ page }) => {
-      const actions: readonly { name: string; lands: RegExp }[] = [
-        { name: 'Log food', lands: new RegExp(`/food/${today}/add\\?.*tab=recent`) },
-        { name: 'Scan barcode', lands: new RegExp(`/food/${today}/scan`) },
-        { name: 'Quick add', lands: new RegExp(`/food/${today}/add\\?.*tab=quick`) },
-        { name: 'Log weight', lands: /\/body\?sheet=weight/ },
-        { name: 'Start workout', lands: /\/train(\/workout\/[^/?]+|\?start=1)/ },
-      ];
-      for (const action of actions) {
+    // One test per action, so each test loads the page once. A page.goto between actions could cancel the last
+    // page's late loads (the scanner's wasm, idle chunk loads), which WebKit logs as console errors.
+    // `opens`: the dialog the action opens on arrival (/body drops `?sheet=weight` once its sheet is open).
+    const actions: readonly { name: string; lands: RegExp; opens?: string; testId?: string }[] = [
+      { name: 'Log food', lands: new RegExp(`/food/${today}/add\\?.*tab=recent`) },
+      { name: 'Scan barcode', lands: new RegExp(`/food/${today}/scan`), testId: 'scan-page' },
+      { name: 'Quick add', lands: new RegExp(`/food/${today}/add\\?.*tab=quick`) },
+      { name: 'Log weight', lands: /\/body(\?|$)/, opens: 'Log weigh-in' },
+      { name: 'Start workout', lands: /\/train(\/workout\/[^/?]+|\?start=1)/ },
+    ];
+    for (const action of actions) {
+      test(`${path}: ${action.name} is 2 taps from the tab through the "+"`, async ({ page }) => {
         await openTab(page, path);
         let taps = 0;
         await plus(page).click();
@@ -312,10 +315,18 @@ test.describe('NAV-A P9: the phone "+" and its Add sheet on Train, Progress and 
         taps += 1;
         // Picking an action closes the sheet first.
         await expect(dialog).toBeHidden();
-        await expect(page, `${path} → ${action.name}`).toHaveURL(action.lands, { timeout: 15_000 });
-        expect(taps, `${path} → ${action.name}: taps`).toBe(2);
-      }
-    });
+        await expect(page).toHaveURL(action.lands, { timeout: 15_000 });
+        if (action.opens) {
+          await expect(page.getByRole('dialog', { name: action.opens })).toBeVisible({
+            timeout: 15_000,
+          });
+        }
+        if (action.testId) {
+          await expect(page.getByTestId(action.testId)).toBeVisible({ timeout: 20_000 });
+        }
+        expect(taps).toBe(2);
+      });
+    }
   }
 
   test('keyboard: Enter opens the sheet, Tab stays inside, Escape closes it and focuses the "+"', async ({

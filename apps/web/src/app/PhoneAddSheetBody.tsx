@@ -120,7 +120,10 @@ export default function PhoneAddSheet({ isOpen, onOpenChange, opener }: PhoneAdd
                 onPress={() => {
                   pick(action);
                 }}
-                className="min-h-[48px] w-full min-w-0 justify-start! gap-3! px-3! text-left font-medium! [overflow-wrap:anywhere]"
+                className={[
+                  'min-h-[48px] w-full min-w-0 justify-start! gap-3! px-3! text-left font-medium!',
+                  '[overflow-wrap:anywhere]',
+                ].join(' ')}
               >
                 {action.label}
               </Button>
