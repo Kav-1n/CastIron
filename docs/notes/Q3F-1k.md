@@ -292,3 +292,104 @@ Probed directly in both engines at `320×568` with `200%` text (`32 px` root) on
 ### Follow-ups
 
 - Real-device iPhone Safari check (Q4): verify Apple's built-in English hyphenation dictionary hyphenates `"Measure- / ments"` on `/body` at 320 px / 200% text (Linux Playwright WebKit lacks `/usr/share/hyphen`).
+
+---
+
+## Fix round 2 (re-check `docs/notes/Q3F-1k-recheck.md` @ `e049cf6` + `TR-3` `Button.tsx`)
+
+Addressed both new majors (`R-M1`, `R-M2`), all three owned minors (`R-m1`, `R-m2`, `R-m3`), all four nits (`R-n1`–`R-n4`), and the `TR-3` / `K81` regression from `Button.tsx` (`py-2` 200%-text bloat) on top of `0ea7fa9`.
+
+- **Bundle impact (`npm run check:bundle`):**
+  - Before fix round 2 (`0ea7fa9`): `550.74 KB` raw / **`185.64 KB` gzip** (`14.36 KB` headroom under 200 KB).
+  - After fix round 2 (`ecd98ac`): `550.79 KB` raw / **`185.66 KB` gzip** (**`+0.02 KB` gzip**, `14.34 KB` headroom under 200 KB).
+
+### Changes & rationale
+
+1. **`R-M1` — Stabilized `SegmentedControl` runtime text-size transitions (`apps/web/src/ui/RadioGroup.tsx`):**
+   - Chose sturdy JS measurement over a CSS container query because `SegmentedControl` supports both `w-full` and shrink-to-fit (`inline-grid`) callers (such as `Quick Add | Multi-Add` beside `Ask AI`, where `container-type: inline-size` collapses intrinsic width) and spans 2-, 3-, and 4-option label sets whose required widths vary widely.
+   - Kept the current layout tier (`'row' | 'two-col' | 'stack'`) in a ref (`layoutRef`), defined `evaluateLayout` directly inside a single `useLayoutEffect` (no dependency on `layout` state, so observers are never torn down/re-registered mid-transition), measured each button's exact unwrapped text width via `Range.getClientRects()` (eliminating stale cached `minRowRef` thresholds across all three tiers), observed `document.documentElement` (`style`/`class`) via `MutationObserver` alongside `ResizeObserver` on both `layoutParent` and `group`, and scheduled a coalesced `requestAnimationFrame` verification after every layout switch or font-size mutation.
+   - Added `[R-M1]` in `e2e/settings-general.spec.ts` (`100 -> 200 -> 100 -> 200 -> 100` at 390 px using `expect.poll` with no fixed waits on all 6 `/settings/general` controls and on `Quick add mode`).
+2. **`R-M2` — Two-column (`2×2`) middle tier in `SegmentedControl` (`apps/web/src/ui/RadioGroup.tsx`):**
+   - Added `'two-col'` (`grid w-full grid-cols-2`, `data-layout="two-col"`) for even 4+-option controls when one row does not fit (`rowNeeded > availableWidth`) but two equal columns do (`2 * maxItemWidth + gap + groupPad <= availableWidth`), falling back to `'stack'` (`grid-cols-1`) only when two columns do not fit.
+   - At 100% text the 4-option Mine "Show" filter renders as a compact 2×2 grid (~96 px tall instead of ~192 px) at both 390 px and 1440 px, keeping saved foods and `+ New custom food` above the fold, while 2- and 3-option controls (`Appearance`, `Units`, onboarding, `Quick add mode`) stay identical to `0ea7fa9`.
+   - Extended `[Q3-2-21]` in `e2e/nutrition-add.spec.ts` to assert the Mine filter is `<= 2` symmetric rows with zero clipping at both 1440 px and 390 px (100% text).
+3. **`R-m1` & `R-n1` — Chevron-only list rows stay inline; no subtitle auto-hyphenation (`apps/web/src/ui/Card.tsx`):**
+   - On `ListRowContent`, chevron-only rows (`!hasTrailing`) use `flex-wrap min-[360px]:flex-nowrap` with `flex-[1_1_220px] min-[360px]:flex-1` so chevrons stay inline on the title row at 390 px / 200% text (11/11 `/more` rows), 1440 px settings sub-nav / 200% text, and 320 px / 100% text, while still wrapping cleanly only at 320 px / 200% text so `"Diagnostics"` and `"measurements"` stay unbroken. Rows with trailing text keep `flex-wrap`.
+   - Dropped `hyphens-auto` from `ListRowContent` subtitles (`R-n1`), keeping overflow-only `break-words` so 100%-text desktop sub-nav labels never hyphenate (`col-lars`, `stor-age`, `sum-mary`).
+   - Extended `[Q3-1-5]` in `e2e/shell.spec.ts` to assert chevron inline placement beside the text block at 390 px / 200% text.
+4. **`R-m2` & `R-m3` — `"Measurements"` fits unbroken at 320 px / 200% text (`apps/web/src/ui/Card.tsx`, `e2e/body-measure.spec.ts`):**
+   - Set `Card` padding to `p-[8px] min-[360px]:p-[12px] lg:p-[20px]` (and banded header `px-[8px] min-[360px]:px-[12px] lg:px-[20px]`), freeing 8 px below 360 px (`230 px` → `238 px` heading box) so `"Measurements"` (`234.4 px` Chromium / `235.2 px` WebKit at full `36 px` `var(--text-lg)`) renders on **one single unbroken line** on both engines with zero padding change at `>= 360 px` or desktop.
+   - Rewrote `[Q3-4-11]` (`R-m3`) to probe the hyphenation dictionary with a lowercase word (`"measurements"`) and assert, regardless of dictionary availability, that no line of the heading holds only 1–2 orphan letters (`lineCharCounts.length === 1 || minLineChars >= 3`).
+5. **`TR-3` / `K81` & `Q3-4-17` — Prevent 1-line `Button` bloat at 200% text (`apps/web/src/ui/Button.tsx`):**
+   - Proved `py-2` (`rem`-scaled, `+32 px` vertical padding at 200% text) caused `TR-3` (`iphone-webkit` 320×700 / 200% text, `"Save as new routine"` viewport ratio `0.729`) and grew the sticky workout logger header by `+32 px` (`465 px` → `497 px`, `Finish` button `44 px` → `76 px`).
+   - Switched `SIZE_CLASSES` to fixed-`px` vertical padding paired with tighter button leading (`leading-[1.2]`): `sm` `py-[4px]`, `md` `py-[5px]`, `lg` `py-[8px]`. At 100% text, button heights stay `44 / 44 / 50 px`; at 200% text, 1-line `sm` (`28 * 1.2 + 8 + 2 = 43.6 → 44 px`) and `md` (`32 * 1.2 + 10 + 2 = 50.4 px`) do not grow, restoring the sticky logger header to exact `465 px` (`Finish` button `44 px`), while wrapped buttons retain clear inner vertical margin (`Q3-4-17` updated to `>= 8 px` on `lg`, still failing on `c21c65c`'s `0 px`). Chose pure CSS fixed `px` + `leading-[1.2]` over JS wrap detection for zero runtime/bundle overhead in the initial-route `Button` chunk and zero layout shift.
+6. **Nits (`R-n2`, `R-n3`, `R-n4`):**
+   - `R-n2` (`components.test.tsx`): verified `EnergyRing` `5.5rem` default + `4rem` (`size={64}`) and SVG `h-full`/`w-full` without fixed pixel attributes, with accurate test title.
+   - `R-n3` (`components.test.tsx`): restored `group` + `group-data-[empty]:hidden` assertion on `SearchInput` clear button alongside behavioral type/clear checks.
+   - `R-n4` (`e2e/settings-general.spec.ts`): verified `hyphens === 'auto'` and trailing narrow hyphen rect (`<= 0.75 * fontSize`) on line 1, with an explanatory comment.
+
+### Sticky logger header height at `320×568` with `200%` text (`iphone-webkit`)
+
+| Build | Sticky `<header>` height | `Finish` button (`sm`) height | `TR-3` (`iphone-webkit`) |
+|---|---|---|---|
+| `0ea7fa9` (`Button.tsx` `py-2`) | `497 px` | `76 px` | **FAIL** (`Save` ratio `0.729`) |
+| `c21c65c` `Button.tsx` (no `py`) | `465 px` (`-32 px`) | `44 px` (`-32 px`) | **PASS** (`10/10`) |
+| Fix round 2 (`ecd98ac`: `py-[4px] leading-[1.2]`) | **`465 px`** (`-32 px`) | **`44 px`** (`-32 px`) | **PASS** (`10/10`) |
+
+### Fail-before (`0ea7fa9`) vs pass-after (`48ca0eb`) tallies
+
+| Item | Test & Engine | On `0ea7fa9` | On `48ca0eb` |
+|---|---|---|---|
+| `R-M1` | `e2e/settings-general.spec.ts --grep R-M1` (`iphone-webkit`) | Runs 1–3 passed (`10.6s`, `12.4s`, `12.7s`, loads `55.6`–`58.1`; non-deterministic race previously hit in re-check) | Passed in full spec (`6/6`, load `27.42`); **3× repeat via `heavy.sh` pending (ticket 9)** |
+| `R-M2` | `vitest src/ui/components.test.tsx` (jsdom) | **FAIL** (expected `data-layout="two-col"`, received `"stack"`) | **PASS** (`24/24`) |
+| `R-M2` | `e2e/nutrition-add.spec.ts --grep Q3-2-21` (`desktop-chromium`) | **FAIL** (`Mine filter rows at 1440px: 4 <= 2`) | **PASS** (`5/5`) |
+| `R-m1` | `e2e/shell.spec.ts --grep Q3-1-5` (`iphone-webkit`) | **FAIL** (`11/11` chevrons wrapped at 390 px / 200%) | **PASS** (`21/21` on both engines) |
+| `R-m2`, `R-m3` | `e2e/body-measure.spec.ts --grep Q3-4-11` (`desktop-chromium` & `iphone-webkit`) | **FAIL** on both (`lineCharCounts=[11,1]`) | **PASS** on both (`17/17` each) |
+| `TR-3` | `e2e/ui-refresh-training.spec.ts -g TR-3` (`iphone-webkit`) | **FAIL** (`Save` ratio `0.7288`) | **PASS** (`10/10`, and `10/10` merged with `q3f-3a-logger`) |
+
+### Break-and-revert table (one file set back to `0ea7fa9`, rebuilt, tested, restored, `git diff` empty)
+
+| File reverted to `0ea7fa9` | Test & Engine | Reverted result (load 1m) | Restored result (`48ca0eb`) |
+|---|---|---|---|
+| `apps/web/src/ui/RadioGroup.tsx` | `vitest src/ui/components.test.tsx` (jsdom) | **FAIL** (`expected data-layout="two-col"`) (`25.54`) | **PASS** (`24/24`) |
+| `apps/web/src/ui/RadioGroup.tsx` | `e2e/nutrition-add.spec.ts --grep Q3-2-21` (`desktop-chromium`) | **FAIL** (`Mine filter rows: 4 <= 2`) (`25.26`) | **PASS** (`1/1`) |
+| `apps/web/src/ui/Card.tsx` | `e2e/shell.spec.ts --grep Q3-1-5` (`iphone-webkit`) | **FAIL** (`chevron inline alignment at 390px`) (`24.54`) | **PASS** (`1/1`) |
+| `apps/web/src/ui/Card.tsx` | `e2e/body-measure.spec.ts --grep Q3-4-11` (`desktop-chromium`) | **FAIL** (`lineCharCounts=[11,1]`) (`23.54`) | **PASS** (`1/1`) |
+| `apps/web/src/ui/Card.tsx` | `e2e/body-measure.spec.ts --grep Q3-4-11` (`iphone-webkit`) | **FAIL** (`lineCharCounts=[11,1]`) (`24.22`) | **PASS** (`1/1`) |
+| `apps/web/src/ui/Button.tsx` | `e2e/ui-refresh-training.spec.ts -g TR-3` (`iphone-webkit`) | **FAIL** (`Save` viewport ratio `0.7288`) (`23.97`) | **PASS** (`10/10`) |
+
+### Fix-round-2 commands & load averages
+
+| Command | Result | Load average (1m / 5m / 15m) |
+|---|---|---|
+| `npx prettier --check` on all 9 changed files + added-line `<= 120` char check | **PASS** (`0` lines > 120 chars) | `46.46, 52.31, 41.25` |
+| `npm run typecheck` + `LINT_BASE=c21c65c… npm run lint:changed` | **PASS** (`18` files, `0` errors/warnings) | `46.46, 52.31, 41.25` |
+| `(cd apps/web && nice -n 10 npx vitest run --maxWorkers=2 src/ui)` | **PASS — `8/8` files, `58/58` tests** (`8s`) | `31.67, 44.80, 40.44` |
+| `nice -n 10 npm run build && npm run check:bundle` | **PASS — `185.66 KB` gzip (`+0.02 KB` vs `0ea7fa9`, `14.34 KB` headroom)** | `31.67, 44.80, 40.44` |
+| `e2e/ui-refresh-training.spec.ts -g TR-3` (`iphone-webkit`, `--workers=1`) | **PASS — `10/10`** (`46.1s`) | `32.79, 43.65, 40.22` |
+| `e2e/ui-refresh-training.spec.ts -g TR-3` on throwaway merge with `origin/Kav1n/q3f-3a-logger` (`b6d6905`, `iphone-webkit`, branch deleted afterwards) | **PASS — `10/10`** (`48.1s`) | `28.19, 28.85, 33.38` |
+| `e2e/settings-general.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — `6/6`** (`20.6s`) | `31.74, 41.94, 39.83` |
+| `e2e/settings-general.spec.ts` (`iphone-webkit`, `--workers=1`) | **PASS — `6/6`** (`36.2s`) | `27.42, 40.29, 39.33` |
+| `e2e/body-measure.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — `17/17`** (`23.6s`) | `28.65, 38.81, 38.86` |
+| `e2e/body-measure.spec.ts` (`iphone-webkit`, `--workers=1`) | **PASS — `17/17`** (`46.5s`) | `24.95, 37.13, 38.30` |
+| `e2e/shell.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — `21/21`** (`52.1s`) | `23.38, 34.69, 37.40` |
+| `e2e/shell.spec.ts` (`iphone-webkit`, `--workers=1`) | **PASS — `21/21`** (`1.4m`) | `32.99, 35.56, 37.56` |
+| `e2e/nutrition-add.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — `5/5`** (`13.3s`) | `37.71, 36.78, 37.82` |
+| `e2e/onboarding-flow.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — `11/11`** (`26.7s`) | `35.94, 36.45, 37.69` |
+| `e2e/theme.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — `20/20`** (`2.1m`) | `31.93, 35.42, 37.32` |
+| `3×` repeat of `[R-M1]` (`iphone-webkit`) via `/home/kav1nraavii/orca/shared/heavy.sh` | **PENDING (queued as ticket 9)** | — |
+| Before (`0ea7fa9`) & after (`48ca0eb`) captures into `.shots/Q3F-1k-fix2/` | **PASS — `18` PNGs (`9` before, `9` after) visually inspected** | `46.89` (before), `36.89` (after) |
+
+### Fix-round-2 screenshots (`.shots/Q3F-1k-fix2/`, `.shots/Q3F-1k/` and `.shots/Q3F-1k-fix/` untouched)
+
+Each pair has `before-*.png` (`0ea7fa9`) and `after-*.png` (`48ca0eb`):
+- `add-mine-390-100-{dark,light}-{webkit,chromium}.png` (4-row stack → 2×2 grid)
+- `add-mine-1440-100-{dark,light}-chromium.png` (4-row stack → 2×2 grid)
+- `settings-general-390-roundtrip-dark-webkit.png` (`100 -> 200 -> 100` round trip)
+- `more-390-200-dark-webkit.png` (dropped chevrons → 11/11 inline chevrons)
+- `body-320-200-dark-webkit.png` (`"Measurement / s"` → single-line `"Measurements"` + compact buttons)
+
+### Deferred for batch 16 / outside-diff observations
+
+- **`R-m4` (pre-existing in `apps/web/src/ui/Tabs.tsx`):** Chromium at 390 px / 200% text leaves the `Quick` tab off-screen because the Quick panel autofocuses its Calories input before scroll settles.
+- **Re-check observations outside Q3F-1k diff:** `Quick add mode` focus loss on remount when arrowing back to `Quick Add`; `Quick` tab panel autofocus stopping tablist arrow keys; desktop sidebar clipping `"Settings"` / `"Local only"` at 1440 px / 200% text; Today targets banner (`TodayCards.tsx`) and `/body` `"Log weigh-in"` button wrapping; `+ Measure` icon dark-mode contrast; pre-existing `K60` in `e2e/page-header.spec.ts`.
