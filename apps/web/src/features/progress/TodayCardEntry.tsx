@@ -5,7 +5,23 @@ import { quietChunk } from '@/lib/quietLazy';
 import { ErrorState, LoadingSkeleton } from '@/ui/Feedback';
 import { NAV_COPY } from './copy.nav';
 
-const load = quietChunk(() => import('./lazyPages').then((mod) => ({ default: mod.TodayCard })));
+// One suspension from skeleton to card: the loader resolves only once the card's own module has loaded, so the
+// reserved skeleton stays up through both chunk levels (lazyPages, then TodayCard) instead of collapsing to nothing
+// in between. This is the load's only `quietChunk`: `loadTodayCard` is a bare import, so a failure waits one grace
+// period before Retry shows.
+const load = quietChunk(() => import('./lazyPages').then((mod) => mod.loadTodayCard()));
+
+// React caches a rejected `lazy()` forever, so the module keeps one `lazy()` and swaps in a new one only after a
+// failure. A remount (back to Today) reuses the loaded one and paints the card without a skeleton frame.
+let TodayCardLazy = lazy(load);
+let stale = false;
+function currentLazy(): typeof TodayCardLazy {
+  if (stale) {
+    TodayCardLazy = lazy(load);
+    stale = false;
+  }
+  return TodayCardLazy;
+}
 
 /**
  * The Today card's eager entry: only this wrapper stays in the initial route. The card, its data hooks and the UI
@@ -41,13 +57,17 @@ class ChunkBoundary extends Component<BoundaryProps, { failed: boolean }> {
   static getDerivedStateFromError() {
     return { failed: true };
   }
+  // The module-level swap is a side effect, so it runs in the commit phase, not in render.
+  override componentDidCatch(): void {
+    stale = true;
+  }
   override render(): ReactNode {
     return this.state.failed ? <ChunkError onRetry={this.props.onRetry} /> : this.props.children;
   }
 }
 
 export function TodayCardEntry() {
-  // `Attempt` holds its own `lazy()`: React caches a rejected lazy forever, so a retry remounts with a new one.
+  // Retry remounts `Attempt`, which picks up the fresh `lazy()` swapped in after the failure.
   const [attempt, setAttempt] = useState(0);
   return (
     <Attempt
@@ -60,7 +80,7 @@ export function TodayCardEntry() {
 }
 
 function Attempt({ onRetry }: { readonly onRetry: () => void }) {
-  const [Lazy] = useState(() => lazy(load));
+  const [Lazy] = useState(currentLazy);
   return (
     <ChunkBoundary onRetry={onRetry}>
       <Suspense

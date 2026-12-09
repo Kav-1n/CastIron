@@ -24,6 +24,7 @@ import {
   TrainingTodayCardHost,
 } from './hosts';
 import { dispatchTrainingCommand } from './logger/commands';
+import { START_WORKOUT_LABEL, useWorkoutQuickActionLabel } from './quickActionLabel';
 import { createTrainingRoutes } from './routes';
 import type { InstantiateProgramTemplateOptions } from './programs/actions';
 
@@ -40,7 +41,8 @@ export const contributions: FeatureContributions = {
   quickActions: [
     {
       id: 'training.startWorkout',
-      label: 'Start workout',
+      label: START_WORKOUT_LABEL,
+      useLabel: useWorkoutQuickActionLabel,
       icon: Dumbbell,
       order: 40,
       run: async (ctx) => {
