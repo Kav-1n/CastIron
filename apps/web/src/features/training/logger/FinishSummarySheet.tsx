@@ -52,7 +52,7 @@ import {
 } from '../progression/updateRoutineTemplate';
 import { ShareSummaryButton } from '../share/ShareSummaryButton';
 import { canSaveWorkoutAsRoutine, saveWorkoutAsRoutine } from './saveAsRoutine';
-import { buildSessionComparison } from './sessionComparison';
+import { buildSessionComparison } from './sessionComparisonModel';
 import { SessionComparison } from './SessionComparison';
 
 export interface FinishSummarySheetProps {

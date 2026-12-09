@@ -50,7 +50,7 @@ import { EntryEditSheet } from './EntryEditSheet';
 import { EntryList, type EntryGroup, type SectionAction } from './EntryList';
 import { MicrosSheet } from './MicrosSheet';
 import { WaterPanel } from './WaterPanel';
-import { WEEK_STRIP_DAYS } from './weekStrip';
+import { WEEK_STRIP_DAYS } from './weekStripModel';
 import { WeekStrip } from './WeekStrip';
 
 export const DIARY_ERROR_TITLE = "Couldn't show this day";

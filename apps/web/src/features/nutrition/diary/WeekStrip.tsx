@@ -24,7 +24,7 @@ import {
   WEEK_STRIP_DAYS,
   buildWeekStrip,
   type TargetRangeEntry,
-} from './weekStrip';
+} from './weekStripModel';
 
 export interface WeekStripProps {
   readonly day: Day;
