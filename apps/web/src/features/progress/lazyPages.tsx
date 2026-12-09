@@ -45,4 +45,9 @@ export const VolumePage = lazyPage(
 export const NutritionPage = lazyPage(
   quietChunk(() => import('./pages/NutritionPage').then((mod) => ({ default: mod.NutritionPage }))),
 );
-export const TodayCard = lazyPage(quietChunk(() => import('./TodayCard')));
+/**
+ * The Today card's module, for `TodayCardEntry`: it awaits this inside its own `lazy()`, so its height-matched skeleton
+ * covers the whole load. A `lazyPage` here would suspend a second time with a `null` fallback and collapse the card's
+ * reserved height for a frame.
+ */
+export const loadTodayCard = quietChunk(() => import('./TodayCard'));
