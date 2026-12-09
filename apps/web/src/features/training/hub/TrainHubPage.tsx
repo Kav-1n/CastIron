@@ -7,11 +7,12 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { BookOpen, Calendar, Dumbbell, History, ListChecks } from 'lucide-react';
+import { BookOpen, Calendar, Dumbbell, History, ListChecks, Play } from 'lucide-react';
 import type { TableRecord } from '@castiron/core/schema';
 import { useSettings } from '@/db';
 import { formatDayHeading } from '@/lib/dates';
 import { formatDuration, formatNumber } from '@/lib/format';
+import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { PageHeader } from '@/ui/PageHeader';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
@@ -49,21 +50,31 @@ function PrimaryActionSection({ ctx }: { readonly ctx: TrainHubSectionContext })
   if (!active) return null;
 
   const elapsed = Math.max(0, Math.floor((nowMs - active.startedAt) / 1000));
-  // No Resume button here (Q3-3-6): the floating workout bar under the content already opens the
-  // workout on every page, so the hub card keeps the status and the gym switcher only.
+  // Resume leads the card (Q3-3-6, Kavin's rule: key actions where users look, early in the Tab order); the floating
+  // workout bar stays the way back from every other page.
   return (
     <Card
       variant="highlight"
       title={`Workout in progress · ${active.name || 'Workout'} (${formatDuration(elapsed, 'elapsed')})`}
     >
       <div className="flex flex-col gap-3">
-        <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-          {active.exercises.length} {active.exercises.length === 1 ? 'exercise' : 'exercises'}{' '}
-          added. Open it from the workout bar to pick up where you left off.
-        </p>
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            size="lg"
+            leadingIcon={<Play className="h-4 w-4" />}
+            onPress={() => {
+              ctx.onResume(active.id);
+            }}
+          >
+            Resume workout
+          </Button>
           <GymSwitcher />
         </div>
+        <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+          {active.exercises.length} {active.exercises.length === 1 ? 'exercise' : 'exercises'}{' '}
+          added.
+        </p>
       </div>
     </Card>
   );
@@ -110,39 +121,43 @@ function QuickAccessSection({ ctx }: { readonly ctx: TrainHubSectionContext }) {
     },
   ];
 
-  // Graphite Grid: one bordered grid of four cells with hairline dividers (2×2 on phones, a single
-  // row of four from 40rem), so the shortcuts read as one index rather than four floating cards.
-  // From 1024 px the hub's left column is only about 36rem wide, so the tiles go back to 2×2 (each at
-  // least 11rem) instead of squeezing "142 available" onto two lines; a row of four returns once the
-  // column has room for four such tiles (Q3-3-26).
+  // Graphite Grid: one bordered grid of cells with hairline dividers, so the shortcuts read as one index rather than
+  // four floating cards (Q3-3-26). The column count follows the grid's own width in rem (a container query), so it
+  // follows the text size too and never the window: the shell stops at 1440 px, and from 1024 px the hub's left column
+  // is never wider than about 36rem, so a window breakpoint once squeezed four tiles into 140 px each.
+  // - one column below 18rem (200% text on phones), two from 18rem, four from 44rem (each tile then about 11rem);
+  // - inside a tile the label and meta sit beside the icon while they have 6rem, else they move under it.
+  // So "142 available" stays on one line from 320 to 1920 px, and 200% text wraps whole words without clipping.
   return (
-    <section
-      aria-label="Training library and history"
-      className={`${CARD} grid grid-cols-2 gap-px overflow-clip bg-line-subtle sm:grid-cols-4 lg:grid-cols-2 min-[112rem]:grid-cols-4`}
-    >
-      {tiles.map(({ to, label, meta, Icon }) => (
-        <Link
-          key={to}
-          to={to}
-          className={`flex min-h-[64px] min-w-0 items-center gap-3 bg-surface-raised px-3 py-2.5 no-underline focus-visible:-outline-offset-2 ${INTERACTIVE}`}
-        >
-          <span
-            aria-hidden="true"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-sm)] bg-surface-sunken text-accent-text"
+    <div className="@container">
+      <section
+        aria-label="Training library and history"
+        className={`${CARD} grid grid-cols-1 gap-px overflow-clip bg-line-subtle @[18rem]:grid-cols-2 @[44rem]:grid-cols-4`}
+      >
+        {tiles.map(({ to, label, meta, Icon }) => (
+          <Link
+            key={to}
+            to={to}
+            className={`flex min-h-[64px] min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 bg-surface-raised px-3 py-2.5 no-underline focus-visible:-outline-offset-2 ${INTERACTIVE}`}
           >
-            <Icon className="h-[18px] w-[18px]" />
-          </span>
-          <span className="flex min-w-0 flex-col">
-            <span className="text-[length:var(--text-base)] font-bold leading-tight text-fg">
-              {label}
+            <span
+              aria-hidden="true"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--radius-sm)] bg-surface-sunken text-accent-text"
+            >
+              <Icon className="h-[18px] w-[18px]" />
             </span>
-            <span className="text-[length:var(--text-sm)] leading-tight text-fg-muted tabular-nums">
-              {meta}
+            <span className="flex min-w-0 flex-[1_1_6rem] flex-col">
+              <span className="text-[length:var(--text-base)] font-bold leading-tight text-fg">
+                {label}
+              </span>
+              <span className="text-[length:var(--text-sm)] leading-tight text-fg-muted tabular-nums">
+                {meta}
+              </span>
             </span>
-          </span>
-        </Link>
-      ))}
-    </section>
+          </Link>
+        ))}
+      </section>
+    </div>
   );
 }
 
@@ -278,12 +293,13 @@ export function TrainHubPage({
   const leftSections = ordered.filter((s) => s.column === 'left');
   const rightSections = ordered.filter((s) => s.column === 'right');
 
-  // While a workout runs, the floating workout bar sits above the tab bar (or bottom-right on desktop); `main` only
-  // reserves the tab bar, so the hub adds the bar's height plus a gap and its last Recent row stays clear (Q3-3-6).
+  // While a workout runs, the floating workout bar sits above the tab bar on phones (the shell reserves its height
+  // there, Q3F-1) and bottom-right from 1024 px, where `main` keeps only its own padding; so from 1024 px the hub adds
+  // the bar's height plus a gap and its last Recent row stays clear (Q3-3-6).
   return (
     <div
       data-testid="train-hub"
-      className={`flex flex-col ${activeWorkout ? 'pb-[calc(var(--workout-bar-h)+1rem)]' : ''}`}
+      className={`flex flex-col ${activeWorkout ? 'lg:pb-[calc(var(--workout-bar-h)+1rem)]' : ''}`}
     >
       <PageHeader
         sticky
