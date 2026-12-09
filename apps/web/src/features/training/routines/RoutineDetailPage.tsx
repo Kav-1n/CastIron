@@ -137,7 +137,12 @@ export function RoutineDetailPage() {
       <PageHeader
         sticky
         title={isNew ? ROUTINE_COPY.newRoutine : routine ? routine.name : 'Routine'}
-        backLink={{ to: '/train/routines', label: 'Routines' }}
+        backLink={{
+          to: '/train/routines',
+          label: 'Routines',
+          ariaLabel: 'Back to Routines',
+          showLabel: true,
+        }}
         subtitle={
           headerEstimateSec !== null ? (
             <span className="tabular-nums">

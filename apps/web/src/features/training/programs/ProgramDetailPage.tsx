@@ -11,7 +11,7 @@
  * - Desktop uses `SplitPane` (`1fr` editor on left + `420px` Weekly Schedule & Muscle Volume Preview).
  */
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { ArrowDown, ArrowUp, Check, Plus, Trash2 } from 'lucide-react';
 import {
   NAME_MAX,
@@ -41,7 +41,7 @@ import { ToggleButton } from '@/ui/ToggleButton';
 import { pushToast } from '@/ui/Toast';
 import { GymSwitcher } from '../components/GymSwitcher';
 import { CAPS_LABEL, QUIET_DISABLED_ICON, ROW_LIST } from '../components/look';
-import { useAllExercises } from '../data';
+import { useAllExercises, type ExerciseRecord } from '../data';
 import { useGyms, useSubstitutionLookup } from '../gyms';
 import { PG8_PROGRAM_COPY, PROGRAM_COPY } from '../progression/copy';
 import {
@@ -75,6 +75,56 @@ const WEEKDAYS = [
 const PROGRAM_START_DATE_REQUIRED = 'Choose a start date.';
 
 const STANDARD_DELOAD_WEEKS = [4, 5, 6] as const;
+
+const DAY_EXERCISE_LINK_CLASS =
+  'inline-flex min-h-[44px] min-w-0 items-center rounded-sm text-[length:var(--text-xs)] font-medium text-accent-text underline underline-offset-2 outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-focus';
+
+/**
+ * Exercise names inside a program day row (NAV-D P5): each name is a real link to `/train/exercises/$id`
+ * with a 44 px hit target, non-colour underline cue, and zero nested interactive controls.
+ */
+function ProgramDayExerciseLinks({
+  dayName,
+  slots,
+  exercisesById,
+}: {
+  readonly dayName: string;
+  readonly slots: readonly RoutineExercise[];
+  readonly exercisesById: ReadonlyMap<string, ExerciseRecord>;
+}) {
+  if (slots.length === 0) return null;
+  return (
+    <ul
+      aria-label={`${dayName} exercises`}
+      className="m-0 flex list-none flex-wrap items-center gap-x-1.5 gap-y-0 p-0"
+    >
+      {slots.map((slot, slotIdx) => {
+        const exName =
+          exercisesById.get(slot.exerciseId)?.name ??
+          slot.exerciseId.replace(/^fx:/, '').replace(/_/g, ' ');
+        return (
+          <li
+            key={`${slot.key}-${String(slotIdx)}`}
+            className="inline-flex min-w-0 items-center gap-1.5"
+          >
+            {slotIdx > 0 ? (
+              <span aria-hidden="true" className="text-[length:var(--text-xs)] text-fg-tertiary">
+                ·
+              </span>
+            ) : null}
+            <Link
+              to="/train/exercises/$id"
+              params={{ id: slot.exerciseId }}
+              className={DAY_EXERCISE_LINK_CLASS}
+            >
+              {exName}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 function formatInputNum(val: number): string {
   return new Intl.NumberFormat(undefined, {
@@ -446,7 +496,12 @@ export function ProgramDetailPage() {
         <PageHeader
           sticky
           title="Program"
-          backLink={{ to: '/train/programs', label: 'Programs' }}
+          backLink={{
+            to: '/train/programs',
+            label: 'Programs',
+            ariaLabel: 'Back to Programs',
+            showLabel: true,
+          }}
         />
         <div className="mx-auto w-full max-w-2xl p-4 lg:p-6">
           <EmptyState
@@ -707,15 +762,11 @@ export function ProgramDetailPage() {
                 {templateEval.routines.map((r) => (
                   <li key={r.name} className="flex flex-col gap-0.5 py-2.5">
                     <span className="text-[length:var(--text-sm)] font-bold text-fg">{r.name}</span>
-                    <span className="text-[length:var(--text-xs)] text-fg-tertiary">
-                      {r.adapted.slots
-                        .map(
-                          (slot) =>
-                            exercisesById.get(slot.exerciseId)?.name ??
-                            slot.exerciseId.replace(/^fx:/, '').replace(/_/g, ' '),
-                        )
-                        .join(' · ')}
-                    </span>
+                    <ProgramDayExerciseLinks
+                      dayName={r.name}
+                      slots={r.adapted.slots}
+                      exercisesById={exercisesById}
+                    />
                   </li>
                 ))}
               </ul>
@@ -738,54 +789,65 @@ export function ProgramDetailPage() {
                       return (
                         <li
                           key={`${rid}-${String(idx)}`}
-                          className="flex min-h-[52px] items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken py-1 pr-1 pl-3"
+                          className="flex flex-col gap-0.5 rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken py-1 pr-1 pl-3"
                         >
-                          <span className="min-w-0 truncate text-[length:var(--text-sm)] font-semibold text-fg">
-                            <span className="inline-block min-w-[1.5ch] text-fg-tertiary tabular-nums">
-                              {idx + 1}.
-                            </span>{' '}
-                            {label}
-                          </span>
-                          {!readOnly ? (
-                            <div className="flex items-center gap-1">
-                              <IconButton
-                                aria-label={`Move ${label} up`}
-                                className={QUIET_DISABLED_ICON}
-                                isDisabled={idx === 0}
-                                onPress={() => {
-                                  setRoutineIds((prev) => {
-                                    const next = [...prev];
-                                    const [m] = next.splice(idx, 1);
-                                    if (m) next.splice(idx - 1, 0, m);
-                                    return next;
-                                  });
-                                }}
-                              >
-                                <ArrowUp className="h-4 w-4" aria-hidden="true" />
-                              </IconButton>
-                              <IconButton
-                                aria-label={`Move ${label} down`}
-                                className={QUIET_DISABLED_ICON}
-                                isDisabled={idx === routineIds.length - 1}
-                                onPress={() => {
-                                  setRoutineIds((prev) => {
-                                    const next = [...prev];
-                                    const [m] = next.splice(idx, 1);
-                                    if (m) next.splice(idx + 1, 0, m);
-                                    return next;
-                                  });
-                                }}
-                              >
-                                <ArrowDown className="h-4 w-4" aria-hidden="true" />
-                              </IconButton>
-                              <IconButton
-                                aria-label={`Remove ${label} from program`}
-                                onPress={() => {
-                                  setRoutineIds((prev) => prev.filter((_, i) => i !== idx));
-                                }}
-                              >
-                                <Trash2 className="h-4 w-4 text-danger-text" aria-hidden="true" />
-                              </IconButton>
+                          <div className="flex min-h-[44px] items-center justify-between gap-2">
+                            <span className="min-w-0 truncate text-[length:var(--text-sm)] font-semibold text-fg">
+                              <span className="inline-block min-w-[1.5ch] text-fg-tertiary tabular-nums">
+                                {idx + 1}.
+                              </span>{' '}
+                              {label}
+                            </span>
+                            {!readOnly ? (
+                              <div className="flex items-center gap-1">
+                                <IconButton
+                                  aria-label={`Move ${label} up`}
+                                  className={QUIET_DISABLED_ICON}
+                                  isDisabled={idx === 0}
+                                  onPress={() => {
+                                    setRoutineIds((prev) => {
+                                      const next = [...prev];
+                                      const [m] = next.splice(idx, 1);
+                                      if (m) next.splice(idx - 1, 0, m);
+                                      return next;
+                                    });
+                                  }}
+                                >
+                                  <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                                </IconButton>
+                                <IconButton
+                                  aria-label={`Move ${label} down`}
+                                  className={QUIET_DISABLED_ICON}
+                                  isDisabled={idx === routineIds.length - 1}
+                                  onPress={() => {
+                                    setRoutineIds((prev) => {
+                                      const next = [...prev];
+                                      const [m] = next.splice(idx, 1);
+                                      if (m) next.splice(idx + 1, 0, m);
+                                      return next;
+                                    });
+                                  }}
+                                >
+                                  <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                                </IconButton>
+                                <IconButton
+                                  aria-label={`Remove ${label} from program`}
+                                  onPress={() => {
+                                    setRoutineIds((prev) => prev.filter((_, i) => i !== idx));
+                                  }}
+                                >
+                                  <Trash2 className="h-4 w-4 text-danger-text" aria-hidden="true" />
+                                </IconButton>
+                              </div>
+                            ) : null}
+                          </div>
+                          {routine && routine.exercises.length > 0 ? (
+                            <div className="pr-2">
+                              <ProgramDayExerciseLinks
+                                dayName={label}
+                                slots={routine.exercises}
+                                exercisesById={exercisesById}
+                              />
                             </div>
                           ) : null}
                         </li>
@@ -878,7 +940,12 @@ export function ProgramDetailPage() {
               : 'New custom program'
             : existing?.name || 'Program'
         }
-        backLink={{ to: '/train/programs', label: 'Programs' }}
+        backLink={{
+          to: '/train/programs',
+          label: 'Programs',
+          ariaLabel: 'Back to Programs',
+          showLabel: true,
+        }}
       />
 
       <div className="p-3 sm:p-4 lg:p-6">

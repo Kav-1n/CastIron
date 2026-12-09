@@ -11,6 +11,7 @@
  * - Session Volume & Muscle Preview panel (`VolumePreviewPanel`)
  */
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from '@tanstack/react-router';
 import {
   ArrowDown,
   ArrowUp,
@@ -282,6 +283,7 @@ export function RoutineEditorView({
   previewPlacement = 'inline',
 }: RoutineEditorViewProps) {
   const idPrefix = useId();
+  const navigate = useNavigate();
   const settings = useSettings();
   const massUnit = settings.units.mass;
   const effortMode = settings.training.effort;
@@ -336,7 +338,10 @@ export function RoutineEditorView({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [showVolumePreview, setShowVolumePreview] = useState(true);
-  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<
+    null | { readonly kind: 'cancel' } | { readonly kind: 'exercise'; readonly exerciseId: string }
+  >(null);
+  const discardDialogOpen = pendingLeave !== null;
   const [pickerState, setPickerState] = useState<{
     readonly open: boolean;
     readonly mode: 'add' | 'replace';
@@ -719,7 +724,7 @@ export function RoutineEditorView({
 
   const handleRequestCancel = () => {
     if (dirty) {
-      setDiscardDialogOpen(true);
+      setPendingLeave({ kind: 'cancel' });
     } else {
       onCancel?.();
     }
@@ -863,8 +868,31 @@ export function RoutineEditorView({
                       </span>
                     ) : null}
                     {ex ? <ExerciseGlyphBadge exercise={ex} size={32} /> : null}
-                    <h3 className="m-0 min-w-0 flex-1 py-1 text-[0.96875rem] font-bold leading-tight text-fg [overflow-wrap:anywhere]">
-                      <span className="text-fg-tertiary tabular-nums">{slotIdx + 1}.</span> {exName}
+                    <h3 className="m-0 flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-[0.96875rem] font-bold leading-tight text-fg [overflow-wrap:anywhere]">
+                      <span className="shrink-0 text-fg-tertiary tabular-nums">{slotIdx + 1}.</span>
+                      <Link
+                        to="/train/exercises/$id"
+                        params={{ id: slot.exerciseId }}
+                        draggable={false}
+                        onClick={(event) => {
+                          if (
+                            !dirty ||
+                            event.defaultPrevented ||
+                            event.button !== 0 ||
+                            event.metaKey ||
+                            event.ctrlKey ||
+                            event.shiftKey ||
+                            event.altKey
+                          ) {
+                            return;
+                          }
+                          event.preventDefault();
+                          setPendingLeave({ kind: 'exercise', exerciseId: slot.exerciseId });
+                        }}
+                        className="inline-flex min-h-[44px] min-w-0 items-center rounded-sm text-fg underline decoration-line-strong underline-offset-[3px] outline-none hover:text-accent-text hover:decoration-accent-text focus-visible:ring-2 focus-visible:ring-focus"
+                      >
+                        {exName}
+                      </Link>
                     </h3>
                   </div>
 
@@ -1467,14 +1495,16 @@ export function RoutineEditorView({
 
       <AlertDialog
         isOpen={discardDialogOpen}
-        onOpenChange={setDiscardDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) setPendingLeave(null);
+        }}
         title={ROUTINE_COPY.unsavedChangesTitle}
         footer={
           <>
             <Button
               variant="secondary"
               onPress={() => {
-                setDiscardDialogOpen(false);
+                setPendingLeave(null);
               }}
             >
               Keep editing
@@ -1482,8 +1512,16 @@ export function RoutineEditorView({
             <Button
               variant="danger"
               onPress={() => {
-                setDiscardDialogOpen(false);
-                onCancel?.();
+                const target = pendingLeave;
+                setPendingLeave(null);
+                if (target?.kind === 'exercise') {
+                  void navigate({
+                    to: '/train/exercises/$id',
+                    params: { id: target.exerciseId },
+                  });
+                } else {
+                  onCancel?.();
+                }
               }}
             >
               Discard changes
