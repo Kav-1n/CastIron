@@ -5,7 +5,11 @@ Branch reviewed: `Kav1n/q3f-1k-uikit`, tip `1dd26a9b5a519943ed4b69fb58e0839d06e9
 Audits: `c21c65c:docs/qa/Q3-1.md`, `b6e168d:docs/qa/Q3-2.md`, `01e061c:docs/qa/Q3-4.md`. Author's note:
 `docs/notes/Q3F-1k.md`. Review date: 2026-12-09, 01:09 to about 02:30 UTC, server load 30 to 45 on 8 cores.
 
-## Verdict (draft, break-and-revert pending): FAIL (0 blocking, 2 major, 3 minor, 5 nit)
+## Verdict (final): FAIL (0 blocking, 2 major, 3 minor, 5 nit)
+
+The break-and-revert is done and changes nothing in the counts: every reverted fix made its unit test and its E2E
+tests fail, and every restored fix passed again (4/4 unit, 7/7 E2E each way). No test survives its revert, so no
+finding is added for a weak test.
 
 Rule used: any major finding makes the verdict FAIL; PASS WITH NITS allows only minor findings and nits.
 
@@ -314,13 +318,48 @@ No other regression was found.
 
 ## Break-and-revert
 
-**Pending.** The script waited in heavy.sh from 01:44 to 02:23 UTC (ticket 234, position 3, both slots held). On the
-coordinator's instruction I stopped the ticket, and I am rerunning the break-and-revert as single-spec runs:
+**How it was run:** the script waited in heavy.sh from 01:44 to 02:23 UTC (ticket 234, position 3, both slots held).
+On the coordinator's instruction I stopped the ticket and ran it directly as single-spec runs, 02:24 to 02:34 UTC,
+with load 55 to 71 (script `scratch/q3f1k-break-revert.sh`):
 
-- one revert and one rebuild at a time;
-- one spec file per Playwright command, `nice -n 10`, `--workers=1`, on desktop-chromium.
+- one revert at a time, then `nice -n 10 npm run build`;
+- then each spec file in its own `nice -n 10 timeout 900 npx playwright test <spec> --grep <id> --project=desktop-chromium --workers=1 --retries=0 --trace=off`;
+- then restore with `git checkout -- <file>`.
 
-The tallies and the final verdict will be added to this note in a follow-up commit.
+The tests were never edited. The `exit=0` that the script prints for E2E is the exit of the subshell, not of
+Playwright, so read the passed/failed counts.
+
+| Reverted fix | How | Unit test, broken | E2E, broken | Unit test, restored |
+|---|---|---|---|---|
+| Q3-1-2, Q3-4-3, Q3-2-21 | `RadioGroup.tsx` from c21c65c | `components.test.tsx`: 1 failed, 23 passed (SegmentedControl flex basis) | `settings-general [Q3-1-2]`: failed (12 issues at 320 px with 200% text; the `[Q3-1-11]` test the grep also matched passed). `onboarding-flow [Q3-4-3]`: failed (4 issues at 320 px with 200% text). `nutrition-add [Q3-2-21]`: failed ("Quick Add" 2 lines at 1440 px) | 24/24 passed |
+| Q3-1-11 | Switch thumb back to `bg-surface-raised` (label column kept) | 1 failed, 23 passed (off thumb) | `settings-general [Q3-1-11]`: failed, dark off thumb rgb(23,27,34) on track rgb(18,22,28) = 1.05:1, needs 3 | 24/24 passed |
+| Q3-2-12 | `Tabs.tsx` from c21c65c | `Tabs.test.tsx`: 1 failed (1) | `nutrition-add [Q3-2-12]`: failed, Quick tab right edge 371 px, needs at most 305 px at 320 px | 1/1 passed |
+| Q3-1-5, Q3-4-11 | `Card.tsx` from c21c65c | 1 failed, 23 passed (ListRowContent) | `shell [Q3-1-5]`: failed (19 mid-word breaks at 320 px with 200% text). `body-measure [Q3-4-11]`: failed ("Measurements" on 2 lines) | 24/24 passed |
+
+**Restored tree:** after a rebuild, every targeted E2E test passed:
+
+| Spec | Tests (grep) | Result |
+|---|---|---|
+| `settings-general` | `Q3-1-2\|Q3-1-11` | 2 passed |
+| `onboarding-flow` | `Q3-4-3` | 1 passed |
+| `nutrition-add` | `Q3-2-21\|Q3-2-12` | 2 passed |
+| `shell` | `Q3-1-5` | 1 passed |
+| `body-measure` | `Q3-4-11` | 1 passed |
+
+`git status --short` was empty at the end, and `git diff --stat 1dd26a9 HEAD` shows only this note.
+
+**Tally:**
+
+| | Broken | Restored |
+|---|---|---|
+| Unit tests | 4/4 failed | 4/4 passed |
+| Targeted E2E tests | 7/7 failed | 7/7 passed |
+
+The tests catch the reverts, but they do not catch what M1, M2 and m1 describe: subtitles, the shrunken font
+size and mid-word breaks in switch labels. That is n3, not a new finding.
+
+**A note for the M1 fix:** with the old Card, `[Q3-4-11]` fails because "Measurements" wraps to two lines. The fix
+round must change that assertion (see M1) rather than keep the cqi shrink to satisfy it.
 
 ## Pictures checked
 
@@ -380,5 +419,6 @@ export NPM_CONFIG_AUDIT=false; export E2E_PORT=4970`, in
 | `… e2e/theme.spec.ts --project=desktop-chromium` (load 62.6) | 20 passed, 4.7 min |
 | `rm -rf test-results` after the E2E runs | done; no timeouts, so no reruns were needed |
 | `heavy.sh timeout 3600 bash scratch/q3f1k-break-revert.sh` | queued 01:44 to 02:23 UTC and never started; stopped on the coordinator's instruction |
+| `bash scratch/q3f1k-break-revert.sh` (single-spec runs, `nice -n 10`, `--workers=1`, desktop-chromium), 02:24 to 02:34 | broken: 4/4 unit and 7/7 E2E failed; restored: 4/4 unit and 7/7 E2E passed; tree clean at the end; see Break-and-revert |
 | `git status --short; git rev-parse HEAD` (02:24) | clean; 1dd26a9b5a519943ed4b69fb58e0839d06e99cf9 |
 | `rm -f` of my own /tmp logs (`r2rev-build.log`, `r2f2-tc.log`, `tc.log`) | deleted, per the disk rule |
