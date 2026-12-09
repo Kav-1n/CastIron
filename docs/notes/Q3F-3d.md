@@ -496,7 +496,7 @@ The gemini-4-neon re-check (`Kav1n/q3f-3d-recheck`, `ed1fd94`) found one blockin
   to rerun it and never did. The fix-round table row is corrected above. From now on, typecheck runs with its output in
   a file and its own exit code read.
 - **n-1:** the note said 640 px shows four tiles in a row. At 640 px the container is about 38rem, under the 44rem
-  switch, so it is 2×2; four in a row starts at 768 px (46rem). Both lines are corrected (Q3F-1's tile result list and
+  switch, so it is 2×2; four in a row starts at 768 px (46rem). Both lines are corrected (the M-1 result list and
   the captures table).
 - **n-2** (a `--floating-w` token for the 380 px bar width) stays a follow-up.
 
