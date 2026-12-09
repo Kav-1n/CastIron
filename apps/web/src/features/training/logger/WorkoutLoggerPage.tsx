@@ -35,7 +35,8 @@ import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { AlertDialog, Sheet } from '@/ui/Dialog';
-import { safeBackHref, useBackTarget, useNavPrevious } from '@/ui/PageHeader';
+import { useBackTarget, useNavPrevious } from '@/ui/PageHeader';
+import { safeBackHref } from './backHref';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { SplitPane } from '@/ui/SplitPane';
 import { TextAreaField, TextField } from '@/ui/TextField';
@@ -286,9 +287,18 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   // The docked pad's measured height (0 while closed): reserved under the set list (Q3-3-2).
   const [keypadHeight, setKeypadHeight] = useState(0);
   const headerRef = useRef<HTMLElement | null>(null);
+  // The route keeps this page mounted when only the workout id changes (Back from one workout to another): the pad
+  // belongs to the workout it was opened on, so it closes (NAV-B m-3).
+  const [keypadWorkoutId, setKeypadWorkoutId] = useState(id);
+  if (keypadWorkoutId !== id) {
+    setKeypadWorkoutId(id);
+    setKeypad(null);
+    setKeypadHeight(0);
+  }
   // The shell makes the tab bar inert while the pad is open, so a tap at the pad's edge never switches tabs and Tab
-  // never leaves the pad for the tab bar (NAV-B P7).
-  const numpadOpen = keypad !== null;
+  // never leaves the pad for the tab bar (NAV-B P7). Only while the pad is drawn: not on the loading, not-found or
+  // discarded states, which have no pad.
+  const numpadOpen = keypad !== null && workout != null && workout.status !== 'discarded';
   useEffect(() => {
     if (!numpadOpen) return undefined;
     document.documentElement.dataset.numpadOpen = 'true';
@@ -567,7 +577,9 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
   if (workout === null || workout.status === 'discarded') {
     return (
       <div className="mx-auto max-w-2xl p-4 lg:p-6">
+        {/* The whole page: its title is the page's h1 on phone and desktop (Q4-BUG-1). */}
         <EmptyState
+          headingLevel={1}
           title="Workout not found"
           description="This workout doesn't exist or was removed."
           action={
@@ -1599,10 +1611,11 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
         className="sticky top-0 z-[var(--z-sticky)] flex flex-col gap-1.5 border-b border-line-subtle bg-surface-raised px-3 pt-[calc(var(--space-1)+var(--safe-top))] pb-1.5 lg:px-6 lg:pt-3 lg:pb-2"
       >
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-          {/* A past workout's labelled back link and the wide "Share summary card" button do not both fit beside the
-              name at 390 px; the larger basis wraps the buttons under the name instead of squeezing it (NAV-B). */}
+          {/* A past workout's labelled back link needs more room than the minimize icon, so its basis is larger; with
+              the short "Share" label, back link, name, unit and Share still fit on one row at 390 px, and with large
+              text the buttons wrap under the name instead of squeezing it (NAV-B). */}
           <div
-            className={`flex min-w-0 items-center gap-1 ${isActive ? 'flex-[1_1_7.5rem]' : 'flex-[1_1_15rem]'}`}
+            className={`flex min-w-0 flex-wrap items-center gap-1 ${isActive ? 'flex-[1_1_7.5rem]' : 'flex-[1_1_12rem]'}`}
           >
             {/* An active workout minimizes into the floating bar and goes back to where it was opened from; a past
                 workout goes back. The origin's name is visible, so the control says where it goes (NAV-B P7). */}
@@ -1623,7 +1636,8 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
               <span className="min-w-0 truncate">{backTarget.label}</span>
             </a>
 
-            <div className="flex min-w-0 flex-1 flex-col">
+            {/* With large text on a narrow screen the name moves under the back link instead of breaking mid-word. */}
+            <div className="flex min-w-0 flex-[1_1_6rem] flex-col">
               <h1 className="sr-only">{workout.name || 'Workout'}</h1>
               <WorkoutNameField
                 value={nameDraft}
@@ -1680,6 +1694,7 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
                 workout={workout}
                 sets={storedSets}
                 exercisesById={exercisesById}
+                compactLabel
               />
             ) : null}
           </div>

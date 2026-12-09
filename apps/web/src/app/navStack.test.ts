@@ -1,10 +1,13 @@
-import { createMemoryHistory } from '@tanstack/react-router';
-import { describe, expect, it } from 'vitest';
+import { createMemoryHistory, type RouterHistory } from '@tanstack/react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { runRestore } from './navRestore';
 import {
   createNavStack,
   NAV_STACK_STORAGE_KEY,
   pageTitle,
   sectionTitle,
+  startRestore,
+  type NavStack,
   type PageReader,
 } from './navStack';
 
@@ -174,6 +177,109 @@ describe('navStack', () => {
     expect(again.pendingRestore()?.scrollY).toBe(640);
   });
 
+  it('restores only the scroll position after a plain reload (m-1)', () => {
+    const storage = fakeStorage();
+    const history = createMemoryHistory({ initialEntries: ['/train/history'] });
+    const page = fakePage();
+    const first = createNavStack(history, { page, storage, now: () => 0 });
+    first.markActivation({ kind: 'a', id: '/train/workout/w1', index: 0 });
+    history.push('/train/workout/w1');
+    history.back();
+    expect(first.pendingRestore()?.focus).not.toBeNull();
+    page.y = 1200;
+    first.persist();
+    first.detach();
+    const visit = createNavStack(history, { page, storage });
+    visit.detach();
+    expect(visit.pendingRestore()).toBeNull();
+    // The reload keeps the scroll position; the focus mark is for Back only.
+    const reloaded = createNavStack(history, { page, storage, restoreOnStart: 'scroll' });
+    expect(reloaded.pendingRestore()).toEqual({
+      key: history.location.state.__TSR_key,
+      scrollY: 1200,
+      focus: null,
+    });
+    expect(startRestore('reload')).toBe('scroll');
+    expect(startRestore('back_forward')).toBe(true);
+    expect(startRestore('navigate')).toBe(false);
+    expect(startRestore(undefined)).toBe(false);
+  });
+
+  it('drops stored entries whose path, scroll position or focus mark is not one the stack writes (m-2)', () => {
+    const history = createMemoryHistory({ initialEntries: ['/a', '/train/history'] });
+    const key = history.location.state.__TSR_key ?? '';
+    const current = {
+      key,
+      href: '/train/history',
+      pathname: '/train/history',
+      title: null,
+      scrollY: 0,
+    };
+    const good = {
+      key: 'k0',
+      href: '/a?x=1',
+      pathname: '/a',
+      title: 'A',
+      scrollY: 10,
+      focus: null,
+      state: {},
+    };
+    const previousFor = (before: Record<string, unknown>) => {
+      const storage = fakeStorage();
+      const entries = { 0: before, 1: { ...current, focus: null, state: {} } };
+      storage.data.set(NAV_STACK_STORAGE_KEY, JSON.stringify({ v: 1, entries }));
+      const stack = createNavStack(history, { page: fakePage(), storage });
+      stack.detach();
+      return stack.getSnapshot().previous?.href ?? null;
+    };
+    expect(previousFor(good)).toBe('/a?x=1');
+    expect(previousFor({ ...good, focus: { kind: 'a', id: '/a', index: 2 } })).toBe('/a?x=1');
+    const bad: Record<string, unknown>[] = [
+      { ...good, href: 'javascript:alert(1)' },
+      { ...good, href: 'https://evil.example/' },
+      { ...good, href: '//evil.example' },
+      { ...good, href: '/\\evil.example' },
+      { ...good, href: '/a b' },
+      { ...good, href: '/a\u0000' },
+      { ...good, pathname: '//evil.example' },
+      { ...good, key: '' },
+      { ...good, scrollY: Number.NaN },
+      { ...good, scrollY: -5 },
+      { ...good, scrollY: '10' },
+      { ...good, focus: { kind: 'script', id: '/a', index: 0 } },
+      { ...good, focus: { kind: 'a', id: 7, index: 0 } },
+      { ...good, focus: { kind: 'a', id: '/a', index: 1.5 } },
+      { ...good, focus: { kind: 'a', id: '/a', index: -1 } },
+      { ...good, focus: 'a' },
+    ];
+    // NaN does not survive JSON (it becomes null), which is dropped as well.
+    for (const entry of bad) expect(previousFor(entry), JSON.stringify(entry)).toBeNull();
+  });
+
+  it('keeps nothing from storage when the current history entry has no key', () => {
+    const storage = fakeStorage();
+    const entries = {
+      0: { key: 'k0', href: '/a', pathname: '/a', title: 'A', scrollY: 0, focus: null, state: {} },
+      1: {
+        key: 'k1',
+        href: '/b',
+        pathname: '/b',
+        title: 'B',
+        scrollY: 300,
+        focus: null,
+        state: {},
+      },
+    };
+    storage.data.set(NAV_STACK_STORAGE_KEY, JSON.stringify({ v: 1, entries }));
+    const keyless = {
+      location: { href: '/a', pathname: '/a', search: '', hash: '', state: { __TSR_index: 0 } },
+      subscribe: () => () => undefined,
+    } as unknown as RouterHistory;
+    const stack = createNavStack(keyless, { page: fakePage(), storage, restoreOnStart: true });
+    expect(stack.entry(1)).toBeUndefined();
+    expect(stack.pendingRestore()).toBeNull();
+  });
+
   it('names tab roots and dated pages by their section, others by their heading', () => {
     expect(pageTitle('/today', 'Good evening')).toBe('Today');
     expect(pageTitle('/food/2026-12-06', 'Sunday, December 6')).toBe('Food');
@@ -184,5 +290,113 @@ describe('navStack', () => {
     expect(sectionTitle('/train/history')).toBe('History');
     expect(sectionTitle('/check-in')).toBe('Check-in');
     expect(sectionTitle('/nowhere')).toBe('previous page');
+  });
+});
+
+describe('runRestore (M-1)', () => {
+  const INPUTS = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'focusin'];
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  /** A stack waiting to put back scroll position 900 and the focus on the History row link. */
+  function pendingStack(): NavStack {
+    const history = createMemoryHistory({ initialEntries: ['/train/history'] });
+    const page = fakePage();
+    const stack = createNavStack(history, { page, now: () => 0 });
+    page.y = 900;
+    stack.markActivation({ kind: 'a', id: '/train/workout/w1', index: 0 });
+    history.push('/train/workout/w1');
+    history.back();
+    return stack;
+  }
+
+  function setup(status: string) {
+    const main = document.createElement('main');
+    main.id = 'main-content';
+    main.tabIndex = -1;
+    const search = document.createElement('input');
+    search.setAttribute('aria-label', 'Search');
+    const row = document.createElement('a');
+    row.href = '/train/workout/w1';
+    row.textContent = 'Row';
+    main.append(search, row);
+    document.body.replaceChildren(main);
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(5000);
+    // jsdom has no layout: the row is "out of view" and jsdom has no scrollIntoView.
+    Element.prototype.scrollIntoView = vi.fn();
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const stack = pendingStack();
+    const pending = stack.pendingRestore();
+    if (!pending) throw new Error('no pending restore');
+    const router = { state: { status } };
+    return { stack, pending, router, scrollTo, removed };
+  }
+
+  const frames = (n = 4) =>
+    new Promise<void>((resolve) => {
+      let left = n;
+      const tick = () => {
+        left -= 1;
+        if (left <= 0) resolve();
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+
+  const detachedAll = (removed: {
+    readonly mock: { readonly calls: readonly (readonly unknown[])[] };
+  }) =>
+    INPUTS.every((type) => removed.mock.calls.some((call) => call[0] === type && call[2] === true));
+
+  it('puts the scroll position and focus back when the page is ready, then detaches its listeners', async () => {
+    const { stack, pending, router, scrollTo, removed } = setup('idle');
+    runRestore(router, stack, pending, () => true);
+    await vi.waitFor(() => {
+      expect(scrollTo).toHaveBeenCalledWith({ top: 900, left: 0, behavior: 'auto' });
+    });
+    expect(document.activeElement?.getAttribute('href')).toBe('/train/workout/w1');
+    expect(stack.pendingRestore()).toBeNull();
+    expect(detachedAll(removed)).toBe(true);
+  });
+
+  it.each(['wheel', 'touchstart', 'pointerdown', 'keydown'])(
+    'is cancelled by user input (%s) before the page is ready',
+    async (type) => {
+      const { stack, pending, router, scrollTo, removed } = setup('pending');
+      runRestore(router, stack, pending, () => true);
+      document.querySelector('input')?.dispatchEvent(new Event(type, { bubbles: true }));
+      expect(stack.pendingRestore()).toBeNull();
+      expect(detachedAll(removed)).toBe(true);
+      router.state.status = 'idle';
+      await frames();
+      expect(scrollTo).not.toHaveBeenCalled();
+    },
+  );
+
+  it('is cancelled when the user focuses a field, not by focus on the page itself', async () => {
+    const { stack, pending, router, scrollTo } = setup('pending');
+    runRestore(router, stack, pending, () => true);
+    document.querySelector<HTMLElement>('#main-content')?.focus();
+    document.body.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(stack.pendingRestore()).toBe(pending);
+    const field = document.querySelector('input');
+    field?.focus();
+    expect(stack.pendingRestore()).toBeNull();
+    router.state.status = 'idle';
+    await frames();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('detaches its listeners when a newer navigation replaces it', async () => {
+    const { stack, pending, router, removed } = setup('pending');
+    runRestore(router, stack, pending, () => true);
+    stack.clearRestore(); // what a push or replace does
+    await vi.waitFor(() => {
+      expect(detachedAll(removed)).toBe(true);
+    });
   });
 });

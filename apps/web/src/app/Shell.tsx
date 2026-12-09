@@ -41,6 +41,7 @@ import { isMoreTabPath } from './morePaths';
 import { navStackFor, type NavStack } from './navStack';
 import { applyUpdate, setUpdateDeferred, useUpdateAvailable } from './pwa';
 import { useAppRegistry } from './registry';
+import { documentTitle } from './routeTitles';
 import type { SidebarSyncBadgeProps } from './SidebarSyncBadge';
 import type { UpdateDeferralHostProps } from './UpdateDeferralHost';
 
@@ -268,29 +269,15 @@ function useNumpadOpen(): boolean {
   );
 }
 
+/** Space between the end of a phone page and the top of the floating workout bar (K84). */
+const FLOATING_GAP_PX = 8;
+
 function shouldHideChrome(pathname: string): boolean {
   return (
     pathname === '/welcome' ||
     pathname.startsWith('/onboarding') ||
     /^\/food\/[^/]+\/scan$/.test(pathname)
   );
-}
-
-function routeDocumentTitle(pathname: string): string {
-  if (pathname === '/today' || pathname === '/') return 'Today · Castiron';
-  if (pathname === '/more') return 'More · Castiron';
-  if (pathname === '/settings' || pathname.startsWith('/settings/')) return 'Settings · Castiron';
-  if (pathname.startsWith('/food')) return 'Food · Castiron';
-  if (pathname.startsWith('/train')) return 'Train · Castiron';
-  if (pathname.startsWith('/progress')) return 'Progress · Castiron';
-  if (pathname.startsWith('/body')) return 'Body · Castiron';
-  if (pathname.startsWith('/targets')) return 'Targets · Castiron';
-  if (pathname.startsWith('/check-in')) return 'Check-in · Castiron';
-  if (pathname.startsWith('/account')) return 'Account · Castiron';
-  if (pathname.startsWith('/data')) return 'Export & Import · Castiron';
-  if (pathname.startsWith('/about')) return 'About · Castiron';
-  if (pathname.startsWith('/diagnostics')) return 'Diagnostics · Castiron';
-  return 'Castiron';
 }
 
 interface ShellLinkProps {
@@ -540,12 +527,14 @@ function MobileTabBar({
             key={item.to}
             to={item.to}
             active={active}
-            className={`@container flex min-h-[var(--tabbar-h)] min-w-[max(20%,44px)] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 border-t-[3px] px-1 py-1 text-[length:var(--text-xs)] whitespace-nowrap no-underline motion-safe:transition-colors duration-[var(--duration-fast)] ${active ? 'border-t-accent font-bold text-accent-text' : 'border-t-transparent font-medium text-fg-muted hover:text-fg forced-colors:border-t-[Canvas]'}`}
+            className={`@container flex min-h-[var(--tabbar-h)] min-w-[max(20%,44px)] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 border-t-[3px] px-[4px] py-1 text-[length:var(--text-xs)] whitespace-nowrap no-underline motion-safe:transition-colors duration-[var(--duration-fast)] ${active ? 'border-t-accent font-bold text-accent-text' : 'border-t-transparent font-medium text-fg-muted hover:text-fg forced-colors:border-t-[Canvas]'}`}
           >
             <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
             {/* The label keeps the caption size while it fits the tab and shrinks with the tab's width, never below
                 11 px, so large text never makes neighbours collide (Q3-1-4). The divisor is the em width of the
-                longest label ("Progress" in bold) plus a margin. */}
+                longest label ("Progress" in bold) plus a margin. The side padding is in px, not rem: at 200% text a
+                rem padding took 16 px of a 64 px tab at 320 px, and the 11 px floor then let "Progress" fill the
+                whole tab, touching its neighbours (K56). */}
             <span className="max-w-full text-[length:max(11px,min(var(--text-xs),calc(100cqi/4.8)))]">
               {item.label}
             </span>
@@ -616,7 +605,7 @@ function ShellFrame({ stack }: { readonly stack: NavStack }) {
   // the top. Back and Forward onto a kept entry leave both to the navigation stack, which puts the scroll position
   // and the focused element back once the page's data is drawn (NAV-B P3 b).
   useEffect(() => {
-    document.title = routeDocumentTitle(pathname);
+    document.title = documentTitle(pathname);
     if (initialMountRef.current) {
       initialMountRef.current = false;
       return;
@@ -635,23 +624,47 @@ function ShellFrame({ stack }: { readonly stack: NavStack }) {
 
   // Phone `main` keeps room for whatever floats above the tab bar (the workout bar, its error card), so the last
   // control on a page can be scrolled clear of it (ia.md §4, Q3-1-7). Measured, because the height changes with
-  // the text size and with which slot is showing; 0 while nothing shows.
+  // the text size and with which slot is showing; nothing is reserved while nothing shows.
+  // K84: the room is set in px straight on `main` when the slot draws. A MutationObserver runs before the next paint;
+  // the ResizeObserver and the `--floating-room` calc alone came up to 1.4 s late on WebKit, leaving Create under the
+  // bar. `main` has no transition: with Reduce Motion the global 0.01 ms transition (styles.css) still held the old
+  // padding for a frame or more on WebKit. A reader already at the bottom stays at the bottom. The room ends 8 px
+  // above the bar instead of 32 px plus the bar's 8 px offset. `--floating-room` stays set for the layout specs.
   const floatingRef = useRef<HTMLElement | null>(null);
+  const isDesktop = useIsDesktop();
   useLayoutEffect(() => {
     const aside = floatingRef.current;
     const main = mainRef.current;
-    if (!aside || !main) return undefined;
+    if (!aside || !main || hideChrome) return undefined;
+    let last = '';
     const update = () => {
-      main.style.setProperty('--floating-room', `${String(aside.offsetHeight)}px`);
+      const height = aside.offsetHeight;
+      const bottom = Number.parseFloat(getComputedStyle(aside).bottom) || 0;
+      const key = `${String(height)}|${String(bottom)}`;
+      if (key === last) return;
+      last = key;
+      const root = document.documentElement;
+      const atBottom =
+        window.scrollY > 0 && root.scrollHeight - window.innerHeight - window.scrollY <= 2;
+      main.style.setProperty('--floating-room', `${String(height)}px`);
+      if (height === 0 || isDesktop) main.style.removeProperty('padding-bottom');
+      else main.style.paddingBottom = `${String(Math.ceil(bottom + height + FLOATING_GAP_PX))}px`;
+      if (atBottom) window.scrollTo({ top: root.scrollHeight, behavior: 'instant' });
     };
     update();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
-    observer?.observe(aside);
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    resize?.observe(aside);
+    const mutation = new MutationObserver(update);
+    mutation.observe(aside, { childList: true, subtree: true });
+    window.addEventListener('resize', update);
     return () => {
-      observer?.disconnect();
+      resize?.disconnect();
+      mutation.disconnect();
+      window.removeEventListener('resize', update);
       main.style.removeProperty('--floating-room');
+      main.style.removeProperty('padding-bottom');
     };
-  }, [hasFloatingSlots]);
+  }, [hasFloatingSlots, hideChrome, isDesktop]);
 
   return (
     <div className="min-h-dvh bg-surface text-fg">
@@ -678,7 +691,7 @@ function ShellFrame({ stack }: { readonly stack: NavStack }) {
             id="main-content"
             ref={mainRef}
             tabIndex={-1}
-            className={`min-w-0 flex-1 pr-[var(--safe-right)] pl-[var(--safe-left)] ${hideChrome ? 'pb-[var(--safe-bottom)]' : 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+32px+var(--floating-room,0px))] lg:pb-8'}`}
+            className={`min-w-0 flex-1 transition-none pr-[var(--safe-right)] pl-[var(--safe-left)] ${hideChrome ? 'pb-[var(--safe-bottom)]' : 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+32px+var(--floating-room,0px))] lg:pb-8'}`}
           >
             <ErrorBoundary area="route">
               <Outlet />

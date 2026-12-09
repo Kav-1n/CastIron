@@ -24,7 +24,16 @@ export interface ShareSummaryButtonProps {
   readonly prCount?: number | undefined;
   readonly variant?: 'primary' | 'secondary' | 'ghost';
   readonly size?: 'sm' | 'md' | 'lg';
+  /**
+   * Show only "Share" below the `sm` breakpoint, for a crowded page header (NAV-B n-1). The accessible name stays
+   * "Share summary card", which starts with the visible word (WCAG 2.5.3).
+   */
+  readonly compactLabel?: boolean;
 }
+
+/** The visible label in compact mode: the first word of `SHARE_CARD_COPY.buttonLabel`. */
+const COMPACT_VISIBLE = 'Share';
+const COMPACT_REST = SHARE_CARD_COPY.buttonLabel.slice(COMPACT_VISIBLE.length);
 
 async function computePrCountOnDemand(
   workout: TableRecord<'workouts'>,
@@ -103,6 +112,7 @@ export function ShareSummaryButton({
   prCount,
   variant = 'secondary',
   size = 'sm',
+  compactLabel = false,
 }: ShareSummaryButtonProps) {
   const settings = useSettings();
   const [busy, setBusy] = useState(false);
@@ -205,8 +215,18 @@ export function ShareSummaryButton({
       onPress={() => {
         void handleShare();
       }}
+      {...(compactLabel ? { 'aria-label': SHARE_CARD_COPY.buttonLabel } : {})}
     >
-      {SHARE_CARD_COPY.buttonLabel}
+      {compactLabel ? (
+        <>
+          {COMPACT_VISIBLE}
+          <span className="hidden sm:inline" data-testid="share-label-rest">
+            {COMPACT_REST}
+          </span>
+        </>
+      ) : (
+        SHARE_CARD_COPY.buttonLabel
+      )}
     </Button>
   );
 }

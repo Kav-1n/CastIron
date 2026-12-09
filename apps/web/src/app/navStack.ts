@@ -1,5 +1,6 @@
 import type { AnyRouter, HistoryLocation, RouterHistory } from '@tanstack/react-router';
 import type { NavBackSnapshot, NavBackSource, NavPrevious } from '@/ui/PageHeader';
+import { isCuratedTitle, sectionTitle } from './routeTitles';
 
 /**
  * In-app navigation stack (NAV-B P3): the pages visited in this tab, keyed by history entry, so a back control can
@@ -25,10 +26,6 @@ const KEEP_AROUND = 30;
 const MAX_TITLE = 80;
 /** A click this recent (ms) is what started the navigation, so Back focuses that element again. */
 const CLICK_WINDOW_MS = 2000;
-/** Longest wait (ms) for the page, its data and the element to focus after Back. */
-const RESTORE_DEADLINE_MS = 3000;
-/** After this long (ms) the restore stops waiting for the element to focus and focuses `main`. */
-const FOCUS_WAIT_MS = 1500;
 
 /** The element that opened the next page: a link by its href, or a button by its name, and its position. */
 export interface FocusMark {
@@ -67,10 +64,11 @@ export interface NavStackOptions {
   readonly page?: PageReader;
   readonly now?: () => number;
   /**
-   * The page load itself was a Back/Forward onto a kept entry (the browser reloads a page whose document is gone):
-   * put that entry's scroll position and focus back on the first render.
+   * What to put back on the first render from the kept start entry. `true`: the page load itself was a Back/Forward
+   * onto a kept entry (the browser reloads a page whose document is gone), so the scroll position and focus.
+   * `'scroll'`: a plain reload, so the scroll position only (focus stays on the page as it loads).
    */
-  readonly restoreOnStart?: boolean;
+  readonly restoreOnStart?: boolean | 'scroll';
 }
 
 export interface NavStack extends NavBackSource {
@@ -98,47 +96,11 @@ function entryIndex(location: { readonly state?: unknown }): number {
   return typeof index === 'number' && Number.isInteger(index) && index >= 0 ? index : 0;
 }
 
-const SECTION_TITLES: readonly (readonly [RegExp, string])[] = [
-  [/^\/(?:today)?$/, 'Today'],
-  [/^\/food\/[^/]+\/add(?:\/|$)/, 'Add food'],
-  [/^\/food\/library(?:\/|$)/, 'Food Library'],
-  [/^\/food(?:\/|$)/, 'Food'],
-  [/^\/train\/history$/, 'History'],
-  [/^\/train(?:\/|$)/, 'Train'],
-  [/^\/progress(?:\/|$)/, 'Progress'],
-  [/^\/body(?:\/|$)/, 'Body'],
-  [/^\/targets(?:\/|$)/, 'Targets'],
-  [/^\/check-in(?:\/|$)/, 'Check-in'],
-  [/^\/settings(?:\/|$)/, 'Settings'],
-  [/^\/more$/, 'More'],
-  [/^\/account(?:\/|$)/, 'Account'],
-  [/^\/data(?:\/|$)/, 'Data'],
-  [/^\/about(?:\/|$)/, 'About'],
-  [/^\/diagnostics(?:\/|$)/, 'Diagnostics'],
-];
-
-/** The section a path belongs to, used when a page's heading could not be read. */
-export function sectionTitle(pathname: string): string {
-  for (const [pattern, title] of SECTION_TITLES) if (pattern.test(pathname)) return title;
-  return 'previous page';
-}
-
-/**
- * Pages whose heading is a date, a greeting or a long description get their section name instead, so the back label
- * stays short and says where it goes.
- */
-const CURATED: readonly RegExp[] = [
-  /^\/(?:today)?$/,
-  /^\/food(?:\/[^/]+)?$/,
-  /^\/food\/[^/]+\/add(?:\/|$)/,
-  /^\/train$/,
-  /^\/progress$/,
-  /^\/more$/,
-];
+export { sectionTitle };
 
 /** The back label for a page: its section name for tab roots and dated pages, else its heading. */
 export function pageTitle(pathname: string, heading: string | null): string | null {
-  if (CURATED.some((pattern) => pattern.test(pathname))) return sectionTitle(pathname);
+  if (isCuratedTitle(pathname)) return sectionTitle(pathname);
   const text = heading?.replace(/\s+/g, ' ').trim() ?? '';
   if (text.length === 0) return null;
   return text.length > MAX_TITLE ? `${text.slice(0, MAX_TITLE - 1)}…` : text;
@@ -158,15 +120,45 @@ interface Stored {
   readonly entries: Record<string, NavEntry>;
 }
 
+/**
+ * An in-app path: starts with one "/" (not "//", which is another host) and holds no backslash (browsers read it as
+ * "/"), whitespace or control character. Stored entries become links, so anything else is dropped.
+ */
+export function isAppPath(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return false;
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code <= 0x20 || code === 0x7f || (code >= 0x80 && code <= 0x9f) || char === '\\')
+      return false;
+  }
+  return !/\s/u.test(value);
+}
+
+function isFocusMark(value: unknown): value is FocusMark {
+  if (typeof value !== 'object' || value === null) return false;
+  const mark = value as Record<string, unknown>;
+  return (
+    (mark.kind === 'a' || mark.kind === 'button') &&
+    typeof mark.id === 'string' &&
+    Number.isInteger(mark.index) &&
+    (mark.index as number) >= 0
+  );
+}
+
+/** A stored entry is used only when every field has the shape the stack writes (sessionStorage is page-writable). */
 function isEntry(value: unknown): value is NavEntry {
   if (typeof value !== 'object' || value === null) return false;
   const entry = value as Record<string, unknown>;
   return (
     typeof entry.key === 'string' &&
-    typeof entry.href === 'string' &&
-    typeof entry.pathname === 'string' &&
+    entry.key !== '' &&
+    isAppPath(entry.href) &&
+    isAppPath(entry.pathname) &&
     (entry.title === null || typeof entry.title === 'string') &&
     typeof entry.scrollY === 'number' &&
+    Number.isFinite(entry.scrollY) &&
+    entry.scrollY >= 0 &&
+    (entry.focus === null || entry.focus === undefined || isFocusMark(entry.focus)) &&
     typeof entry.state === 'object' &&
     entry.state !== null
   );
@@ -216,15 +208,18 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
   let lastActivation: { readonly mark: FocusMark; readonly at: number } | null = null;
   let restore: PendingRestore | null = null;
 
-  // After a reload the stored entries are kept only when the current one is the same history entry.
-  if (entries.get(index)?.key !== entryKey(history.location)) entries = new Map();
+  // After a reload the stored entries are kept only when the current one is the same history entry (one with a key:
+  // an entry without `history.state` matches nothing).
+  const startKey = entryKey(history.location);
+  if (startKey === '' || entries.get(index)?.key !== startKey) entries = new Map();
   entries.set(index, {
     ...(entries.get(index) ?? freshEntry(history.location)),
     href: history.location.href,
   });
   const startEntry = entries.get(index);
-  if (options.restoreOnStart === true && startEntry && startEntry.scrollY > 0) {
-    restore = { key: startEntry.key, scrollY: startEntry.scrollY, focus: startEntry.focus };
+  if (options.restoreOnStart && startEntry && startEntry.scrollY > 0) {
+    const focus = options.restoreOnStart === true ? startEntry.focus : null;
+    restore = { key: startEntry.key, scrollY: startEntry.scrollY, focus };
   }
 
   const buildSnapshot = (): NavBackSnapshot => {
@@ -359,13 +354,14 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
 
 // --- Browser wiring -------------------------------------------------------------------------------------------------
 
-const MAIN = '#main-content';
+export const MAIN = '#main-content';
 
 function accessibleName(el: Element): string {
   return (el.getAttribute('aria-label') ?? el.textContent).replace(/\s+/g, ' ').trim();
 }
 
-function candidates(mark: FocusMark): Element[] {
+/** The elements in `main` a focus mark can point at, in document order. */
+export function candidates(mark: FocusMark): Element[] {
   const main = document.querySelector(MAIN);
   if (!main) return [];
   if (mark.kind === 'a') {
@@ -390,53 +386,6 @@ export function markFor(target: EventTarget | null): FocusMark | null {
   return { ...mark, index: Math.max(0, index) };
 }
 
-function findMarked(mark: FocusMark): HTMLElement | null {
-  const found = candidates(mark);
-  const el = found[mark.index] ?? found[0];
-  return el instanceof HTMLElement ? el : null;
-}
-
-function inView(el: HTMLElement): boolean {
-  const rect = el.getBoundingClientRect();
-  return rect.bottom > 0 && rect.top < window.innerHeight;
-}
-
-/**
- * Puts the scroll position and focus back after Back/Forward, once the page and its data are drawn: the router is
- * idle, the page is tall enough for the saved position (lists load in pages, History 40 at a time) and the element
- * that opened the next page is there again (or `FOCUS_WAIT_MS` passed). Runs after the router's own scroll-to-top.
- */
-function runRestore(
-  router: AnyRouter,
-  stack: NavStack,
-  pending: PendingRestore,
-  rendered: () => boolean,
-): void {
-  const started = performance.now();
-  const step = () => {
-    if (stack.pendingRestore() !== pending) return; // a newer navigation took over
-    const elapsed = performance.now() - started;
-    const doc = document.documentElement;
-    const tallEnough = doc.scrollHeight - window.innerHeight >= pending.scrollY - 2;
-    const target = pending.focus ? findMarked(pending.focus) : null;
-    const focusReady = pending.focus === null || target !== null || elapsed >= FOCUS_WAIT_MS;
-    const ready = rendered() && router.state.status === 'idle' && tallEnough && focusReady;
-    if (!ready && elapsed < RESTORE_DEADLINE_MS) {
-      requestAnimationFrame(step);
-      return;
-    }
-    stack.clearRestore();
-    window.scrollTo({ top: pending.scrollY, left: 0, behavior: 'auto' });
-    if (target) {
-      target.focus({ preventScroll: true });
-      if (!inView(target)) target.scrollIntoView({ block: 'center' });
-    } else {
-      document.querySelector<HTMLElement>(MAIN)?.focus({ preventScroll: true });
-    }
-  };
-  requestAnimationFrame(step);
-}
-
 const stacks = new WeakMap<AnyRouter, NavStack>();
 
 function sessionStore(): Storage | null {
@@ -445,6 +394,12 @@ function sessionStore(): Storage | null {
   } catch {
     return null;
   }
+}
+
+/** What a page load puts back from the kept entry, by how the document was loaded. */
+export function startRestore(type: string | undefined): boolean | 'scroll' {
+  if (type === 'back_forward') return true;
+  return type === 'reload' ? 'scroll' : false;
 }
 
 /**
@@ -463,7 +418,8 @@ export function attachNavStack(
       : (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined);
   const stack = createNavStack(router.history as RouterHistory, {
     storage: options.persist ? sessionStore() : null,
-    restoreOnStart: options.persist && navigation?.type === 'back_forward',
+    // Back/Forward that reloaded the document: scroll and focus. A plain reload: the scroll position only (m-1).
+    restoreOnStart: options.persist ? startRestore(navigation?.type) : false,
   });
   stacks.set(router, stack);
   if (typeof window === 'undefined' || typeof document === 'undefined') return stack;
@@ -491,7 +447,15 @@ export function attachNavStack(
     renderedKey = entryKey(event.toLocation);
     const pending = stack.pendingRestore();
     if (pending && pending.key === renderedKey) {
-      runRestore(router, stack, pending, () => renderedKey === pending.key);
+      // The restore code loads on first use (it is not needed for the first paint of a plain visit).
+      import('./navRestore')
+        .then(({ runRestore }) => {
+          if (stack.pendingRestore() !== pending) return;
+          runRestore(router, stack, pending, () => renderedKey === pending.key);
+        })
+        .catch(() => {
+          if (stack.pendingRestore() === pending) stack.clearRestore();
+        });
     }
   });
 

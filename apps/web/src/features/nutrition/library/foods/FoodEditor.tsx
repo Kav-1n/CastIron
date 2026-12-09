@@ -248,6 +248,9 @@ function FoodForm({
       formId={FORM_ID}
       isSaveDisabled={saving || readOnly || tooLarge}
       onBack={cancel}
+      onLeave={() => {
+        dropDraft(draftKey);
+      }}
     >
       <form
         id={FORM_ID}
