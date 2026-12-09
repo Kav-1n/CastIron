@@ -143,6 +143,40 @@ export async function listAll<T extends TableName>(
   return live(table, await syncedTable(db, table).toArray());
 }
 
+/** Rows per read of {@link listAllPaged}. */
+export const LIST_PAGE_SIZE = 500;
+
+/**
+ * The same records as {@link listAll}, in id order, read in pages of {@link LIST_PAGE_SIZE} rows by primary key, each
+ * in its own short read-only transaction. A write queued behind one page runs before the next page starts, so a
+ * large table (tens of thousands of sets) never holds a ticked set's save for the whole scan (PERF-K96b).
+ *
+ * Not a snapshot: a write that lands between pages shows only in the pages read after it. Use it only where the
+ * caller recorded the table versions before reading, so such a result is stored as stale (`getDerived`), never in a
+ * live query.
+ */
+export async function listAllPaged<T extends TableName>(
+  table: T,
+  db: CastironDb = getDb(),
+  pageSize: number = LIST_PAGE_SIZE,
+): Promise<TableRecord<T>[]> {
+  const store = syncedTable(db, table);
+  const out: TableRecord<T>[] = [];
+  let after: string | null = null;
+  for (;;) {
+    const from: string | null = after;
+    const page: TableRecord<T>[] = await (
+      from === null ? store.orderBy(':id') : store.where(':id').above(from)
+    )
+      .limit(pageSize)
+      .toArray();
+    out.push(...live(table, page));
+    const last = page.at(-1);
+    if (last === undefined || page.length < pageSize) return out;
+    after = last.id;
+  }
+}
+
 /** The number of live records of a table. Reads every row (tombstones are filtered in JavaScript). */
 export async function countLive(table: TableName, db: CastironDb = getDb()): Promise<number> {
   return syncedTable(db, table)

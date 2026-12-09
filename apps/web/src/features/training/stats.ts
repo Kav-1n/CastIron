@@ -30,6 +30,7 @@ import {
   getDb,
   getDerived,
   listAll,
+  listAllPaged,
   listByIndex,
   listCatalogExercises,
   useDerived,
@@ -211,11 +212,15 @@ export function computeAllExerciseStats(rows: {
   return out;
 }
 
-/** Reads every input table in its own parallel transaction (K25) and computes `exerciseStats`. */
+/**
+ * Reads every input table in its own parallel transaction (K25) and computes `exerciseStats`. `sets` is read in short
+ * pages, so a ticked set's save on the logger never waits behind the whole table (PERF-K96b); `getDerived` stores a
+ * value read across a write as stale.
+ */
 export async function readAllExerciseStats(db: CastironDb = getDb()): Promise<ExerciseStatsMap> {
   const [workouts, sets, catalog, custom, bodyMetrics] = await Promise.all([
     listAll('workouts', db),
-    listAll('sets', db),
+    listAllPaged('sets', db),
     listCatalogExercises(db),
     listAll('customExercises', db),
     listByIndex(

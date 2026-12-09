@@ -147,6 +147,10 @@ export function useDerived<V>(
   // Set when a compute of this mount has started (not when it was only scheduled: a cancelled idle callback must
   // not count, or a write before idle would leave the value of an older mount for good).
   const computedOnce = useRef(false);
+  // With `revalidateOnWrite: false`: set while this mount's compute has no stored value to show yet, so writes that
+  // land meanwhile (the logger's ticks) don't each start another full read of the input tables (K96b). Cleared when
+  // the stored value shows, or when the compute fails (the `failed` change then re-runs the effect for a retry).
+  const awaitingValue = useRef(false);
   const computeRef = useRef(compute);
   useEffect(() => {
     computeRef.current = compute;
@@ -165,20 +169,26 @@ export function useDerived<V>(
   const hasValue = state?.row?.calcVersion === calcVersion;
 
   useEffect(() => {
+    if (hasValue) awaitingValue.current = false;
     if (fresh) {
       // A current value counts as this mount's compute.
       computedOnce.current = true;
       return;
     }
     if (sig === null || failed === sig) return;
-    if (!revalidateOnWrite && computedOnce.current && hasValue) return;
+    if (!revalidateOnWrite && (awaitingValue.current || (computedOnce.current && hasValue))) return;
     let active = true;
     const tables = inputsKey === '' ? [] : inputsKey.split(',');
     const cancel = runWhenIdle(() => {
       computedOnce.current = true;
+      if (!revalidateOnWrite && !hasValue) awaitingValue.current = true;
       getDerived(key, tables, calcVersion, (db) => computeRef.current(db)).catch((err: unknown) => {
         log('error', 'derived', 'compute.failed', { key, error: errorCode(err) });
-        if (active) setFailed(sig);
+        if (awaitingValue.current) {
+          // No other compute was scheduled while this one ran, so this failure must re-run the effect.
+          awaitingValue.current = false;
+          setFailed(sig);
+        } else if (active) setFailed(sig);
       });
     });
     return () => {
