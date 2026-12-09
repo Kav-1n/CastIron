@@ -147,6 +147,11 @@ describe('TargetsPage', () => {
     ).toHaveLength(1);
     const jump = screen.getByRole('button', { name: /Complete details/i });
     await user.click(jump);
-    expect(document.activeElement).not.toBe(jump);
+    const detailsCard = screen
+      .getByRole('heading', { name: 'Your details' })
+      .closest('[data-ui="card"]') as HTMLElement;
+    expect(detailsCard).not.toBeNull();
+    expect(detailsCard.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(document.getElementById('targets-birth-year'));
   });
 });

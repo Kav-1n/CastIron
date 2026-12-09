@@ -14,7 +14,20 @@ const LazyWellbeingSettings = retryableLazy(() =>
   import('./wellbeing/WellbeingSettings').then((module) => ({ default: module.WellbeingSettings })),
 );
 
-const focusOnMount = (el: HTMLDivElement | null): void => el?.focus({ preventScroll: true });
+function focusWellbeingHeading(root: HTMLDivElement | null): void {
+  const heading =
+    document.getElementById('settings-active-section-heading') ??
+    document.querySelector<HTMLElement>('main h1, main h2');
+  if (heading) {
+    if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+    heading.focus({ preventScroll: true });
+    return;
+  }
+  if (root) {
+    if (!root.hasAttribute('tabindex')) root.setAttribute('tabindex', '-1');
+    root.focus({ preventScroll: true });
+  }
+}
 
 class WellbeingSectionBoundary extends Component<
   { readonly children: ReactNode },
@@ -33,7 +46,7 @@ class WellbeingSectionBoundary extends Component<
   override render(): ReactNode {
     if (!this.state.failed) {
       return this.state.recovered ? (
-        <div key={this.state.attempt} ref={focusOnMount} tabIndex={-1} className="outline-none">
+        <div key={this.state.attempt} ref={focusWellbeingHeading} className="outline-none">
           {this.props.children}
         </div>
       ) : (
@@ -44,7 +57,7 @@ class WellbeingSectionBoundary extends Component<
       <div
         role="alert"
         data-ui="card"
-        className="flex min-h-[280px] flex-col items-start justify-center gap-3 rounded-[var(--radius-md)] border border-line-subtle border-l-[3px] border-l-danger bg-surface-raised p-4 shadow-[var(--shadow-sm)] lg:p-5"
+        className="flex min-h-[396px] flex-col items-start justify-center gap-3 rounded-[var(--radius-md)] border border-line-subtle border-l-[3px] border-l-danger bg-surface-raised p-4 shadow-[var(--shadow-sm)] lg:min-h-[349px] lg:p-5"
       >
         <div className="flex flex-col gap-1">
           <p className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
@@ -94,11 +107,11 @@ export function WellbeingSection() {
     <WellbeingSectionBoundary>
       <Suspense
         fallback={
-          <div aria-busy="true" className="min-h-[280px]">
+          <div aria-busy="true" className="min-h-[396px] lg:min-h-[349px]">
             <LoadingSkeleton
-              lines={5}
+              lines={7}
               label="Loading wellbeing settings"
-              className="min-h-[280px]"
+              className="min-h-[396px] lg:min-h-[349px]"
             />
           </div>
         }

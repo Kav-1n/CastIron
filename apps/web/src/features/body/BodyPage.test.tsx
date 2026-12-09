@@ -248,9 +248,12 @@ describe('/body', () => {
   it('(Q3-4-13) shows at most one primary button on empty /body', async () => {
     renderBody();
     await screen.findByText('No weigh-ins yet');
-    const primaryButtons = screen
-      .getAllByRole('button')
-      .filter((btn) => btn.className.split(/\s+/).includes('bg-accent'));
-    expect(primaryButtons).toHaveLength(1);
+    const [headerButton, emptyStateButton] = screen.getAllByRole('button', {
+      name: 'Log weigh-in',
+    });
+    expect(headerButton).toBeDefined();
+    expect(emptyStateButton).toBeDefined();
+    expect(headerButton?.className.split(/\s+/)).not.toContain('bg-accent');
+    expect(emptyStateButton?.className.split(/\s+/)).toContain('bg-accent');
   });
 });

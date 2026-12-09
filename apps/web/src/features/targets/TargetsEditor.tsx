@@ -11,6 +11,7 @@ import { formatEnergy, formatMacro } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
+import { SplitPane } from '@/ui/SplitPane';
 import { Checkbox } from '@/ui/Switch';
 import { announcePolite, pushToast } from '@/ui/Toast';
 import { buildCheckInInput } from './checkInInput';
@@ -122,6 +123,7 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
   const { units } = useSettings();
   const numbersLight = useNumbersLight();
   const detailsSectionRef = useRef<HTMLDivElement>(null);
+  const previewSectionRef = useRef<HTMLDivElement>(null);
 
   const [initial] = useState(() => ({
     draft: targetsDraftFrom(targets),
@@ -212,6 +214,22 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
       document.getElementById('targets-height-ft') ??
       container.querySelector<HTMLElement>('input, button, select');
     target?.focus();
+  }, []);
+
+  const focusPreview = useCallback(() => {
+    const container = previewSectionRef.current;
+    if (!container) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (typeof container.scrollIntoView === 'function') {
+      container.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+    const target = container.querySelector<HTMLElement>(
+      'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    );
+    target?.focus({ preventScroll: true });
   }, []);
 
   // ---- messages ----
@@ -567,104 +585,137 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
   );
 
   const preview = (
-    <Card title="Your targets">
-      {fellBackToBalanced ? (
-        <Banner
-          variant="info"
-          actions={
-            <Button
-              variant="secondary"
-              onPress={() => {
-                document.getElementById('targets-custom-protein')?.focus();
-              }}
-            >
-              Edit split
-            </Button>
-          }
-        >
-          {K22_NOTICE}
-        </Banner>
-      ) : null}
-      <TargetsPreview
-        targets={previewTargets}
-        energyUnit={units.energy}
-        numbersLight={numbersLight}
-        emptyText={emptyPreview}
-        math={previewMath}
-      />
-      {blockers.map((text) => (
-        <Banner
-          key={text}
-          variant="warning"
-          {...(text === INCOMPLETE_PROFILE_NOTICE
-            ? {
-                actions: (
-                  <Button variant="secondary" size="sm" onPress={focusDetails}>
-                    Complete details
-                  </Button>
-                ),
+    <div ref={previewSectionRef}>
+      <Card title="Your targets">
+        <div className="flex flex-col gap-3">
+          {fellBackToBalanced ? (
+            <Banner
+              variant="info"
+              actions={
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    document.getElementById('targets-custom-protein')?.focus();
+                  }}
+                >
+                  Edit split
+                </Button>
               }
-            : {})}
-        >
-          {text}
-        </Banner>
-      ))}
-      {warnings.map((text) => (
-        <p key={text} className="text-[length:var(--text-sm)] text-warning-text">
-          {text}
-        </p>
-      ))}
-      {unsafeReasons.length > 0 ? (
-        <Banner variant="danger">
-          <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {unsafeReasons.map((reason) => (
-              <li key={reason}>{UNSAFE_COPY[reason]}</li>
-            ))}
-          </ul>
-        </Banner>
-      ) : null}
-      {saveFailed ? (
-        <Banner
-          variant="danger"
-          actions={
-            <Button
-              variant="secondary"
-              onPress={() => {
-                void onSave();
-              }}
             >
-              Try again
-            </Button>
-          }
-        >
-          {SAVE_FAILED_NOTICE}
-        </Banner>
-      ) : null}
-      <Button
-        variant="primary"
-        size="lg"
-        isDisabled={isDisabled || blockers.length > 0}
-        onPress={() => {
-          void onSave();
-        }}
-      >
-        {saving ? 'Saving…' : 'Save targets'}
+              {K22_NOTICE}
+            </Banner>
+          ) : null}
+          <TargetsPreview
+            targets={previewTargets}
+            energyUnit={units.energy}
+            numbersLight={numbersLight}
+            emptyText={emptyPreview}
+            math={previewMath}
+          />
+          {blockers.map((text) => (
+            <Banner
+              key={text}
+              variant="warning"
+              {...(text === INCOMPLETE_PROFILE_NOTICE
+                ? {
+                    actions: (
+                      <Button variant="secondary" size="sm" onPress={focusDetails}>
+                        Complete details
+                      </Button>
+                    ),
+                  }
+                : {})}
+            >
+              {text}
+            </Banner>
+          ))}
+          {warnings.map((text) => (
+            <p key={text} className="m-0 text-[length:var(--text-sm)] text-warning-text">
+              {text}
+            </p>
+          ))}
+          {unsafeReasons.length > 0 ? (
+            <Banner variant="danger">
+              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                {unsafeReasons.map((reason) => (
+                  <li key={reason}>{UNSAFE_COPY[reason]}</li>
+                ))}
+              </ul>
+            </Banner>
+          ) : null}
+          {saveFailed ? (
+            <Banner
+              variant="danger"
+              actions={
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    void onSave();
+                  }}
+                >
+                  Try again
+                </Button>
+              }
+            >
+              {SAVE_FAILED_NOTICE}
+            </Banner>
+          ) : null}
+          <Button
+            variant="primary"
+            size="lg"
+            isDisabled={isDisabled || blockers.length > 0}
+            onPress={() => {
+              void onSave();
+            }}
+          >
+            {saving ? 'Saving…' : 'Save targets'}
+          </Button>
+          <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">{WB6_DISCLAIMER}</p>
+        </div>
+      </Card>
+    </div>
+  );
+
+  const mobileSummary = (
+    <div
+      data-testid="targets-mobile-summary"
+      className="sticky top-0 z-[var(--z-sticky)] flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised/95 px-3 py-2.5 shadow-[var(--shadow-sm)] backdrop-blur-sm lg:hidden"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="m-0 text-[length:var(--text-xs)] font-semibold text-fg-muted">
+          Proposed targets
+        </p>
+        {previewTargets !== null ? (
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
+            {numbersLight ? null : (
+              <span className="text-[length:var(--text-base)] font-semibold text-fg">
+                {formatEnergy(previewTargets.energyKcal, units.energy)}
+              </span>
+            )}
+            <span className="text-[length:var(--text-xs)] text-fg-muted">
+              P {formatMacro(previewTargets.proteinG)} · C {formatMacro(previewTargets.carbsG)} · F{' '}
+              {formatMacro(previewTargets.fatG)}
+              {numbersLight ? ` · Fiber ${formatMacro(previewTargets.fiberG)}` : ''}
+            </span>
+          </div>
+        ) : (
+          <p className="m-0 text-[length:var(--text-sm)] font-medium text-fg">
+            {guards.under18 || finalDraft.mode === 'off'
+              ? 'Targets off'
+              : 'Complete details to calculate'}
+          </p>
+        )}
+      </div>
+      <Button variant="secondary" size="sm" onPress={focusPreview}>
+        Review &amp; save
       </Button>
-      <p className="text-[length:var(--text-xs)] text-fg-muted">{WB6_DISCLAIMER}</p>
-    </Card>
+    </div>
   );
 
   return (
     <div className="flex flex-col gap-4">
-      <div
-        data-split-pane="main-inspector"
-        className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_var(--split-secondary-w)] lg:items-start"
-      >
-        <aside className="min-w-0 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:border-l lg:border-line-subtle lg:pl-6">
-          {preview}
-        </aside>
-        <div className="min-w-0 lg:col-start-1 lg:row-start-1">{form}</div>
-      </div>
+      {mobileSummary}
+      <SplitPane primary={form} secondary={preview} />
     </div>
   );
 }

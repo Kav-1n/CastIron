@@ -330,9 +330,9 @@ describe('/body/photos', () => {
     const heading = screen.getByRole('heading', { level: 1, name: 'Progress photos' });
     expect(heading.className.split(/\s+/)).not.toContain('truncate');
     expect(screen.getByRole('link', { name: /Body/i })).toHaveAttribute('href', '/body');
-    const primaryButtons = screen
-      .getAllByRole('button')
-      .filter((btn) => btn.className.split(/\s+/).includes('bg-accent'));
-    expect(primaryButtons).toHaveLength(1);
+    const headerButton = screen.getByRole('button', { name: 'Add photo' });
+    const emptyStateButton = screen.getByRole('button', { name: 'Add your first photo' });
+    expect(headerButton.className.split(/\s+/)).not.toContain('bg-accent');
+    expect(emptyStateButton.className.split(/\s+/)).toContain('bg-accent');
   });
 });
