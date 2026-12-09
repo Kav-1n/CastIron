@@ -169,8 +169,10 @@ label failure fixed above.
 
 ## Open issues and follow-ups
 
-- **Q4-BUG-1 (`e2e/a11y/axe.spec.ts:345`, test.fixme):** the logger's not-found branch (`/train/workout/<missing>`)
-  still shows an h2 and no h1. NAV-B did not edit that branch; it is for the NAV-B fix round.
+- **Q4-BUG-1, workout half:** fixed in the fix round (below). `e2e/a11y/axe.spec.ts` still marks it `test.fixme`;
+  the owner of that file can turn it into `test` (the probe below passed).
+- **n-1 follow-up, not done:** `usePinGuard` on the logger's sticky header (at 320 × 568 with 200% text the header,
+  the KPI strip and the tab bar cover most of the screen).
 - Split the NAV-B hooks out of `ui/PageHeader.tsx` into `ui/navBack.ts` (the file grew by about 250 lines).
 - `--floating-w` token for the desktop floating width (`Shell.tsx` `lg:w-[380px]` and
   `CustomExerciseEditor.tsx:554`); skipped because `CustomExerciseEditor.tsx` is not NAV-B's file.
@@ -178,16 +180,19 @@ label failure fixed above.
 
 ## iPhone check for Kavin
 
-1. In Safari, open Train, tap a past workout, then tap "Back to Train" at the top. You land on Train in one tap.
+1. In Safari, open Train, tap a past workout, then tap "‹ Train" at the top left (VoiceOver reads "Back to Train").
+   You land on Train in one tap.
 2. Open History, pick a program filter, tap "Show more", scroll down and open an old workout. Swipe from the left
    edge to go back. The filter, the long list and your place in it are still there.
-3. Do step 2 again in the Home Screen app, using the "Back to History" link instead of the swipe.
-4. In the Home Screen app, open an old workout, close the app fully from the app switcher, open it again. Tap the
-   back link at the top: it goes to History and stays in the app.
+3. Do step 2 again in the Home Screen app, using the "‹ History" link at the top left instead of the swipe.
+4. In Safari, open an old workout and copy its address. Open a new Safari tab and paste the address there, so the
+   tab has no history. Tap the back link at the top: it goes to History. (Closing the Home Screen app does not test
+   this: it always reopens on Today.)
 5. Start a workout, go to Today and tap "Resume workout". Log a set so the rest timer runs. The top-left control
    reads "Today" with a minimize icon. Tap it: you are on Today and the workout bar is still at the bottom.
-6. Do step 5 in Safari and in the Home Screen app. While the number pad is open, try tapping the tab bar: nothing
-   happens until you close the pad.
+6. Do step 5 in Safari and in the Home Screen app. The number pad covers the tab bar, so check the edges instead:
+   tap along the bottom edge of the screen while the pad is open, and no tab opens. With VoiceOver on, swipe right
+   through the page while the pad is open: VoiceOver reads the pad and the logger, never the tab bar.
 7. From Today, tap "Review" on the check-in card: the Today tab stays highlighted. From Progress, open Targets: the
    Progress tab stays highlighted.
 
@@ -197,3 +202,167 @@ label failure fixed above.
 from the hub and from History (390, 1440), the History list (390, 1440), the logger from Today at 390 × 844,
 320 × 568 with 200% text and 1440 × 900 in light and dark, the tab bar on check-in and Targets, and the addendum
 headers (History, Train exercise, Progress exercise at 390 and 320 with 200% text).
+
+## Fix round (NAV-B-review, FAIL 0/1/3/3)
+
+Review: `docs/notes/NAV-B-review.md` on `Kav1n/nav-b-review` (8f14ae5), plus K56, K84 and F3 from the fix-round
+brief. Base e1131f7 (NAV-B merged with `nav-c-backlinks` cef9d34).
+
+### Outcome per item
+
+- **a. M-1, a late restore no longer moves the page.** The restore (now `app/navRestore.ts`) listens in the capture
+  phase for `wheel`, `touchstart`, `pointerdown`, `keydown` and `focusin` while it waits. Any of them cancels it
+  (`focusin` on `body` or `main` is the shell's own focus and does not count). It removes its listeners when it
+  finishes, when it is cancelled and when a newer navigation replaces it.
+- **b. m-1, a plain reload keeps the scroll position.** `startRestore(type)`: `back_forward` restores scroll and
+  focus, `reload` restores the scroll position only (focus moves to `main` only if nothing else holds it).
+- **c. m-2, stored entries are checked.** `isEntry` requires a non-empty key, an in-app `href` and `pathname`
+  (`isAppPath`: starts with one `/`, no `//`, backslash, whitespace or control characters), a finite
+  `scrollY >= 0`, `focus` null or a valid mark, and an object `state`. An empty current key drops every stored
+  entry. Unit tests reject `javascript:`, `https://` and `//` hrefs.
+- **d. m-3, the keypad closes when the workout changes.** The logger resets the keypad when the workout id changes,
+  and `numpadOpen` is true only while a workout is shown, so the tab bar never stays `inert` without a pad.
+- **e. Q4-BUG-1, workout half.** "Workout not found" is now the page's one h1 (`EmptyState` takes an optional
+  `headingLevel`, default 2), with the "Back to Train" link. Probe: NAV-D's `e2e/a11y/axe.spec.ts` with only the
+  workout-half `test.fixme` turned into `test`, `-g "missing workout"`, desktop-chromium: 1 passed. Probe deleted;
+  `axe.spec.ts` not edited.
+- **f. K56, tab labels at 320 px with 200% text.** The tab link's side padding is a fixed 4 px (`px-[4px]`, was
+  `px-1` = 0.25 rem, 8 px at 200%), so "Progress" (44 px) has room in its 64 px tab. The K56 reflow test is a
+  plain test again and also checks the current, bold "Progress" tab on `/progress`.
+- **g. K84, the workout bar no longer covers the editor's Create button.** The shell sets `main`'s bottom padding
+  in px (bar bottom + bar height + 8 px) as soon as the floating slot draws (a MutationObserver plus the
+  ResizeObserver), and a reader already at the bottom stays at the bottom. `main` has `transition-none`: the
+  global Reduce Motion rule (`styles.css`, 0.01 ms transitions on every element) still held the old padding for a
+  frame or more on WebKit, which was the rest of the delay. The empty band above the bar is 16 px narrower.
+- **h. F3, library editors go back where they came from.** `EditorShell`'s back link uses `useBackTarget`: "Back to
+  Today" (the stack) when opened from Today; on a cold load its list ("Back to Custom foods"). `FoodEditor` passes
+  `onLeave` so its draft is dropped as before.
+- **i. n-1, the past-workout header is one row at 390 px.** `ShareSummaryButton` has an optional `compactLabel`
+  (default false, so the finish sheet is unchanged). The past-workout header passes it: "Share" below 640 px,
+  "Share summary card" from 640 px; the accessible name is "Share summary card" in both (WCAG 2.5.3). The shorter
+  label alone was not enough: the name box's flex basis (15 rem) still pushed the buttons to a second row, so it is
+  now 12 rem. With 200% text at 320 px the name box wraps under the back link (`flex-wrap`, name basis 6 rem)
+  instead of breaking "Lower B" mid-word; the unit and Share buttons sit on the next row as before.
+- **j. n-2, bundle.** `safeBackHref` moved from `ui/PageHeader.tsx` to `features/training/logger/backHref.ts`
+  (its only caller is the lazy logger). One route-title table, `app/routeTitles.ts`, gives the back labels and
+  the document titles (`Shell.tsx`'s `routeDocumentTitle` is gone). The restore code loads on first use
+  (`import('./navRestore')`, 729 B gzip, out of the initial bundle).
+- **k. n-3, iPhone steps.** Steps 1, 3, 4 and 6 above now name the visible labels ("‹ Train", "‹ History"), use a
+  new Safari tab for the deep link and check the tab bar at the screen edge and with VoiceOver.
+
+### Files changed in the fix round
+
+- `apps/web/src/app/navStack.ts`: entry checks, reload restore, lazy restore, titles from `routeTitles.ts`.
+- `apps/web/src/app/navRestore.ts` (new): the restore loop with the input listeners.
+- `apps/web/src/app/routeTitles.ts` and `routeTitles.test.ts` (new, 3 tests): one route-title table.
+- `apps/web/src/app/navStack.test.ts`: 19 tests (entry checks, reload, cancel on input, listener removal).
+- `apps/web/src/app/Shell.tsx`: `documentTitle()`, K56 tab padding, K84 floating room, `transition-none` on `main`.
+- `apps/web/src/ui/PageHeader.tsx` and `PageHeader.test.tsx`: `safeBackHref` and its test moved out.
+- `apps/web/src/features/training/logger/backHref.ts` and `backHref.test.ts` (new).
+- `apps/web/src/features/training/logger/WorkoutLoggerPage.tsx`: keypad reset, `numpadOpen` guard, not-found h1,
+  `compactLabel`, past-header flex bases and wrap.
+- `apps/web/src/features/training/share/ShareSummaryButton.tsx` and `ShareSummaryButton.test.tsx` (new, 2 tests:
+  compact visible text and accessible name).
+- `apps/web/src/ui/Feedback.tsx`: optional `headingLevel` on `EmptyState`.
+- `apps/web/src/features/nutrition/library/EditorShell.tsx` and `foods/FoodEditor.tsx` (F3).
+- `e2e/nav-back.spec.ts`: 7 new tests ([NAV-B M-1], [NAV-B m-1], [NAV-B m-3], [Q4-BUG-1], [NAV-B F3], [K84] at
+  390 × 844 and at 320 × 568 with 200% text). `e2e/a11y/reflow.spec.ts`: K56 test.
+- `docs/notes/NAV-B.md`. `docs/design/ia.md`: no change (no back rule changed).
+
+### Measurements (390 × 844 unless named; `.shots/NAV-B-fix/`)
+
+| What | Before (e1131f7) | After |
+|---|---|---|
+| Create vs bar the moment the bar shows, WebKit 390 | −9.6 px (under the bar) | 36.4 px |
+| Same at 320 × 568, 200% text (E2E) | −10.0 px | ≥ 0 (passes) |
+| Create to bar at full scroll, WebKit 390 | 52.4 px | 36 px |
+| Same at 320 × 568, 200% text | not measured at 200% before | 64.4 px (editor's own space doubles) |
+| Past-workout header height / button text | 167.1 px, "Share summary card" | 133.5 px (one row), "Share" |
+| Past-workout header, 320 × 568, 200% text | not measured | name on its own row, no overflow |
+| Missing workout | h1 count 0 (h2 only) | 1 h1, "Back to Train" |
+| Library editor back at 390 from Today | "Custom foods" → `/food/library/foods` | "Today" → `/today` |
+| "Progress" label in its tab, 320 px, 200% | 44 px in 48 px (limit 43.2) | 45 px (WebKit 47) in 56 px, one row |
+
+### Fail before, pass after
+
+Each new test failed on a build of the base code and passes on the fix (load averages at the start of the run).
+
+| Test | Project | Before | After |
+|---|---|---|---|
+| navStack unit (19) | vitest | 9 failed on the old logic | 19 passed |
+| ShareSummaryButton compact | vitest | fails (no `compactLabel` prop) | 2 passed |
+| [NAV-B M-1] | desktop-chromium, iphone-webkit | focus "inactive", page moved (load 41 / 48) | passed |
+| [NAV-B m-1] | desktop-chromium, iphone-webkit | scrollY 0 (load 60 / 53) | passed |
+| [NAV-B m-3] | iphone-webkit (phone only) | pad still visible (load 48) | passed |
+| [Q4-BUG-1] | desktop-chromium, iphone-webkit | no h1 (load 41 / 48) | passed |
+| [NAV-B F3] | desktop-chromium, iphone-webkit | back link not found (load 41 / 48) | passed |
+| [K84] 390 and 320/200% | iphone-webkit (phone only) | −9.6 px and −10.0 px (load 60) | passed |
+| K56 reflow | desktop-chromium | label 44 > 43.2 | passed, both projects |
+
+- The keyless navStack unit test passes on the old code too; it is a guard, not a fail-before claim.
+- [NAV-B m-1] uses the real clock: Playwright's fake clock replaces `performance`, so
+  `getEntriesByType('navigation')` was empty and the page could not tell it was reloaded. With the fake clock the
+  test failed on the fix too; the before run above used the real clock.
+- [K84] first still failed on WebKit with the MutationObserver alone (−9.6 px at 390): the Reduce Motion
+  transition on `main` (the E2E sessions emulate `reducedMotion: 'reduce'`). `transition-none` fixed it.
+
+### Commands and results (fix round)
+
+| Command | Result | Load |
+|---|---|---|
+| `npm run typecheck` | exit 0 | 56 / 55 / 57 |
+| vitest `--maxWorkers=2`: navStack, routeTitles, backHref, Shell, share, library | 24 of 25 files, 237 passed (1) | 57 |
+| vitest from the root: b6b2-integration, `ui/`, `training/logger/` (18 files) | 114 tests passed | 70 / 59 / 58 |
+| `npm run build`; `npm run check:bundle` | ok; PASS, 8.59 KB headroom (was 9.07) | 64 / 60 / 59 |
+| `npx prettier --check` and `npx eslint` on the 18 changed TS files and this note | clean | about 55 |
+| nav-back, desktop-chromium | 14 passed, 4 skipped (phone-only) | 55 / 59 / 58 |
+| nav-back, iphone-webkit | 17 passed, 1 skipped (desktop sidebar) | 61 / 60 / 59 |
+| a11y/reflow, desktop-chromium | 6 passed, 2 skipped (K56 included) | 70 / 67 / 62 |
+| a11y/reflow, iphone-webkit | 6 passed, 2 skipped (K56 included) | 63 / 65 / 62 |
+| Q4-BUG-1 axe probe, desktop-chromium | 1 passed | 48 / 60 / 60 |
+| training-hub-layout, iphone-webkit | 4 passed, 2 skipped | 52 / 60 / 60 |
+| nav-backlinks, desktop-chromium | 5 passed | 49 / 59 / 60 |
+| shell, desktop-chromium | 25 passed, 1 failed (Q3-1-7, below) | 39 / 55 / 59 |
+| shell, desktop-chromium, Q3-1-7 alone, 3 runs | 3 passed | 19 / 34 / 49 |
+| shell, whole spec again: desktop-chromium; iphone-webkit | 26 passed; 26 passed | 13 / 32 / 47; 16 / 29 / 46 |
+| settings-general, desktop-chromium | 7 passed | 34 / 50 / 57 |
+| training-logger, iphone-webkit | 13 passed, 3 skipped | 26 / 47 / 55 |
+| nutrition-library, iphone-webkit | 7 passed, 5 skipped | 30 / 42 / 52 |
+| Past-header change, rebuilt: probe at 390 and 320 × 568 at 200%, iphone-webkit | 133.5 px, one row; fits | 19 |
+| vitest `--maxWorkers=2`: `training/logger`, `training/share` | 9 files, 30 tests passed | 38 |
+| training-logger, iphone-webkit; desktop-chromium | 13 passed; 15 passed | 32; 34 |
+| nav-back, iphone-webkit; desktop-chromium | 17 passed; 14 passed | 35; 14 |
+| `npm run check:bundle`; `npm run typecheck`; prettier and eslint on the logger | PASS, 8.58 KB; exit 0; clean | 12 |
+
+- (1) b6b2 needs the repo root as cwd; it passed in the run from the root.
+- **Q3-1-7 in the shell run:** "Today @ 100%: last content block bottom (722.2) at or above the workout bar top
+  (718)". With the K84 change the content ends 8 px above the bar (was 24 px), so a page that grows by 12 px after
+  the test's last scroll now shows. A probe at full scroll found nothing past the content end (710.2 < 718), and
+  the test passed alone three times. NAV-B's first round saw the same test fail once under load 50 with the old
+  padding. If batch CI shows it again, the gap (`FLOATING_GAP_PX` in `Shell.tsx`) can go back up to 24 px.
+- Bundle: 9.07 → 8.59 KB headroom. Reverting one file at a time to e1131f7: Shell → 8.71, navStack → 8.78,
+  PageHeader → 8.59, Feedback → 8.61. The fixes (entry checks, K84, the title table) cost more than n-2's moves
+  saved; the restore loop (729 B gzip) is out of the initial bundle.
+
+### Decisions (fix round)
+
+- **K56 headroom:** labels must fit in 90% of the tab's content box, for an iPhone system font up to 10% wider
+  than the test machine's. A fixed 4 px side padding gives that at 320 px with 200% text; the tap target is
+  unchanged (the whole tab).
+- **Lazy restore:** the restore is needed only after Back/Forward or a reload, so it loads on first use; the stack
+  (labels, persistence) stays in the Shell chunk.
+- **`returnTo` and the stack:** a checked `returnTo` is now the editor's fallback. When the stack has a previous
+  in-app page, Back pops to it (`useBackTarget`, like every other header); that is the page `returnTo` names when
+  the editor was opened from it.
+- **K84:** padding in px from a MutationObserver (runs before the next paint), an 8 px gap above the bar, a reader
+  at the bottom kept at the bottom, `transition-none` on `main`, and `--floating-room` still set because
+  `e2e/training-hub-layout.spec.ts` reads it.
+- **Library list titles:** "Custom foods", "Recipes" and "Saved meals" are curated route titles, so a back link
+  from an editor names the list.
+
+### Pictures
+
+`.shots/NAV-B-fix/index.html`: before and after side by side for the tab bar at 320 px with 200% and 100% text
+(light and dark, chromium and WebKit), the past-workout header at 390 (and after only at 320 with 200% text), the
+editor with the workout bar at 390 and at 320 (the before picture at 320 is at 100% text: the probe's 200% script
+failed on that run), the library editor back link at 390 and 1440, and the missing-workout page.
