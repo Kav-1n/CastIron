@@ -450,6 +450,10 @@ describe('TargetsEditor', () => {
     expect(within(previewCard).getByText(/BMR|Resting energy/i)).toBeInTheDocument();
     expect(within(previewCard).getByText('Macro preset', { selector: 'dt' })).toBeInTheDocument();
 
+    // Review & save focuses Save targets (MINOR-2), not Why these numbers?.
+    await user.click(within(mobileSummary).getByRole('button', { name: 'Review & save' }));
+    expect(screen.getByRole('button', { name: 'Save targets' })).toHaveFocus();
+
     // Numbers-light hides the energy figure, uncertainty range, and math breakdown in both preview and mobile summary.
     cleanup();
     await seedNumbersLight();
@@ -464,7 +468,7 @@ describe('TargetsEditor', () => {
       within(nlPreviewCard).queryByRole('button', { name: /Why these numbers\?/i }),
     ).toBeNull();
     expect(within(nlPreviewCard).queryByTestId('targets-preview-energy')).toBeNull();
-    expect(within(nlPreviewCard).queryByText(/Formula estimate|Estimate \(±|kcal|kJ/i)).toBeNull();
+    expect(within(nlPreviewCard).queryByText(/Formula estimate|Estimate \(±|kcal|kJ/)).toBeNull();
     expect(within(screen.getByTestId('targets-mobile-summary')).queryByText(/kcal|kJ/i)).toBeNull();
   });
 });

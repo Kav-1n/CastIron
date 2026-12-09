@@ -2,7 +2,7 @@
  * The targets editor (TG-1, TG-4, TG-5, TG-6, WB-3, WB-4, WB-6): every control of the Targets screen over one draft,
  * a live preview from `proposeCheckIn`, the safety guards that come from its statuses and ONE Save.
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { bmi } from '@castiron/core/body';
 import { waterTargetMl, type CheckInInput } from '@castiron/core/nutrition';
 import type { SettingsFields, TargetsFields } from '@castiron/core/schema';
@@ -124,6 +124,9 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
   const numbersLight = useNumbersLight();
   const detailsSectionRef = useRef<HTMLDivElement>(null);
   const previewSectionRef = useRef<HTMLDivElement>(null);
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileSummaryRef = useRef<HTMLDivElement>(null);
+  const [mobileSummarySticky, setMobileSummarySticky] = useState(true);
 
   const [initial] = useState(() => ({
     draft: targetsDraftFrom(targets),
@@ -216,13 +219,73 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
     target?.focus();
   }, []);
 
+  useEffect(() => {
+    const el = mobileSummaryRef.current;
+    if (!el || typeof window === 'undefined') return undefined;
+    const root = document.documentElement;
+    const previousScrollPaddingTop = root.style.scrollPaddingTop;
+
+    const updateSticky = () => {
+      const height = el.getBoundingClientRect().height;
+      // Drop sticky when the bar would take more than 20% of a short/zoomed viewport (WCAG 2.4.11).
+      const maxStickyHeight = Math.floor(window.innerHeight * 0.2);
+      const shouldStick = height > 0 && height <= maxStickyHeight;
+      setMobileSummarySticky((current) => (current === shouldStick ? current : shouldStick));
+      // Keep focused fields (Tab, Shift+Tab, programmatic focus, scrollIntoView) clear of the sticky bar (WCAG 2.4.11).
+      root.style.scrollPaddingTop = shouldStick
+        ? `${String(Math.ceil(height) + 16)}px`
+        : previousScrollPaddingTop;
+    };
+
+    updateSticky();
+    const observer =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateSticky);
+    observer?.observe(el);
+    window.addEventListener('resize', updateSticky);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateSticky);
+      root.style.scrollPaddingTop = previousScrollPaddingTop;
+    };
+  }, []);
+
+  const ensureFocusedVisible = useCallback((event: FocusEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (!target || typeof window === 'undefined') return;
+    const adjust = () => {
+      if (document.activeElement !== target) return;
+      const bar = mobileSummaryRef.current;
+      const isSticky = bar !== null && getComputedStyle(bar).position === 'sticky';
+      const visible =
+        target instanceof HTMLInputElement &&
+        (target.type === 'radio' || target.type === 'checkbox')
+          ? (target.closest('label') ?? target)
+          : target;
+      const rect = visible.getBoundingClientRect();
+      const clearance = isSticky ? bar.getBoundingClientRect().bottom + 12 : 0;
+      if (rect.top < clearance) {
+        window.scrollBy({ top: rect.top - (isSticky ? clearance : 12), behavior: 'auto' });
+      }
+    };
+    adjust();
+    window.requestAnimationFrame(adjust);
+  }, []);
+
   const focusPreview = useCallback(() => {
+    const saveButton = saveButtonRef.current;
     const container = previewSectionRef.current;
-    if (!container) return;
     const reduced =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (saveButton && !saveButton.disabled) {
+      saveButton.focus({ preventScroll: true });
+      if (typeof saveButton.scrollIntoView === 'function') {
+        saveButton.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+      }
+      return;
+    }
+    if (!container) return;
     if (typeof container.scrollIntoView === 'function') {
       container.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
     }
@@ -447,7 +510,7 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
       : 'Targets appear here once your details are complete.';
 
   const form = (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" onFocusCapture={ensureFocusedVisible}>
       {readOnly ? <Banner variant="readonly">{READ_ONLY_NOTICE}</Banner> : null}
       {numbersLight ? <Banner variant="info">{NUMBERS_LIGHT_TARGETS_NOTICE}</Banner> : null}
       <Card title="Target mode">
@@ -661,6 +724,7 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
             </Banner>
           ) : null}
           <Button
+            ref={saveButtonRef}
             variant="primary"
             size="lg"
             isDisabled={isDisabled || blockers.length > 0}
@@ -678,37 +742,52 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
 
   const mobileSummary = (
     <div
+      ref={mobileSummaryRef}
       data-testid="targets-mobile-summary"
-      className="sticky top-0 z-[var(--z-sticky)] flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised/95 px-3 py-2.5 shadow-[var(--shadow-sm)] backdrop-blur-sm lg:hidden"
+      data-sticky={mobileSummarySticky ? 'true' : 'false'}
+      className={`${mobileSummarySticky ? 'sticky top-0 z-[var(--z-sticky)]' : 'static'} w-full @container rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised px-3 py-2 shadow-[var(--shadow-sm)] lg:hidden`}
     >
-      <div className="min-w-0 flex-1">
-        <p className="m-0 text-[length:var(--text-xs)] font-semibold text-fg-muted">
-          Proposed targets
-        </p>
-        {previewTargets !== null ? (
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
-            {numbersLight ? null : (
-              <span className="text-[length:var(--text-base)] font-semibold text-fg">
-                {formatEnergy(previewTargets.energyKcal, units.energy)}
-              </span>
-            )}
-            <span className="text-[length:var(--text-xs)] text-fg-muted">
-              P {formatMacro(previewTargets.proteinG)} · C {formatMacro(previewTargets.carbsG)} · F{' '}
-              {formatMacro(previewTargets.fatG)}
-              {numbersLight ? ` · Fiber ${formatMacro(previewTargets.fiberG)}` : ''}
-            </span>
-          </div>
-        ) : (
-          <p className="m-0 text-[length:var(--text-sm)] font-medium text-fg">
-            {guards.under18 || finalDraft.mode === 'off'
-              ? 'Targets off'
-              : 'Complete details to calculate'}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <div className="min-w-[min(8rem,100%)] flex-1" aria-hidden="true">
+          <p className="m-0 hidden text-[length:var(--text-xs)] font-semibold text-fg-muted @[18rem]:block">
+            Proposed targets
           </p>
-        )}
+          {previewTargets !== null ? (
+            <div className="flex min-w-0 flex-col gap-0.5 tabular-nums">
+              {numbersLight ? null : (
+                <span className="truncate whitespace-nowrap text-[length:var(--text-base)] font-semibold text-fg">
+                  {formatEnergy(previewTargets.energyKcal, units.energy)}
+                </span>
+              )}
+              <span
+                className={
+                  numbersLight
+                    ? 'truncate whitespace-nowrap text-[length:var(--text-sm)] font-medium text-fg'
+                    : 'hidden truncate whitespace-nowrap text-[length:var(--text-xs)] text-fg-muted @[18rem]:block'
+                }
+              >
+                P {formatMacro(previewTargets.proteinG)} · C {formatMacro(previewTargets.carbsG)} ·
+                F {formatMacro(previewTargets.fatG)}
+                {numbersLight ? ` · Fiber ${formatMacro(previewTargets.fiberG)}` : ''}
+              </span>
+            </div>
+          ) : (
+            <p className="m-0 truncate whitespace-nowrap text-[length:var(--text-sm)] font-medium text-fg">
+              {guards.under18 || finalDraft.mode === 'off'
+                ? 'Targets off'
+                : 'Complete details to calculate'}
+            </p>
+          )}
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={focusPreview}
+          className="shrink-0 whitespace-nowrap"
+        >
+          Review &amp; save
+        </Button>
       </div>
-      <Button variant="secondary" size="sm" onPress={focusPreview}>
-        Review &amp; save
-      </Button>
     </div>
   );
 
