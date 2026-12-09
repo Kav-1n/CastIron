@@ -20,7 +20,10 @@ Defines the navigation shell, route mapping, split-pane rules, global add flow, 
 - **When the bottom tab bar hides:**
   1. On `/welcome` and `/onboarding/$step` (immersive setup).
   2. On `/food/$day/scan` (full-screen camera scanner).
-  3. On `/train/workout/$id` **when status is `active`** — replaced by the workout's own sticky header (with back/minimize button so the user can still jump to Food/Today while the workout stays active in the floating bar) and inline rest/finish controls.
+  3. Not on `/train/workout/$id`: the tab bar **stays**, also while the workout is `active` (NAV-B P7). The workout's
+     sticky header has a minimize control that names where the user came from ("Today", accessible name
+     "Minimize workout, back to Today"); it goes back there while the workout stays active in the floating bar.
+     While the docked number pad is open the tab bar sits under it and is inert (not focusable, not tappable).
   4. On iOS when a text input opens the software keyboard (`--keyboard-inset > 100px`) so the keyboard never pushes the tab bar into mid-screen.
 - **Top header bar on mobile:** Compact `52px + var(--safe-top)` bar with screen title (left), context action(s) + compact **SyncBadge** (right). Child routes show a `44×44 px` Back button on the left.
 
