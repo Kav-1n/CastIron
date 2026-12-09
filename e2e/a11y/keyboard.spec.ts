@@ -141,24 +141,27 @@ test.describe('Q4 keyboard-only flows', () => {
     await page.keyboard.press('Enter');
 
     await expect(page).toHaveURL(/\/onboarding\/units/);
-    await expect(page.locator('main')).toBeFocused({ timeout: 10_000 });
 
-    // Advance through the onboarding steps via keyboard only (Skip/Continue)
+    // Advance through the onboarding steps via keyboard only (Skip/Continue).
+    // OnboardingPage defers focus to the step h1 after Shell focuses main, so wait for h1 focus
+    // before tabbing to the step button.
     for (let step = 0; step < 6; step += 1) {
       if (page.url().includes('/today')) break;
       const prevUrl = page.url();
-      await page.locator('h1').first().waitFor({ state: 'visible', timeout: 10_000 });
+      const stepHeading = page.locator('h1').first();
+      await expect(stepHeading).toBeVisible();
+      await expect(stepHeading).toBeFocused();
       const nextBtn = page
         .locator('main')
         .getByRole('button', { name: /Finish|Start using Castiron|Continue|Next|Skip/i })
         .first();
       await tabToElement(page, nextBtn, `Onboarding step ${String(step + 1)} button`, 60);
       await page.keyboard.press('Enter');
-      await expect.poll(() => page.url(), { timeout: 10_000 }).not.toBe(prevUrl);
+      await expect.poll(() => page.url()).not.toBe(prevUrl);
     }
 
-    await expect(page).toHaveURL(/\/today/, { timeout: 15_000 });
-    await expect(page.locator('main')).toBeFocused({ timeout: 10_000 });
+    await expect(page).toHaveURL(/\/today/);
+    await expect(page.locator('main')).toBeFocused();
   });
 
   test('food search logging and Quick Add (q) work by keyboard only with focus return', async ({
