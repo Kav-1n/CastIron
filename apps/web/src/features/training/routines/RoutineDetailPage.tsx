@@ -24,6 +24,7 @@ import { useReadinessStart } from '../progression/useReadinessStart';
 import { ROUTINE_ESTIMATE_COPY } from './copy';
 import { activeRoutineFolders, useRoutines } from './data';
 import { createRoutineRestResolver, estimateRoutineDurationSec } from './estimate';
+import { useActiveWorkoutStartGuard } from './activeWorkoutGuard';
 import { RoutineEditorView } from './RoutineEditorView';
 
 export function RoutineDetailPage() {
@@ -118,11 +119,12 @@ export function RoutineDetailPage() {
     }
   };
 
+  const startGuard = useActiveWorkoutStartGuard(activeWorkout, (workoutId) => {
+    void navigate({ to: '/train/workout/$id', params: { id: workoutId } });
+  });
+
   const handleStart = (target: TableRecord<'routines'>, opener: HTMLElement | null) => {
-    if (activeWorkout) {
-      void navigate({ to: '/train/workout/$id', params: { id: activeWorkout.id } });
-      return;
-    }
+    if (startGuard.intercept(target, opener)) return;
     startWithReadiness({
       workoutLabel: target.name,
       opener,
@@ -145,7 +147,7 @@ export function RoutineDetailPage() {
         }
       />
 
-      <div className="mx-auto w-full max-w-[840px] p-3 sm:p-4 lg:p-6">
+      <div className="mx-auto w-full max-w-[840px] p-3 sm:p-4 lg:max-w-[1320px] lg:p-6">
         {!isNew && routine === undefined ? (
           <div className="flex flex-col gap-4">
             <LoadingSkeleton className="h-32 w-full" label="Loading routine" />
@@ -170,7 +172,12 @@ export function RoutineDetailPage() {
           <RoutineEditorView
             existing={isNew ? null : (routine ?? null)}
             existingFolders={folders}
-            activeWorkoutId={activeWorkout?.id ?? null}
+            activeWorkoutId={
+              activeWorkout && routine && activeWorkout.routineId === routine.id
+                ? activeWorkout.id
+                : null
+            }
+            previewPlacement="aside"
             onSaved={(saved) => {
               if (isNew) {
                 void navigate({
@@ -214,6 +221,7 @@ export function RoutineDetailPage() {
       />
 
       {readinessPrompt}
+      {startGuard.dialog}
     </div>
   );
 }

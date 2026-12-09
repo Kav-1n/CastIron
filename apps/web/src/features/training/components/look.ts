@@ -51,3 +51,11 @@ export const CHIP = `inline-flex items-center rounded-[var(--radius-sm)] border 
  */
 export const TIP =
   'z-[var(--z-tooltip)] whitespace-nowrap rounded-[var(--radius-sm)] bg-fg px-2 py-1 text-[length:var(--text-xs)] font-semibold text-surface-raised forced-colors:border forced-colors:border-[CanvasText]';
+
+/**
+ * A ghost `IconButton` that stays plain when disabled (the first item's ↑, the last item's ↓): no sunken fill or
+ * border, so it never looks more pressable than its enabled neighbours (Q3-3-19). The icon keeps
+ * `text-fg-disabled`.
+ */
+export const QUIET_DISABLED_ICON =
+  'data-[disabled]:bg-transparent! data-[disabled]:border-transparent! data-[disabled]:opacity-40';

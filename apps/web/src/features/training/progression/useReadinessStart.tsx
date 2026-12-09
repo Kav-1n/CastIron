@@ -7,12 +7,15 @@
  *   `1..5` passes that score, `Skip` passes `null`, and `Escape` / overlay close cancels without
  *   invoking `onStart` (and restores focus to `opener`).
  * - Callers resuming an existing active workout must never invoke `startWithReadiness`.
+ * - While the sheet's chunk loads, a sheet-shaped loading state opens after a short delay; a chunk that fails to load
+ *   becomes a sheet with Try again and Start without check-in (Q3-3-11, `ReadinessPromptFallback.tsx`).
  */
-import { Suspense, useCallback, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getSettings } from '@/db';
 import { retryableLazy } from '@/lib/quietLazy';
 import type { ReadinessScore } from './copy';
+import { ReadinessChunkBoundary, ReadinessPromptLoading } from './ReadinessPromptFallback';
 
 const LazyReadinessPromptSheet = retryableLazy(() =>
   import('./ReadinessPromptSheet').then((mod) => ({ default: mod.ReadinessPromptSheet })),
@@ -40,6 +43,9 @@ export function useReadinessStart(options: UseReadinessStartOptions = {}): UseRe
   const [pending, setPending] = useState<ReadinessStartRequest | null>(null);
   const [hasOpened, setHasOpened] = useState(false);
   const [lastOpener, setLastOpener] = useState<HTMLElement | null>(null);
+  // Set synchronously on the first choice, so a double press of a choice ("Start without check-in", a rating, Skip)
+  // starts one workout even before React re-renders (Q3F-3b review n-7; StartRoutineSheet's startingRef).
+  const selectingRef = useRef(false);
 
   const startWithReadiness = useCallback(
     (request: ReadinessStartRequest) => {
@@ -63,25 +69,55 @@ export function useReadinessStart(options: UseReadinessStartOptions = {}): UseRe
     [liveSettings],
   );
 
+  const isOpen = pending !== null;
+  const opener = pending?.opener ?? lastOpener;
+  const workoutLabel = pending?.workoutLabel ?? null;
+  const handleOpenChange = (open: boolean) => {
+    if (!open) setPending(null);
+  };
+  const handleSelect = async (score: ReadinessScore | null) => {
+    const req = pending;
+    if (!req || selectingRef.current) return;
+    selectingRef.current = true;
+    setPending(null);
+    try {
+      await req.onStart(score);
+    } finally {
+      selectingRef.current = false;
+    }
+  };
+
   const promptElement: ReactNode = hasOpened ? (
-    <Suspense fallback={null}>
-      <LazyReadinessPromptSheet
-        isOpen={pending !== null}
-        onOpenChange={(open) => {
-          if (!open) setPending(null);
-        }}
-        workoutLabel={pending?.workoutLabel ?? null}
-        opener={pending?.opener ?? lastOpener}
-        isBusy={isBusy}
-        onSelect={async (score) => {
-          const req = pending;
-          setPending(null);
-          if (req) {
-            await req.onStart(score);
-          }
-        }}
-      />
-    </Suspense>
+    <ReadinessChunkBoundary
+      isOpen={isOpen}
+      onOpenChange={handleOpenChange}
+      opener={opener}
+      workoutLabel={workoutLabel}
+      isBusy={isBusy}
+      onStartWithout={() => {
+        void handleSelect(null);
+      }}
+    >
+      <Suspense
+        fallback={
+          <ReadinessPromptLoading
+            isOpen={isOpen}
+            onOpenChange={handleOpenChange}
+            opener={opener}
+            workoutLabel={workoutLabel}
+          />
+        }
+      >
+        <LazyReadinessPromptSheet
+          isOpen={isOpen}
+          onOpenChange={handleOpenChange}
+          workoutLabel={workoutLabel}
+          opener={opener}
+          isBusy={isBusy}
+          onSelect={handleSelect}
+        />
+      </Suspense>
+    </ReadinessChunkBoundary>
   ) : null;
 
   return { startWithReadiness, promptElement };

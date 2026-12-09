@@ -543,7 +543,7 @@ export function EquipmentSettingsSection() {
                   key={`${String(plate.weight.value)}-${plate.weight.unit}-${String(index)}`}
                   className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-md)] border border-line-subtle bg-surface-sunken px-3 py-2"
                 >
-                  <span className="min-w-[72px] text-[length:var(--text-sm)] font-semibold text-fg">
+                  <span className="min-w-16 text-[length:var(--text-sm)] font-semibold text-fg">
                     {formatMeasureMass(plate.weight)}
                   </span>
                   <NumberField
@@ -558,7 +558,7 @@ export function EquipmentSettingsSection() {
                     step={1}
                     unit="pairs"
                     formatOptions={{ useGrouping: false }}
-                    className="w-40"
+                    className="w-44"
                   />
                   <IconButton
                     aria-label={`Remove ${formatMeasureMass(plate.weight)} plate`}

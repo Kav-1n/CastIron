@@ -16,6 +16,7 @@ import {
 import { formatMass, formatMeasureMass, formatNumber } from '@/lib/format';
 import { SUBSTITUTE_REASON_LABELS } from '../copy';
 import { PROGRESSION_RULE, type SubstitutionReason } from '@castiron/core/training';
+import { READINESS_SHEET_DESCRIPTION, READINESS_SHEET_TITLE } from './readinessCopy';
 
 // ----------------------------------------------------------------------------------------------------------
 // Progression reason copy (binding — B6b-1 deliverable 5, exported for B6b-2)
@@ -347,8 +348,8 @@ export const READINESS_COPY = {
   settingsLabel: 'Readiness check-in at workout start',
   settingsDescription:
     'Ask how ready you feel (1–5) before starting a workout. Feeds deload suggestions.',
-  sheetTitle: 'How ready do you feel?',
-  sheetDescription: 'Optional 1–5 check-in before you start.',
+  sheetTitle: READINESS_SHEET_TITLE,
+  sheetDescription: READINESS_SHEET_DESCRIPTION,
   groupLabel: 'Readiness rating',
   skip: 'Skip',
   loggerBadge: (score: number): string => `Readiness ${String(score)}/5`,

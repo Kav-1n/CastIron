@@ -12,7 +12,7 @@
  */
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Plus, Trash2 } from 'lucide-react';
 import {
   NAME_MAX,
   PROGRAM_ROUTINES_MAX,
@@ -26,7 +26,7 @@ import {
 import { decimalSeparatorFor, parseDecimal } from '@castiron/core/text';
 import { kgToLb } from '@castiron/core/units';
 import { isReadOnlyRecord, useRecord, useSettings, type PutInput } from '@/db';
-import { isDay, todayDay } from '@/lib/dates';
+import { formatDayHeading, isDay, todayDay } from '@/lib/dates';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button, IconButton } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -40,7 +40,7 @@ import { TextField } from '@/ui/TextField';
 import { ToggleButton } from '@/ui/ToggleButton';
 import { pushToast } from '@/ui/Toast';
 import { GymSwitcher } from '../components/GymSwitcher';
-import { CAPS_LABEL, ROW_LIST } from '../components/look';
+import { CAPS_LABEL, QUIET_DISABLED_ICON, ROW_LIST } from '../components/look';
 import { useAllExercises } from '../data';
 import { useGyms, useSubstitutionLookup } from '../gyms';
 import { PG8_PROGRAM_COPY, PROGRAM_COPY } from '../progression/copy';
@@ -70,6 +70,9 @@ const WEEKDAYS = [
   { day: 6, label: 'Sat', full: 'Saturday' },
   { day: 0, label: 'Sun', full: 'Sunday' },
 ] as const;
+
+/** Shown when the date picker was cleared (iOS Safari's Clear) or holds no valid day. */
+const PROGRAM_START_DATE_REQUIRED = 'Choose a start date.';
 
 const STANDARD_DELOAD_WEEKS = [4, 5, 6] as const;
 
@@ -350,7 +353,7 @@ export function ProgramDetailPage() {
       return;
     }
     if (!isDay(startDay)) {
-      setErrorMsg('Enter a valid start date (YYYY-MM-DD).');
+      setErrorMsg(PROGRAM_START_DATE_REQUIRED);
       return;
     }
     if (scheduleType === 'weekdays' && weekdays.length === 0) {
@@ -540,18 +543,26 @@ export function ProgramDetailPage() {
                     aria-label="Training weekdays"
                     className="flex flex-wrap gap-1.5"
                   >
-                    {WEEKDAYS.map((wd) => (
-                      <ToggleButton
-                        key={wd.day}
-                        isDisabled={readOnly}
-                        isSelected={weekdays.includes(wd.day)}
-                        onChange={() => {
-                          toggleWeekday(wd.day);
-                        }}
-                      >
-                        {wd.label}
-                      </ToggleButton>
-                    ))}
+                    {WEEKDAYS.map((wd) => {
+                      const selected = weekdays.includes(wd.day);
+                      return (
+                        <ToggleButton
+                          key={wd.day}
+                          isDisabled={readOnly}
+                          isSelected={selected}
+                          // Selected days take the solid accent fill and a check, not just a tint (Q3-3-31).
+                          className="gap-1 data-[selected]:border-accent! data-[selected]:bg-accent! data-[selected]:text-fg-on-accent!"
+                          onChange={() => {
+                            toggleWeekday(wd.day);
+                          }}
+                        >
+                          {selected ? (
+                            <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          ) : null}
+                          {wd.label}
+                        </ToggleButton>
+                      );
+                    })}
                   </div>
                 </div>
               ) : (
@@ -561,12 +572,15 @@ export function ProgramDetailPage() {
               )}
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {/* The native date picker (the wheel on iPhone), with the day written out under it (Q3-3-16). */}
                 <TextField
                   label="Start date"
+                  type="date"
                   value={startDay}
                   isDisabled={readOnly}
-                  placeholder="YYYY-MM-DD"
-                  description="Local calendar day (YYYY-MM-DD)"
+                  {...(isDay(startDay)
+                    ? { description: formatDayHeading(startDay, { today, style: 'long' }) }
+                    : {})}
                   onChange={(val) => {
                     setStartDay(val);
                     setErrorMsg(null);
@@ -728,6 +742,7 @@ export function ProgramDetailPage() {
                             <div className="flex items-center gap-1">
                               <IconButton
                                 aria-label={`Move ${label} up`}
+                                className={QUIET_DISABLED_ICON}
                                 isDisabled={idx === 0}
                                 onPress={() => {
                                   setRoutineIds((prev) => {
@@ -742,6 +757,7 @@ export function ProgramDetailPage() {
                               </IconButton>
                               <IconButton
                                 aria-label={`Move ${label} down`}
+                                className={QUIET_DISABLED_ICON}
                                 isDisabled={idx === routineIds.length - 1}
                                 onPress={() => {
                                   setRoutineIds((prev) => {
