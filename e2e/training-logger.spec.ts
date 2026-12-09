@@ -1119,4 +1119,96 @@ test.describe('B16-TRAIN logger at large text (K81, K82)', () => {
       });
     }
   }
+
+  /**
+   * K94: at 320x568 with 200% text the pad was 677 px tall with its top 109 px above the screen, and the label column
+   * beside the unit toggle was so narrow that "Set 1 · Weight: 75 kg" wrapped word by word and ran under the toggle.
+   * An iPhone SE (375x667) at 200% wrapped the label to four lines beside the toggle.
+   */
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 375, height: 667 },
+  ]) {
+    const where = `${String(viewport.width)}x${String(viewport.height)} at 200% text`;
+    test(`[TR-3] K94 the whole pad and its label fit the screen at ${where}`, async ({
+      page,
+    }, testInfo) => {
+      test.skip(testInfo.project.name !== 'iphone-webkit', 'The docked pad is the touch input.');
+      await openAt(page, viewport, 2);
+      const cell = page
+        .getByRole('region', { name: 'Barbell Bent-Over Row' })
+        .getByRole('button', { name: /weight in/i })
+        .first();
+      await cell.focus();
+      await page.keyboard.press('Enter');
+      const pad = page.getByRole('group', { name: 'Set value keypad' });
+      await expect(pad).toBeVisible({ timeout: 10_000 });
+      const label = pad.locator('[data-ui="keypad-summary"]');
+      await expect(label).toBeVisible();
+      await expect(label).toHaveText(/^Set \d+ · Weight: \S+ (kg|lb)$/);
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      const problems = await pad.evaluate((el) => {
+        const out: string[] = [];
+        const vh = window.innerHeight;
+        const vw = window.innerWidth;
+        const fmt = (b: DOMRect) =>
+          `${b.left.toFixed(1)},${b.top.toFixed(1)} ${b.width.toFixed(1)}x${b.height.toFixed(1)}`;
+        const inside = (b: DOMRect) =>
+          b.top >= -0.5 && b.left >= -0.5 && b.bottom <= vh + 0.5 && b.right <= vw + 0.5;
+        const sheet = el.getBoundingClientRect();
+        if (!inside(sheet))
+          out.push(`sheet ${fmt(sheet)} is not inside ${String(vw)}x${String(vh)}`);
+        const summary = el.querySelector<HTMLElement>('[data-ui="keypad-summary"]');
+        if (!summary) return [...out, 'no label'];
+        // The text's own line boxes too: a word wider than the label column overflows it (before K94, "Weight:").
+        const range = document.createRange();
+        range.selectNodeContents(summary);
+        const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+        const own = summary.getBoundingClientRect();
+        const left = Math.min(own.left, ...lines.map((r) => r.left));
+        const top = Math.min(own.top, ...lines.map((r) => r.top));
+        const box = new DOMRect(
+          left,
+          top,
+          Math.max(own.right, ...lines.map((r) => r.right)) - left,
+          Math.max(own.bottom, ...lines.map((r) => r.bottom)) - top,
+        );
+        if (!inside(box)) out.push(`label ${fmt(box)} is not inside the viewport`);
+        if (
+          summary.scrollWidth > summary.clientWidth + 0.5 ||
+          summary.scrollHeight > summary.clientHeight + 0.5
+        )
+          out.push('label is truncated');
+        const controls = [
+          el.querySelector<HTMLElement>('[role="group"][aria-label="Weight unit"]'),
+          el.querySelector<HTMLElement>('[aria-label="Open plate calculator"]'),
+          el.querySelector<HTMLElement>('[aria-label="Hide keypad"]'),
+        ];
+        for (const control of controls) {
+          if (!control) {
+            out.push('a header control is missing');
+            continue;
+          }
+          const c = control.getBoundingClientRect();
+          const overlaps =
+            box.left < c.right - 0.5 &&
+            c.left < box.right - 0.5 &&
+            box.top < c.bottom - 0.5 &&
+            c.top < box.bottom - 0.5;
+          const name = control.getAttribute('aria-label') ?? 'control';
+          if (overlaps) out.push(`label ${fmt(box)} overlaps ${name} ${fmt(c)}`);
+        }
+        for (const key of el.querySelectorAll<HTMLElement>('button')) {
+          const b = key.getBoundingClientRect();
+          const name = key.getAttribute('aria-label') ?? key.textContent.trim();
+          if (b.height < 44) out.push(`${name} is ${b.height.toFixed(1)} px tall`);
+          if (!inside(b)) out.push(`${name} ${fmt(b)} is not inside the viewport`);
+        }
+        return out;
+      });
+      expect(problems).toEqual([]);
+    });
+  }
 });
