@@ -220,3 +220,51 @@ describe('useDerived', () => {
     );
   });
 });
+
+describe('useDerived with revalidateOnWrite: false (K68)', () => {
+  it('computes once per mount, then keeps the stale value through later input writes', async () => {
+    const c = counter();
+    const { result } = renderHook(() =>
+      useDerived('water', ['waterLogs'], 1, c.compute, { revalidateOnWrite: false }),
+    );
+    await waitFor(() => {
+      expect(result.current).toEqual({ value: 0, status: 'fresh', stale: false });
+    });
+    await act(async () => {
+      await put('waterLogs', water());
+    });
+    await waitFor(() => {
+      expect(result.current).toEqual({ value: 0, status: 'stale', stale: true });
+    });
+    // Idle callbacks run on a timer in tests; give a recompute every chance to start.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(c.runs()).toBe(1);
+    expect(result.current).toEqual({ value: 0, status: 'stale', stale: true });
+  });
+
+  it('still recomputes once at mount when the stored value is stale, and when there is no value', async () => {
+    await getDerived('water', ['waterLogs'], 1, counter().compute, db);
+    await put('waterLogs', water());
+    const c = counter();
+    const { result, unmount } = renderHook(() =>
+      useDerived('water', ['waterLogs'], 1, c.compute, { revalidateOnWrite: false }),
+    );
+    await waitFor(() => {
+      expect(result.current).toEqual({ value: 1, status: 'fresh', stale: false });
+    });
+    expect(c.runs()).toBe(1);
+    unmount();
+
+    await clearDerived('water', db);
+    const fresh = counter();
+    const second = renderHook(() =>
+      useDerived('water', ['waterLogs'], 1, fresh.compute, { revalidateOnWrite: false }),
+    );
+    await waitFor(() => {
+      expect(second.result.current).toEqual({ value: 1, status: 'fresh', stale: false });
+    });
+    expect(fresh.runs()).toBe(1);
+  });
+});
