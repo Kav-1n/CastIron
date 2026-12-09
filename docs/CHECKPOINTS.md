@@ -1958,3 +1958,28 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Docs:** STATUS has a new top section for batch 15 in place of the resume list; TASKS has rows for the Phase 4 tasks
   since 2026-12-08 22:22; KNOWN_ISSUES has K68-K84.
 - **Disk:** 16,077 MB free at 05:26.
+
+## 2026-12-09 07:22 UTC — batch 15 merged; batch 15b and batch 16 under way
+- **Batch 15 merged and pushed:** `6e1cade` at 07:22 (fast-forward from `b73b362`): 17 reviewed tasks in 50 merges (K67,
+  R1-reliability, R2F2, K68, the Q3 capture and audits, L1 part 2, Q3F-1, Q3F-1s, Q3F-2, Q3F-3a, Q3F-3b, Q3F-3d, Q3F-4,
+  LG-1, MM-1 and NAV-1) and two test-only commits for conflicts between them: `9812ffd` (muscle-colours meets the finish
+  guard) and `6e1cade` (the new not-found copy and hero, K85 and K86 recorded).
+- **CI:** Format, case, lint, typecheck, script tests, build, bundle check and audit (4 moderate) passed. Coverage: 316
+  of 318 files passed; the two failures were K64 timeouts (`eslint.security.test.ts` beforeAll and
+  `training-logger.test.tsx` TR-3), both green alone. E2E: 1440 passed, 20 failed, 148 skipped in 1.2 h. Sixteen
+  failures came from conflicts between batch-15 tasks (muscle-colours, nutrition-library, training-glyphs and
+  chunk-unload, on all three projects): `9812ffd` and `6e1cade` fix them or record them as K85 and K86, and each passed
+  alone on `6e1cade` on all three projects. Three desktop-chromium failures were infrastructure (K87: a D-Bus abort and
+  a network change); all three passed alone. One desktop-webkit failure is K88 (`account-flows.spec.ts:243`, the revoked
+  device's 401); it failed again alone on `6e1cade`, and its test fix (`1e88825`) is in batch 15b.
+- **Batch 15b** (`refs/coord/batch15b-wip`): batch 15 with Q3F-1k (re-check 2 PASS WITH NITS, K83 fixed), Q3F-3c (check
+  PASS) and the coordinator test fix for K88 (`1e88825`); Q4 (test-only fix round 1 done at 07:04, `dd2237e`;
+  claude-opus re-check running) and FIX-K85-K86 (done at 07:16, `cc53229`; claude-opus review running) join after their
+  re-check and review.
+- **Batch 16:** Kavin chose all nine NAV-1 proposals (06:02, `msg_66e2ebc871e5`); four builders since 06:20-06:34 (NAV-A
+  to NAV-D, TASKS); the P9 picture sheet went to him at 06:40 (`msg_2a38fbd321a9`, options A and B) and he chose B at
+  07:14 (`msg_d0786aeadc24`); NAV-A Part 2 (P1, P8, Q4-BUG-3) done at 07:17 (`debb698`) and in review; Part 3 (P9)
+  building since 07:18.
+- **Docs:** STATUS has a new top section; TASKS marks the batch-15 tasks done and adds FIX-K85-K86 and NAV-A to NAV-D;
+  KNOWN_ISSUES closes K44, K68, K69, K71, K74-K77 and K79, moves K83 to batch 15b, extends K64 and adds K85-K88.
+- **Disk:** 15,626 MB free at 07:22.

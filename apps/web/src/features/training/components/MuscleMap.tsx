@@ -59,8 +59,32 @@ const LazyMuscleMapCanvas = retryableLazy(() =>
   import('./muscle-map/MuscleMapCanvas').then((mod) => ({ default: mod.MuscleMapCanvas })),
 );
 
-/** The figures' height (SVG plus the label line under it), so the failure message takes the same space. */
-const MUSCLE_MAP_FAILED_MIN_HEIGHT = `calc(${String(MUSCLE_MAP_SVG_STYLE.height)} + 1.375rem)`;
+/**
+ * Reserves the full rendered height of `MuscleMapView` (SVG + caption + optional legend) so the
+ * inline failure fallback swaps back to the figure with zero layout shift (K57-M1, K86).
+ */
+export function muscleMapReservedMinHeight({
+  mode = 'roles',
+  primary = [],
+  secondary = [],
+  showLegend = true,
+}: Pick<MuscleMapProps, 'mode' | 'primary' | 'secondary' | 'showLegend'>): string {
+  // Figure row: SVG height + 0.375rem figure gap + 1.125rem figcaption (--text-xs * 1.5).
+  let extraRem = 1.5;
+  if (showLegend) {
+    if (mode === 'heat') {
+      // Outer gap-3 (0.75rem) + heat colour key line (--text-xs * 1.5 = 1.125rem).
+      extraRem += 1.875;
+    } else {
+      const rows = (primary.length > 0 ? 1 : 0) + (secondary.length > 0 ? 1 : 0);
+      if (rows > 0) {
+        // Outer gap-3 (0.75rem) + rows of --text-sm * 1.5 (1.3125rem) + gap-1.5 (0.375rem).
+        extraRem += 0.75 + rows * 1.3125 + (rows - 1) * 0.375;
+      }
+    }
+  }
+  return `calc(${String(MUSCLE_MAP_SVG_STYLE.height)} + ${String(extraRem)}rem)`;
+}
 
 const HEAT_SWATCH_TOKENS = [
   'var(--muscle-0)',
@@ -99,16 +123,19 @@ function MuscleMapFiguresPlaceholder() {
 /**
  * The figure, its legend and the failure fallback. The boundary sits outside the figure's `role="img"` root on
  * purpose: a button inside `role="img"` is presentational and would leave "Try again" out of the accessibility tree.
+ * An outer container-query wrapper keeps `100cqi` inside `minHeight` matched to the stage width (K86).
  */
 export function MuscleMap(props: MuscleMapProps) {
   return (
-    <ChunkCardBoundary
-      widget="muscleMapCanvas"
-      message={CHUNK_FAILED_MUSCLE_MAP}
-      minHeight={MUSCLE_MAP_FAILED_MIN_HEIGHT}
-    >
-      <MuscleMapView {...props} />
-    </ChunkCardBoundary>
+    <div style={MUSCLE_MAP_STAGE_STYLE}>
+      <ChunkCardBoundary
+        widget="muscleMapCanvas"
+        message={CHUNK_FAILED_MUSCLE_MAP}
+        minHeight={muscleMapReservedMinHeight(props)}
+      >
+        <MuscleMapView {...props} />
+      </ChunkCardBoundary>
+    </div>
   );
 }
 
