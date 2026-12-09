@@ -149,3 +149,107 @@ All existing chart series 1–6 (15 pairs) and core macro (6 pairs) CVD checks c
 1. **`VolumePreviewPanel.tsx:6` header comment** (not edited here — owned by another batch-15 branch): update `"Calm WB-1 wording: zero red alarm styling."` to clarify that warm red/orange/yellow muscle-map heat fills follow standard fitness-app conventions while copy and band indicators remain calm and non-alarming.
 2. **`CalendarCard.tsx:156`** (not edited here — owned by Q3F-3c): switch workout-day / rest-day fills from `--muscle-3` / `--muscle-0` to dedicated calendar tokens (e.g. `--calendar-day-active` / `--calendar-day-empty`, or `--accent` / `--surface-sunken`) so the 12-week calendar stays visually aligned with the app's brand chrome instead of inheriting muscle-map heat tones.
 3. **`docs/design/components.md` §4.8** (not in MM-1's allowed file list): update prose mentioning lavender `--muscle-0..4` or `--accent`/`--chart-3` roles if still present after batch 15 merges.
+
+---
+
+## 9. Fix round (review `fe83861`, Kavin's decision 2026-12-09 03:45 UTC)
+
+- **Base of fix round:** `f8321cf` (`Kav1n/mm-1-muscle-colours`)
+- **Review addressed:** `origin/Kav1n/mm-1-review:docs/notes/MM-1-review.md` (`fe83861`, 0 blocking, 1 major, 1 minor, 5 nits)
+- **Commits:** `37fcc8f` (`fix(ui)`), `2bfa160` (`test(muscle-map)`), plus this note commit.
+
+### Per-finding changes & proofs
+
+1. **Finding 1 (Major — Dark & Dark HC heat ramps):**
+   - **Change:** Updated `--muscle-0..4` in all 6 dark theme blocks (Dark media/attr, Dark HC 4 mirrors) of both `apps/web/src/ui/tokens.css` and `docs/design/tokens.css` to Kavin's chosen **Candidate A** so every theme runs grey → amber → orange → red with a coral-red top step:
+     - **Dark (`#171b22` card):** `#3d3d3d`, `#704b09`, `#aa4c0e`, `#f32b24`, `#ff6455`
+     - **Dark HC (`#11151c` card):** `#363636`, `#6a4709`, `#a64a0d`, `#f32b24`, `#ff6a5c`
+     - Light and Light HC kept unchanged (except Light HC `--muscle-0` aligned to `#d0d0d0` under F6).
+     - Added per-theme `darkMin` (`1.38`) and `darkHcMin` (`1.43`) to the four adjacent heat-ramp rows in `apps/web/src/ui/tokens.contrast.test.ts` and `docs/design/tools/contrast.mjs`, citing Kavin's 2026-12-09 03:45 UTC decision. Kept step 0 vs `--surface-raised` ≥ `1.5:1`, span (`--muscle-4` vs `--muscle-0`) ≥ `3.0:1`, Light/Light HC adjacent ≥ `1.5:1`, and monotonic contrast ordering against `--surface-raised`.
+   - **Non-colour cue confirmation:** Every heat map remains paired with a visible colour key (`No sets … More sets` on `VolumePreviewPanel`, explicit set-range / freshness `Legend` on `VolumeDetail`) and an accessible numeric list or `DataTable` of set counts / freshness percentages, so colour never carries the meaning alone even where Dark adjacent protan ΔE76 dips to `7.4` (`7.9` Dark HC).
+   - **Proof:**
+     - `tokens.contrast.test.ts` (Vitest) top-two-steps red-hue test (`hue <= 15°` from red, `saturation > 60%`): **FAIL on `f8321cf`** (`Dark --muscle-3 (#f59322) hue 32.1° should be within 15° of red`) → **PASS on tip** (`8/8`).
+     - `e2e/muscle-colours.spec.ts` (`desktop-chromium`): **FAIL on `f8321cf`** (`Dark heat tier 1 fill: expected rgb(112, 75, 9), received rgb(166, 49, 29)`) → **PASS on tip** (`3/3` on both `desktop-chromium` and `iphone-webkit`).
+
+2. **Finding 2 (Minor — Progress overview calendar):**
+   - **Change:** Added hex tokens `--calendar-day-active` (`#6046b8`, `#442899`, `#b8a6f8`, `#c8b8ff` = `--accent`) and `--calendar-day-empty` (`#d0d0d0`, `#d0d0d0`, `#3d3d3d`, `#363636` = `--muscle-0`) to all 9 blocks of both `tokens.css` copies, added contrast rows (`active` vs `--surface-raised` ≥ `3.0`/`4.5`, `empty` vs `--surface-raised` ≥ `1.5`, `active` vs `empty` ≥ `3.0`/`4.5`) in `tokens.contrast.test.ts` and `contrast.mjs`, added an equality unit test asserting `--calendar-day-active === --accent` and `--calendar-day-empty === --muscle-0` in all four states, and updated `apps/web/src/features/progress/overview/CalendarCard.tsx:156` (that line only, Prettier-wrapped) to use them.
+   - **Proof:**
+     - `tokens.contrast.test.ts` (Vitest): **FAIL on `f8321cf`** (12 missing-token failures + `Light --calendar-day-active: expected undefined to be '#6046b8'`) → **PASS on tip** (`8/8`).
+     - `e2e/muscle-colours.spec.ts` (`desktop-chromium`): **FAIL on `f8321cf`** (`Light calendar active day fill: expected rgb(96, 70, 184), received rgb(190, 38, 26)`) → **PASS on tip** (`3/3` on both `desktop-chromium` and `iphone-webkit`).
+   - **Merge check against `origin/Kav1n/q3f-3c-progress` (`2bbb516`):**
+     `git merge-tree --write-tree origin/Kav1n/q3f-3c-progress HEAD` → **clean (rc 0, tree `9d51b6f4ebc27bb4e6999b7e8e9c01e905e1daae`)**.
+
+3. **Finding 3 (Nit — eager forced-colours swatch CSS):**
+   - **Change:** Created `apps/web/src/features/training/components/MuscleMapLegend.css` and imported it directly from `MuscleMap.tsx`, moving all roles/heat/Volume legend swatch rules (normal fills + `@media (forced-colors: active)`) out of lazy `muscle-map/MuscleMap.css` so colour keys never show empty boxes before `MuscleMapCanvas` loads. Verified in `check:bundle` (`assets/MuscleMap-*.css` emitted alongside `MuscleMapCanvas-*.css`, total initial-route gzip `185.74 KB`, `+0.11 KB` vs `185.63 KB` at `f8321cf`, `14.26 KB` headroom).
+
+4. **Finding 4 (Nit — `e2e/muscle-colours.spec.ts` coverage gaps):**
+   - **Change:** Asserted `swatchCount: 5` (heat legends) and `swatchCount: 2` (roles legend) in the 320 px / 200% reflow test, and added a `/progress/volume?mode=freshness` fill + 5-swatch verification checking fatigued Chest (`--muscle-4`) and fully fresh Abdominals (`--muscle-0`) in Light and Dark. Passes on both `desktop-chromium` and `iphone-webkit`.
+
+5. **Finding 5 (Nit — rem-scaled heat swatches):**
+   - **Change:** Changed heat-key swatches in `MuscleMap.tsx` from fixed `h-[14px] w-[14px]` to `h-3.5 w-3.5` (matching roles and `VolumeDetail` legends) so swatches scale at 200% text.
+   - **Proof:** `e2e/muscle-colours.spec.ts` 320 px / 200% text check (`swatchScalesAt200: minSwatchPx >= 24`): **FAIL on `f8321cf`** (`swatchScalesAt200: false`) → **PASS on tip** (`desktop-chromium` and `iphone-webkit`), and `ui-refresh-training.spec.ts -g "TR-6"` (`14/14`) remains green with zero overflow.
+
+6. **Finding 6 (Nit — Light HC `--muscle-0` and `--muscle-body` parity):**
+   - **Change:** Set Light HC `--muscle-0` (and `--calendar-day-empty`) to `#d0d0d0` so `--muscle-0 === --muscle-body` in all four states (`#d0d0d0` was chosen over `#c8c8c8` because `#c8c8c8` drops Light HC `--muscle-secondary` `#b55800` vs `--muscle-body` to `2.88:1 < 3.0:1`, whereas `#d0d0d0` passes every rule: `1.54:1` vs white, `1.80:1` for `m1` vs `m0`, `9.12:1` span, `3.12:1` secondary vs body, `5.51:1` primary vs body, `6.78:1` calendar active vs empty). Locked by `tokens.contrast.test.ts`.
+
+7. **Finding 7 (Nit — added lines ≤ 120 chars) & Docs:**
+   - **Change:** Split long Tailwind class strings (`SWATCH_BASE_CLASS`, `HEAT_LEGEND_CLASS`, `VOLUME_SWATCH_CLASS`), test title, and `contrast.mjs` pair label so `git diff 42f749b` + untracked code files have **0 added code lines > 120 characters**.
+   - Updated `docs/design/tokens.md` (muscle, calendar, and summary rows — `85` contrast pairs × 4 + `96` CVD pairs = `532` checks) and `docs/design/components.md` §4.8 (`MuscleMapSVG`).
+
+### Updated numbers in all four themes
+
+#### Heat ramp contrast, HSL top steps, and adjacent CVD ΔE76 (Machado 2009)
+
+| Theme | `--muscle-0..4` | Step 0 vs card | Adjacent ratios | Span (`m4/m0`) | Adj protan ΔE min | Adj deutan ΔE min | `m3` / `m4` hue & sat |
+|---|---|---:|---|---:|---:|---:|---|
+| Light | `#d0d0d0 #d69c0a #d46410 #be261a #780e0e` | 1.54:1 | `1.58 1.53 1.62 1.86` | 7.29:1 | 19.2 | 13.5 | `4.4° 75.9%` / `0.0° 79.1%` |
+| Light HC | `#d0d0d0 #ca9106 #c25408 #a81c12 #5c0808` | 1.54:1 | `1.80 1.66 1.61 1.90` | 9.12:1 | 22.5 | 15.5 | `4.0° 80.6%` / `0.0° 84.0%` |
+| Dark | `#3d3d3d #704b09 #aa4c0e #f32b24 #ff6455` | 1.59:1 | `1.40 1.39 1.38 1.39` | 3.73:1 | 7.4 | 14.0 | `2.0° 89.6%` / `5.3° 100.0%` |
+| Dark HC | `#363636 #6a4709 #a64a0d #f32b24 #ff6a5c` | 1.51:1 | `1.45 1.43 1.44 1.44` | 4.30:1 | 7.9 | 15.4 | `2.0° 89.6%` / `5.2° 100.0%` |
+
+#### Calendar tokens (`--calendar-day-active` / `--calendar-day-empty`)
+
+| Theme | Active (`--accent`) | Empty (`--muscle-0`) | Active vs card | Empty vs card | Active vs empty |
+|---|---|---|---:|---:|---:|
+| Light | `#6046b8` | `#d0d0d0` | 6.85:1 | 1.54:1 | 4.44:1 |
+| Light HC | `#442899` | `#d0d0d0` | 10.45:1 | 1.54:1 | 6.78:1 |
+| Dark | `#b8a6f8` | `#3d3d3d` | 8.10:1 | 1.59:1 | 5.09:1 |
+| Dark HC | `#c8b8ff` | `#363636` | 10.24:1 | 1.51:1 | 6.76:1 |
+
+### Fix-round picture index (`.shots/MM-1-fix/`)
+
+- **Index page:** `.shots/MM-1-fix/index.html` (before = `f8321cf` from `.shots/MM-1/after/`, after = tip in `.shots/MM-1-fix/after/`)
+- **Side-by-side 2×2 comparisons** in `.shots/MM-1-fix/compare/`:
+  1. `progress-volume-390.png`, `progress-volume-1440.png`
+  2. `progress-freshness-390.png`
+  3. `routine-volume-390.png`
+  4. `progress-calendar-390.png`, `progress-calendar-1440.png`
+
+### Fix-round commands, results & load averages
+
+| Command | Result | Load average (start → end) |
+|---|---|---|
+| `npm run build` (baseline `f8321cf`) | PASS (3.44 s) | `34.20 → 41.12` |
+| Baseline failure proof: `vitest run src/ui/tokens.contrast.test.ts` on `f8321cf` | **FAIL (3 failed / 8)** | `39.25` |
+| Baseline failure proof: `e2e/muscle-colours.spec.ts --project=desktop-chromium` on `f8321cf` | **FAIL (2/3; test 3 `-g "320 px"` also FAIL 1/1 for F5)** | `39.25 → 45.28`; `48.04 → 46.11` |
+| Added lines > 120 chars check (`git diff 42f749b` + untracked code files) | PASS (0 lines > 120) | `45.51` |
+| `npx prettier --check <changed files>` | PASS | `45.51`; `56.56` |
+| `npm run typecheck` | PASS | `56.56` |
+| `LINT_BASE=42f749bc2745e3dea2458840abcc5d84d73d028d npm run lint:changed` | PASS (7 files, 0 errors, 0 warnings) | `56.56` |
+| `node docs/design/tools/contrast.mjs` | PASS (85 pairs × 4 + 96 CVD = 532 checks) | `56.56` |
+| `vitest run --maxWorkers=2 src/ui/tokens.contrast.test.ts src/features/training/components src/features/progress` (in `apps/web`) | 33/34 passed; 1 unrelated timer flake (`ActiveWorkoutBar.test.tsx:172`), rerun **PASS (5/5, 4.0 s)** → 34/34 files, 328/328 tests | `56.56`; `75.95` |
+| `npm run build && npm run check:bundle` | PASS (**185.74 KB** / 200 KB gzip, `+0.11 KB` vs `185.63 KB` at `f8321cf`, `14.26 KB` headroom) | `75.95 → 70.88` |
+| `e2e/muscle-colours.spec.ts --project=desktop-chromium --workers=1 --retries=0 --trace=off` | **PASS (3/3, 35.6 s)** | `66.12 → 64.14` |
+| `e2e/muscle-colours.spec.ts --project=iphone-webkit --workers=1 --retries=0 --trace=off` | **PASS (3/3, 55.2 s)** | `60.32 → 58.38` |
+| `e2e/muscle-map.spec.ts --project=desktop-chromium --workers=1 --retries=0 --trace=off` | **PASS (3/3, 14.9 s)** | `54.34 → 56.58` |
+| `e2e/progress-volume.spec.ts --project=desktop-chromium --workers=1 --retries=0 --trace=off` | **PASS (5/5, 34.9 s)** | `58.05 → 55.36` |
+| `e2e/progress-overview.spec.ts --project=desktop-chromium --workers=1 --retries=0 --trace=off` | **PASS (10/10, 1.1 m)** | `55.33 → 65.55` |
+| `e2e/theme.spec.ts --project=desktop-chromium --workers=1 --retries=0 --trace=off` | **PASS (20/20, 2.9 m)** | `60.07 → 47.19` |
+| `e2e/ui-refresh-training.spec.ts -g "TR-6" --project=desktop-chromium --workers=1 --retries=0 --trace=off` | **PASS (14/14, 2.6 m)** | `47.47 → 41.72` |
+| After capture (`e2e/_mm1-fix-capture.spec.ts`, deleted after): `desktop-chromium` + `iphone-webkit` | PASS (`2/2`, 15.1 s; `2/2`, 23.3 s) | `36.94 → 32.97`; `31.21 → 33.61` |
+| `git merge-tree --write-tree origin/Kav1n/q3f-3c-progress HEAD` | PASS (rc 0, tree `9d51b6f4ebc27bb4e6999b7e8e9c01e905e1daae`) | — |
+
+### Follow-ups remaining
+
+1. **`VolumePreviewPanel.tsx:6` header comment** (not in MM-1's allowed files): update `"Calm WB-1 wording: zero red alarm styling."` after batch 15 merges.
+2. **Pre-existing forced-colours tie (out of scope, noted in review `fe83861`):** in Chromium emulated forced colours, heat tier 3 (`LinkText`) and tier 4 (`Highlight`) can share a blue fill (distinguished by `1.5 px` vs `2.5 px` `CanvasText` stroke).
