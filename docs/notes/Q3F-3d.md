@@ -317,7 +317,7 @@ at 200% text on 320 and 390 px (every tile's meta on two lines, clipped). So the
   text drops to fewer columns by itself, and the shell's 1440 px cap no longer matters;
 - inside a tile the label and meta sit beside the icon while they have 6rem (`flex-[1_1_6rem]` in a wrapping row);
   otherwise they move under the icon instead of breaking.
-- Result at 100% text: 320 and 390 px two columns, 640 and 768 px four in a row, 1024 to 1920 px two columns (the
+- Result at 100% text: 320 and 390 px two columns, 640 px 2×2 (38rem is under the 44rem switch), 768 px four in a row (46rem), 1024 to 1920 px two columns (the
   hub's left column is about 36rem). Every label and meta are one line at 320, 390, 640, 768, 1024, 1440 and 1920
   (E2E measures line boxes with a Range). At 200% text on 320 and 390 the tiles go to one column; nothing clips,
   overlaps or splits a word (E2E checks scroll vs client size, rect overlap, and that every word is on one line).
@@ -400,7 +400,7 @@ E2E `e2e/training-hub-layout.spec.ts`, base `03a4dee` build vs fix build:
 | Check | Result | Load |
 |---|---|---|
 | `npx prettier --check` (9 changed files) | pass | 35.8 |
-| `npm run typecheck` | pass | 35.8 |
+| `npm run typecheck` | **not a valid pass**: the exit code was `tail`'s; it failed (TS2769), see Fix round 2 | 35.8 |
 | `LINT_BASE=e338b67… npm run lint:changed` (33 files) | pass | 40.6 |
 | Vitest touched tests (hub-history-q3f3d, CustomExerciseEditor) | 15/15 | 40.7 |
 | Vitest `src/features/training` (from `apps/web`) | 341/343; `share.test.ts` and `b6b2-integration.test.tsx` fail there by design (run from the root, below); `ActiveWorkoutBar.test.tsx` "Rest complete banner … auto-dismiss" failed once under load and passed 2/2 alone (5/5 each); not a file I touch | 46.1 |
@@ -460,7 +460,7 @@ viewport-sized. Taken with a temporary capture file on the Q3-0 harness (not com
 
 | Files | What to see |
 |---|---|
-| `train__loaded-{light,dark}__{640,1440,1920}.png` | Before: four 151 px tiles at 640 (meta wraps) and 140 px at 1920. After: four tiles in a row at 640, 2×2 at 1440 and 1920, each meta on one line. |
+| `train__loaded-{light,dark}__{640,1440,1920}.png` | Before: four 151 px tiles at 640 (meta wraps) and 140 px at 1920. After: 2×2 at 640 (four in a row only from 768), 2×2 at 1440 and 1920, each meta on one line. |
 | `train__active-top-{light,dark}__390.png` | After: "Resume workout" leads the in-progress card; the "Open it from the workout bar" sentence is gone. |
 | `train__active-bottom-{light,dark}__390.png` | Branch alone (no Q3F-1): the bar covers the last Recent row at full scroll, as expected without the shell's room; see `b15/`. |
 | `train-exercises-new__active-text{100,200}-{mid,bottom}-{light,dark}__390.png` | Before: the sticky action bar rides under the workout bar. After: no sticky bar on phones while a workout runs; the form scrolls under the bar. The full-scroll pair that matters is in `b15/`. |
@@ -481,3 +481,29 @@ viewport-sized. Taken with a temporary capture file on the Q3-0 harness (not com
 Paused before the b15 captures and resumed after the restart. The captures and the band measurement are above. The
 throwaway branch is deleted, the temporary capture file removed, and `dist/` rebuilt on `Kav1n/q3f-3d-hub`. Load
 averages after the restart come from a 16-vCPU VM; earlier ones came from the 8-core server.
+
+## Fix round 2 (2026-12-09)
+
+The gemini-4-neon re-check (`Kav1n/q3f-3d-recheck`, `ed1fd94`) found one blocking item and two nits.
+
+- **B-1:** `npm run typecheck` failed in `@castiron/web` with TS2769 at `hub-history-q3f3d.test.tsx:270`, because
+  Testing Library's `getByRole` options have no `exact`. That call is now `{ name: 'Resume workout' }`; a string name
+  already matches the whole accessible name. I grepped `exact:` in every test this task added or changed. The others are
+  valid: `queryByText(name, { exact: true })` at line 143 (`ByText` takes `exact`), and the Playwright `getByRole(…, {
+  exact: true })` calls in `account-sync.spec.ts` and `training-hub-layout.spec.ts`.
+- **Why the fix round reported a pass:** I ran `npm run typecheck 2>&1 | tail -5; echo $?` without `pipefail`. So `$?`
+  was `tail`'s exit code (0), and the last five lines came from a later workspace, not the `@castiron/web` error. I meant
+  to rerun it and never did. The fix-round table row is corrected above. From now on, typecheck runs with its output in
+  a file and its own exit code read.
+- **n-1:** the note said 640 px shows four tiles in a row. At 640 px the container is about 38rem, under the 44rem
+  switch, so it is 2×2; four in a row starts at 768 px (46rem). Both lines are corrected (Q3F-1's tile result list and
+  the captures table).
+- **n-2** (a `--floating-w` token for the 380 px bar width) stays a follow-up.
+
+| Check (from the repo root unless noted, after the last test edit) | Result | Load |
+|---|---|---|
+| `npm run typecheck` (output to a file, real exit code) | exit 0: server, web (app, node, sw), core, data, root, `e2e/tsconfig.json` | 37.5 |
+| `npx prettier --check` on the test file and this note | pass | 40.9 |
+| `npx vitest run --maxWorkers=2 src/features/training/hub-history-q3f3d.test.tsx` (from `apps/web`) | 8/8 | 41.3 |
+| Break: the Resume workout `<Button>` removed from `TrainHubPage.tsx` | 1 failed / 8 (`[Q3-3-6] the hub card leads with Resume workout…`) | 37.7 |
+| Restored | 8/8; `git diff` showed only the two edits (test line, note lines) | 37.1 |
