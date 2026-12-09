@@ -84,6 +84,9 @@ macros, food database), and **improves on both** (do not clone them).
   other workers' and the other project's runs (2026-12-07 23:11 UTC: one `pkill -f "playwright test"` killed every
   Playwright run on the server). Kill a PID only after checking that `/proc/<pid>/cwd` is inside your worktree, or
   stop your own background task. If a stray process holds your port, tell the coordinator.
+- **Run long Playwright and Lighthouse runs under a private D-Bus session** (coordinator, 2026-12-09; KNOWN_ISSUES
+  K103): systemd stops the user manager about 10 s after the last SSH login ends, and that kills every Chromium on
+  the user bus ("D-Bus connection was disconnected"). Example: `heavy.sh timeout 3600 dbus-run-session -- npm run ci`.
 - Laptop-era briefs say `. .\scripts\env.ps1` and `$env:E2E_PORT = 'NNNN'`: use the bash lines above instead.
 
 ## Environment (Windows laptop, PowerShell 5.1) — no longer runs agents

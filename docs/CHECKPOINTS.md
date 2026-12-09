@@ -2095,3 +2095,26 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Docs:** STATUS has a new top section; TASKS adds GATE-INT and the final gate (GATE). Next: batch 17, the
   performance follow-ups, on their own branches; the preview build stays at app code `c833382`.
 - **Disk:** 24,235 MB free at 15:07 (a duplicate 451 MB USDA zip removed from the coordinator's scratch folder).
+
+## 2026-12-09 22:00 UTC — batch 17 merged (K96 fixed in quiet runs; K97 in-page timing; K98 measure)
+- **Batch 17** (`3e60438`, assembled in `ci-batch-b` on `93c72c3`): `Kav1n/perf-k96b` @ `d755398` (with PERF-K96's
+  `1485709`), `Kav1n/perf-measure` @ `e914c44` and the review notes (`7404558`, `bb3ff7c`, `73f42ba`, `7735b2b`).
+  The integration branch fast-forwarded `93c72c3` -> `3e60438` and was pushed with this docs commit.
+- **Reviews:** PERF-K96 PASS WITH NITS (gemini-4-neon); PERF-MEASURE FAIL 1/1/5/6, a fix round, re-check PASS WITH
+  NITS (claude-opus); PERF-K96b FAIL 0/1/1/0 (`useDerived` across a key change), round 3, re-check PASS WITH NITS
+  (gemini-4-neon).
+- **CI:** run 1 on `1e1e93dc` (18:17 to 19:17 UTC) timed out at test 1,301 of 2,091; run 2 on `3e60438` (19:27 to
+  21:04) passed every step before E2E and had 4 E2E failures, all triaged as not batch 17 with repeat runs (21:10 to
+  21:18, under `dbus-run-session`): two Chromium crashes from the user-manager stop (K103), `shell.spec.ts:1157` (5 of
+  12 failed on `93c72c3` and on batch 17: K102), `account-safety.spec.ts:177` on desktop-webkit (3 of 3 passed alone;
+  K42 family). `account-flows.spec.ts:251` (K101, seen once in a run 1 triage rerun): 0 of 12 on both. Audit exit
+  code 0 (K20).
+- **Gate rerun** (21:22:36 to 21:48:23 UTC, exit code 0, full catalog, quiet start at load 10.2): bundle 6.80 KB
+  headroom; LCP Case A cold 988 and 982 ms, warm 547 and 535, Case B cold 926 and 925, warm 158 and 178 (two runs); K98
+  cards 18,755 and 18,218 ms (title 6,936 and 6,436); search p95 11.7 and 10.0 ms; queries passed on three projects;
+  startup warm p95 1,091 and 1,069 ms (report only); interactions report only at load 12 to 40 (set-save p95 132.6,
+  228 and 313 ms).
+- **Docs:** STATUS has a new top section; TASKS marks PERF-K96, PERF-MEASURE and PERF-K96b done and adds GATE-B17;
+  KNOWN_ISSUES marks K96 fixed in quiet runs and K98 fixed (measure), updates K97 and adds K99 to K103; AGENTS.md gets
+  the `dbus-run-session` rule; `docs/notes/B17-FOLLOWUPS.md` lists what is left.
+- **Disk:** 17,333 MB free at 22:00.

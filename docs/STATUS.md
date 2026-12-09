@@ -1,7 +1,53 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-09 17:19 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-09 22:00 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
+
+## Batch 17 merged (2026-12-09 22:00 UTC); the preview build stays `883c5d3`
+The coordinator's detailed log is `scratch/coord-log.md` in its Antigravity brain folder
+(`~/.gemini/antigravity-cli/brain/13568aaf-2ee3-4d12-8873-c17634886755/`). The sections below are older; where they
+differ, this one wins.
+
+**State.** The integration branch `Kav1n/feat-fitness-nutrition-app` has batch 17, the performance follow-ups (merge
+`3e60438`, pushed at 22:00), assembled on `93c72c3` from three reviewed branches: PERF-K96 (`1485709`: the
+once-a-day housekeeping purge reads in short pages and deletes in short re-checked writes), PERF-K96b (`d755398`: the
+workout logger's history reads only the shown exercise's sets, and `useDerived` keeps its state per key) and
+PERF-MEASURE (`e914c44`, tests only: WebKit interactions timed inside the page; a report-only measure of when the
+Today cards paint on a cold visit). Kavin's private preview stays at `883c5d3` (app code `c833382`). The new tip is
+deploy-ready too and adds faster set saves on a long history; switching is Kavin's choice.
+
+**Checks.** Cross-family reviews: PERF-K96 PASS WITH NITS; PERF-MEASURE FAIL, then PASS WITH NITS after a fix round;
+PERF-K96b FAIL (a stale state when the exercise changes), then PASS WITH NITS after round 3. CI run 2 on `3e60438`
+(19:27 to 21:04 UTC): every step before E2E passed (coverage 337 files, 4,978 tests passed; bundle 6.80 KB headroom);
+E2E had 1,887 passed and 4 failed, all triaged with repeat runs and none from batch 17: two browser crashes from the
+server's session stop (K103), the Q3-1-7 race (K102, which fails 5 of 12 on the preview's code too) and a WebKit
+flake that passed 3 of 3 alone. `npm audit` is as before (K20). Run 1 (18:17 to 19:17) hit its time limit at test
+1,301 of 2,091.
+
+**Gate rerun** (`strict-run.sh --require-quiet` through `heavy.sh`, 21:22 to 21:48 UTC, exit code 0; full catalog):
+- Bundle 6.80 KB under the 200 KB budget. LCP of `/today` (budget 2 s, counted): cold 0.92 to 0.99 s, warm 0.16 to
+  0.55 s. Food search p95 11.7 and 10.0 ms (budget 50). Database queries passed on all three projects (the worst
+  budgeted p95 42 ms, on desktop-webkit).
+- New K98 step (report only): on a cold `/today` under applied slow 4G the title paints at 6.9 s (Case A) and 6.4 s
+  (Case B) and every Today card at 18.8 and 18.2 s. The app-side fixes are K99 and K100, for batch 18.
+- Startup (report only): a warm `/today` takes 1,091 ms at p95 on desktop-chromium and 1,069 ms on iphone-webkit (K95).
+- Interactions: report only, because another project's runs raised the load to 12 to 40 during the step. Saving a
+  ticked set took 132.6 ms at p95 on desktop-chromium (final gate: 1,021.5), 228 on iphone-webkit (547) and 313 on
+  desktop-webkit (533). Counted runs at a lower load by the author and the reviewers: 64.3 to 93.7 ms on
+  desktop-chromium, 31 to 38 ms on iphone-webkit and 28 ms on desktop-webkit (budget 100). A counted rerun of this
+  step waits for a quiet server.
+
+**Server finding (K103).** systemd stops the user manager about 10 s after the last SSH login ends, and that kills
+every Playwright Chromium, which joins the user D-Bus session. Long Playwright and Lighthouse runs now go under
+`dbus-run-session --` (AGENTS.md). The host fix, `loginctl enable-linger kav1nraavii`, is the owner's call.
+
+**Coordinator, next steps:**
+1. Kavin: the iPhone check on the preview (`docs/qa/iphone-checklist.md`) and his OK; the real deploy only with it.
+   The batch 16 UI follow-ups (`docs/notes/B16-FOLLOWUPS.md`) wait for his findings, so that they go in one round.
+2. Batch 18 on its own branches: TEST-RACES (K101, K102), PERF-K99 (the catalog ingestion off the main thread) and
+   PERF-K100 (a shallower chunk chain for the Today cards); then the reviews, the CI and a gate. The other open items
+   are in `docs/notes/B17-FOLLOWUPS.md`.
+3. The counted interaction rerun on batch 17's code when the server is quiet; then K96 and K97 get its numbers.
 
 ## The final gate passed (2026-12-09 15:10 UTC); deploy-ready apart from Kavin's iPhone check and his OK
 The coordinator's detailed log is `scratch/coord-log.md` in its Antigravity brain folder
