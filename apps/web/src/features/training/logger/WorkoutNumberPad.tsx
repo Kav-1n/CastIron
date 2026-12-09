@@ -177,7 +177,7 @@ export function WorkoutNumberPad({
       role="group"
       aria-label="Set value keypad"
       data-ui="sheet"
-      className="fixed right-0 bottom-0 left-0 z-[var(--z-sheet)] flex flex-col gap-2.5 border-t border-line-strong bg-surface-overlay px-3 pt-2.5 pb-[max(0.75rem,var(--safe-bottom))] shadow-[var(--shadow-lg)]"
+      className="@container fixed right-0 bottom-0 left-0 z-[var(--z-sheet)] flex flex-col gap-2.5 border-t border-line-strong bg-surface-overlay px-3 pt-2.5 pb-[max(0.75rem,var(--safe-bottom))] shadow-[var(--shadow-lg)]"
     >
       {/* Top bar */}
       <div className="flex items-center justify-between gap-2">
@@ -281,8 +281,10 @@ export function WorkoutNumberPad({
         </div>
       )}
 
-      {/* 3×4 Keypad + right-column primary actions */}
-      <div className="grid grid-cols-4 gap-1.5">
+      {/* 3×4 Keypad + right-column primary actions. K82: when the pad is narrower than 16rem (large text: 390 px at
+          150%, 320 px at 125%) the actions take two of five columns and drop most of their side padding, so "Next" and
+          "Done & ✓" keep a visible gap to the key edges at 200% text. 390 and 320 px at 100% keep four columns. */}
+      <div className="grid grid-cols-4 gap-1.5 @max-[16rem]:grid-cols-5">
         <div className="col-span-3 grid grid-cols-3 gap-1.5">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
             <button
@@ -335,7 +337,7 @@ export function WorkoutNumberPad({
           </button>
         </div>
 
-        <div className="col-span-1 flex flex-col gap-1.5">
+        <div className="col-span-1 flex flex-col gap-1.5 @max-[16rem]:col-span-2">
           {allowNegative && allowDecimal ? (
             <Button
               variant="secondary"
@@ -344,12 +346,17 @@ export function WorkoutNumberPad({
               onPress={() => {
                 appendChar('±');
               }}
-              className="flex-1"
+              className="flex-1 @max-[16rem]:px-1!"
             >
               +/−
             </Button>
           ) : null}
-          <Button variant="secondary" size="md" onPress={onNextField} className="flex-1">
+          <Button
+            variant="secondary"
+            size="md"
+            onPress={onNextField}
+            className="flex-1 @max-[16rem]:px-1!"
+          >
             Next
           </Button>
           <Button
@@ -359,7 +366,7 @@ export function WorkoutNumberPad({
               onDoneAndComplete();
               opener?.focus();
             }}
-            className="flex-1"
+            className="flex-1 @max-[16rem]:px-1!"
           >
             Done &amp; ✓
           </Button>

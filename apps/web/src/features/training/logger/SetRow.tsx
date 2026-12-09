@@ -144,6 +144,22 @@ function formatUnGrouped(value: number, maxFractionDigits: number, locale?: stri
   }).format(Object.is(value, -0) ? 0 : value);
 }
 
+/**
+ * K80: a long weight steps its font down so every digit shows in the narrow weight column (58 px at 390 px and 56 px
+ * at 320 px with 100% text, where "1102.5" needs 54 px at 16 px). Five characters ("102.5", "−22.5") keep the base
+ * size and only give up half the side padding (`pad`): the desktop input's narrower column needs it for "102.5" at
+ * 320 px. Up to four characters change nothing. Each step is a type token, so it still follows the text size; see
+ * `.set-row-cell[data-long]` in setRow.css.
+ */
+export function weightLengthStep(text: string): 'pad' | 'sm' | 'xs' | '2xs' | undefined {
+  // Every character a weight can show (digits, separators, U+2212 minus) is one UTF-16 unit.
+  const length = text.trim().length;
+  if (length <= 4) return undefined;
+  if (length === 5) return 'pad';
+  if (length === 6) return 'sm';
+  return length === 7 ? 'xs' : '2xs';
+}
+
 function formatPreviousText(
   prev: TableRecord<'sets'> | null,
   trackingMode: TrackingMode,
@@ -594,6 +610,7 @@ export function SetRow({
           data-cell-field="weight"
           data-suggested={isSuggested ? 'true' : undefined}
           data-active={activeField === 'weight' ? 'true' : undefined}
+          data-long={weightLengthStep(weightDisplay)}
           aria-label={buttonLabel}
           onClick={(e) => {
             onFocusRow?.();
@@ -613,6 +630,7 @@ export function SetRow({
         data-cell-field="weight"
         data-suggested={isSuggested ? 'true' : undefined}
         data-invalid={weightInvalid ? 'true' : undefined}
+        data-long={weightLengthStep(weightText)}
         aria-invalid={weightInvalid || undefined}
         aria-label={ariaLabel}
         placeholder={loadType === 'bodyweight' ? 'BW' : '0'}
