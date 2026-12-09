@@ -69,31 +69,80 @@ export function deletedAt(record: Envelope): number | null {
   }
 }
 
+/** True when `record` is a tombstone deleted before `cutoff`. */
+function expiredTombstone(record: Envelope, cutoff: number): boolean {
+  if (!record.deleted) return false;
+  const at = deletedAt(record);
+  return at !== null && at < cutoff;
+}
+
+/** Rows {@link purgeTombstones} reads per read-only page; each page is one short transaction. */
+export const PURGE_PAGE_SIZE = 250;
+
+/** Lets other work (a set the user just ticked) take IndexedDB between two pages. */
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+/**
+ * Deletes the `ids` that are still expired tombstones with no outbox row, and their `recordSeq` rows, in one short
+ * read-write transaction. A row restored or queued since the scan is kept. Returns how many were deleted.
+ */
+async function deleteExpired(
+  db: CastironDb,
+  name: (typeof SYNCED_TABLES)[number],
+  ids: readonly string[],
+  cutoff: number,
+): Promise<number> {
+  return db.transaction('rw', [name, 'outbox', 'recordSeq'], async () => {
+    const table = syncedTable(db, name) as unknown as Table<Envelope, string>;
+    const [rows, queued] = await Promise.all([
+      table.bulkGet([...ids]),
+      db.outbox.bulkGet([...ids]),
+    ]);
+    const doomed = ids.filter((_, i) => {
+      const row = rows[i];
+      return row !== undefined && expiredTombstone(row, cutoff) && queued[i] === undefined;
+    });
+    if (doomed.length === 0) return 0;
+    await table.bulkDelete(doomed);
+    await db.recordSeq.bulkDelete(doomed);
+    return doomed.length;
+  });
+}
+
 /**
  * Hard-deletes the tombstones of every synced table deleted before `now - 90 days` that have no outbox row, and
  * their `recordSeq` rows. Returns how many records were purged.
+ *
+ * It never holds a long transaction (PERF-K96): a heavy profile has tens of thousands of sets, and one read-write
+ * scan of `sets` made a ticked set's save wait up to 1.8 s. So it reads each table read-only in pages of
+ * {@link PURGE_PAGE_SIZE} rows by primary key, yields between pages, and deletes a page's candidates in a short
+ * read-write transaction that checks each one again (still an expired tombstone, still no outbox row).
  */
 export async function purgeTombstones(now: number, db: CastironDb = getDb()): Promise<number> {
   const cutoff = now - TOMBSTONE_TTL_MS;
   let purged = 0;
   for (const name of SYNCED_TABLES) {
-    purged += await db.transaction('rw', [name, 'outbox', 'recordSeq'], async () => {
-      const table = syncedTable(db, name) as unknown as Table<Envelope, string>;
-      const candidates = await table
-        .filter((r) => {
-          if (!r.deleted) return false;
-          const at = deletedAt(r);
-          return at !== null && at < cutoff;
-        })
-        .primaryKeys();
-      if (candidates.length === 0) return 0;
-      const queued = await db.outbox.bulkGet(candidates);
-      const ids = candidates.filter((_, i) => queued[i] === undefined);
-      if (ids.length === 0) return 0;
-      await table.bulkDelete(ids);
-      await db.recordSeq.bulkDelete(ids);
-      return ids.length;
-    });
+    const table = syncedTable(db, name) as unknown as Table<Envelope, string>;
+    let after: string | null = null;
+    for (;;) {
+      const from: string | null = after;
+      const page: Envelope[] = await db.transaction('r', [name], (): Promise<Envelope[]> =>
+        (from === null ? table.orderBy(':id') : table.where(':id').above(from))
+          .limit(PURGE_PAGE_SIZE)
+          .toArray(),
+      );
+      const last = page.at(-1);
+      if (last === undefined) break;
+      after = last.id;
+      const candidates = page.filter((r) => expiredTombstone(r, cutoff)).map((r) => r.id);
+      if (candidates.length > 0) purged += await deleteExpired(db, name, candidates, cutoff);
+      if (page.length < PURGE_PAGE_SIZE) break;
+      await yieldToEventLoop();
+    }
   }
   return purged;
 }
