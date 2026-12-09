@@ -267,7 +267,7 @@ describe('Q3F-3d: History and hub rows, filters, single Resume, program not-foun
       { timeout: 10_000 },
     );
     expect(screen.queryByText(/Open it from the workout bar/i)).not.toBeInTheDocument();
-    const resume = screen.getByRole('button', { name: 'Resume workout', exact: true });
+    const resume = screen.getByRole('button', { name: 'Resume workout' });
     // First control in the card, and ahead of the library tiles in the Tab order.
     const card = title.closest('[data-ui="card"]') ?? title.parentElement?.parentElement;
     expect(card).not.toBeNull();
