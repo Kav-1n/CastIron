@@ -73,7 +73,7 @@ export function accountStatusLine(status: SyncStatus, offline: boolean, nowMs?: 
 }
 
 const BANNER_LINK =
-  'inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] bg-surface-interactive px-3 text-[length:var(--text-sm)] font-semibold text-fg no-underline';
+  'inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] border border-line-control bg-surface-interactive px-3 text-[length:var(--text-sm)] font-semibold text-fg no-underline hover:bg-surface-interactive-hover motion-safe:transition-colors';
 
 function PrivacyPromiseCard() {
   return (

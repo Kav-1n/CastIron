@@ -7,7 +7,12 @@ import {
 } from '@tanstack/react-router';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PIN_MAX_VIEWPORT_SHARE, PageHeader, type PageHeaderProps } from './PageHeader';
+import {
+  PIN_MAX_VIEWPORT_SHARE,
+  PIN_REPIN_VIEWPORT_SHARE,
+  PageHeader,
+  type PageHeaderProps,
+} from './PageHeader';
 
 function renderWithRouter(props: PageHeaderProps) {
   const rootRoute = createRootRoute({ component: () => <PageHeader {...props} /> });
@@ -72,12 +77,40 @@ describe('PageHeader pin guard (Q3-1-1)', () => {
     renderWithRouter({ title: 'Today', sticky: true });
     const el = await header();
     expect(el).toHaveAttribute('data-pinned', 'false');
-    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(900);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1000);
     act(() => {
       window.dispatchEvent(new Event('resize'));
     });
     expect(el).toHaveAttribute('data-pinned', 'true');
     expect(el.className).toMatch(/(^|\s)sticky(\s|$)/);
+  });
+
+  it('does not flip on a toolbar-sized resize: unpins above 25%, re-pins only at 22% or less', async () => {
+    expect(PIN_REPIN_VIEWPORT_SHARE).toBe(0.22);
+    const resizeTo = (vh: number) => {
+      vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(vh);
+      act(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+    };
+    // A 180 px header on a 700 px Safari viewport (toolbar shown) is 25.7%: over the cap, so it unpins.
+    stubLayout(700, 180);
+    renderWithRouter({ title: 'Food diary', sticky: true });
+    const el = await header();
+    expect(el).toHaveAttribute('data-pinned', 'false');
+    // Scrolling collapses the toolbar: 790 px makes it 22.8%, under the cap but not under the re-pin share.
+    resizeTo(790);
+    expect(el).toHaveAttribute('data-pinned', 'false');
+    resizeTo(700);
+    expect(el).toHaveAttribute('data-pinned', 'false');
+    // A real change (landscape to portrait, or smaller text) still re-pins once it fits 22% or less.
+    resizeTo(820);
+    expect(el).toHaveAttribute('data-pinned', 'true');
+    // Pinned, it keeps the 25% cap: 22.8% stays pinned, and only over 25% unpins.
+    resizeTo(790);
+    expect(el).toHaveAttribute('data-pinned', 'true');
+    resizeTo(700);
+    expect(el).toHaveAttribute('data-pinned', 'false');
   });
 
   it('adds no pin state to a non-sticky header', async () => {

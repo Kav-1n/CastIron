@@ -57,6 +57,12 @@ const PIN = 'sticky top-0 z-[var(--z-sticky)]';
 
 /** Largest share of the viewport height a pinned header may cover (Q3-1-1). */
 export const PIN_MAX_VIEWPORT_SHARE = 0.25;
+/**
+ * Share an unpinned header must fit again before it re-pins. The gap keeps a borderline header from flipping
+ * between pinned and unpinned when iOS Safari collapses or expands its toolbar mid-scroll and resizes the
+ * viewport by about 80-110 px (Q3F-1 n-1).
+ */
+export const PIN_REPIN_VIEWPORT_SHARE = 0.22;
 
 /**
  * Measures the header against the viewport and reports whether it may stay pinned. Text size (200% sets the root
@@ -69,7 +75,11 @@ function usePinGuard(ref: RefObject<HTMLElement | null>, enabled: boolean): bool
     const el = ref.current;
     if (!enabled || !el) return undefined;
     const update = () => {
-      setPinned(el.offsetHeight <= window.innerHeight * PIN_MAX_VIEWPORT_SHARE);
+      const height = el.offsetHeight;
+      const vh = window.innerHeight;
+      setPinned((was) =>
+        was ? height <= vh * PIN_MAX_VIEWPORT_SHARE : height <= vh * PIN_REPIN_VIEWPORT_SHARE,
+      );
     };
     update();
     window.addEventListener('resize', update);

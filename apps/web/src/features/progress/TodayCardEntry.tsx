@@ -7,7 +7,8 @@ import { NAV_COPY } from './copy.nav';
 
 // One suspension from skeleton to card: the loader resolves only once the card's own module has loaded, so the
 // reserved skeleton stays up through both chunk levels (lazyPages, then TodayCard) instead of collapsing to nothing
-// in between.
+// in between. This is the load's only `quietChunk`: `loadTodayCard` is a bare import, so a failure waits one grace
+// period before Retry shows.
 const load = quietChunk(() => import('./lazyPages').then((mod) => mod.loadTodayCard()));
 
 // React caches a rejected `lazy()` forever, so the module keeps one `lazy()` and swaps in a new one only after a
@@ -54,8 +55,11 @@ interface BoundaryProps {
 class ChunkBoundary extends Component<BoundaryProps, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {
-    stale = true;
     return { failed: true };
+  }
+  // The module-level swap is a side effect, so it runs in the commit phase, not in render.
+  override componentDidCatch(): void {
+    stale = true;
   }
   override render(): ReactNode {
     return this.state.failed ? <ChunkError onRetry={this.props.onRetry} /> : this.props.children;
