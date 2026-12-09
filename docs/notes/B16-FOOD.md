@@ -10,8 +10,8 @@
 | --- | --- | --- | --- | --- |
 | 2a | **m1** (cold-load Ask AI link off-screen at 320×568 / 200% text) | **Fixed** | `apps/web/src/features/nutrition/add/AddFoodPage.tsx:652-691` — calls `focus()` + `scrollIntoView({ block: 'center' })` immediately and schedules two-rAF + 150 ms follow-up scroll in an unmount-only ref so cold-hydration state changes cannot cancel the scroll | `e2e/nutrition-layout.spec.ts` (`[AskAI]` cold-load 320×568 / 200% init-script case checked after 500 ms; `desktop-chromium` + `iphone-webkit`) |
 | 2b | **m2** (AskAiPage dynamic back label) & **n1** (test real Back after Continue, drop dead branch) | **Fixed** | `apps/web/src/features/nutrition/ask-ai/copy.ts:16-30` (`backLabelForTab`); `apps/web/src/features/nutrition/ask-ai/AskAiPage.tsx:124` (`aria-label={backLabelForTab(returnTab)}`) | `apps/web/src/features/nutrition/ask-ai/AskAiPage.test.tsx` (all 5 tabs + invalid fallback after `Continue`); `e2e/nutrition-layout.spec.ts` (`[AskAI]` accepts `Continue` and clicks `'Back to Recent'` / `'Back to Search'`; dead `'Back to Add food'` branch removed) |
-| 2c | **Q4-BUG-4** (`/food/<today>` & `/today` 390×844 / 200% text overflow) | **Fixed** | `apps/web/src/features/nutrition/components/MacroSummary.tsx:161-167` — `@container` on `MacroSummary` root and `@[19rem]:flex-row @[19rem]:items-center` (stacks ring above full-width meter bars when container `< 19rem`, keeps 100% 390 px and desktop side-by-side layout unchanged) | `e2e/a11y/reflow.spec.ts` (`Q4-BUG-4` un-fixme'd + `/food/<today>` exclusion removed; `/food/<today>` and `/today` both pass on `desktop-chromium` + `iphone-webkit`); `summary.test.tsx` |
-| 2d | **Remaining / Consumed** segments at 320 px / 200% text | **Fixed & guarded** | `apps/web/src/features/nutrition/components/MacroSummary.tsx:161, 200-202` — `className="w-full @[19rem]:w-auto"` inside `flex w-full @[19rem]:justify-end` (pairs with `batch15b`'s `SegmentedControl` auto-stacking; `RadioGroup.tsx` untouched) | `e2e/nutrition-layout.spec.ts` (`[Reflow320]` asserts `btn.scrollWidth <= btn.clientWidth + 1` on both `Remaining` and `Consumed` on `desktop-chromium` + `iphone-webkit`) |
+| 2c | **Q4-BUG-4** (390/200%) | **Fixed** | `MacroSummary.tsx` (`@[16rem]:flex-row`) | `reflow`, `nutrition-layout` |
+| 2d | **Remaining/Consumed** | **Fixed** | `MacroSummary.tsx` (`@[16rem]:w-auto`) | `nutrition-layout` (`Reflow320`) |
 | 2e | **5-digit `EnergyRing`** (`"19,251"`) overlapping inner arc | **Fixed** | `apps/web/src/ui/Progress.tsx:169-216` (**only `EnergyRing` edited**) — steps `centerValue` down to `var(--text-sm)` for 6–7 chars (`"19,251"`) and `var(--text-xs)` for 8+ chars with `px-[16%]`, `tabular-nums`, and `whitespace-nowrap` | `apps/web/src/ui/components.test.tsx`; `e2e/nutrition-layout.spec.ts` (`[EnergyRing5d]` verifies all 4 corners of `"19,251"` sit strictly inside `innerR = 34/92 * width` at 100% and 200% text on `desktop-chromium` + `iphone-webkit`) |
 | 2f | **n4** (single nowrap-span unit mechanism + `\b` before `[PCF]`) & **n6** (`[Reflow320]` cross-node join, long entry, Timeline) | **Fixed** | `apps/web/src/features/nutrition/format.ts:9-38` (removed `NBSP`, `keepUnit`, `keepUnitsInText`; added `\b` before `[PCF]`); `apps/web/src/features/nutrition/components/MacroSummary.tsx:90-98, 147, 193` (CSS `inline-flex flex-wrap whitespace-nowrap` on `MeterBar` value/subtext); `apps/web/src/ui/MiniBarChart.tsx:101-103, 444, 745, 754` (coordinator-approved optional `summaryContent?: ReactNode`); `apps/web/src/features/nutrition/diary/WeekStrip.tsx:114-127` (`summaryContent={<NoBreakUnits text={model.summary} />}` + `[&_td]:whitespace-nowrap`) | `format.test.ts` (`XYZP 5 g`), `summary.test.tsx` (zero `\u00a0`), `MiniBarChart.test.tsx` (`summaryContent` + fallback); `e2e/nutrition-layout.spec.ts` (`[Reflow320]` cross-node `Range` scan across Sections + Timeline with `3,000 g` oats entry on `desktop-chromium` + `iphone-webkit`) |
 | 2g | **n5** (Ask AI on Quick tab matches soft accent + sparkle style) | **Fixed** | `apps/web/src/features/nutrition/add/AddFoodPage.tsx:88-95, 1081-1102` — Quick tab Ask AI link uses shared `ASK_AI_LINK_CLASSES` (`bg-accent-soft`) + `<Sparkles />` icon; dropped unused `LINK_BUTTON_CLASSES` import | `apps/web/src/features/nutrition/ask-ai/AskAiEntry.test.tsx` |
@@ -91,5 +91,87 @@
 ## 6. Decisions
 
 - **Pure nowrap-span unification (`n4`):** Coordinator approved (`msg_8c8e2cd79214`) adding optional `summaryContent?: ReactNode` to `apps/web/src/ui/MiniBarChart.tsx` so `WeekStrip` renders `<NoBreakUnits text={model.summary} />` while preserving plain `summary: string` as `aria-label` and fallback. Combined with `whitespace-nowrap` in `EnergyRing` and flex-wrap nowrap classes on `MacroSummary`'s `MeterBar`s, `NBSP` / `keepUnit` / `keepUnitsInText` were removed completely.
-- **Container query threshold (`Q4-BUG-4`):** `@[19rem]:flex-row` on `@container` `MacroSummary` preserves the exact side-by-side layout at 100% text on both `/food` (324 px = 20.25 rem) and `/today` (332 px = 20.75 rem) while stacking cleanly at 390 px / 200% text (8.1 rem) and 320 px (6–15.9 rem).
-- **Remaining / Consumed (`2d`):** On `batch15b` (`8a02a8b`), `SegmentedControl` already switches to stacked layout at narrow widths; adding `w-full @[19rem]:w-auto` inside `flex w-full @[19rem]:justify-end` in `MacroSummary.tsx` guarantees full row width immediately below `19rem` without editing `RadioGroup.tsx`.
+- **Container query threshold (`Q4-BUG-4`, `m1`):** `@[16rem]:flex-row` on `@container` `MacroSummary` keeps 100%
+  text side by side across mobile and desktop, including `/food` at `1024x768` (`273 px = 17.06 rem`, margin
+  `1.06 rem`) and `/today` at `1280x800`, while stacking cleanly at 390 px (`8.1 rem`) and 320 px (`5.9 rem`) with
+  200% text.
+- **Remaining / Consumed (`2d`):** On `batch15b`, `SegmentedControl` stacks at narrow widths; `w-full
+  @[16rem]:w-auto` inside `flex w-full @[16rem]:justify-end` in `MacroSummary.tsx` gives it full width below
+  `16rem` without editing `RadioGroup.tsx`.
+
+## 7. Fix round (2026-12-09, addressing `Kav1n/b16-food-review`)
+
+Merged `origin/Kav1n/b15b-fix-check` (`9c6e525`) with `--no-ff` before making any edits (0 conflicts).
+
+### Findings addressed
+
+- **B1 (blocking — week-strip data table overflow & axe at 390/320 px):** Dropped `[&_td]:whitespace-nowrap` from
+  `apps/web/src/features/nutrition/diary/WeekStrip.tsx:117` so status cells wrap and the 390 px table fits cleanly
+  (`338 / 338 px` vs `432 / 338 px` before). Because the base table still overflows at 320 px (`281 / 268 px`),
+  `apps/web/src/ui/MiniBarChart.tsx` now observes its table overflow wrapper and adds `tabIndex={0}`,
+  `role="region"`, and `aria-label` (table caption) only while `scrollWidth > clientWidth + 1` (untouched when no
+  overflow, so `TodayCard` and `ReadinessCard` look identical). Added unit test in `MiniBarChart.test.tsx` and
+  a `320x568` `[NU-9]` axe + focusability test in `e2e/charts.spec.ts` (runs on both Chromium and WebKit).
+- **M1 (major — deterministic m1 guard):** Added a deterministic unit test in
+  `apps/web/src/features/nutrition/add/AddFoodPage.test.tsx` (`B16 M1`) that holds `requestAnimationFrame`,
+  changes router state (`__TSR_key` / clears `focusAskAi`) and rerenders, then flushes frames and timers and
+  asserts `scrollIntoView({ block: 'center' })`. Kept the E2E cold-load test as a smoke test with a comment.
+- **n1 (150 ms follow-up guard):** Updated `apps/web/src/features/nutrition/add/AddFoodPage.tsx:682-699` so the
+  two-rAF scroll still overcomes cold-load router scroll restoration, updates `settledScrollY`, and the 150 ms
+  follow-up only re-centres when `document.activeElement === link && window.scrollY === settledScrollY` (never
+  refocuses from `document.body`). Added unit tests covering both scroll-away and blur-to-body (`B16 n1`).
+- **m1 (desktop side-by-side at 1024x768):** Lowered `MacroSummary.tsx` container threshold from `@[19rem]:` to
+  `@[16rem]:` (`256 px` at 100%, `512 px` at 200%). `/food` at `1024x768` (`273 px = 17.06 rem`) is side by side
+  again at 100% text while 390/320 px at 200% stay stacked. Pinned `/food 1024x768`, `/today 1280x800`, and
+  `/food 390x844 @ 200%` in `e2e/nutrition-layout.spec.ts` (`[MacroSummary16rem]`). Corrected lines 13 & 94 above.
+- **m2 & n4 (Consumed ring label clearance & locators):** Updated `EnergyRing` only in
+  `apps/web/src/ui/Progress.tsx:176-237` to split long labels (`>= 11` chars, e.g. `"/ 2,200 kcal"`) onto two lines
+  (`"/ 2,200"` above `"kcal"` at `0.625rem`, `leading-[1.05]`) with `leading-none` on `centerValue` when split,
+  and added `data-ring-value` and `data-ring-label` attributes. Measured max corner distance at 390 px:
+  - 100% (`innerR = 32.5 px`): value `31.3 px`, label `25.2 px` (before: label `34.2 px`)
+  - 200% (`innerR = 65.0 px`): value `63.8 px`, label `51.1 px` (before: label `68.9 px`)
+  Extended `[EnergyRing5d]` in `e2e/nutrition-layout.spec.ts` to check both spans in Remaining and Consumed modes.
+- **K92 (`charts.spec.ts:453`):** Removed `test.fixme` on `[NU-9] Major 3` in `e2e/charts.spec.ts`; passes cleanly.
+- **Nits n2, n3, n5:**
+  - `n2`: Added `[data-testid="diary-week-strip"]` and `[data-diary-section]` back into `[Reflow320]` row scan.
+  - `n3`: Reordered `[AskAI]` test so `Not now` runs on first visit on both projects; asserted `Not now` visible
+    and dropped the dead `else` branch.
+  - `n5`: Added one-line comments on class-name sanity tests in `summary.test.tsx`, `components.test.tsx`, and
+    `AskAiEntry.test.tsx` noting that E2E tests carry the real layout guard.
+
+### Fail-before proofs (fix round)
+
+- **M1 (`AddFoodPage.test.tsx -t "B16 M1"`):** Checked out `8a02a8b`'s `AddFoodPage.tsx` -> **FAIL**
+  (`expect(scrollSpy).toHaveBeenCalledWith({ block: 'center' })` received 0 calls because effect cleanup cancelled
+  pending rAFs); restored fix -> **PASS** (2 passed for `B16 M1|B16 n1`, 3.59 s).
+- **B1 (`strip-table` wrapper):** Before `432 / 338 px` at 390 (`tabIndex=null`, axe fail) and `432 / 268 px` at
+  320 (`tabIndex=null`); after `338 / 338 px` at 390 (`tabIndex=null`, axe pass) and `281 / 268 px` at 320
+  (`tabIndex="0"`, `role="region"`, axe pass).
+- **m1 (`/food 1024x768 @ 100%`):** Before stacked (`sideBySide: false`); after side by side (`sideBySide: true`).
+- **m2 (Consumed ring label):** Before `34.2 > 32.5 px` (100%) and `68.9 > 65.0 px` (200%); after `25.2 < 32.5 px`
+  (100%) and `51.1 < 65.0 px` (200%).
+
+### Fix-round verification commands & results
+
+- `npx prettier --check` (all changed files): **PASS** (load `52.42, 55.99, 58.75`).
+- Added lines over 120 chars (code, tests, and note): **0**.
+- `npm run typecheck`: **PASS** (load `51.43, 55.72, 58.65`).
+- `LINT_BASE=8a02a8b npm run lint:changed` (20 files): **PASS** (0 errors, 0 warnings; load `49.35, 54.89, 58.30`).
+- Vitest (`--maxWorkers=2`, 7 touched test files): **PASS** (7/7 files, 171/171 tests, 23.62 s).
+- `npm run build` + `npm run check:bundle`: **PASS** (`187.76 KB` gzip, `12.24 KB` headroom under 200 KB).
+
+| Spec (`e2e/`) | Project | P | F | S | Time | Load before |
+|---|---|---:|---:|---:|---|---|
+| `charts.spec.ts` | `desktop-chromium` | 20 | 0 | 0 | 3.1m | `59.07, 58.45, 58.22` |
+| `charts.spec.ts` | `iphone-webkit` | 8 | 0 | 12 | 2.3m | `52.89, 57.61, 58.09` |
+| `nutrition-layout.spec.ts` | `desktop-chromium` | 15 | 0 | 0 | 1.2m | `65.34, 61.94, 59.81` |
+| `nutrition-layout.spec.ts` | `iphone-webkit` | 9 | 0 | 6 | 1.1m | `76.68, 65.96, 61.36` |
+| `a11y/reflow.spec.ts` | `desktop-chromium` | 6 | 0 | 2 | 1.0m | `70.88, 66.56, 61.91` |
+| `nutrition-add.spec.ts` | `desktop-chromium` | 6 | 0 | 0 | 27.8s | `63.00, 65.17, 61.75` |
+| `nutrition-ask-ai.spec.ts` | `desktop-chromium` | 17 | 0 | 0 | 1.6m | `59.31, 64.14, 61.50` |
+| `nutrition-today.spec.ts` | `desktop-chromium` | 3 | 0 | 0 | 13.9s | `49.40, 58.88, 59.85` |
+
+### Fix-round pictures (`.shots/B16-FOOD-fix/`, gitignored)
+
+- Contact gallery: `.shots/B16-FOOD-fix/index.html` (7 before/after pairs: `strip-table-390.png`,
+  `strip-table-320.png`, `food-1024-100.png`, `ring-consumed-390-{100,200}-{light,dark}.png`).
