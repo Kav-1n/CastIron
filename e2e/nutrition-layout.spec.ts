@@ -859,10 +859,46 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
           }
         }
       }
+      const unitRe =
+        /(?:[PCF][\s\u00a0]+)?\d[\d.,]*[\s\u00a0]+(?:g(?:[\s\u00a0]+(?:P|C|F|fiber))?|kcal|kJ|oz|ml)\b/gu;
+      const splitUnits: string[] = [];
+      let unitTokenCount = 0;
+      const macroSelectors = [
+        '[data-testid="macro-summary"]',
+        '[data-testid="diary-week-strip"]',
+        '[data-diary-section]',
+        '[data-testid="diary-timeline"]',
+      ].join(', ');
+      const macroRoots = document.querySelectorAll(macroSelectors);
+      for (const root of macroRoots) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+          const el = node.parentElement;
+          const text = node.textContent ?? '';
+          if (el && !el.closest('.sr-only') && text.trim() !== '') {
+            for (const match of text.matchAll(unitRe)) {
+              const range = document.createRange();
+              range.setStart(node, match.index);
+              range.setEnd(node, match.index + match[0].length);
+              const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+              const firstRect = rects[0];
+              if (!firstRect) continue;
+              unitTokenCount += 1;
+              if (rects.some((r) => Math.abs(r.top - firstRect.top) > 2)) {
+                splitUnits.push(match[0]);
+              }
+            }
+          }
+          node = walker.nextNode();
+        }
+      }
       return {
         scrollWidth: doc.scrollWidth,
         clientWidth: doc.clientWidth,
         overflows,
+        unitTokenCount,
+        splitUnits,
       };
     });
 
@@ -871,5 +907,7 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
       `320 px / 200%: document scrollWidth (${String(reflow.scrollWidth)}) must not exceed clientWidth (${String(reflow.clientWidth)})`,
     ).toBeLessThanOrEqual(reflow.clientWidth);
     expect(reflow.overflows, 'section actions stay inside card with >= 44 px targets').toEqual([]);
+    expect(reflow.unitTokenCount, 'scanned diary macro and energy unit tokens').toBeGreaterThan(5);
+    expect(reflow.splitUnits, 'numbers and units stay on one line at 320 px / 200%').toEqual([]);
   });
 });
