@@ -6,6 +6,19 @@ import { expect, expectNoAxeViolations, test } from './support/test';
 
 const ROUTINE_ID = '00000000-0000-4000-8000-00000000b630';
 
+async function waitForLayout(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
+}
+
 async function seedRoutine(page: Page): Promise<void> {
   await seedRecords(page, {
     settings: [
@@ -147,7 +160,14 @@ test.describe('[K57-M1] a canvas chunk that cannot load', () => {
     await page.emulateMedia({ forcedColors: 'active' });
     await shot('1440x900-forced-colors');
     await page.emulateMedia({ forcedColors: 'none' });
-    testInfo.annotations.push({ type: 'k57-m1-card-height', description: String(cardHeight) });
+    // WebKit settles container-query units on the frame after a viewport/media change (Chromium
+    // already yields while taking the skipped screenshots above).
+    await waitForLayout(page);
+    const cardHeight1440 = (await card.boundingBox())?.height ?? 0;
+    testInfo.annotations.push({
+      type: 'k57-m1-card-height',
+      description: `390=${String(cardHeight)}, 1440=${String(cardHeight1440)}`,
+    });
 
     // Requests allowed again: Try again loads the canvas and the figure replaces the message.
     blocked = false;
@@ -157,11 +177,20 @@ test.describe('[K57-M1] a canvas chunk that cannot load', () => {
       timeout: 30_000,
     });
     await expect(page.getByLabel('Routine name')).toBeVisible();
-    // The message reserved the figure's room, so the swap does not shift the content below it.
+    // The message reserved the figure's room (including the colour key), so the swap does not shift
+    // the content below it at either desktop (1440 px) or phone (390 px) width (K86).
     const figureHeight =
       (await page.locator('[data-ui="muscle-map"]').first().boundingBox())?.height ?? 0;
-    testInfo.annotations.push({ type: 'k57-m1-figure-height', description: String(figureHeight) });
-    expect(Math.abs(figureHeight - cardHeight)).toBeLessThanOrEqual(8);
+    expect(Math.abs(figureHeight - cardHeight1440)).toBeLessThanOrEqual(8);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await waitForLayout(page);
+    const figureHeight390 =
+      (await page.locator('[data-ui="muscle-map"]').first().boundingBox())?.height ?? 0;
+    testInfo.annotations.push({
+      type: 'k57-m1-figure-height',
+      description: `390=${String(figureHeight390)}, 1440=${String(figureHeight)}`,
+    });
+    expect(Math.abs(figureHeight390 - cardHeight)).toBeLessThanOrEqual(8);
     await expectNoAxeViolations(page);
   });
 });
