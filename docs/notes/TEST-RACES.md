@@ -10,8 +10,10 @@
   - the revoked-device allowance now also covers the 401 on GET `/api/account`, only among device B's errors logged
     after the revoke click;
   - the spec now forces that order on every run: B's summary requests are held until the revoke has committed.
-- **Item 3** (`e2e/account-safety.spec.ts:177`, desktop-webkit): the test waits for `networkidle` before its
-  `page.goto('/account')`, as `openFlow` in the same file already does. No error is allowed.
+- **Item 3** (`e2e/account-safety.spec.ts:177`, desktop-webkit): a `networkidle` wait was added before the test's
+  `page.goto('/account')`, as `openFlow` in the same file already does. The wait is harmless, but it does not fix
+  the desktop-webkit flake, which stays open (`docs/notes/TEST-RACES-review.md` Finding 1, on
+  `Kav1n/test-races-review`; see Item 3 below).
 - Branch `Kav1n/test-races` from 892636f. The base later moved to be343c4, a docs-only change to
   `docs/STATUS.md` and `docs/TASKS.md`; app code, tests and scripts are identical, so 892636f is used as LINT_BASE
   and as "before".
@@ -70,15 +72,26 @@
 
 ## Item 3: account-safety Q3-1s-6 on desktop-webkit
 
-- **Cause** (by reading; not reproduced): `signUp` ends right after account creation, when the sync engine starts its
-  crypto worker. The test then installs a route and calls `page.goto('/account')` at once.
+- **Status: still open.** The change below does not fix the flake.
+- **First guess at the cause** (by reading; not reproduced; the review evidence below does not confirm it): `signUp`
+  ends right after account creation, when the sync engine starts its crypto worker. The test then installs a route
+  and calls `page.goto('/account')` at once.
   - WebKit reports a worker script load cut off by navigation as
     `Cannot load .../crypto.worker-*.js due to access control checks` (K42 family).
   - `openFlow` in the same file already waits for `networkidle` before navigating, for the same reason (Q3F-1s fix
     round). This `goto` had been missed.
-- **Fix:** `await page.waitForLoadState('networkidle')` before that `goto`, with a comment. No error is allowed.
-- No forced proof was made for this one. It passed once on iphone-webkit and once on desktop-webkit (below), and
-  12 of 12 on desktop-chromium in the repeat run.
+- **Change made:** `await page.waitForLoadState('networkidle')` before that `goto`, with a comment. No error is
+  allowed. It is harmless and stays, but it does not wait for anything here (Probe B3 below).
+- **Review evidence** (`docs/notes/TEST-RACES-review.md` Finding 1, on `Kav1n/test-races-review`, commit 08473e37):
+  - Probe B3: right after `signUp`, Playwright's document-level `networkidle` state is already reached (SPA
+    transitions do not reset it). With an injected 2 s request still in flight, the wait at
+    `e2e/account-safety.spec.ts:197` returned in 1 ms.
+  - `e2e/account-safety.spec.ts:177 --project=desktop-webkit --repeat-each=6` (load 47.70 to 43.56) failed 1 of 6
+    with `pageerror: Unhandled Promise Rejection: TypeError: Importing a module script failed.`: a dynamic
+    `import()` cancelled mid-flight by the full `page.goto` (K42 family), not the crypto.worker access-control
+    message named above.
+- My own runs passed once on iphone-webkit and once on desktop-webkit (below), and 12 of 12 on desktop-chromium in
+  the repeat run. That was too few desktop-webkit runs to show the flake.
 
 ## Forced checks
 
@@ -126,14 +139,16 @@
 
 - `e2e/shell.spec.ts`: Q3-1-7 waits for the skeletons.
 - `e2e/account-flows.spec.ts`: K101 allowance and forced order.
-- `e2e/account-safety.spec.ts`: item 3 `networkidle` wait.
+- `e2e/account-safety.spec.ts`: item 3 `networkidle` wait before the goto (harmless; the flake is still open).
 - `docs/notes/TEST-RACES.md`: this note.
 
 ## Open issues
 
 - KNOWN_ISSUES (coordinator): K101 can be closed as a test race. Q3-1-7 can be recorded as a test race, not an app
   bug.
-- Item 3 is fixed by reading and by matching the existing `openFlow` pattern. It was never reproduced, so a later
-  failure there would be a different cause.
+- The desktop-webkit flake on `e2e/account-safety.spec.ts:177` (Q3-1s-6) is still open. The review saw it fail
+  1 of 6 with `TypeError: Importing a module script failed.`: a lazy chunk's dynamic `import()` cut off by the full
+  `page.goto('/account')` (K42 family). Batch 19 follow-up: no full `page.goto` while lazy chunks load, or
+  navigate in-app instead (`docs/notes/TEST-RACES-review.md` Finding 1).
 - The same skeleton race may exist in other layout tests that measure Today right after "Open Progress". None were
   reported, and none were changed (out of scope).
