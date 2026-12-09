@@ -275,7 +275,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     const signupRouter = createTestRouter('/account/signup');
     const signupView = render(<RouterProvider router={signupRouter} />);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Create Account' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Create account' })).toBeVisible();
 
     await user.type(screen.getByLabelText('Username'), 'alex');
     await user.click(screen.getByRole('button', { name: 'Generate 6-word passphrase' }));
@@ -361,7 +361,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     const router = createTestRouter('/account/signout');
     render(<RouterProvider router={router} />);
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sign Out' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign out' })).toBeVisible();
     await user.click(screen.getByRole('radio', { name: /Remove all data from this device/i }));
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
 
@@ -560,7 +560,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     expect(await screen.findByText(/Signed out — local data is safe/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Use recovery kit' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Recover Account' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Recover account' })).toBeVisible();
     await user.type(screen.getByLabelText('Recovery key'), SAMPLE_KIT);
     await user.click(screen.getByRole('button', { name: 'Generate 6-word passphrase' }));
     await user.click(screen.getByRole('button', { name: 'Copy passphrase' }));
@@ -598,7 +598,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     expect(await screen.findByText(/Time for a quick recovery-kit check/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Verify my kit' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Recovery Kit' })).toBeVisible();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Recovery kit' })).toBeVisible();
     await user.type(screen.getByLabelText('Saved recovery key'), SAMPLE_KIT);
     await user.click(screen.getByRole('button', { name: 'Verify existing kit' }));
     expect(
