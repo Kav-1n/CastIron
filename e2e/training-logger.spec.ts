@@ -849,4 +849,33 @@ test.describe('Q3F-3a logger and finish fixes (TR-3, TR-9, PR-2, PL-6)', () => {
     }));
     expect(widths.page).toBeLessThanOrEqual(widths.viewport);
   });
+
+  test('[PL-6] K68 F1 the desktop history panel follows edits to a completed workout', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name === 'iphone-webkit', 'The history inspector is desktop-only.');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await startSession(page, { profile: 'seeded', theme: 'dark' });
+    await page.goto(`/train/workout/${IDS.lastWorkout}`);
+    await settle(page);
+
+    // Focus the first set's weight so the inspector shows that exercise's history.
+    const weight = page.locator('input[data-cell-field="weight"]').first();
+    await weight.click();
+    const panel = page.getByRole('region', { name: / — history$/ });
+    const heaviest = panel
+      .locator('dt', { hasText: /^Heaviest load$/ })
+      .locator('xpath=following-sibling::dd');
+    await expect(heaviest).toHaveText(/\d/, { timeout: 15_000 });
+    const before = Number.parseFloat((await heaviest.innerText()).replace(/,/g, ''));
+    expect(before).toBeGreaterThan(0);
+
+    // A new heaviest load in this completed workout must reach the panel without a remount.
+    const target = Math.ceil(before) + 15;
+    await weight.fill(String(target));
+    await weight.press('Tab');
+    await expect(heaviest).toHaveText(new RegExp(`^${String(target)}\\s?(kg|lb)$`), {
+      timeout: 10_000,
+    });
+  });
 });

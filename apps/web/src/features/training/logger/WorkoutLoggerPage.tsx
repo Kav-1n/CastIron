@@ -1525,8 +1525,9 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
         <>
           <Card title={`${focusedExercise.name} — history`}>
             <div className="flex flex-col gap-4">
-              {/* Ticks write only the active workout, which the stats ignore: no recompute per tick (K68). */}
-              <ExerciseHistoryPanel exerciseId={focusedExercise.id} revalidateOnWrite={false} />
+              {/* An active workout's ticks write only that workout, which the stats ignore: no recompute per tick
+                  (K68). Edits to a completed workout do change the stats, so they refresh the panel (K68 review F1). */}
+              <ExerciseHistoryPanel exerciseId={focusedExercise.id} revalidateOnWrite={!isActive} />
               <div className="border-t border-line-subtle pt-3">
                 <MuscleMap
                   mode="roles"
@@ -1709,7 +1710,10 @@ export function WorkoutLoggerPage(props?: WorkoutLoggerPageProps) {
         }
       >
         {historyState.exerciseId ? (
-          <ExerciseHistoryPanel exerciseId={historyState.exerciseId} />
+          <ExerciseHistoryPanel
+            exerciseId={historyState.exerciseId}
+            revalidateOnWrite={!isActive}
+          />
         ) : null}
       </Sheet>
 
