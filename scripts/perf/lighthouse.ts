@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, loadavg, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -23,7 +24,19 @@ const OUT_DIR = join(REPO_ROOT, 'test-results', 'q4');
 const BUDGET_LCP_MS = 2_000;
 const MAX_COUNTED_LOAD = 12;
 const RUNS_PER_CASE = Math.max(1, Number(process.env.LH_RUNS ?? '5'));
-const PORT = Number(process.env.LH_PORT ?? process.env.E2E_PORT ?? '4964');
+function resolvePort(): number {
+  const raw = process.env.LH_PORT ?? process.env.E2E_PORT;
+  if (raw !== undefined && raw !== '') {
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed) || parsed < 1024 || parsed > 65535) {
+      throw new Error(`E2E_PORT/LH_PORT must be an integer from 1024 to 65535, got "${raw}"`);
+    }
+    return parsed;
+  }
+  return 4310 + (createHash('sha256').update(process.cwd()).digest().readUInt16BE(0) % 500);
+}
+
+const PORT = resolvePort();
 const BASE_URL = `http://localhost:${String(PORT)}`;
 const TARGET_URL = `${BASE_URL}/today`;
 
@@ -65,13 +78,10 @@ function readHostLoad() {
     ? Number(readFileSync('/proc/loadavg', 'utf8').trim().split(/\s+/)[0] ?? 0)
     : (loadavg()[0] ?? 0);
   const cores = Math.max(1, availableParallelism());
-  const counted = l1 <= MAX_COUNTED_LOAD;
   return {
     load1m: Number(l1.toFixed(2)),
     cores,
     loadPerCore: Number((l1 / cores).toFixed(2)),
-    counted,
-    statusLabel: counted ? ('counted' as const) : ('loaded, report only' as const),
   };
 }
 
@@ -407,15 +417,17 @@ async function main(): Promise<void> {
   if (!existsSync(chromePath)) {
     throw new Error(`Playwright Chromium not found at ${chromePath}`);
   }
-  const server = await startProductionServer();
   const warmProfileDir = mkdtempSync(join(tmpdir(), 'castiron-lh-warm-'));
-  const warmChrome = await launchChrome({
-    chromePath,
-    userDataDir: warmProfileDir,
-    chromeFlags: ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
-  });
+  let server: ChildProcess | null = null;
+  let warmChrome: Awaited<ReturnType<typeof launchChrome>> | null = null;
 
   try {
+    server = await startProductionServer();
+    warmChrome = await launchChrome({
+      chromePath,
+      userDataDir: warmProfileDir,
+      chromeFlags: ['--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
+    });
     prepareWarmProfileOverCdp(warmChrome.port);
     const loadStart = readHostLoad();
     const manifest = readManifestSource();
@@ -437,6 +449,9 @@ async function main(): Promise<void> {
     }
 
     const loadEnd = readHostLoad();
+    const peakLoad1m = Math.max(loadStart.load1m, loadEnd.load1m);
+    const counted = peakLoad1m <= MAX_COUNTED_LOAD;
+    const statusLabel = counted ? 'counted' : 'loaded, report only';
     const outName = process.env.LH_OUT_NAME ?? 'lcp.json';
     mkdirSync(OUT_DIR, { recursive: true });
     const outPath = join(OUT_DIR, outName);
@@ -451,34 +466,43 @@ async function main(): Promise<void> {
       chromePath,
       manifest,
       compressionNote:
-        'Served by local Node entry (apps/server/src/node.ts) without HTTP gzip/Brotli transfer compression; Cloudflare Workers Static Assets compresses responses on the wire, so JS transfer bytes here reflect uncompressed payload sizes.',
+        'Served by local Node entry (apps/server/src/node.ts) without HTTP gzip/Brotli transfer ' +
+        'compression; Cloudflare Workers Static Assets compresses responses on the wire, so JS ' +
+        'transfer bytes here reflect uncompressed payload sizes.',
       loadStart,
       loadEnd,
+      loadPeak1m: peakLoad1m,
+      counted,
+      statusLabel,
       cases,
     };
     writeFileSync(outPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
 
     console.log(
-      `Lighthouse LCP summary (Lighthouse ${lhVersion}, data source=${manifest.source}, ${String(RUNS_PER_CASE)} runs/case, load=${String(loadStart.load1m)} [${loadStart.statusLabel}]):`,
+      `Lighthouse LCP summary (Lighthouse ${lhVersion}, data source=${manifest.source}, ` +
+        `${String(RUNS_PER_CASE)} runs/case, load=${String(loadStart.load1m)}->` +
+        `${String(loadEnd.load1m)} peak=${String(peakLoad1m)} [${statusLabel}]):`,
     );
     for (const c of cases) {
-      const status = loadStart.counted
-        ? c.pass
-          ? 'PASS'
-          : 'FAIL'
-        : c.pass
-          ? 'LOADED/UNDER'
-          : 'LOADED/OVER';
+      const status = counted ? (c.pass ? 'PASS' : 'FAIL') : c.pass ? 'LOADED/UNDER' : 'LOADED/OVER';
+      const xferKb = (c.median.jsTransferBytes / 1024).toFixed(1);
       console.log(
-        `  [${status}] ${c.id.padEnd(7)} | LCP med=${String(c.median.lcpMs).padStart(7)}ms (p95=${String(c.p95LcpMs)}ms) | FCP=${String(c.median.fcpMs)}ms | TBT=${String(c.median.tbtMs)}ms | CLS=${String(c.median.cls)} | JS=${(c.median.jsTransferBytes / 1024).toFixed(1)}KB xfer | url=${c.finalDisplayedUrl} | el=${c.lcpElement}`,
+        `  [${status}] ${c.id.padEnd(7)} | LCP med=${String(c.median.lcpMs).padStart(7)}ms ` +
+          `(p95=${String(c.p95LcpMs)}ms) | FCP=${String(c.median.fcpMs)}ms | ` +
+          `TBT=${String(c.median.tbtMs)}ms | CLS=${String(c.median.cls)} | ` +
+          `JS=${xferKb}KB xfer | url=${c.finalDisplayedUrl} | el=${c.lcpElement}`,
       );
     }
     console.log(`Raw JSON written to ${outPath}`);
   } finally {
-    const pid = warmChrome.pid;
-    warmChrome.kill();
-    if (pid) await waitForPidExit(pid);
-    server.kill('SIGTERM');
+    if (warmChrome) {
+      const pid = warmChrome.pid;
+      warmChrome.kill();
+      if (pid) await waitForPidExit(pid);
+    }
+    if (server) {
+      server.kill('SIGTERM');
+    }
     rmSync(warmProfileDir, { recursive: true, force: true });
   }
 }

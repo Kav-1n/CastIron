@@ -28,7 +28,13 @@ const THEME_STATES = [
 ] as const;
 
 test.describe('Q4 preferences, token parity, and contrast', () => {
-  test('docs/design/tools/contrast.mjs exits 0 and shipped ui/tokens.css matches docs/design/tokens.css verbatim', () => {
+  test('docs/design/tools/contrast.mjs exits 0 and shipped ui/tokens.css matches docs/design/tokens.css verbatim', ({
+    browserName,
+  }, testInfo) => {
+    test.skip(
+      browserName !== 'chromium' || testInfo.project.name !== 'desktop-chromium',
+      'Pure Node/static check; runs on desktop-chromium only to trim CI time (Q4-review §3e).',
+    );
     const scriptPath = join(REPO_ROOT, 'docs', 'design', 'tools', 'contrast.mjs');
     const output = execFileSync(process.execPath, [scriptPath], {
       cwd: REPO_ROOT,
@@ -46,73 +52,85 @@ test.describe('Q4 preferences, token parity, and contrast', () => {
     );
   });
 
-  test('prefers-reduced-motion: reduce collapses CSS duration tokens and computed element transition/animation durations', async ({
-    page,
-    browserName,
-  }) => {
-    test.setTimeout(a11yTimeoutMs(browserName));
-    const today = localDay();
-    await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: true }));
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+  test(
+    'prefers-reduced-motion: reduce collapses CSS duration tokens ' +
+      'and computed element transition/animation durations',
+    async ({ page, browserName }) => {
+      test.setTimeout(a11yTimeoutMs(browserName));
+      const today = localDay();
+      await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: true }));
+      await page.emulateMedia({ reducedMotion: 'reduce' });
 
-    for (const route of ['/today', `/food/${today}`, `/train/workout/${A11Y_IDS.activeWorkout}`]) {
-      await gotoAndWaitForHeading(page, route);
-      const report = await page.evaluate(() => {
-        const rootStyle = getComputedStyle(document.documentElement);
-        const tokenNames = [
-          '--duration-instant',
-          '--duration-fast',
-          '--duration-normal',
-          '--duration-slow',
-        ];
-        const parseTimeMs = (raw: string): number => {
-          const val = raw.trim();
-          if (val.endsWith('ms')) return Number.parseFloat(val) || 0;
-          if (val.endsWith('s')) return (Number.parseFloat(val) || 0) * 1000;
-          return Number.parseFloat(val) || 0;
-        };
+      for (const route of [
+        '/today',
+        `/food/${today}`,
+        `/train/workout/${A11Y_IDS.activeWorkout}`,
+      ]) {
+        await gotoAndWaitForHeading(page, route);
+        const report = await page.evaluate(() => {
+          const rootStyle = getComputedStyle(document.documentElement);
+          const tokenNames = [
+            '--duration-instant',
+            '--duration-fast',
+            '--duration-normal',
+            '--duration-slow',
+          ];
+          const parseTimeMs = (raw: string): number => {
+            const val = raw.trim();
+            if (val.endsWith('ms')) return Number.parseFloat(val) || 0;
+            if (val.endsWith('s')) return (Number.parseFloat(val) || 0) * 1000;
+            return Number.parseFloat(val) || 0;
+          };
 
-        const tokens = Object.fromEntries(
-          tokenNames.map((name) => [name, parseTimeMs(rootStyle.getPropertyValue(name))]),
-        );
+          const tokens = Object.fromEntries(
+            tokenNames.map((name) => [name, parseTimeMs(rootStyle.getPropertyValue(name))]),
+          );
 
-        const offenders: string[] = [];
-        for (const el of Array.from(document.querySelectorAll<HTMLElement>('*'))) {
-          const st = getComputedStyle(el);
-          if (st.display === 'none' || st.visibility === 'hidden') continue;
-          const transDurs = st.transitionDuration.split(',').map(parseTimeMs);
-          const animDurs = st.animationDuration.split(',').map(parseTimeMs);
-          const hasTransition = st.transitionProperty !== 'none' && st.transitionProperty !== 'all';
-          const hasAnim = st.animationName !== 'none';
-          const maxTrans = hasTransition ? Math.max(...transDurs, 0) : 0;
-          const maxAnim = hasAnim ? Math.max(...animDurs, 0) : 0;
-          if (maxTrans > 1 || maxAnim > 1) {
-            offenders.push(
-              `${el.tagName.toLowerCase()}.${el.className.slice(0, 30)}: trans=${st.transitionDuration} (${st.transitionProperty}), anim=${st.animationDuration} (${st.animationName})`,
-            );
+          const offenders: string[] = [];
+          for (const el of Array.from(document.querySelectorAll<HTMLElement>('*'))) {
+            const st = getComputedStyle(el);
+            if (st.display === 'none' || st.visibility === 'hidden') continue;
+            const transDurs = st.transitionDuration.split(',').map(parseTimeMs);
+            const animDurs = st.animationDuration.split(',').map(parseTimeMs);
+            const hasTransition = st.transitionProperty !== 'none';
+            const hasAnim = st.animationName !== 'none';
+            const maxTrans = hasTransition ? Math.max(...transDurs, 0) : 0;
+            const maxAnim = hasAnim ? Math.max(...animDurs, 0) : 0;
+            if (maxTrans > 1 || maxAnim > 1) {
+              const cls = typeof el.className === 'string' ? el.className.slice(0, 30) : '';
+              offenders.push(
+                `${el.tagName.toLowerCase()}.${cls}: trans=${st.transitionDuration} ` +
+                  `(${st.transitionProperty}), anim=${st.animationDuration} (${st.animationName})`,
+              );
+            }
           }
+          return {
+            reducedMotionMatch: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+            tokens,
+            offenders: offenders.slice(0, 10),
+          };
+        });
+
+        expect(report.reducedMotionMatch).toBe(true);
+        for (const [token, ms] of Object.entries(report.tokens)) {
+          expect(ms, `${token} under reduced-motion on ${route}`).toBeLessThanOrEqual(0.05);
         }
-        return {
-          reducedMotionMatch: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-          tokens,
-          offenders: offenders.slice(0, 10),
-        };
-      });
-
-      expect(report.reducedMotionMatch).toBe(true);
-      for (const [token, ms] of Object.entries(report.tokens)) {
-        expect(ms, `${token} under reduced-motion on ${route}`).toBeLessThanOrEqual(0.05);
+        expect(
+          report.offenders,
+          `Non-collapsed durations under reduced-motion on ${route}`,
+        ).toEqual([]);
       }
-      expect(report.offenders, `Non-collapsed durations under reduced-motion on ${route}`).toEqual(
-        [],
-      );
-    }
-  });
+    },
+  );
 
-  test('non-text contrast >= 3:1 across light, light HC, dark, and dark HC for inputs, switches, focus rings, charts, and macro bars', async ({
+  test('non-text contrast >= 3:1 across light/dark + HC for controls, focus rings, charts, and macro bars', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'desktop-chromium',
+      'Engine-independent token/DOM contrast check; runs on desktop-chromium only to trim CI time (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     const today = localDay();
     await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
@@ -309,7 +327,14 @@ test.describe('Q4 preferences, token parity, and contrast', () => {
     }
   });
 
-  test('no state is conveyed by colour alone (K18, WCAG 1.4.1)', async ({ page, browserName }) => {
+  test('no state is conveyed by colour alone (K18, WCAG 1.4.1)', async ({
+    page,
+    browserName,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'desktop-chromium',
+      'Engine-independent DOM semantics check; runs on desktop-chromium only to trim CI time (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     const today = localDay();
     await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: true }));

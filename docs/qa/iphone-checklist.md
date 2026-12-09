@@ -1,97 +1,151 @@
-# Castiron — Real-iPhone Verification Checklist (K5)
+# Castiron — iPhone Check List
 
-_Prepared by: Q4 · Scope: v1.0 (MVP) on physical iPhone (iOS 18.4+ / iOS 26+ / iOS 27+)_
-_Replaces the "Q1/Q3" checklist owner noted in `docs/research/platform.md` §4._
-_Status: ready for the coordinator to schedule with the user on a physical iPhone._
+This list is for checking Castiron on a real iPhone before release. Each row is one single
+action to tap or try. Mark **Pass**, **Fail**, or **Blocked** in the last column and add a
+note if anything feels off.
 
-> **Note on omitted items:** Rest-timer Web Push (`B9`, `ARCH §19 #12`, and `docs/research/platform.md` §4 check 5) is **not merged** in v1.0 (`apps/web/src/sw.ts` has no `push` listener) and is intentionally omitted from this checklist.
+Rest-timer push alerts are not part of v1.0 and are left out on purpose. Batch-16
+navigation checks will be added after batch 16 lands.
 
-## Session metadata (fill in when running)
+---
+
+## Operator setup (before handing the phone to Kavin)
+
+Set up the test link once so the iPhone trusts it and offline features can run:
+
+- **PRE-1 (Operator):** Host the production build over trusted HTTPS (`mkcert` on LAN with
+  `rootCA.pem` trusted in *Settings -> General -> About -> Certificate Trust Settings*,
+  Tailscale Serve `*.ts.net`, or a private `workers.dev` preview with Kavin's OK). Open the
+  link once in Safari on the iPhone, reload once, and open **More -> Diagnostics** to confirm
+  the offline app cache is active with no errors. *(ARCH §15, §19 #14, PL-1, PL-4)*
+
+---
+
+## Session details (fill in before starting)
 
 | Field | Value |
 |---|---|
-| Date & UTC time | |
+| Date & time | |
 | Tester | |
 | iPhone model | |
 | iOS version | |
-| Castiron commit / app version (from `/diagnostics`) | |
-| HTTPS origin used | |
-| Data catalog release (from `/diagnostics`) | |
+| App version (from **More -> Diagnostics**) | |
+| Website link used | |
 
 ---
 
-## 0. Prerequisite — HTTPS Origin & Add to Home Screen
+## 1. Install to Home Screen & screen fit
 
-Non-`localhost` HTTP disables Service Workers, `crypto.subtle`, `getUserMedia`, Wake Lock, and persistent storage on iOS (`docs/ARCHITECTURE.md` §15, §19 #14).
-
-| ID | Action | Expected result | Story / Ref | Result |
+| ID | What to do | What should happen | Ref | Result |
 |---|---|---|---|---|
-| **PRE-1** | Choose and provision a trusted HTTPS origin per `docs/ARCHITECTURE.md` §15 & §19 #14: portable `mkcert` on LAN (with `rootCA.pem` trusted in *Settings → General → About → Certificate Trust Settings*), Tailscale Serve (`*.ts.net`), or a private `workers.dev` preview (with user login & explicit OK). Open the origin in Safari on the iPhone. | App loads over HTTPS with no TLS warning; `/diagnostics` shows `Service worker: controlled` (after first reload) and no CSP or console errors. | ARCH §15, ARCH §19 #14, PL-1, PL-4 | |
-| **PRE-2** | While in regular Safari (not standalone), check the in-app install guidance card on Today or Settings (`docs/design/content.md` §3.2). Tap **Share** (in Safari's toolbar or under `⋯`), tap **Add to Home Screen**, confirm **"Open as Web App"** is ON (default on iOS 26+), and tap **Add**. | Install card copy matches actual iOS Safari UI; Home Screen icon is crisp and opaque (no black alpha box); launching from the Home Screen opens in standalone mode (no Safari URL chrome) and hides the install card. | ON-4, K5, `platform.md` §4 #1 | |
-| **PRE-3** | Inspect the standalone app in portrait and landscape around the Dynamic Island / notch and the bottom Home Indicator across `/today`, `/food`, `/train`, `/progress`, and `/more`, plus with an active workout bar open. | Top header clears the status bar / Dynamic Island via `safe-area-inset-top`; bottom tab bar and floating active-workout bar clear the Home Indicator via `safe-area-inset-bottom`; no clipped buttons or unintended horizontal scroll. | PL-6, K5, `platform.md` §4 #1 | |
+| PRE-2 | Open the link in Safari; read the install card. | Steps match Safari's real menu. | ON-4 | |
+| PRE-3 | Tap **Share** -> **Add to Home Screen** -> **Add**. | Crisp icon appears with no dark box. | ON-4 | |
+| PRE-4 | Open Castiron from the Home Screen icon. | Opens full-screen; install card is gone. | K5 | |
+| PRE-5 | Check all 5 tabs in portrait and landscape. | Clears notch and home bar; no side scroll. | PL-6 | |
+| PRE-6a | Start a workout and go to **Today** in portrait. | Workout bar sits cleanly above the tabs. | PL-6 | |
+| PRE-6b | Rotate the phone to landscape on **Today**. | Workout bar stays clear of tabs and edges. | PL-6 | |
 
 ---
 
-## 1. VoiceOver Through Every Must Flow
+## 2. VoiceOver check
 
-Enable **VoiceOver** (*Settings → Accessibility → VoiceOver*) and launch the standalone Home Screen app. Navigate primarily by swiping left/right and double-tapping (use the Rotor to check headings and landmarks).
+Turn on **VoiceOver** (*Settings -> Accessibility -> VoiceOver*) and open Castiron from the
+Home Screen. Swipe right to move through items and double-tap to press them.
 
-| ID | Action | Expected result | Story / Ref | Result |
+| ID | What to do | What should happen | Ref | Result |
 |---|---|---|---|---|
-| **VO-1** | **Onboarding (local-first):** Launch fresh app; swipe through Welcome → Get started → Units → Focus → Profile → Goal → Targets summary (also verify "Skip" works and "Not medical advice" disclaimer is spoken). | Every step announces its single `h1`, controls have clear names and roles, "Not medical advice" is spoken clearly, no account prompt blocks entry, and finishing lands on `/today` with focus on main content. | ON-1, ON-2, WB-6 | |
-| **VO-2** | **Today overview & quick actions:** Swipe through `/today` cards (nutrition remaining/consumed, water, workout card, weight trend sparkline summary/table, sync status badge, quick actions). | Remaining/consumed calories and macros read in sensible order with units; over-target states use neutral wording (no alarmist cues); every quick action is 1 double-tap away; sync status button announces current state. | TD-1, TD-2, TD-3, WB-1 | |
-| **VO-3** | **Food diary & entry editing:** Open `/food`. Navigate previous/next day and date picker; toggle sections vs timeline; open an entry, edit grams/unit, move/copy, delete, and activate **Undo** from the toast; test "Copy yesterday", water `+250 ml` + Undo, Day Complete toggle, and Micronutrient drawer. | Section and day totals are announced; editing recomputes immediately offline; delete/move/water toast announces as a status message (`role="status"`) without stealing focus and Undo works via VoiceOver; micronutrient drawer flags incomplete data clearly. | NU-1, NU-2, NU-3, NU-5, NU-6, NU-7, WCAG 4.1.3 | |
-| **VO-4** | **Food search, servings, Quick Add, Custom Foods, Recipes & Saved Meals:** From `/food`, open Add Food; search an offline USDA food, inspect its provenance pill ("USDA FoodData Central"), pick serving/unit, and log; test Quick Add (`Quick` tab) with blank kcal derived from macros; create a custom food, a recipe (with cooked weight), and a saved meal, then log the saved meal in 1 tap. | Search results announce name, provenance, serving, and calories; tabs (`Search`, `Recent`, `Frequent`, `Mine`, `Quick`) announce selected state; Quick Add labels and inline errors announce cleanly; logging a saved meal confirms via status toast. | FD-1, FD-2, FD-4, FD-5, FD-6, FD-7, NU-4 | |
-| **VO-5** | **Barcode scanner (manual & camera):** Open Scan from Today or Add Food; verify manual barcode entry, not-found → "Create food" prefill, and Open Food Facts consent prompt before any remote lookup. | Camera viewfinder controls (torch, close, manual entry) have spoken labels; OFF consent sheet traps focus until answered and returns focus on dismiss. | FD-3, WCAG 2.4.3 | |
-| **VO-6** | **Targets, adaptive TDEE & weekly check-in:** Open `/targets`; switch modes (adaptive, static, manual, off), pick macro presets, test a below-floor value to hear the explicit safety warning/acknowledgement, and (with eligible seeded/logged data) step through `/check-in` (Accept or Keep current). | Formula/adaptive explanation, ± range or warm-up countdown ("log N more days"), floor warnings, and "Not medical advice" disclaimer are all reachable and clearly announced. | TG-1, TG-2, TG-3, TG-4, TG-5, WB-6 | |
-| **VO-7** | **Exercise library & custom exercise:** Open `/train/exercises`; search by name, filter by muscle and equipment, open an exercise detail (muscle map, instructions, history), and create a custom exercise. | Search, filter chips, and exercise detail headings read cleanly; muscle-map SVG has accessible text summary; custom exercise form fields have visible labels and inline errors tied via `aria-describedby`. | TR-1, TR-2 | |
-| **VO-8** | **Workout logger, rest timer, supersets, warm-ups, plates & finish:** Start a workout; complete a prefilled working set (check switch), edit weight/reps/RIR, add/delete a set (+ Undo), test rest timer (`−15s`, `+15s`, `Skip`, and per-exercise rest control), warm-up generator, plate calculator, superset grouping, exercise replace/reorder (via non-drag Move up/down buttons), repeat a past workout, edit workout times, and finish to the summary screen. | Set row controls announce set number, exercise, Previous value, weight, reps, and completion switch state; rest timer live region announces **start**, **10 seconds remaining**, and **Rest complete** politely (and **never** chatters every second); finish summary announces PRs and Strength Score updates cleanly. | TR-3, TR-4, TR-5, TR-6, TR-7, TR-8, TR-9, TR-12, TR-13, TR-14, WCAG 2.5.7 | |
-| **VO-9** | **Routines, programs, gyms & progression:** Create a routine, instantiate a template (e.g., Upper/Lower or Full Body) fitted to a gym profile, switch active gym, trigger "Adapt for `<gym>`" + Undo, inspect progression suggestion reason, test Pain flag, and check deload controls. | Gym equipment checkboxes, routine editor slots, progression reasons, and Undo toasts are fully navigable by VoiceOver without drag gestures. | PG-1, PG-2, PG-3, PG-4, PG-5, PG-6, PG-8 | |
-| **VO-10** | **Progress & accessible charts:** Visit `/progress` (Strength Score + explanation, weekly volume + muscle map, nutrition trends, body trends) and `/progress/exercise/<id>`. | Every uPlot chart and inline SVG strip has a spoken text summary and an expandable **"Show data table"** toggle whose `<table>` is navigable row-by-row with VoiceOver. | PR-1, PR-2, PR-3, PR-4, PR-5, PR-6 | |
-| **VO-11** | **Body metrics & progress photos:** Open `/body`; log a weigh-in (and verify outlier confirmation if large delta), log a measurement (waist, body fat %, etc.), open Progress Photos, add two local photos with pose tags, compare side-by-side, delete one, and Undo. | Weigh-in inputs use `inputMode="decimal"`; photo upload, pose selector, side-by-side compare labels, and Undo toast are accessible via VoiceOver. | BD-1, BD-2, BD-3 | |
-| **VO-12** | **Account, E2E sync & security flows:** Open `/account`; create an account (verify generated passphrase & mandatory recovery kit copy/download/confirm-two-groups), view active sessions, change passphrase, regenerate kit, test recovery kit flow, and test sign-out (keep vs remove local data). | Plain-language E2E security copy is read completely; passphrase & recovery inputs allow paste; dialogs trap focus and return focus to trigger on close. | AC-1, AC-2, AC-3, AC-4, AC-5, WCAG 3.3.8 | |
-| **VO-13** | **Data portability, Settings, Diagnostics, About & Wellbeing:** Export JSON and CSV from `/data` and re-import JSON; visit `/settings` (toggle Light/Dark/System, units, Numbers-light mode, Pregnancy/lactation mode), `/diagnostics` (Copy report), and `/about` (USDA/OFF/Figtree licences). | Export/import actions announce results; Numbers-light hides all kcal and body-weight values from VoiceOver too (protein bar replaces energy ring); About lists all dataset licences; Diagnostics report copies cleanly. | DP-1, DP-2, PL-2, PL-3, PL-4, PL-5, PL-8, PL-9, WB-2, WB-3, WB-4, WB-5 | |
+| VO-1 | Fresh start: swipe through **Get started** flow. | Reads headings, **Not medical advice**, no login. | ON-1 | |
+| VO-2 | Swipe through the cards on **Today**. | Calories, macros, and sync status read clearly. | TD-1 | |
+| VO-3a | On **Food**, tap **+250 ml** on the water card. | Speaks the water message without moving focus. | NU-5 | |
+| VO-3b | Tap **Undo** in the water message bar. | Removes the 250 ml water entry cleanly. | NU-5 | |
+| VO-4a | On **Food**, move to the previous day and back. | Day totals update and read clearly. | NU-1 | |
+| VO-4b | On **Food**, open **Micronutrients**. | Missing nutrients are clearly noted aloud. | NU-7 | |
+| VO-5a | On **Food**, open a logged food and edit amount. | Totals recompute offline right away. | NU-2 | |
+| VO-5b | Delete that logged food, then tap **Undo**. | **Undo** puts the deleted entry right back. | NU-2 | |
+| VO-6a | On **Food**, tap **Copy yesterday**. | Copies yesterday's items into today cleanly. | NU-3 | |
+| VO-6b | On **Food**, toggle **Day complete**. | Announces whether the day is marked complete. | NU-6 | |
+| VO-7a | Tap **Add food** and swipe across all 5 tabs. | Each tab announces whether it is selected. | FD-1 | |
+| VO-7b | Search for a food and log it from the results. | Reads name, source, calories, and confirms log. | FD-1 | |
+| VO-8 | On **Quick** tab, submit blank, then macros only. | Speaks error clearly; fills calories and logs. | NU-4 | |
+| VO-9a | In **Food Library**, create a custom food. | Every form field has a clear spoken label. | FD-5 | |
+| VO-9b | In **Food Library**, create a recipe. | Ingredient and cooked-weight fields read well. | FD-6 | |
+| VO-9c | In **Food Library**, make and log a saved meal. | Logs the saved meal cleanly in 1 double-tap. | FD-7 | |
+| VO-10 | Open **Scan**, type unknown code -> **Create food**. | Camera buttons named; barcode carries over. | FD-3 | |
+| VO-11 | Open **Targets**; try a very low calorie goal. | Reads safety warning and **Not medical advice**. | TG-1 | |
+| VO-12a | In **Train -> Exercises**, search and filter. | Search box and filter chips announce cleanly. | TR-1 | |
+| VO-12b | Open an exercise from the list. | Muscle diagram reads a plain text summary. | TR-1 | |
+| VO-12c | Open custom exercise; submit with blank name. | Form error reads alongside the name field. | TR-2 | |
+| VO-13 | Start a workout; tick a set; wait out rest timer. | Speaks start, 10 s left, done; not each second. | TR-4 | |
+| VO-14a | While rest runs, tap **+15s**. | Timer adds 15 seconds and reads clearly. | TR-7 | |
+| VO-14b | While rest runs, tap **−15s**. | Timer removes 15 seconds and reads clearly. | TR-7 | |
+| VO-14c | While rest runs, tap **Skip**. | Ends the rest timer cleanly. | TR-7 | |
+| VO-15a | In a workout, reorder exercises via move buttons. | Reorders cleanly with no drag gesture needed. | TR-12 | |
+| VO-15b | Tap **Finish** and listen to the finish summary. | Reads personal records and Strength Score. | TR-14 | |
+| VO-16a | In **Train**, tap **Adapt for your gym**. | Swaps exercises for your gym and reads reason. | PG-8 | |
+| VO-16b | Tap **Undo** in the adapt message bar. | Restores the original workout exercises. | PG-8 | |
+| VO-17 | On **Progress**, tap **Show data table** on a chart. | Reads a short summary and row-by-row table. | PR-6 | |
+| VO-18a | In **Body**, log a weigh-in. | Decimal fields and confirmation read clearly. | BD-1 | |
+| VO-18b | In **Body -> Progress Photos**, compare 2 photos. | Pose and side-by-side labels read clearly. | BD-3 | |
+| VO-18c | Delete 1 progress photo and tap **Undo**. | **Undo** restores the deleted photo cleanly. | BD-3 | |
+| VO-19a | In **Account**, create an account & recovery kit. | Plain security copy reads; focus returns. | AC-1 | |
+| VO-19b | Paste a passphrase into a passphrase box. | Paste works without blocking. | AC-1 | |
+| VO-20 | In **Settings**, toggle **Numbers-light** mode. | VoiceOver also hides calories and body weight. | WB-2 | |
+| VO-21a | Open **Data** and run an export. | Export confirms cleanly via VoiceOver. | DP-1 | |
+| VO-21b | Open **Diagnostics** and tap **Copy report**. | Copies report and announces confirmation. | PL-4 | |
+| VO-21c | Open **About** and swipe through the page. | Reads all dataset and font licences clearly. | PL-8 | |
 
 ---
 
-## 2. iOS Accessibility Settings
+## 3. iPhone accessibility settings
 
-Test each iOS system accessibility feature in the standalone Home Screen app.
+Test each iPhone setting with Castiron opened from the Home Screen.
 
-| ID | Action | Expected result | Story / Ref | Result |
+| ID | What to do | What should happen | Ref | Result |
 |---|---|---|---|---|
-| **A11Y-1** | **Largest Dynamic Type (AX5):** Set *Settings → Accessibility → Display & Text Size → Larger Text* → enable **Larger Accessibility Sizes** and drag slider to maximum. Reopen standalone Castiron and inspect `/today`, `/food`, `/train`, active workout `SetRow`, `/progress`, `/body`, and `/settings`. | Text scales cleanly via `font: -apple-system-body` and `rem` tokens; numbers keep `tabular-nums` alignment (verify whether `-apple-system-body` preserves `font-variant-numeric: tabular-nums`); `rem` container queries wrap `SetRow` and cards cleanly with zero clipping and zero horizontal page scroll (note `K56` if tab labels touch or `/body` "Measurements" wraps tightly). | K5 (D1), WCAG 1.4.4, WCAG 1.4.10 | |
-| **A11Y-2** | **Switch Control basics:** Enable *Settings → Accessibility → Switch Control* (use screen tap as a single switch or an external switch). Scan and activate: bottom tabs (`Today` → `Food` → `Train`), open Quick Add and close via Close button, tick one set in an active workout, and dismiss a dialog. | Every interactive control is reachable in Switch Control item scanning, receives clear visual highlight, and activates without requiring swipe/drag or hover gestures. | WCAG 2.1.1, WCAG 2.5.7 | |
-| **A11Y-3** | **Voice Control:** Enable *Settings → Accessibility → Voice Control*. Say `"Show names"` then `"Show numbers"` on `/today`, `/food`, `/train`, and active workout. Speak commands matching visible button labels (e.g., `"Tap Log food"`, `"Tap Start workout"`, `"Tap Add 250 ml water"`). | Every control's accessible name contains its visible text (WCAG 2.5.3 Label in Name), so spoken visible labels activate the intended control without ambiguity. | WCAG 2.5.3 | |
-| **A11Y-4** | **Reduce Motion:** Enable *Settings → Accessibility → Motion → Reduce Motion*. Open sheets/dialogs, switch tabs, tick sets, trigger toasts, and open the Command Palette / drawers. | Transitions and animations collapse to instant/opacity-safe states per `tokens.md` §4; no sliding/bouncing motion; UI remains responsive and clear. | ARCH §16, WCAG 2.3.3 | |
-| **A11Y-5** | **Increase Contrast (Light & Dark):** Enable *Settings → Accessibility → Display & Text Size → Increase Contrast*. Inspect `/today`, `/food`, active workout, `/progress`, and `/settings` in both **Light** and **Dark** themes. | `prefers-contrast: more` tokens apply cleanly in both themes; borders, switches, focus rings, chart lines, and macro bars remain sharply legible with no invisible icons or washed-out fills. | PL-9, ARCH §16, WCAG 1.4.3 / 1.4.11 | |
+| A11Y-1 | Set *Larger Accessibility Sizes* max; check tabs. | Text grows cleanly; no cut-off or side scroll. | K5 | |
+| A11Y-2a | Turn on *Switch Control* and move across tabs. | Bottom tabs highlight and switch cleanly. | 2.1.1 | |
+| A11Y-2b | With *Switch Control*, tick 1 workout set. | Set ticks with 1 switch press, no dragging. | 2.5.7 | |
+| A11Y-3 | On **Food**, turn on *Voice Control*; say **"Tap +250 ml"**. | Visible label presses the button. | 2.5.3 | |
+| A11Y-4a | On **Today**, say **"Tap Log food"**. | Opens **Add food** cleanly. | 2.5.3 | |
+| A11Y-4b | On **Train**, say **"Tap Start empty workout"**. | Starts an empty workout cleanly. | 2.5.3 | |
+| A11Y-5 | Turn on *Reduce Motion*; open sheets and tick a set. | Screens appear right away with no sliding. | 2.3.3 | |
+| A11Y-6 | Turn on *Increase Contrast*; check Light & Dark. | Borders, switches, rings, bars stay sharp. | PL-9 | |
 
 ---
 
-## 3. Platform, Hardware & Known-Issue Checks (K5, ARCH §19, `platform.md` §4, K4, K19, K30)
+## 4. iPhone hardware, offline & real-device checks
 
-| ID | Action | Expected result | Story / Ref | Result |
+| ID | What to do | What should happen | Ref | Result |
 |---|---|---|---|---|
-| **IOS-1** | **Keyboard & `visualViewport` (`inputMode="decimal"`):** In an active workout and on `/food` (Quick Add, serving editor) and `/body` (weigh-in), focus numeric inputs and observe the iOS keyboard and sticky workout/tab bars. Also tap a `SetRow` weight/reps button to open the custom `WorkoutNumberPad`. | Numeric fields present the decimal keypad (`inputMode="decimal"`); sticky bars and active inputs stay visible above the software keyboard (`visualViewport` tracking, no covered inputs or stuck bottom gap after dismiss); custom `WorkoutNumberPad` sits cleanly above the Home Indicator. | TR-3, PL-6, K5, `platform.md` §4 #2 | |
-| **IOS-2** | **Barcode camera, ZXing WASM Worker, lock/unlock & permission persistence:** Open Scan in standalone mode, grant camera permission, and scan a real product barcode (UPC-A / EAN-13). Toggle torch (if supported). Lock the phone (or switch apps) for 10 s, then unlock and return to Scan. Close and reopen the standalone app and open Scan again. Inspect `/diagnostics`. | `getUserMedia` rear camera focuses cleanly; `barcode-detector` (ZXing-C++ WASM + `OffscreenCanvas` in Web Worker) decodes the barcode under the strict CSP (zero CSP violations in `/diagnostics`); video tracks stop cleanly on `visibilitychange` and resume without a frozen black viewfinder; verify whether standalone mode persists camera permission across relaunch (record behaviour). | FD-3, ARCH §19 #8, K5 (S2), `platform.md` §4 #3 | |
-| **IOS-3** | **Screen Wake Lock past Auto-Lock:** Set iPhone *Settings → Display & Brightness → Auto-Lock* to **30 seconds**. Start a workout with Wake Lock enabled in Settings, leave the standalone app in the foreground untouched for > 60 seconds, then lock manually, unlock, and wait another > 45 seconds. | Screen stays awake past the 30 s Auto-Lock timeout while the workout is foregrounded, and Wake Lock re-acquires automatically on `visibilitychange` (`visible`) after returning from lock screen. | TR-4, K5, `platform.md` §4 #4 | |
-| **IOS-4** | **Airplane mode logging & reconnect sync:** While signed in to a test account (or locally), turn ON **Airplane Mode**. Log 3 workout sets, log 2 USDA foods, add 250 ml water, and log a weigh-in. Force-quit the standalone app from the App Switcher and reopen it while still in Airplane Mode. Turn OFF Airplane Mode and wait for sync (verify on a second desktop browser signed into the same account). | All logging works offline with no unexpected error banner; every logged set/entry survives force-quit (persisted within 100 ms); upon reconnect, the sync badge moves `offline` → `syncing` → `upToDate` and the desktop browser converges with zero lost writes. | PL-1, TR-3, AC-3, K5, `platform.md` §4 #6 | |
-| **IOS-5** | **Native `<input switch>` Taptic feedback:** Ensure iPhone *Settings → Sounds & Haptics → System Haptics* is ON and Haptics is enabled in Castiron Settings. Complete and uncomplete sets in an active workout by tapping the set completion switch. | Each set completion toggle fires a distinct native iOS Taptic tick from `<input type="checkbox" switch>` (verify both direct tap and programmatic/label toggle per ARCH §19 #10). | TR-3, TR-4, ARCH §19 #10, K5, `platform.md` §4 #7 | |
-| **IOS-6** | **Argon2id KDF timing & memory (64 MiB, t = 3):** Create a test account (or sign in) in standalone mode and time the key-derivation step (also note any timing logged in `/diagnostics`). | Argon2id (64 MiB, t = 3, p = 1) completes in **< 1.5 s** on the physical iPhone without OOM crash or WebKit tab reload. Record exact measured duration. | AC-1, AC-2, ARCH §19 #3, K5 | |
-| **IOS-7** | **`pagehide` / `keepalive` push in standalone mode:** While signed in and online, log a set or diary edit, then immediately swipe home / switch apps within 1 second (so `visibilitychange` → `hidden` / `pagehide` fires with a pending batch ≤ 60 KiB). Check on a second signed-in desktop device whether the change arrived before reopening Castiron on the iPhone. | Best-effort `keepalive` push delivers the pending batch (or resends cleanly on next launch with `batchId` idempotency and zero duplicates/errors in `/diagnostics`). Record whether immediate background delivery succeeded. | AC-3, ARCH §19 #5, K5 | |
-| **IOS-8** | **Web Locks in standalone mode:** Launch standalone Castiron while signed in, trigger a sync and a local edit, and inspect `/diagnostics`. | Sync engine acquires `castiron-sync` Web Lock normally, status transitions cleanly, and no Web Lock errors appear in `/diagnostics`. | AC-3, ARCH §19 #7, K5 | |
-| **IOS-9** | **`storage.persist()`, quota & 7-day ITP exemption:** Inspect `/diagnostics` and Settings → Storage in standalone mode. Note `persisted` status and quota usage. *(Optional longitudinal check: leave standalone app unopened for > 7 days and reopen.)* | Quota shows realistic iOS standalone allowance (up to ~60% disk); `persist()` outcome is logged in `/diagnostics`; standalone Home Screen partition retains IndexedDB data past Safari's 7-day tab cap. | PL-3, ARCH §19 #9, K5 | |
-| **IOS-10** | **Open Food Facts direct fetch from iOS Safari / standalone (K4):** In standalone mode (with Open Food Facts enabled/consented), scan or enter an OFF-only barcode (not in local USDA shards) and run an explicit branded name search on the Search tab. Inspect `/diagnostics` for network/CORS errors. | Direct client `fetch` to `world.openfoodfacts.org/api/v2/product/…` and `search.openfoodfacts.org` succeeds from iOS WebKit with no CORS rejection (if iOS Safari blocks it, record the exact error so the Worker proxy fallback from ADR-0006 tier 3 can be evaluated). | FD-3, FD-9, K4 | |
-| **IOS-11** | **iOS voice dictation in Natural-text Multi-Add (K19):** Open Add Food → Multi-Add (`FD-8`), tap the iOS keyboard microphone icon, and dictate naturally: *"200 grams chicken breast, 150 grams cooked rice, one banana"* and a second utterance with periods/abbreviations (e.g., *"1 tbsp. olive oil. 2 oz. cheddar cheese."*). | Dictated text parses into separate accurate rows without breaking on iOS auto-punctuation, decimal points, or unit abbreviations; review rows are editable and "Add all" logs them cleanly. Record any punctuation quirks observed. | FD-8, K19 | |
-| **IOS-12** | **Progress photos IndexedDB Blob storage (K30):** Open `/body` → Progress Photos in standalone mode. Add two photos (e.g. Front and Side), compare them side-by-side, delete one and tap **Undo**, then force-quit and reopen the standalone app. | Both photos save as IndexedDB `Blob`s without `UnknownError` (unlike Playwright Linux/Windows WebKit), side-by-side compare renders sharply, Undo restores the deleted photo, and both persist across relaunch. | BD-3, K30 | |
-| **IOS-13** | **Workout Share Card (`Web Share` with files):** Finish a workout and trigger **Share summary card** (`TR-11`) in both standalone mode and a regular Safari tab. | Generated PNG share card opens the native iOS Share Sheet via `navigator.share({ files })` (and Save/Download fallback works if cancelled). | TR-11, K5 (S2), ARCH §19 #15 | |
-| **IOS-14** | **Ask your AI (`FD-11`) — photo share, EXIF strip, HEIC & paste-back:** Open Add Food → **Ask AI** in both standalone mode and Safari. (a) Pick a **HEIC** photo from the iPhone Camera Roll that contains GPS/EXIF metadata (and test taking a fresh camera photo). (b) Tap **"Copy prompt & share photo"** once. (c) Check whether ChatGPT, Claude, or Gemini appear in the share sheet (or use **Save Image**). (d) Inspect the saved/shared JPEG's metadata (e.g. Photos info or Exif viewer). (e) Paste the AI's reply back into Castiron and tap **Add all**. *(Desktop companion check: on Mac/PC, verify **Copy photo** pastes into chatgpt.com, claude.ai, and gemini.google.com.)* | (a) HEIC decodes cleanly to an in-memory JPEG (long edge ≤ 2,048 px) without error; (b) single tap copies the prompt AND opens the native Share Sheet with the photo without losing transient user activation; (c) AI apps or Save Image succeed; (d) re-encoded JPEG has **no EXIF/GPS metadata**; (e) pasted reply parses into review rows marked "AI estimate" with zero Castiron network requests. | FD-11, K5, ADR-0008 §8, ARCH §19 #15–#19 | |
+| IOS-1 | Tap a set weight cell in an active workout. | Built-in number pad opens cleanly above home bar. | TR-3 | |
+| IOS-2a | Tap a number box on the **Quick** tab. | Decimal keypad opens; box stays visible above it. | PL-6 | |
+| IOS-2b | Tap a number box on **Log weight**. | Decimal keypad opens; box stays visible above it. | PL-6 | |
+| IOS-3 | Open **Scan**, allow camera, scan a barcode. | Rear camera focuses and reads code cleanly. | FD-3 | |
+| IOS-4 | In **Scan**, lock 10 s, unlock, then reopen app. | Camera resumes cleanly (never stuck black). | FD-3 | |
+| IOS-5 | Set Auto-Lock to 30 s; keep workout open 60 s. | Stays awake with **Screen wake lock** on. | TR-4 | |
+| IOS-6 | Lock phone during workout, unlock, wait 45 s. | Screen stays awake again automatically. | TR-4 | |
+| IOS-7a | Turn on Airplane Mode and log 3 workout sets. | Sets save offline with no error banner. | PL-1 | |
+| IOS-7b | Still offline, log 2 foods and **+250 ml** water. | Food and water save offline with no error. | PL-1 | |
+| IOS-8 | Swipe app closed and reopen still in Airplane Mode. | Every offline entry is still there. | TR-3 | |
+| IOS-9 | Turn Airplane Mode off (signed in); check desktop. | Sync finishes; all entries match on desktop. | AC-3 | |
+| IOS-10 | Turn on System Haptics; tick and untick workout sets. | Each tap gives a crisp short vibration. | TR-3 | |
+| IOS-11 | Create account or sign in from Home Screen. | Unlock finishes in under 1.5 s (note time). | AC-1 | |
+| IOS-12 | Online: log 1 set and swipe home within 1 s. | Reaches desktop now or next open; no dupes. | AC-3 | |
+| IOS-13 | Edit while signed in; open **Diagnostics**. | Sync finishes with no error message. | AC-3 | |
+| IOS-14 | Open **Settings -> Storage** and **Diagnostics**. | Shows how much space is used and available. | PL-3 | |
+| IOS-15 | Turn on Open Food Facts; search a branded food. | Results load cleanly. | K4 | |
+| IOS-16 | In **Quick -> Multi-Add**, dictate 2 food lists. | Splits into rows; **Add all** logs them. | K19 | |
+| IOS-17 | In **Body -> Progress Photos**, compare 2 photos. | Saves, compares, **Undo** survives restart. | K30 | |
+| IOS-18 | Finish a workout; tap **Share summary card**. | iPhone Share Sheet opens with the workout image. | TR-11 | |
+| IOS-19 | In **Ask AI**, pick a Camera Roll photo with location. | Photo loads smoothly with no error. | FD-11 | |
+| IOS-20 | Tap **Copy prompt & share photo**; check info. | Copies & shares in 1 tap; location stripped. | FD-11 | |
+| IOS-21 | Paste AI reply into **Ask AI**; tap **Add all**. | Shows editable **AI estimate** rows & logs. | FD-11 | |
 
 ---
 
-## Summary & Sign-off
+## Summary & sign-off
 
-- **Total checks:** 35 (3 prerequisite, 13 VoiceOver, 5 iOS Accessibility settings, 14 Platform/Hardware/Known-issue checks)
-- **Passed:** ____ / 35
-- **Failed / Blocked:** ____ (list IDs and details below)
-- **Notes / follow-up issues to file:**
+- **Total checks for Kavin:** 76 (6 install/fit, 39 VoiceOver, 8 iOS accessibility, 23 device)
+- **Passed:** ____ / 76
+- **Failed / Blocked:** ____ (list IDs and notes below)
+- **Notes:**

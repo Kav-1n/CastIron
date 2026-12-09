@@ -10,6 +10,7 @@ import { A11Y_IDS, a11yTimeoutMs, buildLoadedA11yDataset, gotoAndWaitForHeading 
 
 interface LiveMutation {
   readonly politeness: string;
+  readonly role: string;
   readonly text: string;
 }
 
@@ -23,12 +24,12 @@ async function installLiveObserver(page: Page): Promise<void> {
   await page.evaluate(() => {
     window.__q4LiveLog = [];
     const logRegion = (el: Element) => {
+      const role = el.getAttribute('role') ?? '';
       const politeness =
-        el.getAttribute('aria-live') ??
-        (el.getAttribute('role') === 'alert' ? 'assertive' : 'polite');
+        el.getAttribute('aria-live') ?? (role === 'alert' ? 'assertive' : 'polite');
       const text = el.textContent.replace(/\s+/g, ' ').trim();
       if (text) {
-        window.__q4LiveLog?.push({ politeness, text });
+        window.__q4LiveLog?.push({ politeness, role, text });
       }
     };
     const observer = new MutationObserver((mutations) => {
@@ -61,7 +62,11 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
   test('every chart screen provides a text summary and an accessible data table (components.md §4.7)', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'desktop-chromium',
+      'Engine-independent DOM semantics check; runs on desktop-chromium only to trim CI time (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     const today = localDay();
     await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
@@ -89,12 +94,79 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
         )
         .first();
       await tableOrToggle.waitFor({ state: 'visible', timeout: 15_000 });
+      const chartSurfaceSelector = [
+        'main [data-ui="chart-canvas"]',
+        'main [data-ui="muscle-map"]',
+        'main [data-ui="energy-ring"]',
+        'main svg[role="img"][aria-label]',
+      ].join(', ');
+      // Wait for lazy chart surfaces (e.g. MuscleMap on /progress/volume) before inspecting the DOM.
+      await page
+        .locator(chartSurfaceSelector)
+        .first()
+        .waitFor({ state: 'attached', timeout: 15_000 });
+
+      // Verify real chart surfaces (not arbitrary icons) each carry a non-empty text summary
+      // before toggling to the accessible data table (ChartContainer swaps canvas for table).
+      const chartSummaryCheck = await page.evaluate((selector) => {
+        const surfaces = Array.from(document.querySelectorAll<HTMLElement>(selector)).filter(
+          (el) => {
+            const st = getComputedStyle(el);
+            return st.display !== 'none' && st.visibility !== 'hidden';
+          },
+        );
+        const hosts = new Set<HTMLElement>();
+        for (const s of surfaces) {
+          const host =
+            s.closest<HTMLElement>('figure, section, [data-ui="card"]') ?? s.parentElement;
+          if (host) hosts.add(host);
+        }
+        const missing: string[] = [];
+        const summaries: string[] = [];
+        for (const host of hosts) {
+          const visibleTextNode = Array.from(
+            host.querySelectorAll<HTMLElement>('figcaption, p'),
+          ).find((el) => {
+            const st = getComputedStyle(el);
+            if (st.display === 'none' || st.visibility === 'hidden') return false;
+            return el.textContent.replace(/\s+/g, ' ').trim().length >= 5;
+          });
+          const ariaImg = host.matches('[role="img"][aria-label]')
+            ? host
+            : host.querySelector<HTMLElement>('[role="img"][aria-label]');
+          const ariaLabel = ariaImg?.getAttribute('aria-label')?.trim() ?? '';
+          const visibleSummary = visibleTextNode?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+          if (visibleSummary.length === 0 && ariaLabel.length === 0) {
+            missing.push(host.tagName.toLowerCase());
+          } else if (
+            host.querySelector('[data-ui="chart-canvas"], [data-ui="muscle-map"]') &&
+            visibleSummary.length === 0
+          ) {
+            missing.push(`${host.tagName.toLowerCase()}(no visible p/figcaption summary)`);
+          } else {
+            summaries.push(visibleSummary || ariaLabel);
+          }
+        }
+        return { surfaceCount: surfaces.length, summaries, missing };
+      }, chartSurfaceSelector);
+      expect(
+        chartSummaryCheck.surfaceCount,
+        `Expected at least one chart surface on ${route}`,
+      ).toBeGreaterThan(0);
+      expect(
+        chartSummaryCheck.missing,
+        `Chart host missing visible text summary on ${route}`,
+      ).toEqual([]);
+      expect(
+        chartSummaryCheck.summaries.length,
+        `Expected non-empty chart text summary on ${route}`,
+      ).toBeGreaterThan(0);
 
       const tableToggles = page.getByRole('button', { name: /data table|show table/i });
       const toggleCount = await tableToggles.count();
       for (let i = 0; i < toggleCount; i += 1) {
         const btn = tableToggles.nth(i);
-        if (!(await btn.isVisible())) continue;
+        await expect(btn).toBeVisible({ timeout: 10_000 });
         await btn.click();
       }
 
@@ -104,12 +176,6 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
       expect(tableCount, `Expected at least one accessible data table on ${route}`).toBeGreaterThan(
         0,
       );
-
-      // Verify chart canvases / SVGs are paired with readable summary text on the page
-      const hasChartSurface =
-        (await page.locator('[data-ui="chart-canvas"], [data-ui="muscle-map"], main svg').count()) >
-        0;
-      expect(hasChartSurface, `Expected chart visual surface on ${route}`).toBe(true);
     }
   });
 
@@ -165,225 +231,258 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
     // Must NEVER announce each second (90 ticks must produce <= 5 timer announcements, not ~90)
     expect(
       timerMessages.length,
-      `Rest timer must not announce every second; got ${String(timerMessages.length)} announcements: ${JSON.stringify(timerMessages)}`,
+      `Rest timer must not announce every second; got ${String(timerMessages.length)}: ` +
+        JSON.stringify(timerMessages),
     ).toBeLessThanOrEqual(5);
   });
 
-  test('sync status announces politely, urgent errors are assertive, and toasts are status messages (WCAG 4.1.3)', async ({
-    page,
-    browserName,
-  }) => {
-    test.setTimeout(a11yTimeoutMs(browserName));
-    const today = localDay();
-    await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
+  test(
+    'sync status announces politely, urgent errors are assertive, ' +
+      'and toasts are status messages (WCAG 4.1.3)',
+    async ({ page, browserName }) => {
+      test.setTimeout(a11yTimeoutMs(browserName));
+      const today = localDay();
+      await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
 
-    // Trigger an error state on Quick Add first (before mutating syncState, so we never navigate
-    // while `signedIn: true` without a session cookie) and verify scoped form error + assertive live region.
-    await gotoAndWaitForHeading(page, `/food/${today}/add?tab=quick`);
-    await installLiveObserver(page);
+      // Trigger an error state on Quick Add first (before mutating syncState, so we never navigate
+      // while `signedIn: true` without a session cookie) and verify scoped form error + assertive live region.
+      await gotoAndWaitForHeading(page, `/food/${today}/add?tab=quick`);
+      await installLiveObserver(page);
 
-    const quickEnergyInput = page.locator('main input[inputmode="decimal"]').first();
-    const quickFormErr = quickEnergyInput.locator('xpath=ancestor::form').first();
-    const quickSubmitBtn = quickFormErr.getByRole('button', { name: /^Add\b/i }).first();
+      const quickEnergyInput = page.locator('main input[inputmode="decimal"]').first();
+      const quickFormErr = quickEnergyInput.locator('xpath=ancestor::form').first();
+      const quickSubmitBtn = quickFormErr.getByRole('button', { name: /^Add\b/i }).first();
 
-    // 1. Empty submit must render a scoped form alert and announce it in an assertive live region
-    await quickSubmitBtn.click();
-    const formAlert = quickFormErr.locator('[role="alert"]').first();
-    await expect(formAlert).toBeVisible({ timeout: 5_000 });
-    const formAlertText = (await formAlert.textContent())?.trim() ?? '';
-    expect(
-      formAlertText.length,
-      'Quick Add form alert must have visible error text',
-    ).toBeGreaterThan(0);
-    await expect
-      .poll(async () => {
-        const log = await page.evaluate(() => window.__q4LiveLog ?? []);
-        return log.some((m) => m.politeness === 'assertive' && m.text.includes(formAlertText));
-      })
-      .toBe(true);
-
-    // 2. Invalid field value must mark the field aria-invalid="true" with aria-describedby visible text
-    await quickEnergyInput.fill('abc');
-    await quickSubmitBtn.click();
-    await expect(quickEnergyInput).toHaveAttribute('aria-invalid', 'true');
-    const fieldErrCheck = await quickEnergyInput.evaluate((el) => {
-      const form = el.closest('form');
-      const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
-      const visibleTexts = ids
-        .map((id) => document.getElementById(id))
-        .filter((node): node is HTMLElement => {
-          if (!node || !form?.contains(node)) return false;
-          const st = getComputedStyle(node);
-          const rect = node.getBoundingClientRect();
-          return st.display !== 'none' && st.visibility !== 'hidden' && rect.height > 0;
+      // 1. Empty submit must render a scoped form alert and announce it in an assertive live region
+      await quickSubmitBtn.click();
+      const formAlert = quickFormErr.locator('[role="alert"]').first();
+      await expect(formAlert).toBeVisible({ timeout: 5_000 });
+      const formAlertText = (await formAlert.textContent())?.trim() ?? '';
+      expect(
+        formAlertText.length,
+        'Quick Add form alert must have visible error text',
+      ).toBeGreaterThan(0);
+      await expect
+        .poll(async () => {
+          const log = await page.evaluate(() => window.__q4LiveLog ?? []);
+          return log.some((m) => m.politeness === 'assertive' && m.text.includes(formAlertText));
         })
-        .map((node) => node.textContent.trim())
-        .filter(Boolean);
-      return visibleTexts;
-    });
-    expect(
-      fieldErrCheck.length,
-      'Invalid Quick Add input must link aria-describedby to visible error text inside the form',
-    ).toBeGreaterThan(0);
+        .toBe(true);
 
-    await gotoAndWaitForHeading(page, '/today');
+      // 2. Invalid field value must mark the field aria-invalid="true" with aria-describedby visible text
+      await quickEnergyInput.fill('abc');
+      await quickSubmitBtn.click();
+      await expect(quickEnergyInput).toHaveAttribute('aria-invalid', 'true');
+      const fieldErrCheck = await quickEnergyInput.evaluate((el) => {
+        const form = el.closest('form');
+        const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+        const visibleTexts = ids
+          .map((id) => document.getElementById(id))
+          .filter((node): node is HTMLElement => {
+            if (!node || !form?.contains(node)) return false;
+            const st = getComputedStyle(node);
+            const rect = node.getBoundingClientRect();
+            return st.display !== 'none' && st.visibility !== 'hidden' && rect.height > 0;
+          })
+          .map((node) => node.textContent.trim())
+          .filter(Boolean);
+        return visibleTexts;
+      });
+      expect(
+        fieldErrCheck.length,
+        'Invalid Quick Add input must link aria-describedby to visible error text inside the form',
+      ).toBeGreaterThan(0);
 
-    // Assert both polite and assertive live regions are mounted in the shell
-    await expect(page.locator('[role="status"][aria-live="polite"]').first()).toBeAttached();
-    await expect(page.locator('[role="alert"][aria-live="assertive"]').first()).toBeAttached();
+      await gotoAndWaitForHeading(page, '/today');
 
-    await installLiveObserver(page);
+      // Assert both polite and assertive live regions are mounted in the shell
+      await expect(page.locator('[role="status"][aria-live="polite"]').first()).toBeAttached();
+      await expect(page.locator('[role="alert"][aria-live="assertive"]').first()).toBeAttached();
 
-    // Trigger a water toast on /today: must announce via status message without stealing focus
-    const waterBtn = page.getByRole('button', { name: /Water|\+250/i }).first();
-    await waterBtn.focus();
-    await waterBtn.click();
-    const toastEl = page.locator('[data-ui="toast"]').first();
-    await expect(toastEl).toBeVisible({ timeout: 5_000 });
-    const toastSemantics = await toastEl.evaluate((el) => ({
-      role: el.getAttribute('role') ?? el.closest('[role]')?.getAttribute('role') ?? '',
-      focusedInsideToast: el.contains(document.activeElement),
-    }));
-    expect(toastSemantics.focusedInsideToast, 'Toast must not steal focus').toBe(false);
-    expect(['status', 'alert', 'region']).toContain(toastSemantics.role);
+      await installLiveObserver(page);
 
-    // Hold the leader lock and persist a sync status transition (same pattern as e2e/shell.spec.ts),
-    // then broadcast `status` so SyncBadge transitions and announces politely.
-    await page.evaluate(async () => {
-      await new Promise<void>((acquired) => {
-        void navigator.locks.request('castiron-sync', () => {
-          acquired();
-          return new Promise<void>(() => {});
+      // Trigger a water toast on /today: must announce via status message without stealing focus
+      const waterBtn = page.getByRole('button', { name: /Water|\+250/i }).first();
+      await waterBtn.focus();
+      await waterBtn.click();
+      const toastEl = page.locator('[data-ui="toast"]').first();
+      await expect(toastEl).toBeVisible({ timeout: 5_000 });
+      const toastSemantics = await toastEl.evaluate((el) => {
+        const closestStatusOrAlert = el.closest('[role="status"], [role="alert"]');
+        const msgNode = el.querySelector('p, span');
+        const message = (msgNode?.textContent ?? el.textContent).replace(/\s+/g, ' ').trim();
+        return {
+          hasClosestLiveRole: closestStatusOrAlert !== null,
+          message,
+          focusedInsideToast: el.contains(document.activeElement),
+        };
+      });
+      expect(toastSemantics.focusedInsideToast, 'Toast must not steal focus').toBe(false);
+      expect(toastSemantics.message.length, 'Toast must show non-empty text').toBeGreaterThan(0);
+      // WCAG 4.1.3: toast must sit in a role="status"/"alert" container (`closest`) OR announce its
+      // exact message inside ToastRegion's own sibling role="status"/"alert" live region (never an
+      // unrelated live region elsewhere on the page, and never role="region" alone).
+      if (!toastSemantics.hasClosestLiveRole) {
+        await expect
+          .poll(async () =>
+            toastEl.evaluate((el, msg) => {
+              const region = el.closest('[role="region"][aria-label="Notifications"]');
+              const host = region?.parentElement;
+              if (!host) return false;
+              const ownLiveNodes = Array.from(
+                host.querySelectorAll<HTMLElement>(
+                  ':scope > [role="status"], :scope > [role="alert"]',
+                ),
+              );
+              return ownLiveNodes.some((node) => node.textContent.includes(msg));
+            }, toastSemantics.message),
+          )
+          .toBe(true);
+      }
+
+      // Hold the leader lock and persist a sync status transition (same pattern as e2e/shell.spec.ts),
+      // then broadcast `status` so SyncBadge transitions and announces politely.
+      await page.evaluate(async () => {
+        await new Promise<void>((acquired) => {
+          void navigator.locks.request('castiron-sync', () => {
+            acquired();
+            return new Promise<void>(() => {});
+          });
         });
-      });
-      const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
-        'encrypt',
-        'decrypt',
-      ]);
-      await new Promise<void>((resolve, reject) => {
-        const openReq = indexedDB.open('castiron');
-        openReq.onerror = () => {
-          reject(openReq.error ?? new Error('open failed'));
-        };
-        openReq.onsuccess = () => {
-          const db = openReq.result;
-          const tx = db.transaction(['syncState', 'keys'], 'readwrite');
-          tx.objectStore('syncState').put({
-            key: 'identity',
-            value: {
+        const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+          'encrypt',
+          'decrypt',
+        ]);
+        await new Promise<void>((resolve, reject) => {
+          const openReq = indexedDB.open('castiron');
+          openReq.onerror = () => {
+            reject(openReq.error ?? new Error('open failed'));
+          };
+          openReq.onsuccess = () => {
+            const db = openReq.result;
+            const tx = db.transaction(['syncState', 'keys'], 'readwrite');
+            tx.objectStore('syncState').put({
+              key: 'identity',
+              value: {
+                userId: '00000000-0000-4000-8000-000000000098',
+                username: 'a11y_sync_probe',
+                dekGen: 1,
+                deviceName: 'Test',
+                signedIn: true,
+              },
+            });
+            tx.objectStore('syncState').put({
+              key: 'status',
+              value: {
+                state: 'offline',
+                pending: 2,
+                lastSyncAt: null,
+                message: null,
+              },
+            });
+            tx.objectStore('keys').put({
+              id: 'dek',
               userId: '00000000-0000-4000-8000-000000000098',
-              username: 'a11y_sync_probe',
               dekGen: 1,
-              deviceName: 'Test',
-              signedIn: true,
-            },
-          });
-          tx.objectStore('syncState').put({
-            key: 'status',
-            value: {
-              state: 'offline',
-              pending: 2,
-              lastSyncAt: null,
-              message: null,
-            },
-          });
-          tx.objectStore('keys').put({
-            id: 'dek',
-            userId: '00000000-0000-4000-8000-000000000098',
-            dekGen: 1,
-            key,
-            storedAt: Date.now(),
-          });
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
+              key,
+              storedAt: Date.now(),
+            });
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onerror = () => {
+              db.close();
+              reject(tx.error ?? new Error('tx failed'));
+            };
           };
-          tx.onerror = () => {
-            db.close();
-            reject(tx.error ?? new Error('tx failed'));
-          };
-        };
+        });
+        const ch = new BroadcastChannel('castiron-sync');
+        ch.postMessage({ type: 'status', status: 'offline' });
+        ch.close();
       });
-      const ch = new BroadcastChannel('castiron-sync');
-      ch.postMessage({ type: 'status', status: 'offline' });
-      ch.close();
-    });
 
-    await expect
-      .poll(async () => {
-        const log = await page.evaluate(() => window.__q4LiveLog ?? []);
-        return log.some((m) => m.politeness === 'polite' && /offline/i.test(m.text));
-      })
-      .toBe(true);
-  });
+      await expect
+        .poll(async () => {
+          const log = await page.evaluate(() => window.__q4LiveLog ?? []);
+          return log.some((m) => m.politeness === 'polite' && /offline/i.test(m.text));
+        })
+        .toBe(true);
+    },
+  );
 
-  test('form fields have visible labels, errors use aria-describedby, and numeric fields use inputMode="decimal"', async ({
-    page,
-    browserName,
-  }) => {
-    test.setTimeout(a11yTimeoutMs(browserName));
-    const today = localDay();
-    await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
+  test(
+    'form fields have visible labels, errors use aria-describedby, ' +
+      'and numeric fields use inputMode="decimal"',
+    async ({ page, browserName }) => {
+      test.setTimeout(a11yTimeoutMs(browserName));
+      const today = localDay();
+      await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
 
-    const formRoutes = [`/food/${today}/add?tab=quick`, '/body', '/targets', '/account/signup'];
-    for (const route of formRoutes) {
-      await gotoAndWaitForHeading(page, route);
-      const unlabeled = await page.evaluate(() => {
-        const bad: string[] = [];
-        const fields = Array.from(
-          document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
-            'main input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), main textarea, main select',
-          ),
-        );
-        for (const field of fields) {
-          const st = getComputedStyle(field);
-          if (st.display === 'none' || st.visibility === 'hidden') continue;
-          const hasLabelFor = field.id
-            ? document.querySelector(`label[for="${CSS.escape(field.id)}"]`) !== null
-            : false;
-          const hasWrappingLabel = field.closest('label') !== null;
-          const hasAriaLabelledBy = Boolean(field.getAttribute('aria-labelledby'));
-          const hasAriaLabel = Boolean(field.getAttribute('aria-label'));
-          if (!hasLabelFor && !hasWrappingLabel && !hasAriaLabelledBy && !hasAriaLabel) {
-            bad.push(`${field.tagName}[name="${field.getAttribute('name') ?? ''}"]`);
+      const formRoutes = [`/food/${today}/add?tab=quick`, '/body', '/targets', '/account/signup'];
+      for (const route of formRoutes) {
+        await gotoAndWaitForHeading(page, route);
+        const unlabeled = await page.evaluate(() => {
+          const bad: string[] = [];
+          const fields = Array.from(
+            document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
+              'main input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), main textarea, main select',
+            ),
+          );
+          for (const field of fields) {
+            const st = getComputedStyle(field);
+            if (st.display === 'none' || st.visibility === 'hidden') continue;
+            const hasLabelFor = field.id
+              ? document.querySelector(`label[for="${CSS.escape(field.id)}"]`) !== null
+              : false;
+            const hasWrappingLabel = field.closest('label') !== null;
+            const hasAriaLabelledBy = Boolean(field.getAttribute('aria-labelledby'));
+            const hasAriaLabel = Boolean(field.getAttribute('aria-label'));
+            if (!hasLabelFor && !hasWrappingLabel && !hasAriaLabelledBy && !hasAriaLabel) {
+              bad.push(`${field.tagName}[name="${field.getAttribute('name') ?? ''}"]`);
+            }
           }
-        }
-        return bad;
+          return bad;
+        });
+        expect(unlabeled, `Unlabeled inputs on ${route}`).toEqual([]);
+      }
+
+      // Verify numeric fields in Quick Add carry inputMode="decimal"
+      await gotoAndWaitForHeading(page, `/food/${today}/add?tab=quick`);
+      const decimalCount = await page.locator('main input[inputmode="decimal"]').count();
+      expect(
+        decimalCount,
+        'Quick Add numeric inputs must set inputMode="decimal"',
+      ).toBeGreaterThanOrEqual(4);
+
+      // Verify invalid input wires aria-describedby to its error message
+      const energyInput = page.locator('main input[inputmode="decimal"]').first();
+      const quickForm = energyInput.locator('xpath=ancestor::form').first();
+      await energyInput.fill('abc');
+      await quickForm
+        .getByRole('button', { name: /^Add\b/i })
+        .first()
+        .click();
+      const describedCheck = await energyInput.evaluate((el) => {
+        const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+        const texts = ids
+          .map((id) => document.getElementById(id)?.textContent.trim() ?? '')
+          .filter(Boolean);
+        return { invalid: el.getAttribute('aria-invalid'), texts };
       });
-      expect(unlabeled, `Unlabeled inputs on ${route}`).toEqual([]);
-    }
-
-    // Verify numeric fields in Quick Add carry inputMode="decimal"
-    await gotoAndWaitForHeading(page, `/food/${today}/add?tab=quick`);
-    const decimalCount = await page.locator('main input[inputmode="decimal"]').count();
-    expect(
-      decimalCount,
-      'Quick Add numeric inputs must set inputMode="decimal"',
-    ).toBeGreaterThanOrEqual(4);
-
-    // Verify invalid input wires aria-describedby to its error message
-    const energyInput = page.locator('main input[inputmode="decimal"]').first();
-    const quickForm = energyInput.locator('xpath=ancestor::form').first();
-    await energyInput.fill('abc');
-    await quickForm
-      .getByRole('button', { name: /^Add\b/i })
-      .first()
-      .click();
-    const describedCheck = await energyInput.evaluate((el) => {
-      const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
-      const texts = ids
-        .map((id) => document.getElementById(id)?.textContent.trim() ?? '')
-        .filter(Boolean);
-      return { invalid: el.getAttribute('aria-invalid'), texts };
-    });
-    expect(describedCheck.invalid).toBe('true');
-    expect(describedCheck.texts.length).toBeGreaterThan(0);
-  });
+      expect(describedCheck.invalid).toBe('true');
+      expect(describedCheck.texts.length).toBeGreaterThan(0);
+    },
+  );
 
   test('accessible names contain visible labels (WCAG 2.5.3 Label in Name)', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'desktop-chromium',
+      'Engine-independent DOM semantics check; runs on desktop-chromium only to trim CI time (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     const today = localDay();
     await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: true }));
@@ -446,7 +545,11 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
   test('passphrase and recovery fields allow paste and carry autocomplete attributes (WCAG 3.3.8)', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'desktop-chromium',
+      'Engine-independent DOM semantics check; runs on desktop-chromium only to trim CI time (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     await seedJourney(page, { settings: [returningSettings()] });
 
@@ -505,7 +608,11 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
   test('routes have <html lang>, one h1, landmarks, and distinct <title> (WCAG 2.4.2)', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name !== 'desktop-chromium',
+      'Engine-independent DOM semantics check; runs on desktop-chromium only to trim CI time (Q4-review §3e).',
+    );
     test.setTimeout(a11yTimeoutMs(browserName));
     const today = localDay();
     await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
@@ -552,11 +659,11 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
       titles.add(structure.title);
     }
 
-    // Distinct routes should produce distinct page titles (WCAG 2.4.2)
+    // Every distinct top-level route must produce a distinct page title (WCAG 2.4.2)
     expect(
       titles.size,
-      `Expected distinct titles across ${String(routes.length)} routes`,
-    ).toBeGreaterThanOrEqual(routes.length - 1);
+      `Expected ${String(routes.length)} distinct titles, got ${JSON.stringify([...titles])}`,
+    ).toBe(routes.length);
   });
 
   test('reordering lists provides non-drag button alternatives (WCAG 2.5.7)', async ({

@@ -30,6 +30,8 @@ You are a build worker on **Castiron**, a free, private, offline-first strength-
 - Other worktrees run Playwright at the same time. E2E picks a port from 4310–4809 based on the checkout path; if
   `npm run e2e` still reports the port in use, set your own first (`$env:E2E_PORT = 4900; npm run ci`). Branches cut
   before this rule existed use the fixed port 4310: wait a few minutes and rerun.
+- In WebKit E2E tests, `page.screenshot()` injects a stylesheet that trips the CSP guard (`e2e/support/test.ts`);
+  keep screenshots out of CSP-guarded WebKit specs (use throwaway non-CSP probes for visual debugging).
 - No Docker, WSL, Mac, Rust/MSVC. No Cloudflare login: never run anything that needs one (`wrangler login`,
   `wrangler deploy`, remote D1). Local `wrangler dev` is fine.
 

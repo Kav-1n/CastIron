@@ -11,28 +11,53 @@ import {
   parseCssColor,
 } from './helpers';
 
+interface PreFocusStyle {
+  readonly boxShadow: string;
+  readonly outlineStyle: string;
+  readonly outlineWidth: string;
+  readonly outlineColor: string;
+}
+
 declare global {
   interface Window {
-    __q4PreFocusShadows?: WeakMap<Element, string>;
+    __q4PreFocusStyles?: WeakMap<Element, PreFocusStyle>;
   }
 }
 
 /**
- * Snapshots computed `boxShadow` for unfocused interactive controls before moving focus so
- * `expectVisibleFocus` can prove a shadow-based ring actually changed on focus (rather than
- * accepting a static card or button shadow).
+ * Snapshots computed `boxShadow` and `outline-{style,width,color}` for unfocused interactive
+ * controls before moving focus so `expectVisibleFocus` can prove an outline or shadow ring
+ * actually changed on focus (rather than accepting a static border, outline, or card shadow).
  */
 async function recordUnfocusedShadows(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const map = window.__q4PreFocusShadows ?? new WeakMap<Element, string>();
-    window.__q4PreFocusShadows = map;
+    const map = window.__q4PreFocusStyles ?? new WeakMap<Element, PreFocusStyle>();
+    window.__q4PreFocusStyles = map;
     const active = document.activeElement;
     const els = document.querySelectorAll<HTMLElement>(
-      'button, a[href], input, select, textarea, [tabindex], label[data-set-complete], [data-ui="control"]',
+      [
+        'button',
+        'a[href]',
+        'input',
+        'select',
+        'textarea',
+        '[tabindex]',
+        '[role="switch"]',
+        '[role="button"]',
+        'label[data-set-complete]',
+        '[data-focus-within]',
+        '[data-ui="control"]',
+      ].join(', '),
     );
     for (const el of els) {
       if (el === active || (active && el.contains(active))) continue;
-      map.set(el, getComputedStyle(el).boxShadow);
+      const st = getComputedStyle(el);
+      map.set(el, {
+        boxShadow: st.boxShadow,
+        outlineStyle: st.outlineStyle,
+        outlineWidth: st.outlineWidth,
+        outlineColor: st.outlineColor,
+      });
     }
   });
 }
@@ -174,7 +199,7 @@ async function expectVisibleFocus(page: Page, contextLabel: string): Promise<voi
           outlineWidth: string;
           outlineColor: string;
           boxShadow: string;
-          preShadow: string | null;
+          preStyle: PreFocusStyle | null;
           bgColor: string;
         }>,
         fallbackDetail: 'body/null focused',
@@ -194,6 +219,24 @@ async function expectVisibleFocus(page: Page, contextLabel: string): Promise<voi
       );
     };
 
+    const isVisuallyRendered = (el: HTMLElement): boolean => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) return false;
+      let node: HTMLElement | null = el;
+      while (node) {
+        const st = getComputedStyle(node);
+        if (
+          st.display === 'none' ||
+          st.visibility === 'hidden' ||
+          Number.parseFloat(st.opacity) === 0
+        ) {
+          return false;
+        }
+        node = node.parentElement;
+      }
+      return true;
+    };
+
     const candidateEls: HTMLElement[] = [active];
     // Explicit focus-styling wrappers (e.g. native iOS switch label[data-set-complete]:has(input:focus-visible))
     const switchLabel = active.closest<HTMLElement>('label[data-set-complete]');
@@ -202,15 +245,17 @@ async function expectVisibleFocus(page: Page, contextLabel: string): Promise<voi
     if (focusWithinHost && !candidateEls.includes(focusWithinHost))
       candidateEls.push(focusWithinHost);
 
-    const preMap = window.__q4PreFocusShadows;
-    const candidates = candidateEls.map((el) => {
+    const preMap = window.__q4PreFocusStyles;
+    // Skip invisible candidates (e.g. opacity-0 overlaid checkbox inside SetCompleteSwitch) so a
+    // hidden input's global outline cannot mask a missing/static outline on its visible wrapper.
+    const candidates = candidateEls.filter(isVisuallyRendered).map((el) => {
       const style = getComputedStyle(el);
       return {
         outlineStyle: style.outlineStyle,
         outlineWidth: style.outlineWidth,
         outlineColor: style.outlineColor,
         boxShadow: style.boxShadow,
-        preShadow: preMap?.get(el) ?? null,
+        preStyle: preMap?.get(el) ?? null,
         bgColor: resolveBg(el),
       };
     });
@@ -232,7 +277,13 @@ async function expectVisibleFocus(page: Page, contextLabel: string): Promise<voi
 
   for (const c of info.candidates) {
     const outlineWidth = Number.parseFloat(c.outlineWidth) || 0;
+    const outlineChanged =
+      c.preStyle !== null &&
+      (c.outlineStyle !== c.preStyle.outlineStyle ||
+        c.outlineWidth !== c.preStyle.outlineWidth ||
+        c.outlineColor !== c.preStyle.outlineColor);
     const hasOutline =
+      outlineChanged &&
       c.outlineStyle !== 'none' &&
       outlineWidth >= 1 &&
       c.outlineColor !== 'rgba(0, 0, 0, 0)' &&
@@ -246,19 +297,20 @@ async function expectVisibleFocus(page: Page, contextLabel: string): Promise<voi
       break;
     }
 
+    const preShadow = c.preStyle?.boxShadow ?? null;
     if (
       c.boxShadow !== 'none' &&
       c.boxShadow !== '' &&
-      c.preShadow !== null &&
-      c.boxShadow !== c.preShadow
+      preShadow !== null &&
+      c.boxShadow !== preShadow
     ) {
       const bg = parseCssColor(c.bgColor);
-      const picked = bg ? pickBestFocusShadowLayer(c.boxShadow, c.preShadow, bg) : null;
+      const picked = bg ? pickBestFocusShadowLayer(c.boxShadow, preShadow, bg) : null;
       if (picked) {
         matched = {
           ringColor: picked.color,
           bgColor: c.bgColor,
-          detail: `boxShadow layer "${picked.layer}" (from ${c.preShadow})`,
+          detail: `boxShadow layer "${picked.layer}" (from ${preShadow})`,
         };
         break;
       }
@@ -301,7 +353,13 @@ async function expectFocusNotObscured(page: Page, contextLabel: string): Promise
 
     const fixedBars = Array.from(
       document.querySelectorAll<HTMLElement>(
-        'nav[aria-label="Primary"], nav[aria-label="Primary navigation"], aside[aria-label*="Active session"], aside[aria-label*="Active workout"], aside[aria-label*="rest timer"]',
+        [
+          'nav[aria-label="Primary"]',
+          'nav[aria-label="Primary navigation"]',
+          'aside[aria-label*="Active session"]',
+          'aside[aria-label*="Active workout"]',
+          'aside[aria-label*="rest timer"]',
+        ].join(', '),
       ),
     ).filter((bar) => {
       if (bar.contains(active)) return false;
@@ -325,9 +383,12 @@ async function expectFocusNotObscured(page: Page, contextLabel: string): Promise
       const overlapArea = overlapX * overlapY;
       // Fail if the fixed bar obscures >= 50% of the focused control.
       if (activeArea > 0 && overlapArea / activeArea >= 0.5) {
+        const barLabel = bar.getAttribute('aria-label') ?? '';
         return {
           ok: false,
-          reason: `${active.tagName} (${JSON.stringify(rect)}) obscured by ${bar.tagName}[aria-label="${bar.getAttribute('aria-label') ?? ''}"] (${JSON.stringify(bRect)})`,
+          reason:
+            `${active.tagName} (${JSON.stringify(rect)}) obscured by ` +
+            `${bar.tagName}[aria-label="${barLabel}"] (${JSON.stringify(bRect)})`,
         };
       }
     }
@@ -464,6 +525,13 @@ test.describe('Q4 keyboard-only flows', () => {
     await expect(page.locator('[data-ui="toast"]').first()).toBeVisible({ timeout: 10_000 });
 
     // 2. Food search & log on /food/$day/add via keyboard only
+    // Count seeded oats diary rows on today's diary first so the end assertion proves +1 new entry.
+    const oatsPrefix = new RegExp(FIXTURE_OATS.name.slice(0, 12), 'i');
+    await gotoAndWaitForHeading(page, `/food/${today}`);
+    const oatsRows = page.locator('main li[data-entry-row]').filter({ hasText: oatsPrefix });
+    await expect(oatsRows.first()).toBeVisible({ timeout: 10_000 });
+    const oatsCountBefore = await oatsRows.count();
+
     await gotoAndWaitForHeading(page, `/food/${today}/add?tab=search`);
     const searchPanel = page.getByRole('tabpanel').first();
     const searchInput = page
@@ -474,9 +542,7 @@ test.describe('Q4 keyboard-only flows', () => {
     await page.keyboard.type('oats');
 
     // Wait for fixture oats result button inside the search tabpanel and activate by keyboard
-    const resultBtn = searchPanel
-      .getByRole('button', { name: new RegExp(FIXTURE_OATS.name.slice(0, 12), 'i') })
-      .first();
+    const resultBtn = searchPanel.getByRole('button', { name: oatsPrefix }).first();
     await expect(resultBtn).toBeVisible({ timeout: 15_000 });
     await tabToElement(page, resultBtn, 'Oats search result', 25);
     await page.keyboard.press('Enter');
@@ -486,12 +552,17 @@ test.describe('Q4 keyboard-only flows', () => {
     await expect(logBtn).toBeVisible({ timeout: 10_000 });
     await tabToElement(page, logBtn, 'Serving picker Add button', 25);
     await page.keyboard.press('Enter');
+    const loggedToast = page.locator('[data-ui="toast"]').filter({ hasText: oatsPrefix }).first();
+    await expect(loggedToast).toBeVisible({ timeout: 10_000 });
+    await expect(loggedToast).toContainText(/Added|Logged/i);
+    await gotoAndWaitForHeading(page, `/food/${today}`);
+    await expect(oatsRows).toHaveCount(oatsCountBefore + 1, { timeout: 10_000 });
   });
 
   test('workout start, set edit/complete (Space, Enter, Mod+Enter), rest timer, and 2.4.11 focus visibility', async ({
     page,
     browserName,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(a11yTimeoutMs(browserName));
     const today = localDay();
     await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
@@ -530,13 +601,14 @@ test.describe('Q4 keyboard-only flows', () => {
       .first()
       .locator('input[type="checkbox"]')
       .first();
+    await recordUnfocusedShadows(page);
     await firstSwitch.focus();
     await expectVisibleFocus(page, 'Set 1 complete switch');
     await expectFocusNotObscured(page, 'Set 1 complete switch');
     await page.keyboard.press('Space');
     await expect(firstSwitch).toBeChecked({ timeout: 10_000 });
 
-    // Rest timer should now be visible; verify keyboard interaction (+15s, -15s, Skip)
+    // Rest timer must now be visible; verify keyboard interaction (+15s)
     const restAside = page
       .locator(
         'aside[aria-label*="Active session"], aside[aria-label*="workout" i], aside[aria-label*="rest" i]',
@@ -544,14 +616,15 @@ test.describe('Q4 keyboard-only flows', () => {
       .first();
     await expect(restAside).toBeVisible({ timeout: 10_000 });
     const plus15 = restAside.getByRole('button', { name: /\+15/i }).first();
-    if (await plus15.isVisible()) {
-      await plus15.focus();
-      await expectVisibleFocus(page, 'Rest timer +15s');
-      await page.keyboard.press('Enter');
-    }
+    await expect(plus15).toBeVisible({ timeout: 10_000 });
+    await recordUnfocusedShadows(page);
+    await plus15.focus();
+    await expectVisibleFocus(page, 'Rest timer +15s');
+    await page.keyboard.press('Enter');
 
-    // Add a set and edit + complete via Cmd/Ctrl+Enter on desktop input (or keypad Enter on mobile)
+    // Add a set and edit + complete via Cmd/Ctrl+Enter on desktop or WorkoutNumberPad on phone
     const addSetBtn = page.getByRole('button', { name: /Add set/i }).first();
+    await recordUnfocusedShadows(page);
     await addSetBtn.focus();
     await expectVisibleFocus(page, 'Add set button');
     await expectFocusNotObscured(page, 'Add set button');
@@ -559,9 +632,12 @@ test.describe('Q4 keyboard-only flows', () => {
 
     const secondRow = page.locator('[data-ui="set-row"]').nth(1);
     await expect(secondRow).toBeVisible({ timeout: 10_000 });
-    const inlineWeightInput = secondRow.locator('input[inputmode="decimal"]').first();
-    if (await inlineWeightInput.isVisible()) {
+    const isPhone = testInfo.project.name === 'iphone-webkit';
+    if (!isPhone) {
       // Desktop: direct inline numeric input + Cmd/Ctrl+Enter completes set
+      const inlineWeightInput = secondRow.locator('input[inputmode="decimal"]').first();
+      await expect(inlineWeightInput).toBeVisible({ timeout: 10_000 });
+      await recordUnfocusedShadows(page);
       await inlineWeightInput.focus();
       await expectVisibleFocus(page, 'Set 2 weight input');
       await inlineWeightInput.fill('90');
@@ -569,31 +645,58 @@ test.describe('Q4 keyboard-only flows', () => {
       await expect(secondRow.locator('input[type="checkbox"]').first()).toBeChecked({
         timeout: 10_000,
       });
+      await expect(inlineWeightInput).toHaveValue('90');
     } else {
-      // Mobile: button opens WorkoutNumberPad, keyboard digits + Done & complete
+      // Phone: button opens WorkoutNumberPad; clear, type digits 9 + 0, and activate Done & ✓
       const weightBtn = secondRow.getByRole('button', { name: /weight/i }).first();
+      await expect(weightBtn).toBeVisible({ timeout: 10_000 });
+      await recordUnfocusedShadows(page);
       await weightBtn.focus();
       await expectVisibleFocus(page, 'Set 2 weight button');
       await page.keyboard.press('Enter');
-      const doneBtn = page.getByRole('button', { name: /Done/i }).first();
+      const keypad = page.getByRole('group', { name: /Set value keypad/i });
+      await expect(keypad).toBeVisible({ timeout: 5_000 });
+      const backspaceBtn = keypad.getByRole('button', { name: 'Backspace', exact: true });
+      for (let k = 0; k < 5; k += 1) {
+        const summaryText =
+          (await keypad.locator('[data-ui="keypad-summary"]').textContent()) ?? '';
+        if (summaryText.includes('—')) break;
+        await backspaceBtn.focus();
+        await page.keyboard.press('Enter');
+      }
+      for (const digit of ['9', '0']) {
+        const keyBtn = keypad.getByRole('button', { name: digit, exact: true });
+        await recordUnfocusedShadows(page);
+        await keyBtn.focus();
+        await expectVisibleFocus(page, `Keypad digit ${digit}`);
+        await page.keyboard.press('Enter');
+      }
+      await expect(keypad.locator('[data-ui="keypad-summary"] strong')).toHaveText(/^\s*90\s*$/);
+      const doneBtn = keypad.getByRole('button', { name: /Done/i }).first();
       await expect(doneBtn).toBeVisible({ timeout: 5_000 });
+      await recordUnfocusedShadows(page);
       await doneBtn.focus();
       await expectVisibleFocus(page, 'Keypad Done');
       await page.keyboard.press('Enter');
+      await expect(secondRow.locator('input[type="checkbox"]').first()).toBeChecked({
+        timeout: 10_000,
+      });
+      await expect(weightBtn).toHaveText(/^\s*90(\s|$)/);
     }
 
-    // Skip rest timer via keyboard (`r` shortcut or Skip button)
+    // Skip rest timer via keyboard (Skip button must be visible while rest timer is running)
     const skipRestBtn = restAside.getByRole('button', { name: /Skip/i }).first();
-    if (await skipRestBtn.isVisible()) {
-      await skipRestBtn.focus();
-      await expectVisibleFocus(page, 'Rest timer Skip');
-      await page.keyboard.press('Enter');
-    }
+    await expect(skipRestBtn).toBeVisible({ timeout: 10_000 });
+    await recordUnfocusedShadows(page);
+    await skipRestBtn.focus();
+    await expectVisibleFocus(page, 'Rest timer Skip');
+    await page.keyboard.press('Enter');
 
     // Check WCAG 2.4.11 with active workout bar visible on /today
     await gotoAndWaitForHeading(page, '/today');
     const logWeightBtn = page.getByRole('button', { name: /Log weight/i }).first();
     await logWeightBtn.scrollIntoViewIfNeeded();
+    await recordUnfocusedShadows(page);
     await logWeightBtn.focus();
     await expectVisibleFocus(page, 'Today quick action with active workout bar');
     await expectFocusNotObscured(page, 'Today quick action with active workout bar');
@@ -610,10 +713,12 @@ test.describe('Q4 keyboard-only flows', () => {
 
     // 1. Customize Today sheet: open via keyboard, Escape returns focus to opener
     const customizeBtn = page.getByRole('button', { name: /Customize/i }).first();
+    await recordUnfocusedShadows(page);
     await customizeBtn.focus();
     await expectVisibleFocus(page, 'Customize Today trigger');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog')).toBeVisible();
+    await recordUnfocusedShadows(page);
     await page.keyboard.press('Tab');
     await expectVisibleFocus(page, 'Inside Customize Today sheet');
     await page.keyboard.press('Escape');
@@ -630,7 +735,7 @@ test.describe('Q4 keyboard-only flows', () => {
     await expect(palette).toBeHidden();
     await expect(customizeBtn).toBeFocused({ timeout: 5_000 });
 
-    // 4. `?` Keyboard Shortcuts dialog + WCAG 2.1.4 switch
+    // 3. `?` Keyboard Shortcuts dialog + WCAG 2.1.4 switch
     await page.keyboard.press('?');
     const shortcutsDialog = page.getByRole('dialog', { name: /Keyboard shortcuts/i });
     await expect(shortcutsDialog).toBeVisible();
@@ -638,6 +743,7 @@ test.describe('Q4 keyboard-only flows', () => {
     await expect(shortcutsSwitch).toBeChecked();
 
     // Disable single-key shortcuts via Space
+    await recordUnfocusedShadows(page);
     await shortcutsSwitch.focus();
     await expectVisibleFocus(page, 'Keyboard shortcuts switch');
     await page.keyboard.press('Space');
@@ -677,7 +783,7 @@ test.describe('Q4 keyboard-only flows', () => {
     await page.keyboard.type('gf');
     await expect(page).toHaveURL(/\/settings\/general/);
 
-    // 5. Move focus out of the input so `g f` fires and focuses <main>, then test Diary Micronutrients sheet
+    // 4. Move focus out of the input so `g f` fires and focuses <main>, then test Diary Micronutrients sheet
     await page.locator('main').focus();
     await page.keyboard.type('gf');
     await expect(page).toHaveURL(/\/food\//, { timeout: 10_000 });
@@ -693,7 +799,7 @@ test.describe('Q4 keyboard-only flows', () => {
     await expect(page.getByRole('dialog')).toBeHidden();
     await expect(microsBtn).toBeFocused({ timeout: 5_000 });
 
-    // 6. Active workout Plate Calculator / Rest preset sheet Escape + focus return
+    // 5. Active workout Plate Calculator / Rest preset sheet Escape + focus return
     await gotoAndWaitForHeading(page, `/train/workout/${A11Y_IDS.activeWorkout}`);
     const sheetTrigger = page
       .locator('main')
