@@ -3,22 +3,30 @@
 Reviewer: Claude Opus worker (task task_959c4fc706b5, dispatch ctx_b864de1717f6). Base 42f749b, reviewed tip f8321cf
 (bc47438 feat, 7915d47 test, f8321cf note).
 
-**Verdict: not given yet (paused for the VM shutdown, see the last section).** The provisional findings are below; every
-check except the pictures is done and green.
+**Verdict: FAIL** (0 blocking, 1 major, 1 minor, 5 nits). The build, all checks, the seven E2E runs and both
+break-and-revert cases are green, and the code is sound. The branch fails on finding 1: in Dark and Dark HC the most-trained
+muscles are gold rather than red, which goes against the red convention Kavin asked for. Kavin decided at 03:45: Dark runs
+like Light (grey, amber, orange, red) with a bright coral red at the top step (candidate A below), and calendar workout days
+go back to the app's purple (finding 2). The author's fix round covers both and findings 3-7. A re-review should check
+that round.
 
-## Provisional findings
+## Findings
 
 | # | Severity | Where | Finding | Suggested fix |
 |---|---|---|---|---|
-| 1 | Major | `apps/web/src/ui/tokens.css` 341-349, 443-451 (Dark), 746-754, 842-850, 938-946, 1033-1041 (Dark HC); same lines in `docs/design/tokens.css` | The Dark and Dark HC heat ramps run grey, ember red, orange, amber, gold, so the most-trained muscles are gold, while Light ends at crimson and the Dark roles use red for primary. The meaning of "red" flips on a theme switch, and in freshness mode "25% fresh or less" is gold in Dark but dark red in Light. The key mitigates it, but it contradicts the red convention Kavin asked for. | Kavin chooses. Candidates A and B below keep red for the most sets; B keeps every numeric rule. |
+| 1 | Major | `apps/web/src/ui/tokens.css` 341-349, 443-451 (Dark), 746-754, 842-850, 938-946, 1033-1041 (Dark HC); same lines in `docs/design/tokens.css` | The Dark and Dark HC heat ramps run grey, ember red, orange, amber, gold, so the most-trained muscles are gold, while Light ends at crimson and the Dark roles use red for primary. The meaning of "red" flips on a theme switch, and in freshness mode "25% fresh or less" is gold in Dark but dark red in Light. The key mitigates it, but it contradicts the red convention Kavin asked for. | Kavin chose candidate A (2b). A relaxes the Dark/Dark HC adjacent-step minimum from 1.5 to 1.38/1.43, so the 1.5 ramp rows in `tokens.contrast.test.ts:249-252` and `contrast.mjs:493-496` need a recorded per-theme exception (or a lower threshold) in the same change. |
 | 2 | Minor | `apps/web/src/features/progress/overview/CalendarCard.tsx:156` (line 167 on origin/Kav1n/q3f-3c-progress) | The streak calendar borrows `--muscle-3` / `--muscle-0`, so workout days became red (#be261a) in Light and orange (#f59322) in Dark. Red on a streak calendar reads as "flagged". Not in MM-1's file list; the author flagged it. | Add `--calendar-day-active` (= accent) and `--calendar-day-empty` (= body grey) to every theme block and swap the one line. Verified: merges cleanly with q3f-3c-progress (numbers in 2c). |
-| 3 | Minor (to confirm with the forced-colours capture) | `MuscleMap.tsx:155-225`, `muscle-map/MuscleMap.css:55-193` | The heat key and the roles legend render outside the `Suspense` boundary, but their forced-colours rules live in `MuscleMap.css`, which loads with the lazy `MuscleMapCanvas` chunk (`MuscleMapCanvas.tsx:12`). Until that chunk arrives, forced colours flatten the inline swatch fills to Canvas, so the key briefly shows empty boxes. Short-lived; no flash in normal colours, because the fills come from the global `tokens.css`. | Move the swatch forced-colours rules into a CSS file that `MuscleMap.tsx` imports eagerly (or into `tokens.css`'s forced-colours block). |
+| 3 | Nit (settled after the captures) | `MuscleMap.tsx:155-225`, `muscle-map/MuscleMap.css:55-193` | The heat key and the roles legend render outside the `Suspense` boundary, but their forced-colours rules live in `MuscleMap.css`, which loads with the lazy `MuscleMapCanvas` chunk (`MuscleMapCanvas.tsx:12`). Until that chunk arrives, forced colours flatten the inline swatch fills to Canvas, so the key briefly shows empty boxes. Short-lived; no flash in normal colours, because the fills come from the global `tokens.css`. Settled as a nit: the window is the same one in which the map itself still shows its placeholder (so no wrong information is shown), and once the chunk loads the five swatches are distinct (forced-colours capture). The Volume `Legend` (`VolumeDetail.tsx:255-280`) has the same dependency. | Move the swatch forced-colours rules into a CSS file that `MuscleMap.tsx` imports eagerly (or into `tokens.css`'s forced-colours block). |
 | 4 | Nit | `e2e/muscle-colours.spec.ts:327-332` | The 320 px fit check computes `swatchCount` but never asserts it, so a key with no swatches would still pass. Freshness mode (`?mode=freshness`) is not checked by the spec, although the brief lists it under Progress > Volume. | Add `swatchCount: 5` (2 for roles) to `toMatchObject`, and one freshness-mode fill check. |
 | 5 | Nit | `MuscleMap.tsx:218` | Heat-key swatches are a fixed `h-[14px] w-[14px]`, so at 200% text the labels double and the swatches do not; the roles legend (`:179`, `:194`) and the Volume legend use `h-3.5 w-3.5` (rem). | Use `h-3.5 w-3.5`. |
 | 6 | Nit | `tokens.css` 549-557 and the Light HC attribute block | Light HC `--muscle-0` is #c8c8c8 while Light HC `--muscle-body` is #d0d0d0, so "no sets" in heat mode and "not worked" in roles mode differ slightly in Light HC only. | Make them equal, or note why they differ. |
 | 7 | Nit | `MuscleMap.tsx:179, 194, 210`, `VolumeDetail.tsx` swatch `className`, `tokens.contrast.test.ts:394`, `contrast.mjs:592` | Added code lines over 120 characters (long class strings and a test title; Prettier passes because it does not break strings). | Optional: split the class strings with a `cn()`/array join. |
 
-Counts so far: 0 blocking, 1 major, 2 minor, 4 nits (finding 3 may drop to a nit after the forced-colours capture).
+Counts: 0 blocking, 1 major (1), 1 minor (2), 5 nits (3-7).
+
+Out of scope (pre-existing at 42f749b, not counted): in Chromium's emulated forced colours, heat tier 3 (`LinkText`) and
+tier 4 (`Highlight`) are both blue and differ mainly by stroke weight (`MuscleMap.css:112-122`), so they are hard to tell
+apart on the map. Worth a look in a later forced-colours pass.
 
 ## Answers to 2a-2f (done)
 
@@ -43,7 +51,8 @@ Counts so far: 0 blocking, 1 major, 2 minor, 4 nits (finding 3 may drop to a nit
 
   A keeps saturated red at the top but drops adjacency up to about 8% and protan ΔE between orange and red below 10. B
   keeps every rule; its step 3 (#ff5447) matches the Dark primary (#f25449), so "red" means the same in roles and heat, but
-  step 4 may read pink. My preference is B.
+  step 4 may read pink. My preference was B; **Kavin chose A** (03:45), so A's numbers are the ones the fix round uses,
+  with the adjacency exception noted under finding 1.
 - **2c Calendar:** Minor (finding 2). Proposed `--calendar-day-active` = accent (#6046b8, #442899, #b8a6f8, #c8b8ff) and
   `--calendar-day-empty` = body grey (#d0d0d0, #c8c8c8, #3d3d3d, #363636) for Light/Light HC/Dark/Dark HC:
 
@@ -97,6 +106,9 @@ Counts so far: 0 blocking, 1 major, 2 minor, 4 nits (finding 3 may drop to a nit
 | 03:33 | 43.1 | `theme.spec.ts` desktop-chromium | 20 passed (3.3 min) |
 | 03:37 | 41.3 | `ui-refresh-training.spec.ts` iphone-webkit | 24 passed, 3 skipped (8.4 min) |
 | 03:46-03:47 | 43-47 | break-and-revert runs | as tabled above |
+| 03:47-03:49 | 39-42 | probe captures (iphone-webkit, then desktop-chromium) | 13 PNGs written; webkit tests ended with the screenshot CSP message |
+| 04:33 | 4.9 | `npm run build` (after the restart) | rc 0 |
+| 04:33 | 11.6 | probe 320 px test, iphone-webkit, once | same CSP message, explained under Pictures |
 
 All E2E runs: `nice -n 10`, `--workers=1 --retries=0 --trace=off`, output under `/tmp/mm1r`. Lockfile unchanged.
 
@@ -107,22 +119,31 @@ All E2E runs: `nice -n 10`, `--workers=1 --retries=0 --trace=off`, output under 
 - My captures (`.shots/MM-1-review/`, temporary probe spec seeded with the Q3-0 `seeded` profile), run 03:47-03:49 at
   load 39-42: all 13 files were written (volume heat, heat legend and freshness 390 light/dark; Exercise detail 390
   light/dark; calendar 390 light/dark; routine preview 320 at 200%; Volume and routine preview in forced colours at 1440).
-  The two iphone-webkit probe tests ended with the console guard's "CSP console errors detected" after the screenshots;
-  that is the probe's problem until shown otherwise (the real specs passed with the guard on), but it is unexplained.
-  The 320 px probe measured zero horizontal scroll and an 80 px tall key spanning x 49-271. In forced colours (steady
+  The two iphone-webkit probe tests ended with the console guard's "CSP console errors detected" after the screenshots.
+  I reran the 320 px probe test once after the restart (04:33, load 11.6): same result, and the message is "Refused to
+  apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive". That is
+  WebKit's `page.screenshot` injecting a `<style>`. It is a known problem: the Q3-0 harness sets `bypassCSP: true` on its
+  WebKit project for exactly this reason (`e2e/visual/playwright.visual.config.ts:53-57` on origin/Kav1n/q3-capture-review).
+  It comes from the probe, not from the app; the real specs passed on WebKit with the CSP guard on. The 320 px probe measured zero horizontal scroll and an 80 px tall key spanning x 49-271. In forced colours (steady
   state) the five heat swatches resolve to distinct system colours (Canvas with CanvasText border, Canvas with Highlight
   border, GrayText, LinkText, Highlight), so finding 3 is only about the moment before the lazy chunk loads.
-- I have not yet looked at my own PNGs.
+- What the captures show:
+  - Volume heat 390 Dark: the muscles with the most sets are amber or orange, the lightest colours on the map, while
+    Light's are the darkest red (finding 1).
+  - Calendar 390 Light: with the 48-workout seeded profile, the 12-week grid is mostly red squares, which reads as a wall
+    of warnings (finding 2).
+  - Exercise detail 390 Light and Dark: the roles legend shows red primary and amber secondary swatches that match the
+    fills.
+  - Freshness 390: the freshness legend is visible and uses the same ramp.
+  - Routine preview 320 at 200% text: the key fits with no horizontal scroll. "More sets" wraps under the swatches, and
+    the 14 px swatches stay small next to the doubled text (finding 5).
+  - Forced colours 1440: the Volume legend and the built-in key both show five distinct swatches in the steady state.
 
-## Paused 2026-12-09 (VM shutdown)
+## Pause and resume (VM shutdown, 2026-12-09)
 
-- **Step I was on:** 6 (pictures). Steps 1-5 are done, with the results above.
-- **Checks done:** scope (11 allowed files), 2a-2f, merge-tree, prettier, long lines, typecheck, lint:changed, vitest
-  (182/182), check:bundle, all seven E2E runs green, both break-and-revert cases (fail as expected, pass after restore).
-- **Still open:** look at my 13 PNGs in `.shots/MM-1-review/`; read the probe's CSP error context
-  (`/tmp/mm1r/out/probe-iphone-webkit/*/error-context.md`) to confirm it is probe-only; settle finding 3 (Minor or
-  nit); then the verdict, cleanup and worker_done.
-- **First after the restart:** open the PNGs and the error context (no new runs needed unless the PNGs are missing; if
-  they are, `npm run build` first, then rerun the untracked probe `e2e/_mm1r-probe.spec.ts` once per project). Then give
-  the verdict, push this branch, delete `/tmp/mm1r`, `e2e/_mm1r-probe.spec.ts` and `e2e/_mm1r/`, and send one
-  worker_done.
+- Paused at 03:49 during step 6 (pictures), after steps 1-5 were done; the partial note was pushed as ef66b25.
+- Resumed at 04:33 on the restarted VM (16 vCPUs): HEAD equalled origin/Kav1n/mm-1-review (ef66b25), the 13 captures were
+  still on disk, and `/tmp/mm1r` was gone. `npm run build` (load 4.9): rc 0. I reran one probe test (iphone-webkit, 320 px)
+  once to recover the CSP message (see Pictures), looked at the captures, and settled finding 3 as a nit.
+- Cleanup: deleted `/tmp/mm1r`, the untracked probe `e2e/_mm1r-probe.spec.ts` and `e2e/_mm1r/`, and their test output.
+  The throwaway merge-check worktree was removed at 03:27. The worktree, `.shots/MM-1-review/` and all branches are kept.
