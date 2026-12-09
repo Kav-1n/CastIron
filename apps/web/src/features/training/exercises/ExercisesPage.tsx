@@ -297,7 +297,7 @@ export function ExercisesPage() {
   );
 
   const detailPane = selectedExercise ? (
-    <ExerciseDetailView exercise={selectedExercise} />
+    <ExerciseDetailView exercise={selectedExercise} showTitle />
   ) : (
     <EmptyState
       title="Select an exercise"

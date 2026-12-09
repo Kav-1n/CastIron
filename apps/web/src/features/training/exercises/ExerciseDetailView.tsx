@@ -35,9 +35,20 @@ import { CustomExerciseEditor } from './CustomExerciseEditor';
 export interface ExerciseDetailViewProps {
   readonly exercise: ExerciseRecord;
   readonly onEdited?: () => void;
+  /** Render the exercise name as an `h2` in the hero (used by the desktop split pane; K85). */
+  readonly showTitle?: boolean;
 }
 
-export function ExerciseDetailView({ exercise, onEdited }: ExerciseDetailViewProps) {
+const HERO_TITLE_CLASS = [
+  'm-0 min-w-0 text-[length:var(--text-xl)] font-bold leading-tight',
+  'tracking-[var(--tracking-tight)] text-fg wrap-anywhere',
+].join(' ');
+
+export function ExerciseDetailView({
+  exercise,
+  onEdited,
+  showTitle = false,
+}: ExerciseDetailViewProps) {
   const settings = useSettings();
   const { active: activeGym } = useGyms();
   const pref = useExercisePref(exercise.id);
@@ -147,10 +158,11 @@ export function ExerciseDetailView({ exercise, onEdited }: ExerciseDetailViewPro
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-3">
           <ExerciseGlyphBadge exercise={exercise} size={56} />
-          {/* The page header carries the name; the hero keeps the disc, the badges and the aliases only, so the
-              title is not repeated (Q3-3-18). */}
+          {/* The detail page header carries the name as h1 (Q3-3-18); the split pane passes showTitle
+              so the hero renders the exercise name as an h2 (K85). */}
           <div className="flex min-w-0 flex-col justify-center gap-1 self-center">
             <div className="flex flex-wrap items-center gap-2 empty:hidden">
+              {showTitle ? <h2 className={HERO_TITLE_CLASS}>{exercise.name}</h2> : null}
               {exercise.isCustom ? (
                 <span className="inline-flex items-center rounded-[var(--radius-full)] border border-line-subtle bg-accent-soft px-2.5 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
                   Custom
