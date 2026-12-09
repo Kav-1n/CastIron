@@ -68,7 +68,11 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByTestId('overview-strength')).toContainText(/\d+ · /, {
         timeout: 20_000,
       });
-      await expect(page.getByTestId('overview-nutrition')).toContainText('7 of 7 days logged');
+      // Today is logged but not marked complete, so the card counts the 6 days before it, like /progress/nutrition.
+      await expect(page.getByTestId('overview-nutrition')).toContainText('6 of 6 days logged');
+      await expect(page.getByTestId('overview-nutrition-today')).toHaveText(
+        'Today counts once you mark its diary complete.',
+      );
 
       // PR-5 / PR-6: the body trend has a text summary, a keyboard data table and a link to /body.
       const body = page.getByTestId('overview-body');
@@ -296,6 +300,62 @@ test.describe('keyboard paths and 320 px reflow on all five Progress routes', ()
                       `${String(Math.round(l.left))}..${String(Math.round(l.right))}`;
               }),
             { message: `${name} at ${String(width)} px, 200% text` },
+          )
+          .toBe('whole');
+      }
+    }
+  });
+
+  test('[Q3-3-28] each tab reached with Tab scrolls whole into the row, with its 2 px focus ring', async ({
+    page,
+  }) => {
+    test.slow();
+    await seedRecords(page, fullData());
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/progress');
+    const list = page.getByTestId('progress-nav').locator('ul');
+    const first = list.getByRole('link', { name: 'Overview' });
+    await expect(first).toHaveAttribute('aria-current', 'page', { timeout: 20_000 });
+    const names = ['Overview', 'Strength Score', 'Volume & Freshness', 'Nutrition', 'Targets'];
+    for (const [width, text] of [
+      [390, '100%'],
+      [390, '200%'],
+      [320, '200%'],
+    ] as const) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size;
+      }, text);
+      await page.setViewportSize({ width, height: 844 });
+      await list.evaluate((ul) => {
+        ul.scrollLeft = 0;
+      });
+      await first.focus();
+      for (const name of names) {
+        if (name !== 'Overview') await page.keyboard.press('Tab');
+        await expect(list.getByRole('link', { name })).toBeFocused();
+        // The focused link's box plus its 2 px ring lies inside the row's box; a link wider than the row starts at
+        // the row's left edge. Polled: WebKit settles scroll snapping a frame or two after the scroll.
+        await expect
+          .poll(
+            () =>
+              list.evaluate((ul) => {
+                const a = document.activeElement;
+                if (!(a instanceof HTMLAnchorElement) || !ul.contains(a))
+                  return 'focus left the row';
+                const l = ul.getBoundingClientRect();
+                const r = a.getBoundingClientRect();
+                const ring = 2;
+                const inside = r.left - ring >= l.left - 0.5 && r.right + ring <= l.right + 0.5;
+                const wideAtStart =
+                  r.width + 2 * ring > l.width &&
+                  r.left - ring >= l.left - 0.5 &&
+                  r.left <= l.left + 5;
+                return inside || wideAtStart
+                  ? 'whole'
+                  : `link ${r.left.toFixed(1)}..${r.right.toFixed(1)} in row ` +
+                      `${l.left.toFixed(1)}..${l.right.toFixed(1)}`;
+              }),
+            { message: `${name} at ${String(width)} px, ${text} text` },
           )
           .toBe('whole');
       }

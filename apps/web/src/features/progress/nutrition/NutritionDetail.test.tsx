@@ -138,10 +138,24 @@ describe('/progress/nutrition', () => {
     renderProgress('/progress/nutrition?range=7');
     expect(await screen.findByText(COPY.nutrition.emptyTitle)).toBeInTheDocument();
     expect(screen.queryByTestId('nutrition-days-logged')).not.toBeInTheDocument();
+    // r4: the empty state says why today does not count yet.
+    expect(screen.getByTestId('nutrition-today-counts')).toHaveTextContent(
+      COPY.nutrition.todayCounts,
+    );
     await putDayStatus(ago(0), true);
     expect(await screen.findByTestId('nutrition-days-logged')).toHaveTextContent(
       COPY.nutrition.daysLogged(3, 7),
     );
+    expect(screen.queryByTestId('nutrition-today-counts')).not.toBeInTheDocument();
+  });
+
+  it('[r4] the leave-out line sits directly under the days-logged line', async () => {
+    await putSettings({ profile: PROFILE });
+    await putDiaryDays(5, { energyKcal: 2000, proteinG: 120 }, 1);
+    await putDiaryEntry(ago(0), { energyKcal: 600, proteinG: 30 });
+    renderProgress('/progress/nutrition?range=7');
+    const days = await screen.findByTestId('nutrition-days-logged');
+    expect(days.nextElementSibling).toBe(screen.getByTestId('nutrition-today-left-out'));
   });
 
   it('[Q3-3-30] names the one chart left in Numbers-light when today is left out', async () => {

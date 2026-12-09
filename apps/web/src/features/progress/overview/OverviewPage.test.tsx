@@ -12,7 +12,9 @@ import {
   ago,
   freshDb,
   markCatalogReady,
+  putDayStatus,
   putDiaryDays,
+  putDiaryEntry,
   putSession,
   putSettings,
   putWeighIn,
@@ -110,9 +112,10 @@ describe('/progress', () => {
     renderProgress('/progress');
     const strength = await screen.findByTestId('overview-strength');
     await within(strength).findByText(/\d+\/\d+|Building|\d+/);
+    // Today is logged but not marked complete, so the card counts the 6 days before it (r1).
     expect(
       await within(await screen.findByTestId('overview-nutrition')).findByText(
-        /5 of 7 days logged · protein/,
+        /4 of 6 days logged · protein/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -126,6 +129,37 @@ describe('/progress', () => {
     expect(hrefs).toEqual(
       expect.arrayContaining(['/progress/strength', '/progress/volume', '/progress/nutrition']),
     );
+  });
+
+  it('[r1] 6 full days and an unfinished today: the card counts 6 of 6, like the detail screen', async () => {
+    await putDiaryDays(6, { energyKcal: 2200, proteinG: 120 }, 1);
+    await putDiaryEntry(ago(0), { energyKcal: 600, proteinG: 30 });
+    renderProgress('/progress');
+    const card = await screen.findByTestId('overview-nutrition');
+    expect(
+      await within(card).findByText(COPY.overview.nutritionLine(6, 6, '120 g')),
+    ).toBeInTheDocument();
+    expect(within(card).getByTestId('overview-nutrition-today')).toHaveTextContent(
+      COPY.nutrition.todayCounts,
+    );
+    // Marked complete, today counts: 7 of 7, and the light day pulls protein down to (6 × 120 + 30) / 7.
+    await putDayStatus(ago(0), true);
+    expect(
+      await within(card).findByText(COPY.overview.nutritionLine(7, 7, '107 g')),
+    ).toBeInTheDocument();
+    expect(within(card).queryByTestId('overview-nutrition-today')).not.toBeInTheDocument();
+  });
+
+  it('[r1] 2 finished days and an unfinished today: the card says today counts once complete', async () => {
+    await putDiaryDays(2, { energyKcal: 2200, proteinG: 120 }, 1);
+    await putDiaryEntry(ago(0), { energyKcal: 600, proteinG: 30 });
+    renderProgress('/progress');
+    const card = await screen.findByTestId('overview-nutrition');
+    expect(await within(card).findByText(COPY.overview.nutritionEmpty)).toBeInTheDocument();
+    expect(within(card).getByTestId('overview-nutrition-today')).toHaveTextContent(
+      COPY.nutrition.todayCounts,
+    );
+    expect(within(card).queryByText(/days logged/)).not.toBeInTheDocument();
   });
 
   it('says the body trend once, with the weekly rate to 2 decimals', async () => {
