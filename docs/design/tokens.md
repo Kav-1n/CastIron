@@ -1,7 +1,7 @@
 # Design Tokens
 
 - **Source of truth:** [`tokens.css`](./tokens.css) (copied verbatim into `apps/web/src/ui/tokens.css`, guarded by `tokens.contrast.test.ts`, with non-cyclic `--color-*` `@theme inline` aliases in `apps/web/src/app/styles.css`).
-- **Verification tool:** `node docs/design/tools/contrast.mjs` (zero dependencies; verifies all 78 semantic pairs across 4 themes — Light, Light HC, Dark, and Dark HC — enforces linearised Machado 2009 protan & deutan ΔE76 ≥ 10 across all 15 chart pairs and all 6 core macro pairs in every state with tritan printed as info, asserts every media/attribute mirror block stays property-identical and properly ordered, asserts every `font:` shorthand restates `font-variant-numeric: tabular-nums`, asserts every `data-ui` hook is documented in `components.md`, and exits non-zero on any failure).
+- **Verification tool:** `node docs/design/tools/contrast.mjs` (zero dependencies; verifies all 82 semantic pairs across 4 themes — Light, Light HC, Dark, and Dark HC — enforces linearised Machado 2009 protan & deutan ΔE76 ≥ 10 across all 15 chart pairs, all 6 core macro pairs, and all 3 muscle role pairs in every state with tritan printed as info, asserts every media/attribute mirror block stays property-identical and properly ordered, asserts every `font:` shorthand restates `font-variant-numeric: tabular-nums`, asserts every `data-ui` hook is documented in `components.md`, and exits non-zero on any failure).
 
 ---
 
@@ -26,7 +26,7 @@ By user decision (2026-12-08; ADR-0002 amendment & PRD PL-9), Castiron ships **L
 
 ## 2. Colour tokens & verified contrast table
 
-Every text/background pair meets WCAG 2.2 AA (≥ 4.5:1) in Light and Dark, and WCAG AAA (≥ 7.0:1) in Light HC and Dark HC. Every interactive UI boundary, icon, macro bar fill, and chart line meets ≥ 3.0:1 in Light/Dark and ≥ 4.5:1 in Light HC/Dark HC. Adjacent muscle-map steps and step 0 vs `surface-raised` meet ≥ 1.5:1, with end-to-end span ≥ 3.0:1 (8.15:1–9.70:1 achieved). Per WCAG 2.2 SC 1.4.3, disabled controls (`--text-disabled`) are exempt from minimum contrast requirements.
+Every text/background pair meets WCAG 2.2 AA (≥ 4.5:1) in Light and Dark, and WCAG AAA (≥ 7.0:1) in Light HC and Dark HC. Every interactive UI boundary, icon, macro bar fill, and chart line meets ≥ 3.0:1 in Light/Dark and ≥ 4.5:1 in Light HC/Dark HC. Muscle-map roles meet ≥ 3.0:1 primary vs body (≥ 4.5:1 HC), ≥ 2.0:1 secondary vs body (≥ 3.0:1 HC), ≥ 1.5:1 primary vs secondary, and ≥ 1.5:1 body vs `surface-raised`. Adjacent muscle-map heat steps and step 0 vs `surface-raised` meet ≥ 1.5:1, with end-to-end span ≥ 3.0:1 (7.29:1–9.61:1 achieved). Per WCAG 2.2 SC 1.4.3, disabled controls (`--text-disabled`) are exempt from minimum contrast requirements.
 
 _Output of `node docs/design/tools/contrast.mjs`:_
 
@@ -103,12 +103,16 @@ _Output of `node docs/design/tools/contrast.mjs`:_
 | `--chart-5` | `--surface-raised` | Chart | 3.0:1 | 7.31:1 | 10.18:1 | 7.37:1 | 9.02:1 | PASS |
 | `--chart-6` | `--surface-raised` | Chart | 3.0:1 | 8.71:1 | 12.06:1 | 6.90:1 | 8.39:1 | PASS |
 | `--chart-axis` | `--surface-raised` | Text | 4.5:1 | 6.38:1 | 13.34:1 | 7.85:1 | 13.61:1 | PASS |
-| `--muscle-0` | `--surface-raised` | Ramp | 1.5:1 | 1.65:1 | 1.90:1 | 1.73:1 | 1.65:1 | PASS |
-| `--muscle-1` | `--muscle-0` | Ramp | 1.5:1 | 1.84:1 | 2.04:1 | 1.74:1 | 1.73:1 | PASS |
-| `--muscle-2` | `--muscle-1` | Ramp | 1.5:1 | 2.00:1 | 1.92:1 | 1.83:1 | 1.88:1 | PASS |
-| `--muscle-3` | `--muscle-2` | Ramp | 1.5:1 | 1.72:1 | 1.55:1 | 1.69:1 | 1.81:1 | PASS |
-| `--muscle-4` | `--muscle-3` | Ramp | 1.5:1 | 1.52:1 | 1.60:1 | 1.52:1 | 1.58:1 | PASS |
-| `--muscle-4` | `--muscle-0` | Ramp span | 3.0:1 | 9.61:1 | 9.70:1 | 8.15:1 | 9.26:1 | PASS |
+| `--muscle-body` | `--surface-raised` | Muscle role | 1.5:1 | 1.54:1 | 1.54:1 | 1.59:1 | 1.51:1 | PASS |
+| `--muscle-primary` | `--muscle-body` | Muscle role | 3.0:1 | 3.67:1 | 5.51:1 | 3.18:1 | 4.60:1 | PASS |
+| `--muscle-secondary` | `--muscle-body` | Muscle role | 2.0:1 | 2.07:1 | 3.12:1 | 6.74:1 | 9.40:1 | PASS |
+| `--muscle-primary` | `--muscle-secondary` | Muscle role | 1.5:1 | 1.78:1 | 1.76:1 | 2.12:1 | 2.04:1 | PASS |
+| `--muscle-0` | `--surface-raised` | Ramp | 1.5:1 | 1.54:1 | 1.67:1 | 1.59:1 | 1.51:1 | PASS |
+| `--muscle-1` | `--muscle-0` | Ramp | 1.5:1 | 1.58:1 | 1.66:1 | 1.59:1 | 1.71:1 | PASS |
+| `--muscle-2` | `--muscle-1` | Ramp | 1.5:1 | 1.53:1 | 1.66:1 | 1.78:1 | 1.88:1 | PASS |
+| `--muscle-3` | `--muscle-2` | Ramp | 1.5:1 | 1.62:1 | 1.61:1 | 1.65:1 | 1.76:1 | PASS |
+| `--muscle-4` | `--muscle-3` | Ramp | 1.5:1 | 1.86:1 | 1.90:1 | 1.68:1 | 1.70:1 | PASS |
+| `--muscle-4` | `--muscle-0` | Ramp span | 3.0:1 | 7.29:1 | 8.41:1 | 7.87:1 | 9.61:1 | PASS |
 | `--muscle-stroke` | `--surface-raised` | UI | 3.0:1 | 7.21:1 | 13.34:1 | 5.90:1 | 13.61:1 | PASS |
 
 CVD separation (linearised Machado 2009 severity 1.0, CIE76 ΔE; protan & deutan >= 10 enforced, tritan informational):
@@ -123,9 +127,13 @@ CVD separation (linearised Machado 2009 severity 1.0, CIE76 ΔE; protan & deutan
 | Core macros (6 pairs) | Light HC | 26.1 (carbs/fat) | 15.3 (carbs/fat) | 13.3 (energy/protein) | PASS |
 | Core macros (6 pairs) | Dark | 27.1 (energy/fat) | 26.8 (carbs/fat) | 21.7 (energy/protein) | PASS |
 | Core macros (6 pairs) | Dark HC | 23.7 (energy/fat) | 21.9 (carbs/fat) | 21.1 (energy/protein) | PASS |
+| Muscle roles (3 pairs) | Light | 38.5 (primary/secondary) | 25.5 (primary/secondary) | 27.1 (primary/secondary) | PASS |
+| Muscle roles (3 pairs) | Light HC | 30.2 (primary/secondary) | 21.5 (primary/secondary) | 19.8 (primary/secondary) | PASS |
+| Muscle roles (3 pairs) | Dark | 35.9 (primary/body) | 29.4 (primary/secondary) | 58.9 (primary/secondary) | PASS |
+| Muscle roles (3 pairs) | Dark HC | 42.6 (primary/body) | 31.0 (primary/secondary) | 56.9 (primary/secondary) | PASS |
 
 Static assertions: theme block parity IDENTICAL; 1 font shorthand rule(s) restate tabular-nums; 14 data-ui tokens matched in components.md.
-Checked 78 contrast pairs across 4 themes + 84 CVD pairs (protan & deutan) (480 checks): ALL PASS.
+Checked 82 contrast pairs across 4 themes + 96 CVD pairs (protan & deutan) (520 checks): ALL PASS.
 
 ### Colour-vision deficiency (CVD) & non-colour cues
 Chart series 1–6 (`15` pairs per theme) and the 4 core macro colours (`--macro-energy`, `--macro-protein`, `--macro-carbs`, `--macro-fat`; `6` pairs per theme) are verified by converting sRGB to **linear RGB**, applying the **Machado, Oliveira & Fernandes (2009)** severity 1.0 matrices (`protan`, `deutan`, `tritan`), and computing CIE76 L*a*b* ΔE. Every single pair across Light, Light HC, Dark, and Dark HC achieves **ΔE76 ≥ 14.1 under protanopia and ≥ 14.5 under deuteranopia** (and ≥ 10.9 under tritanopia) with zero contrast compromises. Primary series `--chart-1` carries Castiron Lavender (`#542ba6` light / `#b8a6f8` dark), `--chart-2` carries Cobalt/Azure Blue, and `--macro-energy` / `--chart-3` use Cool Teal (`#0c877c` / `#2fd4a5`) so energy metrics stay visually distinct from lavender interactive controls. **Hard rule in `ChartContainer` and `MacroSummary`: no series or macro may ever rely on colour alone.** Every chart series pairs colour with a distinct dash pattern or marker shape plus a plain-English summary and data-table toggle, and every macro bar/ring segment/total always displays its explicit text label (`P`, `C`, `F`, or energy unit):
@@ -139,7 +147,8 @@ Chart series 1–6 (`15` pairs per theme) and the 4 core macro colours (`--macro
 | Series 5 | `--chart-5` | Long dash `10 4`, 2 px | Hollow circle | Legend + table column |
 | Series 6 (raw points / baseline) | `--chart-6` | Raw dots (3 px radius) or thin solid 1.5 px | Cross / dot | Legend + table column |
 | Macros | `--macro-*` | Always paired with explicit label (`Protein`, `Carbs`, `Fat`, `Energy`) and unit (`g`, `kcal`/`kJ`) | — | Never icon/bar only |
-| Muscle-map heatmap | `--muscle-0..4` | Monotonic lavender luminance ramp (≥ 1.5:1 per step, ≥ 8.15:1 span in Light and Dark) + numeric table | — | Every muscle lists set count / `%` in an accessible table below the SVG |
+| Muscle-map roles | `--muscle-primary`, `--muscle-secondary`, `--muscle-body` | Warm red primary + lighter orange/yellow secondary on neutral grey body (≥ 3:1 primary vs body, ≥ 2:1 secondary vs body, ≥ 1.5:1 primary vs secondary; protan & deutan ΔE76 ≥ 21.5) | — | Paired with visible Primary/Secondary colour key and text list |
+| Muscle-map heatmap | `--muscle-0..4` | Monotonic warm luminance ramp from neutral grey body through yellow/orange/red (≥ 1.5:1 per step, ≥ 7.29:1 span; darker = more volume in Light, brighter = more volume in Dark) + colour key | — | Paired with visible colour key and numeric set/freshness list or table |
 
 ---
 

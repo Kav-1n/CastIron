@@ -1,14 +1,14 @@
 /*
- * MuscleMap styling — Graphite Lavender tokens only (no hard-coded hex),
+ * MuscleMap styling — semantic muscle tokens only (no hard-coded hex),
  * no hatching/patterns, two-tone selection/hover/focus halo rings, and
- * system-colour forced-colors support (including VolumeDetail legend swatches).
+ * system-colour forced-colors support (including heat and VolumeDetail legend swatches).
  */
 
 [data-ui='muscle-map'] {
-  --muscle-map-base: var(--surface-interactive);
-  --muscle-map-seam: var(--border-default);
-  --muscle-map-primary: var(--accent);
-  --muscle-map-secondary: var(--chart-3);
+  --muscle-map-base: var(--muscle-body);
+  --muscle-map-seam: var(--border-control);
+  --muscle-map-primary: var(--muscle-primary);
+  --muscle-map-secondary: var(--muscle-secondary);
   --muscle-map-halo: var(--surface-raised);
   --muscle-map-ring: var(--text-primary);
 }
@@ -156,31 +156,37 @@
     border-width: 2.5px;
   }
 
-  /* Progress Volume legend swatches mirror heat tiers 0–4 so the legend keys the map. */
+  /* Heat legend swatches (built-in MuscleMap heat key & Progress Volume legend) mirror tiers 0–4. */
+  [data-ui='muscle-map'] [data-muscle-heat-swatch],
   [data-testid='volume-legend'] [data-muscle-heat-swatch] {
     forced-color-adjust: none;
   }
 
+  [data-ui='muscle-map'] [data-muscle-heat-swatch='0'],
   [data-testid='volume-legend'] [data-muscle-heat-swatch='0'] {
     background: Canvas !important;
     border: 1px solid CanvasText !important;
   }
 
+  [data-ui='muscle-map'] [data-muscle-heat-swatch='1'],
   [data-testid='volume-legend'] [data-muscle-heat-swatch='1'] {
     background: Canvas !important;
     border: 2.5px solid Highlight !important;
   }
 
+  [data-ui='muscle-map'] [data-muscle-heat-swatch='2'],
   [data-testid='volume-legend'] [data-muscle-heat-swatch='2'] {
     background: GrayText !important;
     border: 1px solid CanvasText !important;
   }
 
+  [data-ui='muscle-map'] [data-muscle-heat-swatch='3'],
   [data-testid='volume-legend'] [data-muscle-heat-swatch='3'] {
     background: LinkText !important;
     border: 2px solid CanvasText !important;
   }
 
+  [data-ui='muscle-map'] [data-muscle-heat-swatch='4'],
   [data-testid='volume-legend'] [data-muscle-heat-swatch='4'] {
     background: Highlight !important;
     border: 2.5px solid CanvasText !important;

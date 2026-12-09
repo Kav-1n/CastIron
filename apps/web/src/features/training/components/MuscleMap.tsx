@@ -9,9 +9,11 @@
  *   `middle-back`, and splitting `gluteal` into `abductors` / gluteus medius and `glutes` / gluteus
  *   maximus).
  * - Two modes:
- *   1. `roles` (default): highlights `primary` (`--accent`) and `secondary` (`--chart-3`, Cool Teal)
- *      with no hatching or patterns, paired with a visible text legend.
- *   2. `heat`: 0–1 intensity per muscle on the `--muscle-0..4` ramp.
+ *   1. `roles` (default): highlights `primary` (`--muscle-primary`, warm red) and `secondary`
+ *      (`--muscle-secondary`, lighter orange/yellow) on a neutral grey body (`--muscle-body`) with
+ *      no hatching or patterns, paired with a visible text legend.
+ *   2. `heat`: 0–1 intensity per muscle on the warm sequential `--muscle-0..4` ramp, paired with a
+ *      compact colour key unless `showLegend={false}`.
  * - Forced-colors (`@media (forced-colors: active)`) renders with OS system colours (`Canvas`,
  *   `CanvasText`, `Highlight`, `GrayText`, `LinkText`) and shape/stroke-weight cues.
  */
@@ -58,6 +60,14 @@ const LazyMuscleMapCanvas = retryableLazy(() =>
 
 /** The figures' height (SVG plus the label line under it), so the failure message takes the same space. */
 const MUSCLE_MAP_FAILED_MIN_HEIGHT = `calc(${String(MUSCLE_MAP_SVG_STYLE.height)} + 1.375rem)`;
+
+const HEAT_SWATCH_TOKENS = [
+  'var(--muscle-0)',
+  'var(--muscle-1)',
+  'var(--muscle-2)',
+  'var(--muscle-3)',
+  'var(--muscle-4)',
+] as const;
 
 function MuscleMapFiguresPlaceholder() {
   return (
@@ -166,7 +176,7 @@ function MuscleMapView({
                 <span
                   aria-hidden="true"
                   data-muscle-swatch="primary"
-                  className="inline-block h-3 w-3 rounded-[3px] border border-[var(--muscle-stroke)] bg-accent"
+                  className="inline-block h-3.5 w-3.5 shrink-0 rounded-[3px] border border-[var(--muscle-stroke)] bg-[var(--muscle-primary)]"
                 />
                 Primary:
               </span>
@@ -181,7 +191,7 @@ function MuscleMapView({
                 <span
                   aria-hidden="true"
                   data-muscle-swatch="secondary"
-                  className="inline-block h-3 w-3 rounded-[3px] border border-[var(--muscle-stroke)] bg-[var(--chart-3)]"
+                  className="inline-block h-3.5 w-3.5 shrink-0 rounded-[3px] border border-[var(--muscle-stroke)] bg-[var(--muscle-secondary)]"
                 />
                 Secondary:
               </span>
@@ -190,6 +200,27 @@ function MuscleMapView({
               </span>
             </div>
           ) : null}
+        </div>
+      ) : null}
+
+      {showLegend && mode === 'heat' ? (
+        <div
+          aria-hidden="true"
+          data-muscle-legend="heat"
+          className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[length:var(--text-xs)] text-fg-muted"
+        >
+          <span className="whitespace-nowrap">No sets</span>
+          <span className="inline-flex max-w-full flex-wrap items-center gap-1">
+            {HEAT_SWATCH_TOKENS.map((token, tier) => (
+              <span
+                key={token}
+                data-muscle-heat-swatch={String(tier)}
+                className="inline-block h-[14px] w-[14px] shrink-0 rounded-[3px] border border-[var(--muscle-stroke)]"
+                style={{ backgroundColor: token }}
+              />
+            ))}
+          </span>
+          <span className="whitespace-nowrap">More sets</span>
         </div>
       ) : null}
     </div>

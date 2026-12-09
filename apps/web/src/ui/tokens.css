@@ -218,12 +218,17 @@
   --chart-axis: #56606e;
   --chart-target-band: #e6f6ee;
 
-  /* --- Muscle-map intensity ramp (adjacent steps & step 0 vs surface-raised >= 1.5:1) --- */
-  --muscle-0: #cbc7dc;
-  --muscle-1: #9a89d6;
-  --muscle-2: #694ec2;
-  --muscle-3: #44269e;
-  --muscle-4: #230e66;
+  /* --- Muscle-map roles & warm intensity ramp (neutral grey body -> yellow -> orange -> red) --- */
+  /* Roles: primary vs body >= 3:1 (4.5:1 HC), secondary vs body >= 2:1 (3:1 HC), primary vs secondary >= 1.5:1. */
+  /* Heat ramp: step 0 vs surface-raised & adjacent steps >= 1.5:1, span >= 3:1; darker = more volume in Light. */
+  --muscle-body: #d0d0d0;
+  --muscle-primary: #c52828;
+  --muscle-secondary: #d97706;
+  --muscle-0: #d0d0d0;
+  --muscle-1: #d69c0a;
+  --muscle-2: #d46410;
+  --muscle-3: #be261a;
+  --muscle-4: #780e0e;
   --muscle-stroke: #4e5866;
 
   /* --- Elevation shadows (Light) --- */
@@ -333,11 +338,14 @@
     --chart-axis: #a5b0be;
     --chart-target-band: #132c22;
 
-    --muscle-0: #434057;
-    --muscle-1: #6c5aa8;
-    --muscle-2: #9884de;
-    --muscle-3: #c4b5f9;
-    --muscle-4: #ebe5ff;
+    --muscle-body: #3d3d3d;
+    --muscle-primary: #f25449;
+    --muscle-secondary: #f7c548;
+    --muscle-0: #3d3d3d;
+    --muscle-1: #a6311d;
+    --muscle-2: #db5a1e;
+    --muscle-3: #f59322;
+    --muscle-4: #ffd859;
     --muscle-stroke: #8c98a8;
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
@@ -432,11 +440,14 @@
   --chart-axis: #a5b0be;
   --chart-target-band: #132c22;
 
-  --muscle-0: #434057;
-  --muscle-1: #6c5aa8;
-  --muscle-2: #9884de;
-  --muscle-3: #c4b5f9;
-  --muscle-4: #ebe5ff;
+  --muscle-body: #3d3d3d;
+  --muscle-primary: #f25449;
+  --muscle-secondary: #f7c548;
+  --muscle-0: #3d3d3d;
+  --muscle-1: #a6311d;
+  --muscle-2: #db5a1e;
+  --muscle-3: #f59322;
+  --muscle-4: #ffd859;
   --muscle-stroke: #8c98a8;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
@@ -535,11 +546,14 @@
     --chart-axis: #28303a;
     --chart-target-band: #e3f6ec;
 
-    --muscle-0: #beb9d4;
-    --muscle-1: #8974cc;
-    --muscle-2: #5b3eb8;
-    --muscle-3: #3c1f96;
-    --muscle-4: #140645;
+    --muscle-body: #d0d0d0;
+    --muscle-primary: #991515;
+    --muscle-secondary: #b55800;
+    --muscle-0: #c8c8c8;
+    --muscle-1: #ca9106;
+    --muscle-2: #c25408;
+    --muscle-3: #a81c12;
+    --muscle-4: #5c0808;
     --muscle-stroke: #28303a;
   }
 }
@@ -627,11 +641,14 @@
   --chart-axis: #28303a;
   --chart-target-band: #e3f6ec;
 
-  --muscle-0: #beb9d4;
-  --muscle-1: #8974cc;
-  --muscle-2: #5b3eb8;
-  --muscle-3: #3c1f96;
-  --muscle-4: #140645;
+  --muscle-body: #d0d0d0;
+  --muscle-primary: #991515;
+  --muscle-secondary: #b55800;
+  --muscle-0: #c8c8c8;
+  --muscle-1: #ca9106;
+  --muscle-2: #c25408;
+  --muscle-3: #a81c12;
+  --muscle-4: #5c0808;
   --muscle-stroke: #28303a;
 }
 
@@ -726,11 +743,14 @@
     --chart-axis: #d7dfe9;
     --chart-target-band: #0d2e20;
 
-    --muscle-0: #3c3952;
-    --muscle-1: #6452a3;
-    --muscle-2: #927dd9;
-    --muscle-3: #c2b3fa;
-    --muscle-4: #ede8ff;
+    --muscle-body: #363636;
+    --muscle-primary: #ff7568;
+    --muscle-secondary: #ffe26a;
+    --muscle-0: #363636;
+    --muscle-1: #a32e1b;
+    --muscle-2: #df591d;
+    --muscle-3: #ff992b;
+    --muscle-4: #ffe573;
     --muscle-stroke: #d7dfe9;
   }
 }
@@ -819,11 +839,14 @@
     --chart-axis: #d7dfe9;
     --chart-target-band: #0d2e20;
 
-    --muscle-0: #3c3952;
-    --muscle-1: #6452a3;
-    --muscle-2: #927dd9;
-    --muscle-3: #c2b3fa;
-    --muscle-4: #ede8ff;
+    --muscle-body: #363636;
+    --muscle-primary: #ff7568;
+    --muscle-secondary: #ffe26a;
+    --muscle-0: #363636;
+    --muscle-1: #a32e1b;
+    --muscle-2: #df591d;
+    --muscle-3: #ff992b;
+    --muscle-4: #ffe573;
     --muscle-stroke: #d7dfe9;
   }
 }
@@ -912,11 +935,14 @@
     --chart-axis: #d7dfe9;
     --chart-target-band: #0d2e20;
 
-    --muscle-0: #3c3952;
-    --muscle-1: #6452a3;
-    --muscle-2: #927dd9;
-    --muscle-3: #c2b3fa;
-    --muscle-4: #ede8ff;
+    --muscle-body: #363636;
+    --muscle-primary: #ff7568;
+    --muscle-secondary: #ffe26a;
+    --muscle-0: #363636;
+    --muscle-1: #a32e1b;
+    --muscle-2: #df591d;
+    --muscle-3: #ff992b;
+    --muscle-4: #ffe573;
     --muscle-stroke: #d7dfe9;
   }
 }
@@ -1004,11 +1030,14 @@
   --chart-axis: #d7dfe9;
   --chart-target-band: #0d2e20;
 
-  --muscle-0: #3c3952;
-  --muscle-1: #6452a3;
-  --muscle-2: #927dd9;
-  --muscle-3: #c2b3fa;
-  --muscle-4: #ede8ff;
+  --muscle-body: #363636;
+  --muscle-primary: #ff7568;
+  --muscle-secondary: #ffe26a;
+  --muscle-0: #363636;
+  --muscle-1: #a32e1b;
+  --muscle-2: #df591d;
+  --muscle-3: #ff992b;
+  --muscle-4: #ffe573;
   --muscle-stroke: #d7dfe9;
 }
 

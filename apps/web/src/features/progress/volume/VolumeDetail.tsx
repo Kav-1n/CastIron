@@ -268,7 +268,7 @@ function Legend({ mode }: { readonly mode: VolumeMode }) {
             <span
               aria-hidden="true"
               data-muscle-heat-swatch={String(tier)}
-              className="inline-block h-3 w-3 rounded-sm border border-line-control"
+              className="inline-block h-3.5 w-3.5 shrink-0 rounded-[3px] border border-[var(--muscle-stroke)]"
               style={{ background: color }}
             />
             {labels[tier as 0 | 1 | 2 | 3 | 4]}
