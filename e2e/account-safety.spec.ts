@@ -42,10 +42,34 @@ async function signUp(page: Page, info: Parameters<typeof uniqueCredentials>[0],
 }
 
 async function openFlow(page: Page, flow: string, heading: string): Promise<void> {
+  // Q3F-1s fix round: let the page finish loading (the sync engine starts its crypto worker after sign-up)
+  // before a full navigation tears it down mid-load.
+  await page.waitForLoadState('networkidle');
   await page.goto(`/account/${flow}`);
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({
     timeout: 30_000,
   });
+}
+
+/**
+ * Q3F-1s fix round captures: set `Q3F_SHOTS_DIR` to save the open dialog in dark and light (off in CI).
+ * Not a visual regression check; the review asked for before and after pictures.
+ */
+const SHOTS_DIR = process.env['Q3F_SHOTS_DIR'] ?? '';
+/** WebKit's screenshot injects a <style> the app's CSP refuses (see e2e/visual/playwright.visual.config.ts). */
+test.use(SHOTS_DIR ? { bypassCSP: true } : {});
+
+async function shot(page: Page, name: string): Promise<void> {
+  if (!SHOTS_DIR) return;
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    // Let the theme's colour transitions start (two frames), then finish, before the picture.
+    await page.evaluate(async () => {
+      for (let i = 0; i < 2; i += 1) await new Promise((r) => requestAnimationFrame(r));
+      await Promise.all(document.getAnimations().map((a) => a.finished));
+    });
+    await page.screenshot({ path: `${SHOTS_DIR}/${name}-${colorScheme}.png` });
+  }
 }
 
 async function setTextScale(page: Page, scale: number): Promise<void> {
@@ -75,8 +99,41 @@ async function expectActionsOnScreen(page: Page): Promise<void> {
   }
 }
 
-async function deleteDialogOpen(page: Page, creds: AccountCredentials): Promise<void> {
+/** Q3F-1s fix round (item 4): every footer button's label stays inside its button. */
+async function expectLabelsInsideButtons(page: Page): Promise<void> {
+  const spills = await page
+    .getByRole('alertdialog')
+    .getByRole('button')
+    .evaluateAll((buttons) =>
+      buttons.flatMap((button) => {
+        const outer = button.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const text = range.getBoundingClientRect();
+        const inside =
+          text.left >= outer.left - 0.5 &&
+          text.right <= outer.right + 0.5 &&
+          text.top >= outer.top - 0.5 &&
+          text.bottom <= outer.bottom + 0.5;
+        return inside
+          ? []
+          : [
+              `"${button.textContent}" text ${String(Math.round(text.left))}-${String(Math.round(text.right))}` +
+                ` vs button ${String(Math.round(outer.left))}-${String(Math.round(outer.right))}`,
+            ];
+      }),
+    );
+  expect(spills, 'button labels that spill out of their button').toEqual([]);
+}
+
+async function deleteDialogOpen(
+  page: Page,
+  creds: AccountCredentials,
+  textScale = 1,
+): Promise<void> {
   await openFlow(page, 'delete', 'Delete Account');
+  // Q3F-1s fix round: scale the text before the dialog opens, as a user with large text would have it.
+  if (textScale !== 1) await setTextScale(page, textScale);
   await page.getByLabel('Current passphrase', { exact: true }).fill(creds.passphrase);
   await page.getByRole('button', { name: 'Delete account permanently' }).click();
   await expect(page.getByRole('alertdialog')).toBeVisible({ timeout: 60_000 });
@@ -158,6 +215,7 @@ test.describe('account safety (Q3F-1s)', () => {
       { timeout: 30_000 },
     );
     await expectNoAxeViolations(page, DIALOG_AXE);
+    await shot(page, 'signout-remove-pending-390');
 
     await page.unroute(/\/api\/sync\/push/);
     await dialog.getByRole('button', { name: 'Sync now' }).click();
@@ -165,6 +223,33 @@ test.describe('account safety (Q3F-1s)', () => {
       'Everything else is backed up to your account.',
       { timeout: 60_000 },
     );
+    await shot(page, 'signout-remove-uptodate-390');
+
+    // Q3F-1s fix round (items 1 and 2): with nothing pending, a failed sync is not "backed up".
+    await page.route(/\/api\/sync\/pull/, (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'server_error', message: 'Server error' } }),
+      }),
+    );
+    await page.context().setOffline(true);
+    await expect(dialog.getByRole('status')).toHaveText(
+      "You're offline. Reconnect to sync before removing data.",
+    );
+    await page.context().setOffline(false);
+    await expect(dialog.getByRole('status')).toHaveText(
+      "Couldn't reach the sync server. Try again in a moment.",
+      { timeout: 60_000 },
+    );
+    await expect(dialog.getByTestId('signout-pending')).toHaveText(
+      "The last sync didn't finish, so recent changes on this device may not be backed up.",
+    );
+    await expect(dialog.getByRole('button', { name: 'Sync now' })).toBeEnabled();
+    await expectNoAxeViolations(page, DIALOG_AXE);
+    await shot(page, 'signout-remove-failed-390');
+    await page.unroute(/\/api\/sync\/pull/);
+
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
   });
@@ -242,10 +327,11 @@ test.describe('account safety (Q3F-1s)', () => {
       await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
       await expect(page.getByRole('alertdialog')).toBeHidden();
 
-      // The delete dialog, the longest body, too.
-      await deleteDialogOpen(page, creds);
-      await setTextScale(page, 2);
+      // The delete dialog, the longest body, too, opened with the text already at 200%.
+      await deleteDialogOpen(page, creds, 2);
       await expectActionsOnScreen(page);
+      await expectLabelsInsideButtons(page);
+      if (size.width === 320) await shot(page, 'delete-confirm-320-text200');
       await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
       await expect(page.getByRole('alertdialog')).toBeHidden();
       await setTextScale(page, 1);

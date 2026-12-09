@@ -440,7 +440,7 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     await page.getByRole('button', { name: 'Delete account permanently' }).click();
     await page
       .getByRole('alertdialog')
-      .getByRole('button', { name: 'Delete permanently' })
+      .getByRole('button', { name: 'Delete account', exact: true })
       .click({ timeout: 60_000 });
     await expect(page.getByText('Local only — your data stays on this device.')).toBeVisible({
       timeout: 60_000,

@@ -338,7 +338,7 @@ test.describe('@q3-1s signed-in account flows', () => {
       await snap(ctx, 'account-delete', 'confirm', 'the delete confirm dialog.', {
         screenOnly: true,
       });
-      await confirmDelete.getByRole('button', { name: 'Delete permanently' }).click();
+      await confirmDelete.getByRole('button', { name: 'Delete account', exact: true }).click();
       await expect(page.getByText('Local only — your data stays on this device.')).toBeVisible({
         timeout: 60_000,
       });
