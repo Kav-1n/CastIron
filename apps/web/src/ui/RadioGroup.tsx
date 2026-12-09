@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import {
   FieldError,
   Label,
@@ -72,58 +79,91 @@ const RADIO_BUTTON_CLASS = [
   'data-[disabled]:bg-surface-sunken data-[disabled]:cursor-not-allowed',
 ].join(' ');
 
+function revealRadioCard(label: HTMLLabelElement): void {
+  if (typeof label.scrollIntoView !== 'function') return;
+  const tabBar = document.querySelector<HTMLElement>('nav[aria-label="Bottom navigation"]');
+  const barRect = tabBar ? tabBar.getBoundingClientRect() : null;
+  const hasTabBar = Boolean(barRect && barRect.height > 0 && barRect.top < window.innerHeight);
+  const bottomLimit = hasTabBar && barRect ? Math.max(0, barRect.top) : window.innerHeight;
+  const tabBarInset = hasTabBar ? Math.ceil(window.innerHeight - bottomLimit) : 0;
+  // Focus ring extends 4 px past the border box (2 px outline + 2 px offset).
+  const ringPx = 4;
+  const rect = label.getBoundingClientRect();
+  const clipped = rect.bottom + ringPx > bottomLimit || rect.top < 0;
+  if (!clipped || rect.height + ringPx > bottomLimit) return;
+
+  const prevScrollMarginBottom = label.style.scrollMarginBottom;
+  label.style.scrollMarginBottom = `${String(tabBarInset + ringPx + 4)}px`;
+  label.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  label.style.scrollMarginBottom = prevScrollMarginBottom;
+}
+
+function RadioFocusReveal({
+  labelRef,
+  isFocusVisible,
+}: {
+  readonly labelRef: RefObject<HTMLLabelElement | null>;
+  readonly isFocusVisible: boolean;
+}) {
+  useLayoutEffect(() => {
+    if (!isFocusVisible || !labelRef.current) return undefined;
+    const label = labelRef.current;
+    revealRadioCard(label);
+    if (typeof requestAnimationFrame !== 'function') return undefined;
+    // WebKit can run a deferred focus scroll on the next frame; re-check once after it settles.
+    const rafId = requestAnimationFrame(() => {
+      revealRadioCard(label);
+    });
+    return () => {
+      cancelAnimationFrame(rafId);
+    };
+  }, [isFocusVisible, labelRef]);
+  return null;
+}
+
 export function Radio({ children, description, className = '', ...rest }: RadioProps) {
+  const labelRef = useRef<HTMLLabelElement | null>(null);
   return (
     <RadioField {...rest} className={className}>
-      <div
-        className="contents"
-        onFocus={(event) => {
-          // Native focus scrolls the 13 px radio input, which can leave tall wrapped cards clipped
-          // at the bottom at 320 px / 200% text (B15B-FIX). Reveal the whole label when it fits.
-          const label = event.target instanceof Element ? event.target.closest('label') : null;
-          if (!label || typeof label.scrollIntoView !== 'function') return;
-          const rect = label.getBoundingClientRect();
-          const clipped = rect.bottom > window.innerHeight || rect.top < 0;
-          if (clipped && rect.height <= window.innerHeight) {
-            label.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-          }
-        }}
-      >
-        <RadioButton className={RADIO_BUTTON_CLASS}>
-          {({ isSelected }) => (
-            <>
+      <RadioButton ref={labelRef} className={RADIO_BUTTON_CLASS}>
+        {({ isSelected, isFocusVisible }) => (
+          <>
+            <RadioFocusReveal labelRef={labelRef} isFocusVisible={isFocusVisible} />
+            <span
+              data-ui="control"
+              className={[
+                'mt-0.5 inline-flex h-[20px] w-[20px] shrink-0 items-center justify-center',
+                'rounded-[var(--radius-full)] border-2 group-data-[disabled]:border-line-subtle',
+                isSelected ? 'border-accent' : 'border-line-control',
+              ].join(' ')}
+            >
+              {isSelected ? (
+                <span className="h-[10px] w-[10px] rounded-[var(--radius-full)] bg-accent" />
+              ) : null}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span
-                data-ui="control"
-                className={`mt-0.5 inline-flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[var(--radius-full)] border-2 ${isSelected ? 'border-accent' : 'border-line-control'} group-data-[disabled]:border-line-subtle`}
+                className={
+                  'text-[length:var(--text-base)] font-medium text-fg break-words ' +
+                  'group-data-[disabled]:text-fg-disabled'
+                }
               >
-                {isSelected ? (
-                  <span className="h-[10px] w-[10px] rounded-[var(--radius-full)] bg-accent" />
-                ) : null}
+                {children}
               </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              {description ? (
                 <span
                   className={
-                    'text-[length:var(--text-base)] font-medium text-fg break-words ' +
+                    'text-[length:var(--text-sm)] text-fg-muted break-words ' +
                     'group-data-[disabled]:text-fg-disabled'
                   }
                 >
-                  {children}
+                  {description}
                 </span>
-                {description ? (
-                  <span
-                    className={
-                      'text-[length:var(--text-sm)] text-fg-muted break-words ' +
-                      'group-data-[disabled]:text-fg-disabled'
-                    }
-                  >
-                    {description}
-                  </span>
-                ) : null}
-              </span>
-            </>
-          )}
-        </RadioButton>
-      </div>
+              ) : null}
+            </span>
+          </>
+        )}
+      </RadioButton>
     </RadioField>
   );
 }
