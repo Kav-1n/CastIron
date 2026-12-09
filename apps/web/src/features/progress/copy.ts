@@ -288,7 +288,9 @@ export const COPY = {
     fiber: 'Fiber',
     water: 'Water',
     perDay: 'per logged day',
-    todayLeftOut: 'The charts leave out today until you mark its diary complete.',
+    /** `single`: Numbers-light hides the calorie chart, so one chart is left. */
+    todayLeftOut: (single: boolean) =>
+      `The ${single ? 'chart' : 'charts'} and averages leave out today until you mark its diary complete.`,
     notRecorded: 'Not recorded',
     expenditureTitle: 'Adaptive expenditure',
     expenditureUnit: 'kcal/day',

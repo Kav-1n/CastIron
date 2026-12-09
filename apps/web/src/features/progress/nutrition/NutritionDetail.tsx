@@ -103,18 +103,25 @@ function NutritionBody({
 }) {
   const locale = useLocale();
   const settings = useSettings();
-  const paired = useMemo(() => trendDays(days, targets), [days, targets]);
-  const trend = useMemo(() => computeTrend(today, paired, range), [today, paired, range]);
-  // Today's diary is still filling up, so the charts leave it out until the user marks it complete; plotted, it
+  // Today's diary is still filling up, so the screen leaves it out until the user marks it complete; plotted, it
   // reads as a sharp drop (Q3-3-30). The automatic check is not enough: it calls any day above half the usual
-  // intake complete. The averages come from core's trend, which this does not change.
+  // intake complete. Everything below (charts, averages, the days-logged line, water and micronutrients) then uses
+  // the same days: the range's other days, ending yesterday.
   const todayLeftOut = days.some(
     (d) => d.day === today && d.entryCount > 0 && d.completeness.manual !== true,
   );
-  const columns = useMemo(
-    () => chartColumns(todayLeftOut ? paired.filter((d) => d.day !== today) : paired),
-    [paired, today, todayLeftOut],
+  const usedDays = useMemo(
+    () => (todayLeftOut ? days.filter((d) => d.day !== today) : days),
+    [days, today, todayLeftOut],
   );
+  const lastDay = todayLeftOut ? addDays(today, -1) : today;
+  const windowDays = todayLeftOut ? range - 1 : range;
+  const paired = useMemo(() => trendDays(usedDays, targets), [usedDays, targets]);
+  const trend = useMemo(
+    () => computeTrend(lastDay, paired, windowDays),
+    [lastDay, paired, windowDays],
+  );
+  const columns = useMemo(() => chartColumns(paired), [paired]);
   const labels = useMemo(() => {
     const fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
     return columns.days.map((day) => fmt.format(dateFromDay(day)));
@@ -151,14 +158,14 @@ function NutritionBody({
     value === null ? COPY.nutrition.notRecorded : formatMacro(value, { locale });
 
   // Water lives on the day, not in its nutrients: average only the days that logged some (a day without is missing, not 0).
-  const water = averageWaterMl(days);
+  const water = averageWaterMl(usedDays);
   const energyAverage = avg('energyKcal');
   const energyTarget = trend.nutrients['energyKcal']?.comparison?.averageTarget ?? null;
 
   return (
     <>
       <p className={MUTED_CLASS} data-testid="nutrition-days-logged">
-        {COPY.nutrition.daysLogged(trend.daysLogged, range)}
+        {COPY.nutrition.daysLogged(trend.daysLogged, windowDays)}
       </p>
       {numbersLight ? <Banner variant="wellbeing">{COPY.nutrition.numbersLightNote}</Banner> : null}
       {/* Two charts side by side from lg up (Route 5); the micronutrient table below stays full width. */}
@@ -211,7 +218,7 @@ function NutritionBody({
       </div>
       {todayLeftOut ? (
         <p className={MUTED_CLASS} data-testid="nutrition-today-left-out">
-          {COPY.nutrition.todayLeftOut}
+          {COPY.nutrition.todayLeftOut(numbersLight)}
         </p>
       ) : null}
       <Card title={COPY.nutrition.averagesTitle} headingLevel={2}>

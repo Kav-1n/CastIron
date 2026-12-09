@@ -62,6 +62,8 @@ describe('/progress/nutrition', () => {
       fatG: 70,
       sodiumMg: 1500,
     });
+    // Today is marked complete, so the window is the full 7 days (an unfinished today is left out).
+    await putDayStatus(ago(0), true);
     renderProgress('/progress/nutrition?range=7');
     expect(await screen.findByTestId('nutrition-days-logged')).toHaveTextContent(
       COPY.nutrition.daysLogged(5, 7),
@@ -90,7 +92,7 @@ describe('/progress/nutrition', () => {
     const user = userEvent.setup();
     renderProgress('/progress/nutrition?range=7');
     expect(await screen.findByTestId('nutrition-today-left-out')).toHaveTextContent(
-      COPY.nutrition.todayLeftOut,
+      COPY.nutrition.todayLeftOut(false),
     );
     const toggles = await screen.findAllByRole('button', { name: /Show data table/ });
     await user.click(toggles[toggles.length - 1] as HTMLElement);
@@ -102,6 +104,55 @@ describe('/progress/nutrition', () => {
     });
     const average = within(sodium).getAllByRole('gridcell')[0];
     expect(average).toHaveClass('whitespace-nowrap');
+  });
+
+  it('[Q3-3-30] an unfinished today is left out of days logged, averages, water and micronutrients', async () => {
+    await putSettings({ profile: PROFILE });
+    await putDiaryDays(5, { energyKcal: 2000, proteinG: 120, sodiumMg: 1500 }, 1);
+    // A light, unfinished today: counted, it would pull every average down and add a 4,000 ml water day.
+    await putDiaryEntry(ago(0), { energyKcal: 600, proteinG: 30, sodiumMg: 300 });
+    await putWater(ago(0), 4000);
+    await putWater(ago(1), 2000);
+    renderProgress('/progress/nutrition?range=7');
+    expect(await screen.findByTestId('nutrition-days-logged')).toHaveTextContent(
+      COPY.nutrition.daysLogged(5, 6),
+    );
+    const averages = screen.getByTestId('nutrition-averages');
+    const value = (label: string) => within(averages).getByText(label).nextSibling;
+    expect(value(COPY.nutrition.energy)).toHaveTextContent(/^2,000 kcal$/);
+    expect(value(COPY.nutrition.protein)).toHaveTextContent(/^120 g$/);
+    expect(value(COPY.nutrition.water)).toHaveTextContent(/^2,000 ml$/);
+    expect(screen.getByTestId('micro-basis')).toHaveTextContent(COPY.nutrition.microBasis(5));
+    expect(screen.getByTestId('micro-basis-sodiumMg')).toHaveTextContent(
+      COPY.nutrition.microRowBasis(5, 5),
+    );
+    const micro = await screen.findByRole('grid', { name: COPY.nutrition.microTitle });
+    expect(
+      await within(micro).findByRole('row', { name: new RegExp(COPY.nutrition.micro.sodiumMg) }),
+    ).toHaveTextContent('1,500');
+  });
+
+  it('[Q3-3-30] two finished days and an unfinished today ask for 3 days until today is marked complete', async () => {
+    await putSettings({ profile: PROFILE });
+    await putDiaryDays(3, { energyKcal: 2000, proteinG: 120 });
+    renderProgress('/progress/nutrition?range=7');
+    expect(await screen.findByText(COPY.nutrition.emptyTitle)).toBeInTheDocument();
+    expect(screen.queryByTestId('nutrition-days-logged')).not.toBeInTheDocument();
+    await putDayStatus(ago(0), true);
+    expect(await screen.findByTestId('nutrition-days-logged')).toHaveTextContent(
+      COPY.nutrition.daysLogged(3, 7),
+    );
+  });
+
+  it('[Q3-3-30] names the one chart left in Numbers-light when today is left out', async () => {
+    await putSettings({ numbersLight: true, profile: PROFILE });
+    await putDiaryDays(5, { energyKcal: 2000, proteinG: 120 }, 1);
+    await putDiaryEntry(ago(0), { energyKcal: 1100, proteinG: 40 });
+    renderProgress('/progress/nutrition?range=7');
+    expect(await screen.findByTestId('nutrition-today-left-out')).toHaveTextContent(
+      COPY.nutrition.todayLeftOut(true),
+    );
+    expect(COPY.nutrition.todayLeftOut(true)).toMatch(/^The chart and averages /);
   });
 
   it('[Q3-3-30] plots today once the user marks it complete', async () => {
@@ -122,6 +173,7 @@ describe('/progress/nutrition', () => {
   it('averages water over the days that logged some, and keeps a day without water out of the mean', async () => {
     await putSettings({ profile: PROFILE });
     await putDiaryDays(5, { energyKcal: 2000, proteinG: 120 });
+    await putDayStatus(ago(0), true);
     await putWater(ago(0), 2500);
     await putWater(ago(0), 1500);
     await putWater(ago(1), 2000);
@@ -137,6 +189,7 @@ describe('/progress/nutrition', () => {
   it('formats the water average in fl oz for a fl oz user', async () => {
     await putSettings({ profile: PROFILE, volume: 'floz' });
     await putDiaryDays(4, { energyKcal: 2000, proteinG: 120 });
+    await putDayStatus(ago(0), true);
     await putWater(ago(0), 2000);
     await putWater(ago(1), 2000);
     renderProgress('/progress/nutrition?range=7');
@@ -168,6 +221,7 @@ describe('/progress/nutrition', () => {
         ...(i < 2 ? { ironMg: 12 } : {}),
       });
     }
+    await putDayStatus(ago(0), true);
     renderProgress('/progress/nutrition?range=7');
     expect(await screen.findByTestId('micro-basis-sodiumMg')).toHaveTextContent(
       COPY.nutrition.microRowBasis(5, 5),
@@ -191,6 +245,7 @@ describe('/progress/nutrition', () => {
     const user = userEvent.setup();
     await putSettings({ profile: PROFILE });
     await putDiaryDays(4, { energyKcal: 2100, proteinG: 130 });
+    await putDayStatus(ago(0), true);
     const { router } = renderProgress('/progress/nutrition');
     expect(await screen.findByTestId('nutrition-days-logged')).toHaveTextContent(
       COPY.nutrition.daysLogged(4, 30),
@@ -221,6 +276,7 @@ describe('/progress/nutrition', () => {
   it('falls back to the default window for an unknown range in the URL', async () => {
     await putSettings({ profile: PROFILE });
     await putDiaryDays(4, { energyKcal: 2100, proteinG: 130 });
+    await putDayStatus(ago(0), true);
     renderProgress('/progress/nutrition?range=abc');
     expect(await screen.findByTestId('nutrition-days-logged')).toHaveTextContent(
       COPY.nutrition.daysLogged(4, 30),
