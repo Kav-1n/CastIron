@@ -954,7 +954,9 @@ export function SignOutFlow() {
                     ? `${pending.toLocaleString()} changes haven't synced yet and will be lost.`
                     : syncing
                       ? "Sync hasn't finished yet, so recent changes on this device may not be backed up."
-                      : "The last sync didn't finish, so recent changes on this device may not be backed up."}
+                      : syncStatus.state === 'offline'
+                        ? "Castiron can't confirm everything on this device is backed up while you're offline."
+                        : "The last sync didn't finish, so recent changes on this device may not be backed up."}
               </p>
               {syncProblem ? (
                 <p

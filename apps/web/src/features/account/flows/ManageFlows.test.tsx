@@ -237,6 +237,15 @@ describe('account safety flows (Q3F-1s)', () => {
     );
     expect(within(dialog).queryByRole('button', { name: 'Sync now' })).not.toBeInTheDocument();
 
+    // Fix round 2 (nit 3): offline with nothing pending can't say the last sync failed, nor that all is backed up.
+    setStatus('offline', 0);
+    expect(within(dialog).getByTestId('signout-pending')).toHaveTextContent(
+      "Castiron can't confirm everything on this device is backed up while you're offline.",
+    );
+    expect(within(dialog).getByRole('status')).toHaveTextContent(
+      "You're offline. Reconnect to sync before removing data.",
+    );
+
     setStatus('retrying', 2);
     expect(within(dialog).getByRole('status')).toHaveTextContent(
       "Couldn't reach the sync server. Try again in a moment.",
