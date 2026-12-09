@@ -168,6 +168,61 @@ test.describe('B16-UIKIT2: Tabs active-tab scroll after focus settles (R-m4)', (
     expect(recent?.tabLeft ?? -1).toBeGreaterThanOrEqual((recent?.listLeft ?? 0) - 1);
     expect(recent?.tabRight ?? 9999).toBeLessThanOrEqual((recent?.listRight ?? 0) + 1);
   });
+
+  test('font-size drop clamp does not latch manual scroll when text grows back (RR-1)', async ({
+    page,
+  }) => {
+    test.slow();
+    await seedRecords(page, RETURNING);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/food/${todayIso()}/add?tab=search`);
+
+    const tabList = page.getByRole('tablist', { name: 'Ways to add food' });
+    await expect(tabList).toBeVisible({ timeout: 15_000 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await waitTwoFrames(page);
+
+    // Select Quick (last tab) at 200%, shrink to 130% (clamps scrollLeft), then return to 200%.
+    await tabList.getByRole('tab', { name: 'Quick' }).click();
+    await waitTwoFrames(page);
+    await page.waitForTimeout(100);
+    const initialScroll = await tabList.evaluate((list) => list.scrollLeft);
+    expect(initialScroll).toBeGreaterThan(200);
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '130%';
+    });
+    await waitTwoFrames(page);
+    await page.waitForTimeout(100);
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await waitTwoFrames(page);
+    await page.waitForTimeout(100);
+
+    const quick = await tabList.evaluate((list) => {
+      const tab = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (!tab) return null;
+      const lr = list.getBoundingClientRect();
+      const tr = tab.getBoundingClientRect();
+      return {
+        text: tab.textContent.trim(),
+        scrollLeft: list.scrollLeft,
+        maxScroll: Math.max(0, list.scrollWidth - list.clientWidth),
+        listLeft: lr.left,
+        listRight: lr.right,
+        tabLeft: tr.left,
+        tabRight: tr.right,
+      };
+    });
+    const info = `RR-1 after 200%->130%->200%: ${JSON.stringify(quick)}`;
+    expect(quick?.text, info).toBe('Quick');
+    expect(quick?.tabLeft ?? -1, info).toBeGreaterThanOrEqual((quick?.listLeft ?? 0) - 1);
+    expect(quick?.tabRight ?? 9999, info).toBeLessThanOrEqual((quick?.listRight ?? 0) + 1);
+  });
 });
 
 test.describe('B16-UIKIT2: Banner narrow wrapping (Q3F-1s nit 5)', () => {
@@ -296,6 +351,28 @@ test.describe('B16-UIKIT2: Banner narrow wrapping (Q3F-1s nit 5)', () => {
       await expect(actionBtn).toBeFocused();
       await page.keyboard.press('Tab');
       await expect(dismissBtn).toBeFocused();
+
+      // Below 360 px the dismiss X must be vertically centred on the leading icon within 1 px (RR-n1).
+      if (cfg.width < 360) {
+        const centres = await banner.evaluate((el) => {
+          const icon = el.querySelector('svg')?.getBoundingClientRect();
+          const dismiss = el
+            .querySelector('button[aria-label="Dismiss notice"]')
+            ?.getBoundingClientRect();
+          if (!icon || !dismiss) return null;
+          return {
+            iconCenterY: (icon.top + icon.bottom) / 2,
+            dismissCenterY: (dismiss.top + dismiss.bottom) / 2,
+          };
+        });
+        expect(centres).not.toBeNull();
+        if (centres) {
+          expect(
+            Math.abs(centres.iconCenterY - centres.dismissCenterY),
+            `icon/dismiss centre delta at ${String(cfg.width)}px: ${JSON.stringify(centres)}`,
+          ).toBeLessThanOrEqual(1);
+        }
+      }
     }
   });
 });
