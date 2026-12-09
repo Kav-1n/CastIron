@@ -549,8 +549,16 @@ async function ensureTab(
   if ((await tab.getAttribute('aria-selected')) !== 'true') await c.tap(tab, step);
 }
 
-/** From the diary to Add Food: the first meal's add button. */
+/** From the diary to Add Food: the phone header's + Add (NAV-A P1), else the first meal's add button. */
 async function diaryAdd(c: Counter, page: Page): Promise<void> {
+  const header = main(page)
+    .locator('header')
+    .getByRole('button', { name: 'Add food', exact: true })
+    .filter({ visible: true });
+  if (await header.isVisible().catch(() => false)) {
+    await c.tap(header, '+ Add (diary header)');
+    return;
+  }
   const add = main(page)
     .getByRole('link', { name: /^Add food to / })
     .or(main(page).getByRole('button', { name: /^Add food to / }))
@@ -675,7 +683,11 @@ const JOBS: readonly Job[] = [
     start: DAY,
     run: async (c, page) => {
       await diaryAdd(c, page);
-      await ensureTab(c, page, 'Search', 'the Search tab');
+      // NAV-A P1: Add Food has the search box at the top of every tab (Q3F-2), so typing needs no tab tap.
+      const box = page.getByRole('searchbox', { name: 'Search foods' });
+      if (!(await box.isVisible().catch(() => false))) {
+        await ensureTab(c, page, 'Search', 'the Search tab');
+      }
       await searchAndLog(c, page);
       return { end: 'Added toast' };
     },
@@ -703,8 +715,9 @@ const JOBS: readonly Job[] = [
     run: async (c, page) => {
       await diaryAdd(c, page);
       await ensureTab(c, page, 'Recent', 'the Recent tab');
+      // On desktop the diary stays beside the Add Food panel; skip an empty meal's "Log food to <meal>" button.
       await c.tap(
-        page.getByRole('button', { name: /^Log .+ to / }).first(),
+        page.getByRole('button', { name: /^Log (?!food to ).+ to / }).first(),
         '+ on the first recent food',
       );
       await added(page);
@@ -738,9 +751,17 @@ const JOBS: readonly Job[] = [
     title: 'Scan a barcode, from the food diary, up to the open scanner',
     start: DAY,
     run: async (c, page) => {
-      await diaryAdd(c, page);
-      await ensureTab(c, page, 'Search', 'the Search tab');
-      await c.tap(page.getByRole('button', { name: 'Scan a barcode' }).first(), 'Scan');
+      const direct = main(page)
+        .locator('header')
+        .getByRole('button', { name: 'Scan', exact: true })
+        .filter({ visible: true });
+      if (await direct.isVisible().catch(() => false)) {
+        await c.tap(direct, 'Scan (diary header)');
+      } else {
+        await diaryAdd(c, page);
+        await ensureTab(c, page, 'Search', 'the Search tab');
+        await c.tap(page.getByRole('button', { name: 'Scan a barcode' }).first(), 'Scan');
+      }
       await expect(page).toHaveURL(/\/scan/, { timeout: 15_000 });
       return { end: 'scanner open' };
     },
@@ -804,8 +825,16 @@ const JOBS: readonly Job[] = [
     title: 'Ask AI about a meal photo, from the food diary, up to the open Ask AI page',
     start: DAY,
     run: async (c, page) => {
-      await diaryAdd(c, page);
-      await ensureTab(c, page, /^Quick/, 'the Quick tab');
+      const quick = main(page)
+        .locator('header')
+        .getByRole('button', { name: 'Quick add', exact: true })
+        .filter({ visible: true });
+      if (await quick.isVisible().catch(() => false)) {
+        await c.tap(quick, 'Quick add (diary header)');
+      } else {
+        await diaryAdd(c, page);
+        await ensureTab(c, page, /^Quick/, 'the Quick tab');
+      }
       await c.tap(page.getByRole('link', { name: 'Ask AI about a meal photo' }).first(), 'Ask AI');
       await expect(page).toHaveURL(/\/ask-ai/, { timeout: 15_000 });
       return { end: 'Ask AI open' };

@@ -300,6 +300,49 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
             Food <span className="sr-only">diary, {headingLabel}</span>
           </>
         }
+        status={
+          isDesktopLayout ? undefined : (
+            <div role="group" aria-label="Log food" className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-0! px-2.5 @min-[21rem]:gap-2!"
+                leadingIcon={<ScanBarcode aria-hidden="true" className="size-5" />}
+                onPress={() => {
+                  const sec = defaultSection();
+                  go(`/food/${day}/scan${sec ? `?section=${encodeURIComponent(sec)}` : ''}`);
+                }}
+              >
+                <span className="sr-only @min-[21rem]:not-sr-only">Scan</span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-0! px-2.5 @min-[21rem]:gap-2!"
+                leadingIcon={<Zap aria-hidden="true" className="size-5" />}
+                onPress={() => {
+                  go(addPath(defaultSection(), 'quick'));
+                }}
+              >
+                <span className="sr-only @min-[21rem]:not-sr-only">Quick add</span>
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                aria-label="Add food"
+                className="gap-0! px-2.5 @min-[15rem]:gap-2! @min-[15rem]:px-3"
+                leadingIcon={<Plus aria-hidden="true" className="size-5" />}
+                onPress={() => {
+                  go(addPath(defaultSection(), 'recent'));
+                }}
+              >
+                {/* The name is "Add food"; the visible word "Add" starts it (WCAG 2.5.3) and hides below 15rem. */}
+                <span className="sr-only @min-[15rem]:not-sr-only">Add</span>
+              </Button>
+            </div>
+          )
+        }
+        statusHideOnDesktop
         actions={
           <>
             <span className="inline-flex min-w-0 [&_button]:min-h-[44px] [&_button]:gap-1 [&_button]:px-2 [&_button]:leading-none min-[380px]:[&_button]:whitespace-nowrap">
@@ -391,29 +434,6 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
                 onChange={setMode}
               />
               <div className="flex flex-wrap items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="lg:hidden"
-                  leadingIcon={<ScanBarcode aria-hidden="true" className="size-4" />}
-                  onPress={() => {
-                    const sec = defaultSection();
-                    go(`/food/${day}/scan${sec ? `?section=${encodeURIComponent(sec)}` : ''}`);
-                  }}
-                >
-                  Scan
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="lg:hidden"
-                  leadingIcon={<Zap aria-hidden="true" className="size-4" />}
-                  onPress={() => {
-                    go(addPath(defaultSection(), 'quick'));
-                  }}
-                >
-                  Quick
-                </Button>
                 <Button
                   variant="ghost"
                   size="sm"

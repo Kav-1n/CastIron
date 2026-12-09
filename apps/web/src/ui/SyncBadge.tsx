@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button as AriaButton } from 'react-aria-components/Button';
+import { Link } from '@tanstack/react-router';
 import {
   AlertTriangle,
   ArrowUpCircle,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { formatLastSynced } from '@/lib/dates';
 import { retryableLazy } from '@/lib/quietLazy';
+import { useRestoreFocus } from './focusRestore';
 import { announcePolite } from './Toast';
 
 const LazySyncBadgePopover = retryableLazy(() =>
@@ -140,6 +142,12 @@ export interface SyncBadgeProps {
   readonly onSyncNow?: () => void;
   readonly popoverFooter?: ReactNode;
   readonly className?: string;
+  /**
+   * Phone link mode (NAV-1 P8): the badge becomes a link to this path (Account & Sync) instead of opening the
+   * details popover. Desktop surfaces leave it unset and keep the popover. The link's name keeps the
+   * `Sync status: …` prefix of the button and names the destination as "Account and Sync".
+   */
+  readonly linkTo?: string;
 }
 
 export function SyncBadge({
@@ -148,6 +156,7 @@ export function SyncBadge({
   onSyncNow,
   popoverFooter,
   className = '',
+  linkTo,
 }: SyncBadgeProps) {
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -161,8 +170,28 @@ export function SyncBadge({
     }
   }, [copy.detail, copy.shortLabel, status.state]);
 
-  const label = compact ? copy.shortLabel : copy.desktopLabel;
+  // Q4-BUG-3: the popover unmounts as soon as it closes, so React Aria cannot restore focus itself; send it back
+  // to the badge (Escape, or a click on empty space) the way every dialog and sheet does.
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  useRestoreFocus(isOpen, { opener });
 
+  const label = compact ? copy.shortLabel : copy.desktopLabel;
+  const badgeClass =
+    `inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-[var(--radius-full)] border px-3 text-[length:var(--text-xs)] font-semibold motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:brightness-95 ${TONE_CLASSES[status.state]} ${className}`.trim();
+
+  if (linkTo !== undefined) {
+    return (
+      <Link
+        to={linkTo}
+        data-ui="control"
+        aria-label={`Sync status: ${label}, Account and Sync`}
+        className={`${badgeClass} no-underline`}
+      >
+        <SyncIcon state={status.state} />
+        <span className="truncate">{label}</span>
+      </Link>
+    );
+  }
   return (
     <>
       <AriaButton
@@ -172,9 +201,10 @@ export function SyncBadge({
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         onPress={() => {
+          setOpener(triggerRef.current);
           setIsOpen((prev) => !prev);
         }}
-        className={`inline-flex min-h-[44px] min-w-[44px] items-center gap-2 rounded-[var(--radius-full)] border px-3 text-[length:var(--text-xs)] font-semibold motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:brightness-95 ${TONE_CLASSES[status.state]} ${className}`.trim()}
+        className={badgeClass}
       >
         <SyncIcon state={status.state} />
         <span className="truncate">{label}</span>
