@@ -46,7 +46,7 @@ After-images live under:
 - **File:** `apps/web/src/ui/Card.tsx` (`ListRowContent`)
 - **Change & why:**
   - Added `flex-1` to both the left container and inner text column, changed `[overflow-wrap:anywhere]` to `break-words` (`overflow-wrap: break-word`), and omitted the trailing wrapper div when neither `trailing` nor `showChevron` is set.
-  - Because Tailwind v4 `rem`-scaled padding/gaps/icons (`px-3.5`, `gap-3`, `h-5 w-5`, `h-4 w-4`) expanded to 176 px of a 254 px card row at 320 px / 200% text (leaving only 78 px for text, still splitting even 5-letter words like `"About"`), pinned horizontal row padding (`px-[14px] lg:px-[16px]`), gaps (`gap-[12px]` / `gap-[8px]`), and decorative icon bounds (`[&>svg]:h-[20px] [&>svg]:w-[20px]`, `ChevronRight` `h-[16px] w-[16px]`) in `px` (identical at 100% text), and added `[container-type:inline-size]` with `text-[length:clamp(14px,10.5cqi,var(--text-base))]` on the title span (resolves to `16px` at 100% text, `32px` at 390 px / 200% text, and `26.7px` at 320 px / 200% text so even `"Diagnostics"` stays unbroken on one line).
+  - Because Tailwind v4 `rem`-scaled padding/gaps/icons (`px-3.5`, `gap-3`, `h-5 w-5`, `h-4 w-4`) expanded to 176 px of a 254 px card row at 320 px / 200% text (leaving only 78 px for text, still splitting even 5-letter words like `"About"`), pinned horizontal row padding (`px-[14px] lg:px-[16px]`), gaps (`gap-[12px]` / `gap-[8px]`), and decorative icon bounds (`[&>svg]:h-[20px] [&>svg]:w-[20px]`, `ChevronRight` `h-[16px] w-[16px]`) in `px` (identical at 100% text), and added `[container-type:inline-size]` with `text-[length:clamp(14px,10.5cqi,var(--text-base))]` on the title span (resolves to `16px` at 100% text, `32px` at 390 px / 200% text, and `23.7px` at 320 px / 200% text — subsequently replaced in the Fix round below to restore full `var(--text-base)` `32px` token sizing).
 - **Break-and-revert tallies:**
   - **Vitest (`apps/web/src/ui/components.test.tsx`):** `lets ListRowContent take available width and uses break-words…` — **FAILED on base**, **PASSED with fix**.
   - **E2E (`e2e/shell.spec.ts` `[Q3-1-5]`):** On `/more` at 320×568 and 390×844 with 200% text — **FAILED on base** (17 mid-word breaks across `/more` rows, e.g. `"Diagnostics"` split across 3 lines); **PASSED with fix** (0 mid-word breaks, ≤ 1 px overflow).
@@ -187,10 +187,10 @@ After-images live under:
 
 ## D1 documentation gaps (`docs/design/`) for coordinator routing
 
-1. `docs/design/assets/mark.svg` still uses `#16191d` instead of `#0e1116` (should match updated `apps/web/icons/mark.svg` from `Q3-1-16`).
+1. `docs/design/assets/mark.svg` updated from `#16191d` to `#0e1116` in the Fix round (`n2`).
 2. `docs/design/README.md` §1 #5 still describes a "Dark-only palette", whereas `docs/design/tokens.md` §1 documents Light and Dark themes.
 3. `docs/design/tokens.md` §4 line 181 says `--radius-sm` is `8 px`, whereas `tokens.css` defines `--radius-sm: 6px`.
-4. `docs/design/components.md` §3.2 line 111 documents `[overflow-wrap:anywhere]` on `Card` headers; after `Q3-1-5`/`Q3-4-11`, `Card` and `ListRowContent` use `break-words` + container-scaled headings.
+4. `docs/design/components.md` §3.2 line 111 documents `[overflow-wrap:anywhere]` on `Card` headers; after the Fix round (`M1`/`M2`), `Card` and `ListRowContent` use `hyphens-auto break-words` at full token sizes (`var(--text-lg)` / `var(--text-base)`).
 5. `docs/design/components.md` §2.1 (line 46), §2.5 (line 88), and §4.5 (line 219) cite `outline: 3px solid var(--focus-ring)`, while §0 (line 7) and `styles.css` use `2px`.
 6. `docs/design/components.md` §2.5 does not state the off-state `Switch` thumb contrast token (`--text-secondary` on `--surface-sunken`).
 7. `docs/design/components.md` §4.3 line 176 specifies `EnergyRing` as `88px` diameter (fixed `px`), whereas after `Q3-2-3` it is `5.5rem` (`size / 16` rem).
@@ -201,3 +201,94 @@ After-images live under:
 ## Open issues / follow-ups
 
 - None blocking for `apps/web/src/ui/`. Sibling branches own `MineTab` labels (`Q3-2-21`, Q3F-2), Today's empty `MiniBarChart` toggle (`Q3-1-21`, Q3F-2), and `ChartContainer` header wrapping (`Q3-3-9`, Q3F-3c).
+
+---
+
+## Fix round (review `docs/notes/Q3F-1k-review.md` @ `9d5f6a1`)
+
+Addressed both majors (`M1`, `M2`), all three minors (`m1`–`m3`), and all five nits (`n1`–`n5`) on top of `1dd26a9`.
+
+- **Bundle impact (`npm run check:bundle`):**
+  - Before fix round (`1dd26a9`): `550.74 KB` raw / **`185.64 KB` gzip** (`14.36 KB` headroom under 200 KB).
+  - After fix round: `550.74 KB` raw / **`185.64 KB` gzip** (**`0.00 KB` delta**, `14.36 KB` headroom under 200 KB).
+
+### Changes by review item
+
+1. **`M1` — Removed `cqi` font-size clamps in `Card` & `ListRowContent` (`apps/web/src/ui/Card.tsx`):**
+   - Removed `[container-type:inline-size]` and `clamp(..., cqi, ...)` from `Card` (`:66`) and `ListRowContent` (`:157`). Headings now stay at exact token sizes (`var(--text-lg)` = `36 px` and `var(--text-base)` = `32 px` at 200% text), preserving WCAG 1.4.4 200% scaling and ensuring row titles (`32 px`) remain strictly larger than subtitles (`28 px`).
+   - Freed horizontal width at narrow viewports by pinning `CARD_PADDING` and banded header horizontal padding in `px` (`p-[12px] lg:p-[20px]`, identical at 100% text, freeing 24 px inside cards at 320 px / 200% text → 230 px inner width), wrapping `Card` header actions onto a second line when narrow, and making `ListRowContent` `flex-wrap` with left block `flex-[1_1_8.5rem]` (272 px at 200%, so trailing/chevron wraps below onto line 2 via `ml-auto`, giving row text 194 px — enough for `"Diagnostics"` at 170 px and `"measurements"` at 185 px without breaking).
+   - Added `hyphens-auto break-words` on `Card` title and `ListRowContent` title/subtitle (confirmed `<html lang="en">` in `apps/web/index.html`).
+   - Updated `[Q3-4-11]` in `e2e/body-measure.spec.ts` to assert exact `var(--text-lg)` token size (`36 px` at 200%), `hyphens: auto`, `overflow-wrap: break-word`, `lang="en"`, zero overflow, and no unhyphenated break whenever the engine hyphenates `"Measurements"`.
+2. **`M2` — `ListRowContent` subtitles unbroken at 320 px / 200% text (`apps/web/src/ui/Card.tsx`, `e2e/shell.spec.ts`):**
+   - With trailing/chevron wrapping below and `px`-pinned row chrome, every `/more` subtitle word (`"measurements"`, `"attributions"`, etc.) fits cleanly unbroken in 194 px at full 28 px (`var(--text-sm)`).
+   - Extended `[Q3-1-5]` in `e2e/shell.spec.ts` to check every text node inside `[data-ui="card"] a span` (titles AND subtitles) for mid-word breaks AND assert exact `var(--text-base)` title size (`32 px`) strictly greater than subtitle size (`28 px`).
+3. **`m1` — `Switch` narrow-width wrap & hyphenation (`apps/web/src/ui/Switch.tsx`, `e2e/settings-general.spec.ts`):**
+   - Made `SwitchButton` `flex-wrap gap-x-3 gap-y-2`, gave the label column `flex-[1_1_11rem]` (176 px at 100%, 352 px at 200% so the 48 px track wraps below via `ml-auto` and labels/descriptions get the full 230 px card width), and added `hyphens-auto break-words` to title and description spans.
+   - Extended `[Q3-1-2]` in `e2e/settings-general.spec.ts` to assert zero unhyphenated mid-word breaks across all Switch labels and descriptions (distinguishing real `hyphens: auto` breaks with a generated hyphen rect on line 1 from unhyphenated mid-word chops).
+4. **`m2` + `n1` — `SegmentedControl` equal-width row vs clean full stack (`apps/web/src/ui/RadioGroup.tsx`, `e2e/nutrition-add.spec.ts`):**
+   - Replaced `inline-flex flex-wrap` + `flex-[1_0_auto]` with a `useLayoutEffect` + `ResizeObserver` layout switch between one equal-width row (`inline-grid grid-flow-col auto-cols-fr`, `whitespace-nowrap`, `px-2.5 py-2`) when all segments fit at equal width, and a clean full-width 1-column vertical stack (`grid w-full grid-cols-1`, `hyphens-auto break-words`) when they do not — eliminating both the 3+1 orphan wrap on the Mine filter (`m2`) and unequal segment widths (`n1`).
+   - Measures exact label span width + horizontal padding (`btnPadX`) so `w-full` desktop controls never falsely stack and `justify-center` never under-reports overflow, with 2 px hysteresis and font-size invalidation.
+   - Extended `[Q3-2-21]` in `e2e/nutrition-add.spec.ts` to verify equal segment widths (`<= 1 px` diff) on `Quick Add | Multi-Add` and either 1 single equal-width row or a clean 1-column stack (zero 3+1 wrap) on `/food/$day/add?tab=mine` at 1440×900.
+5. **`m3` — `Tabs` scroll pad matches `2rem` fade mask (`apps/web/src/ui/Tabs.tsx`, `apps/web/src/ui/Tabs.test.tsx`):**
+   - Replaced fixed `pad = 24` with root-font-size-derived `fadePad = Math.ceil(2 * rootFontSize) + 4` (`36 px` at 100% / 16 px root, `68 px` at 200% / 32 px root — clearing both the `2rem` edge mask and the 2 px focus outline + 2 px offset), clamped to `Math.floor((listRect.width - tabRect.width) / 2)`.
+   - Extended `apps/web/src/ui/Tabs.test.tsx` to drive `scrollLeft` at both 16 px and 32 px root font sizes via controlled prop updates + `resize`.
+6. **Nits (`n2`–`n5`):**
+   - **`n2`:** Updated `docs/design/assets/mark.svg` lines 3 and 14 from `#16191d` to `#0e1116`.
+   - **`n3`:** Extended `[Q3-1-11]` in `e2e/settings-general.spec.ts` to assert both off and on Switch thumb contrast across all 4 themes (Light, Dark, Light HC, Dark HC); updated `[Q3-4-11]` (`M1`) and `[Q3-1-2]` (`m1`).
+   - **`n4`:** Replaced class-string-only assertions in `apps/web/src/ui/components.test.tsx` with behavioral tests (`SegmentedControl` row↔stack transitions + keyboard selection while stacked, `Switch` click toggle + thumb transition, `SearchInput` typing/clearing `data-empty`, `Button` press handler).
+   - **`n5`:** Corrected `26.7px` → `23.7px` in the round-1 note above.
+
+### Empirical hyphenation findings per engine (`lang="en"`, `hyphens: auto`, `overflow-wrap: break-word`)
+
+Probed directly in both engines at `320×568` with `200%` text (`32 px` root) on `/body`, `/more`, and `/settings/general`:
+
+- **`desktop-chromium` (Linux Playwright Chromium):** Ships Chromium's built-in English `minikin` hyphenation dictionary. Real English hyphenation **fires on lowercase words** — e.g. on `/settings/general` Switch descriptions, `"short- / cuts"` (`65 px` + `12 px` generated hyphen + `55 px`) and `"noti- / fications"` (`50 px` + `12 px` generated hyphen + `109 px`), and on lowercase `"measure- / ments"` (`148 px` + `12 px` + `106 px`). However, Blink/minikin skips automatic hyphenation on **Title Case / capitalized** words (`"Measurements"`, `"Notifications"`), so `"Measurements"` (`234.4 px` at `36 px` bold inside a `230 px` Card) falls back to `overflow-wrap: break-word` (`"Measurement / s"`, `218 px` + `16 px`). Zero unhyphenated breaks occur on `/more` (`0` splits) or `/settings/general` (`0` unhyphenated splits).
+- **`iphone-webkit` (Linux Playwright WebKit):** The Linux WebKitGTK/WPE runtime has no English hyphenation dictionary installed (`/usr/share/hyphen` is absent), so `hyphens: auto` is computed and active (`getComputedStyle(el).hyphens === 'auto'`) while neither lowercase nor capitalized words auto-hyphenate on this Linux build (real iOS/macOS Safari ships Apple's system English hyphenation dictionary and hyphenates `hyphens: auto` with `<html lang="en">`). On this Linux WebKit build, `/more` has `0` word splits, `/settings/general` Switch labels/descriptions wrap cleanly as whole words (`0` word splits), and `/body` `"Measurements"` (`235.2 px` in `230 px`) falls back to `overflow-wrap: break-word` (`"Measurement / s"`, `219 px` + `16 px`).
+
+### Fail-before (`1dd26a9`) vs pass-after tallies
+
+| Test | Fail-before on `1dd26a9` | Pass-after (fix round) |
+|---|---|---|
+| `apps/web/src/ui/Tabs.test.tsx` (`m3`, 16 px & 32 px root) | **FAILED** (`expected 24 >= 32`) | **PASSED** (`2/2` tests) |
+| `e2e/shell.spec.ts` `[Q3-1-5]` (`M1` + `M2`) | **FAILED** (`title 23.7px != 32.0px`, `subtitle 28.0px >= title 23.7px`, `"measurements"` split) | **PASSED** (`desktop-chromium` + `iphone-webkit`) |
+| `e2e/body-measure.spec.ts` `[Q3-4-11]` (`M1`) | **FAILED** (`Measurements fontSize=26.8px expected 36.0px`) | **PASSED** (`desktop-chromium` + `iphone-webkit`) |
+| `e2e/settings-general.spec.ts` `[Q3-1-2]` (`m1`) | **FAILED** (9 unhyphenated Switch word breaks at 320 px / 200%) | **PASSED** (`desktop-chromium` + `iphone-webkit`) |
+| `e2e/settings-general.spec.ts` `[Q3-1-11]` (`n3`, 4 themes × off/on) | PASSED (all 4 themes verified) | **PASSED** (`desktop-chromium` + `iphone-webkit`) |
+| `e2e/nutrition-add.spec.ts` `[Q3-2-21]` (`m2` + `n1`) | **FAILED** (`Quick Add` vs `Multi-Add` width diff `4 > 1`; Mine filter wrapped 3+1) | **PASSED** (`desktop-chromium`) |
+
+### Fix-round commands & load averages
+
+| Command | Result | Load average (1m / 5m / 15m) |
+|---|---|---|
+| Fail-before `vitest run src/ui/Tabs.test.tsx` on `1dd26a9` | Expected FAIL (`24 < 32`) | `55.55, 55.14, 52.84` |
+| Fail-before E2E (`shell`, `body-measure`, `settings-general`, `nutrition-add` `--grep Q3-`) on `1dd26a9` | Expected FAIL on `M1`, `M2`, `m1`, `m2`+`n1` | `55.55` → `48.26` |
+| `npx prettier --write` + `npm run typecheck` + `LINT_BASE=c21c65c… npm run lint:changed` | **PASS** (18 changed files, 0 errors/warnings) | `61.15, 56.74, 55.16` |
+| `(cd apps/web && nice -n 10 npx vitest run --maxWorkers=2 src/ui)` | **PASS — 8/8 files, 58/58 tests** | `64.67, 66.76, 62.19` |
+| `nice -n 10 npm run build && npm run check:bundle` | **PASS — `185.64 KB` gzip (`550.74 KB` raw, `0.00 KB` vs `1dd26a9`, `14.36 KB` headroom)** | `61.98, 58.85, 56.19` |
+| `e2e/shell.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — 21/21** (2.7m) | `66.50, 60.40, 56.81` |
+| `e2e/shell.spec.ts` (`iphone-webkit`, `--workers=1`) | Run 1 hit `timeout 360` during test 21/21 (20 passed) at load `72.56`; Run 2 (`timeout 600`): **PASS — 21/21** (5.0m) | `72.56` (run 1), `51.19, 62.08, 60.95` (run 2) |
+| `e2e/settings-general.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — 5/5** (42.2s) | `57.54, 56.61, 58.63` |
+| `e2e/settings-general.spec.ts` (`iphone-webkit`, `--workers=1`) | **PASS — 5/5** (2.1m) | `50.02, 54.85, 57.94` |
+| `e2e/body-measure.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — 17/17** (1.4m) | `49.81, 53.54, 57.04` |
+| `e2e/body-measure.spec.ts` (`iphone-webkit`, `--workers=1`) | **PASS — 17/17** (3.3m) | `55.42, 53.92, 56.84` |
+| `e2e/nutrition-add.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — 5/5** (31.9s) | `54.32, 55.08, 56.74` |
+| `e2e/onboarding-flow.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — 11/11** (57.5s) | `52.17, 54.45, 56.46` |
+| `e2e/theme.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — 20/20** (4.0m) | `52.27, 54.06, 56.20` |
+| Fix-round screenshot capture into `.shots/Q3F-1k-fix/` | **PASS — 16 PNGs captured and visually inspected** | `41.90, 48.48, 53.57` |
+
+### Fix-round screenshots (`.shots/Q3F-1k-fix/`, `.shots/Q3F-1k/` preserved intact)
+
+- `more-320-200-{dark,light}.png` (`iphone-webkit`, 320×568, 200% text)
+- `settings-320-200-{dark,light}.png` (`iphone-webkit`, 320×568, 200% text)
+- `settings-general-320-200-{dark,light}.png` (`iphone-webkit`, 320×568, 200% text)
+- `body-320-200-{dark,light}.png` (`iphone-webkit`, 320×568, 200% text)
+- `add-mine-1440-dark.png` (`desktop-chromium`, 1440×900) & `add-mine-390-dark.png` (`iphone-webkit`, 390×844)
+- `add-quick-1440-dark.png` (`desktop-chromium`, 1440×900, equal-width `Quick Add | Multi-Add`)
+- `add-tabs-mine-focus-320-200-dark.png` (`iphone-webkit`, 320×568, 200% text, `Mine` tab focused clearly inside 64 px fade pad)
+- `settings-general-1440-dark.png` (`desktop-chromium`, 1440×900, equal-width `SegmentedControl` groups)
+- `settings-switches-390-{dark,light}-hc.png` (`iphone-webkit`, Light HC & Dark HC Switch off/on thumbs)
+- `settings-switches-320-200-chromium-dark.png` (`desktop-chromium`, 320×568, 200% text)
+
+### Follow-ups
+
+- Real-device iPhone Safari check (Q4): verify Apple's built-in English hyphenation dictionary hyphenates `"Measure- / ments"` on `/body` at 320 px / 200% text (Linux Playwright WebKit lacks `/usr/share/hyphen`).
