@@ -65,14 +65,14 @@ WorkoutNumberPad, ExerciseSlotCard) were edited. No new ActiveWorkoutBar unit te
 | ExerciseDetailView (unit s) | Rest timer (seconds) | 332 px | side by side (unchanged) |
 | TrainingSettingsSection (unit s) | four rest defaults | 332 px | side by side (unchanged) |
 | EquipmentSettingsSection plate rows (unit pairs, w-44 from 3b) | Pairs of N kg plates | 176 px | side by side at 100% (threshold 170 px); stacked at 200% |
-| EquipmentSettingsSection add plate (w-36, no unit) | Pairs | 144 px | **stacked at 100%** (needs 154 px side by side) |
+| EquipmentSettingsSection add plate (no unit; w-36 until the fix round, now w-40) | Pairs | 160 px (was 144 px) | side by side at 100% from 320 to 1440 px (threshold 154 px); stacked at 320 px / 200% text, where it is 206 px of a 218 px threshold. Fix round, below |
 | ModeGoalSections (targets, unit %) | Weekly rate | 332 px | side by side (unchanged) |
 | GoalStep (onboarding, unit %) | Weekly rate | 326-358 px | side by side (unchanged) |
 
 The Equipment add-plate "Pairs" field is the one caller whose 100% look changes: at 42f749b and at the 3b tip its input
 box runs 10 px under + (the digit stays visible, but the input covers the left of the + tap area), so stacking it is
-the fix. If the stacked look is not wanted there, widening it to `w-40` (160 px) in EquipmentSettingsSection.tsx:591
-keeps it side by side; that is a feature-file change, so it is left as a follow-up.
+the fix. Kavin chose side by side instead (2026-12-09), so the fix round widens it to `w-40` (see "Fix round
+(Kavin's add-plate decision)" below); its 100% look is now the same as before LG-1, without the overlap.
 
 ## Proof
 
@@ -219,8 +219,9 @@ Logs kept in `.shots/LG-1/logs/` (spec runs before and after) and `.shots/LG-1/{
 
 ## Open issues and follow-ups
 
-1. **Equipment add-plate "Pairs" (w-36) stacks at 100% text.** If the side-by-side look is preferred, change it to
-   `w-40` at `EquipmentSettingsSection.tsx:591` (feature file, not edited here). Either way, nothing overlaps.
+1. ~~Equipment add-plate "Pairs" (w-36) stacks at 100% text.~~ **Done in the fix round:** Kavin chose side by side,
+   and the field is now `w-40` (`EquipmentSettingsSection.tsx:593`). It is side by side at 100% text from 320 to
+   1440 px and stacks only at large text where it is narrower than its threshold.
 2. **Sticky logger header at 320x568, 200% text** (Step 5, item 2): 434 px of 568 px. Batch 16 candidate for the
    Q3F-3a files' owner; it also blocks the pad pictures at that size.
 3. **Weight cell clips 6-character values** such as 1102.5 lb (Step 5, item 1). Batch 16, `setRow.css` / `SetRow.tsx`.
@@ -231,3 +232,98 @@ Logs kept in `.shots/LG-1/logs/` (spec runs before and after) and `.shots/LG-1/{
    had no conflicts). R1 edits `ActiveWorkoutBar.test.tsx` only; LG-1 adds no test there.
 7. Probe numbers taken at 200% text can be stale (see Proof). A future probe should poll the computed root font size
    and wait for the target's layout to change before measuring, as the spec does.
+
+## Fix round (Kavin's add-plate decision)
+
+Task task_e4285223d4ea. Kavin decided on 2026-12-09 at 03:45 UTC that the Settings > Equipment "Add plate" Pairs field
+stays side by side, with the value between minus and plus, and is widened rather than stacked. The fix round is two
+commits on top of c22a599: `fix(training)` 2bcfa90 and `test(e2e)` cf7a1c4, then this note.
+
+### Change
+
+`apps/web/src/features/training/settings/EquipmentSettingsSection.tsx:593`: the add-plate Pairs `NumberField` goes from
+`w-36` (144 px) to **`w-40`** (160 px), with a short comment giving the reason. `NumberField.tsx` and its thresholds
+are unchanged. With no unit, the field needs 90 px + 4rem = 154 px to sit side by side.
+
+### Why w-40 and not w-44
+
+Both widths clear 154 px. They differ on a real iPhone, where the root font is 17 px (Dynamic Type default,
+`tokens.css:1031`) and every rem width is 6% wider. To check this, the iphone-webkit probe set the root to 17 px and
+tried both classes on the live page at 390 px:
+
+| Pairs class | Width at 17 px root | Plate weight and Pairs at 390 px |
+|---|---|---|
+| `w-40` | 170 px (threshold 158 px) | **one line** (Plate weight 31-167, Pairs 175-345) |
+| `w-44` | 187 px | Pairs **wraps to its own line** (31-218), Add plate beside it |
+
+At a 16 px root, both keep the two fields on one line at 390 px. Only `w-40` also does on the phone. `w-44` would match
+the plate rows above (:561), but those rows are laid out with `justify-between` inside their cards, so the add-plate
+field never lined up with them anyway.
+
+### Layout after (iphone-webkit, 16 px root; numbers from `.shots/LG-1-fix/after/probe-after.log`)
+
+| Width, text | Pairs | Row (Plate weight, Pairs, Add plate) |
+|---|---|---|
+| 1440, 100% | side by side, 160 px | all three on one line |
+| 390, 100% | side by side, 160 px | Plate weight and Pairs on one line; Add plate on the line right below |
+| 320, 100% | side by side, 160 px | Plate weight; then Pairs; then Add plate right under it. At c22a599, Add plate sat beside the stacked Pairs; at 160 px it no longer fits beside it (189 + 8 + 105 > 291 px) |
+| 320, 200% | stacked (fallback), 206 px wide, under its 218 px threshold | each control on its own line |
+| 390, 200% | side by side, 276 px | each control on its own line |
+
+At 200% text the fields grow to full width. No row and no page scrolls sideways (row `scrollWidth` equals
+`clientWidth` everywhere). Every input and button is at least 44 px tall. Taps, back links and the place of Add plate
+are unchanged.
+
+### Proof
+
+The new test in `e2e/logger-stepper-overlap.spec.ts` is "equipment add-plate Pairs stays side by side at 100% text
+from 320 to 1440 px". At 320, 390 and 1440 px with 100% text it checks:
+
+- −, the input and + share one row (their vertical centres are within 2 px);
+- the input does not run under either button;
+- the add-plate row and the page have no horizontal overflow;
+- every control in the row is at least 44 px tall;
+- Add plate starts at most 16 px below the fields.
+
+At 320 px with 200% text the field may stack, and the existing `stepperProblems` overlap, cut-off and 44 px checks
+apply.
+
+| Build | desktop-chromium | iphone-webkit |
+|---|---|---|
+| c22a599, final spec as a temporary copy | **1 failed**, 5 passed (load 41.1): "Pairs is stacked, not side by side" at 320, 390 and 1440 px | **1 failed**, 5 passed (load 44.8): same three lines |
+| tip cf7a1c4 | **6 passed**, 30.7 s (load 56.0) | **6 passed**, 57.0 s (load 58.1) |
+
+Logs are in `.shots/LG-1-fix/logs/`.
+
+### Checks (tip cf7a1c4)
+
+| Command | Result | Load (1/5/15) |
+|---|---|---|
+| `npx prettier --check` on the 2 changed files | clean | 76.0 55.1 32.5 |
+| added lines over 120 characters | 0 | - |
+| `npm run typecheck` | exit 0 | 75.3 56.3 32.7 |
+| `LINT_BASE=f76b772 npm run lint:changed` | exit 0 (5 files) | 60.3 55.7 34.2 |
+| `npx vitest run --maxWorkers=2 src/features/training/settings src/ui/NumberField.layout.test.tsx` (apps/web) | 1 file, 6 tests passed. `src/features/training/settings` has no test files | 58.5 55.8 35.0 |
+| `npm run build` | exit 0 | 58.9 56.0 35.3 |
+| `npm run check:bundle` | PASS, gzip **185.72 KB**, the same as c22a599 (change 0.00 KB; Tailwind already had `w-40`) | - |
+| `e2e/logger-stepper-overlap.spec.ts` desktop-chromium | 6 passed | 56.0 55.5 35.5 |
+| `e2e/logger-stepper-overlap.spec.ts` iphone-webkit | 6 passed | 58.1 56.0 36.4 |
+| `e2e/settings-general.spec.ts` iphone-webkit | 3 passed | 60.7 56.7 37.7 |
+| `e2e/training-routines.spec.ts` iphone-webkit | 6 passed | 66.2 58.8 39.5 |
+
+All Playwright runs used `nice -n 10 --workers=1 --retries=0 --trace=off`, one spec file per run. Other commands:
+
+- `git fetch`, then a check that HEAD equals `origin/Kav1n/lg-1-stepper` (c22a599);
+- builds at c22a599 and at the tip, exit 0;
+- the probe measurements (16 px and 17 px roots, simulated widths), load 33-40;
+- the before and after picture captures on iphone-webkit, load 39-68.
+
+The server load was high (16 vCPUs, load 33-76) because of other work.
+
+### Pictures
+
+`.shots/LG-1-fix/index.html` shows, for each case, the Plates section (the plate list and the add-plate row) before
+(c22a599) on the left and after on the right. The cases are 390 and 1440 px in light and dark, plus 320 px at 100% and
+200% text in light. All were taken on iphone-webkit at device scale 3, the same capture as `.shots/LG-1/`. Before each
+section picture, the sticky page header, the tab bar and the skip link were hidden, because they otherwise sit over
+the tall section. The single pictures are in `before/` and `after/`, the pairs in `side-by-side/`.
