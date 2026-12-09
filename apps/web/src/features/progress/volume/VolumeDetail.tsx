@@ -252,6 +252,11 @@ const SWATCH = [
   'var(--muscle-4)',
 ] as const;
 
+const VOLUME_SWATCH_CLASS = [
+  'inline-block h-3.5 w-3.5 shrink-0 rounded-[3px]',
+  'border border-[var(--muscle-stroke)]',
+].join(' ');
+
 function Legend({ mode }: { readonly mode: VolumeMode }) {
   const labels = mode === 'freshness' ? COPY.volume.freshnessLegend : COPY.volume.legend;
   return (
@@ -268,7 +273,7 @@ function Legend({ mode }: { readonly mode: VolumeMode }) {
             <span
               aria-hidden="true"
               data-muscle-heat-swatch={String(tier)}
-              className="inline-block h-3 w-3 rounded-sm border border-line-control"
+              className={VOLUME_SWATCH_CLASS}
               style={{ background: color }}
             />
             {labels[tier as 0 | 1 | 2 | 3 | 4]}
