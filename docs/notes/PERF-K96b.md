@@ -286,3 +286,108 @@ Persist is `tickSetPersistIdb` in ms, ticks 1 to 20 in order. "Report only" mean
 2. StrengthDetail still computes the full map from all sets (paged since round 1). It is not on the logger.
 3. The derived table keeps one small row per exercise viewed. Nothing prunes them; each is recomputed when stale.
 4. desktop-webkit has one counted run (start load 11.41, rising to 16.65); repeat it at low load.
+
+## Round 3 (review fixes)
+
+Review: `docs/notes/PERF-K96b-review.md` (bb3ff7c): 0 blocking, 1 major (M-1), 1 minor (m-1).
+
+### M-1: useDerived when the key changes while mounted
+
+- **Finding:** round 2 made the logger's inspector call useDerived with a per-exercise key, but the hook's flags
+  (`computedOnce`, `awaitingValue`) were per mount. After a key change, useLiveQuery also returns the previous key's
+  state until the new read lands. So focusing a second exercise while the first one's compute ran could leave the
+  inspector on "Loading exercise history", show the old exercise's value under the new key, or mark the new key
+  failed from the old key's late failure.
+- **Fix (`apps/web/src/db/derived.ts`):**
+  - `readState` returns the key it read. A live state whose key is not the current key counts as loading
+    (`state = live?.key === key ? live : undefined`), so no render shows the old key's value or marks the new key
+    fresh.
+  - `computedOnce` became `computedKeys`, a Set of the keys whose compute started during this mount. The K68 rule
+    (with `revalidateOnWrite: false`, at most one compute per key per mount once it has a value) now holds per key:
+    A, then B, then back to A does not recompute A if A already has its value.
+  - `awaitingValue` became `awaitingKey`, the key whose compute has no stored value yet. Round 2's rule (writes that
+    land while that compute runs do not start another one) is kept for that key only; a key change clears it, so
+    the old key's compute never holds back the new key's.
+  - A late failure calls `setFailed` with its own signature. The signature contains the key, so the old key's
+    failure never shows as the new key's error and never changes `awaitingKey` for the new key.
+- **Tests (`apps/web/src/db/derived.k96b.test.tsx`, new describe "useDerived when the key changes while mounted"),
+  all with `revalidateOnWrite: false` and a rerender to a new key:**
+  1. Switch while A's compute runs: B ends `{ value: 101, status: 'fresh' }`; computes `[A, B]`.
+  2. B has a stale stored row: after A is fresh, the switch recomputes B; computes `[A, B]`.
+  3. No render under B shows A's value; B's fresh renders show B's value.
+  4. A fails after the switch: B is fresh before A's failure, stays fresh, never shows `error`; computes `[A, B]`.
+- **Fail-before:** with 0f89fbe's `derived.ts` and the new tests, 4 failed and 3 passed:
+  1. `expected { value: undefined, …(2) } to deeply equal { value: 101, status: 'fresh', …(1) }`
+  2. `expected [ 'k96b-sw2-a' ] to deeply equal [ 'k96b-sw2-a', 'k96b-sw2-b' ]`
+  3. `expected true to be false`
+  4. `expected { value: undefined, …(2) } to deeply equal { value: +0, status: 'fresh', …(1) }`
+
+  With the fix: `derived.k96b.test.tsx` 7 and `derived.test.ts` 16, all passed.
+
+### m-1: the stats test depends on the id sort
+
+- **Finding:** the round 2 test passed with the id sort at `stats.ts:287` removed.
+- **Fix (`apps/web/src/features/training/stats.k96b.test.ts`):** each completed workout gets one more bench set with
+  the same `order` as another set, a later `completedAt` and a lower id. Sessions keep sets of equal `order` in input
+  order, so `readExerciseStats` matches the full map's entry only when its input is in id order.
+- **Shown:** with the sort line deleted, 1 failed (`expected {…(8)} to deeply equal {…(8)}`) and 2 passed. Restored;
+  `git diff apps/web/src/features/training/stats.ts` is empty and all 3 pass.
+
+### Probe: focus switch in the desktop logger (round 3 build, not committed)
+
+- desktop-chromium, viewport 1440x900, load 8.27 (counted). Heavy profile plus an active workout with two exercises
+  (Barbell Bench Press, Barbell Back Squat). The probe clicked the second exercise's card as soon as both cards
+  rendered (800 ms after start, before the first history showed), then the first card 6 s later, then the second
+  again. It sampled the inspector's title and panel every 40 ms.
+- Before the switch (800 ms): "Barbell Bench Press — history", panel not yet showing loading or history.
+- After focusing the second exercise: "Barbell Back Squat — history" at 835 ms, loading at 983 ms, history (Personal
+  records) at 1275 ms, and still history at 6802 ms.
+- After going back to the first: "Barbell Bench Press — history", loading at 6865 ms, history at 7045 ms, still
+  history at 12861 ms.
+- Second again: loading at 12921 ms, history at 12963 ms, still history at 15885 ms.
+- It never stayed on "Loading exercise history". The short loading after each switch is the live read of the new
+  key's stored row (40 to 180 ms).
+
+### Perf (round 3 build, `scripts/heavy.sh timeout 900 npm run perf:interactions -- --project=desktop-chromium`)
+
+- Run 1 (heavy.sh start load 6.97): the 1x test failed in `logRecentFood` (a toast `waitFor` timed out at
+  `interactions.perf.ts:440`, after the tick loop), the flake seen in PERF-K96 on the before build too. It wrote no
+  1x JSON. 4x (load 8.41): 349.3, 207.1, 352, 165.4, 128.2, 181, 162.7, 105.5, 157, 91, 75.8, 104.1, 80.2, 93.8, 83,
+  86.6, 85.5, 76.1, 72.5, 121.5. p95 349.3, **max 352**. UI p95 56.
+- Run 2 (heavy.sh start load 6.98), both passed:
+  - 1x (load 6.66): 40.6, 109.6, 61.2, 64.3, 61.4, 49.4, 46.8, 29.6, 26.9, 30.4, 30, 33.1, 29.2, 35.3, 30.9, 28.8,
+    32.3, 16.8, 15.9, 17.1. **p95 64.3** (round 2: 67.7 and 93.7), max 109.6. UI p95 40.
+  - 4x (load 6.4): 245.9, 131.1, 325.1, 100, 132.9, 101.2, 93.1, 90.4, 63.7, 110, 69.5, 64.8, 63.5, 70.5, 59.6,
+    79.5, 62.4, 67.5, 62.9, 62.3. p95 245.9, **max 325.1** (round 2: 191.2 and 213.9). UI p95 24.
+- Same-day check on round 2's code (0f89fbe's `derived.ts`, built and run right after; **report only**, heavy.sh
+  start load 13.98, harness 14.08 at 1x and 14.87 at 4x): 1x p95 84.6, max 98.6. 4x: 256.2, 346.6, 161.9, then
+  82.3 to 181.8; p95 256.2, **max 346.6**. Round 2's code gave the same 4x worst ticks (0.33 to 0.35 s) as round 3's
+  today, so the higher 4x worst is today's machine, not this change. For a single key the hook runs the same path as
+  in round 2: the key check and the per-key Set only differ when the key changes.
+- Round 3's runs 1 and 2 started under load 12 and count; the round 2 check did not. Each code ran on its own
+  build; `apps/web/dist` was removed afterwards.
+
+### Files changed in round 3
+
+- `apps/web/src/db/derived.ts`: per-key state in useDerived (above).
+- `apps/web/src/db/derived.k96b.test.tsx`: the 4 key-switch tests.
+- `apps/web/src/features/training/stats.k96b.test.ts`: the equal-order set that makes the test need the id sort.
+
+### Commands and results (round 3)
+
+- `npx vitest run apps/web/src/db apps/web/src/features/training --maxWorkers=2` (repo root, load 6.2): 71 files,
+  831 tests passed (827 plus the 4 new).
+- `npm run typecheck`: exit 0 (load about 6.6).
+- `LINT_BASE=1485709 npm run lint:changed`: 8 files, exit 0.
+- `npx prettier --check` on the 3 changed files: all pass. Added lines over 120 characters: 0.
+- `npm run build` once (17:51), then `npm run check:bundle`: PASS, 6.80 KB headroom (round 2: 6.79 KB).
+- `npx playwright test e2e/training-logger.spec.ts --workers=1 --retries=0 --trace=off` alone, under `nice -n 10`:
+  desktop-chromium 17 passed, 7 skipped (load 3.0); iphone-webkit 21 passed, 3 skipped (load 4.3).
+- Perf: as above.
+
+### Open issues (round 3)
+
+1. The 4x worst tick is ticks 1 to 3, which wait behind load-time work (housekeeping's paged purge and the unnamed
+   single-request [sets] read, round 2 open issue 1).
+   Today they took 0.25 to 0.35 s on both round 2's and round 3's code (round 2's own runs: 0.19 to 0.21 s).
+2. Round 2 open issues 2 to 4 stand.
