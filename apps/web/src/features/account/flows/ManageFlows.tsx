@@ -20,6 +20,7 @@ import {
   useSyncStatus,
   verifyRecoveryKit,
   type AccountSession,
+  type SyncState,
 } from '@/sync';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
@@ -504,6 +505,7 @@ export function ResetAccountFlow({ isOnline }: { readonly isOnline: boolean }) {
   const [newPassphrase, setNewPassphrase] = useState('');
   const [confirmText, setConfirmText] = useState('');
   const [phraseError, setPhraseError] = useState<string | null>(null);
+  const [passphraseError, setPassphraseError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [resetKit, setResetKit] = useState<{
@@ -542,6 +544,7 @@ export function ResetAccountFlow({ isOnline }: { readonly isOnline: boolean }) {
     event.preventDefault();
     setFormError(null);
     setPhraseError(null);
+    setPassphraseError(null);
     if (!isOnline || !username) return;
     if (!phraseMatches) {
       setPhraseError(
@@ -552,7 +555,7 @@ export function ResetAccountFlow({ isOnline }: { readonly isOnline: boolean }) {
       return;
     }
     if (!newPassphrase) {
-      setFormError('Choose a new passphrase for your reset account.');
+      setPassphraseError('Choose a new passphrase for your reset account.');
       return;
     }
 
@@ -590,9 +593,13 @@ export function ResetAccountFlow({ isOnline }: { readonly isOnline: boolean }) {
           <PassphraseField
             label="New passphrase"
             value={newPassphrase}
-            onChange={setNewPassphrase}
+            onChange={(value) => {
+              setNewPassphrase(value);
+              setPassphraseError(null);
+            }}
             username={username || null}
             isDisabled={busy}
+            {...(passphraseError !== null ? { errorMessage: passphraseError } : {})}
           />
 
           <div className="flex flex-col gap-2">
@@ -763,7 +770,7 @@ export function DeleteAccountFlow({ isOnline }: { readonly isOnline: boolean }) 
                 void handleConfirm();
               }}
             >
-              {phase === 'deleting' ? 'Deleting account…' : 'Delete permanently'}
+              {phase === 'deleting' ? 'Deleting account…' : 'Delete account'}
             </Button>
           </>
         }
@@ -792,11 +799,37 @@ export function DeleteAccountFlow({ isOnline }: { readonly isOnline: boolean }) 
   );
 }
 
+/** Why Sync now can't finish right now, said inside the remove-data dialog (Q3F-1s fix round). */
+function signOutSyncProblem(state: SyncState, message: string | null): string | null {
+  switch (state) {
+    case 'offline':
+      return "You're offline. Reconnect to sync before removing data.";
+    case 'retrying':
+      return "Couldn't reach the sync server. Try again in a moment.";
+    case 'needsAttention':
+      return message ?? 'Sync needs attention. Check the account page for details.';
+    case 'updateRequired':
+      return 'Update the app to sync before removing data.';
+    case 'signedOut':
+    case 'localOnly':
+      return 'Sync is off on this device, so these changes exist only here.';
+    default:
+      return null;
+  }
+}
+
 export function SignOutFlow() {
   const navigate = useNavigate();
   const syncStatus = useSyncStatus();
   const { pending } = syncStatus;
   const syncing = syncStatus.state === 'syncing';
+  const backedUp = pending === 0 && syncStatus.state === 'upToDate';
+  const canSync =
+    syncStatus.state !== 'offline' &&
+    syncStatus.state !== 'updateRequired' &&
+    syncStatus.state !== 'signedOut' &&
+    syncStatus.state !== 'localOnly';
+  const syncProblem = signOutSyncProblem(syncStatus.state, syncStatus.message);
   const [mode, setMode] = useState<'keep' | 'remove'>('keep');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -906,28 +939,45 @@ export function SignOutFlow() {
             This deletes your workouts, food diary, settings and caches from this device. Progress
             photos are stored only on this device, so they can&apos;t be recovered.
           </p>
-          {pending > 0 ? (
+          {/* Q3F-1s fix round: "backed up" only once the outbox is empty and the last sync finished. A
+              Merge sign-in keeps the engine syncing until its local records are queued and sent. */}
+          {backedUp ? (
+            <p className="m-0" data-testid="signout-pending">
+              Everything else is backed up to your account.
+            </p>
+          ) : (
             <div className="flex flex-col items-start gap-2">
               <p className="m-0 font-semibold text-fg" data-testid="signout-pending">
                 {pending === 1
                   ? "1 change hasn't synced yet and will be lost."
-                  : `${pending.toLocaleString()} changes haven't synced yet and will be lost.`}
+                  : pending > 1
+                    ? `${pending.toLocaleString()} changes haven't synced yet and will be lost.`
+                    : syncing
+                      ? "Sync hasn't finished yet, so recent changes on this device may not be backed up."
+                      : "The last sync didn't finish, so recent changes on this device may not be backed up."}
               </p>
-              <Button
-                variant="secondary"
-                size="sm"
-                isDisabled={busy || syncing || syncStatus.state === 'offline'}
-                onPress={() => {
-                  void syncNow();
-                }}
-              >
-                {syncing ? 'Syncing…' : 'Sync now'}
-              </Button>
+              {syncProblem ? (
+                <p
+                  className="m-0 text-[length:var(--text-sm)] text-fg-muted"
+                  role="status"
+                  data-testid="signout-sync-status"
+                >
+                  {syncProblem}
+                </p>
+              ) : null}
+              {canSync ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  isDisabled={busy || syncing}
+                  onPress={() => {
+                    void syncNow();
+                  }}
+                >
+                  {syncing ? 'Syncing…' : 'Sync now'}
+                </Button>
+              ) : null}
             </div>
-          ) : (
-            <p className="m-0" data-testid="signout-pending">
-              Everything else is backed up to your account.
-            </p>
           )}
         </div>
       </AlertDialog>

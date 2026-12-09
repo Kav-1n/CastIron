@@ -109,7 +109,7 @@ describe('account safety flows (Q3F-1s)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Delete account permanently' }));
     const again = await screen.findByRole('alertdialog');
-    await user.click(within(again).getByRole('button', { name: 'Delete permanently' }));
+    await user.click(within(again).getByRole('button', { name: 'Delete account' }));
     expect(del).toHaveBeenCalledTimes(1);
     expect(del).toHaveBeenCalledWith(PASSPHRASE, { keepLocalCopy: true });
   }, 20_000);
@@ -145,7 +145,7 @@ describe('account safety flows (Q3F-1s)', () => {
     ).toBeInTheDocument();
 
     // A failed deletion closes the dialog and explains on the page.
-    await user.click(within(dialog).getByRole('button', { name: 'Delete permanently' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Delete account' }));
     expect(del).toHaveBeenCalledWith('not my passphrase', { keepLocalCopy: false });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete account permanently' })).toBeEnabled();
@@ -181,6 +181,92 @@ describe('account safety flows (Q3F-1s)', () => {
       await within(dialog).findByText('Everything else is backed up to your account.'),
     ).toHaveAttribute('data-testid', 'signout-pending');
     expect(within(dialog).queryByRole('button', { name: 'Sync now' })).not.toBeInTheDocument();
+  }, 20_000);
+
+  async function openRemoveDialog(user: ReturnType<typeof userEvent.setup>) {
+    renderAt('/account/signout');
+    await user.click(
+      await screen.findByRole('radio', { name: /Remove all data from this device/ }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    return screen.findByRole('alertdialog', { name: 'Remove all data from this device?' });
+  }
+
+  function setStatus(state: syncMod.SyncState, pending = 0, message: string | null = null) {
+    act(() => {
+      syncMod.setSyncStatus({ state, pending, lastSyncAt: Date.now(), message });
+    });
+  }
+
+  it('[fix-1] says "backed up" only when nothing is pending and the last sync finished', async () => {
+    const sync = vi.spyOn(syncMod, 'syncNow').mockResolvedValue();
+    setStatus('syncing');
+    const user = userEvent.setup();
+    const dialog = await openRemoveDialog(user);
+    const backedUp = 'Everything else is backed up to your account.';
+
+    // A first sync (or a Merge still queuing local records) has nothing pending yet but isn't done.
+    expect(within(dialog).queryByText(backedUp)).not.toBeInTheDocument();
+    expect(within(dialog).getByTestId('signout-pending')).toHaveTextContent(
+      "Sync hasn't finished yet, so recent changes on this device may not be backed up.",
+    );
+    expect(within(dialog).getByRole('button', { name: 'Syncing…' })).toBeDisabled();
+
+    // The sync failed with an empty outbox: still not "backed up", and Sync now is offered.
+    setStatus('retrying');
+    expect(within(dialog).queryByText(backedUp)).not.toBeInTheDocument();
+    expect(within(dialog).getByTestId('signout-pending')).toHaveTextContent(
+      "The last sync didn't finish, so recent changes on this device may not be backed up.",
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Sync now' }));
+    expect(sync).toHaveBeenCalledTimes(1);
+
+    setStatus('upToDate');
+    expect(within(dialog).getByTestId('signout-pending')).toHaveTextContent(backedUp);
+    expect(within(dialog).queryByRole('button', { name: 'Sync now' })).not.toBeInTheDocument();
+  }, 20_000);
+
+  it('[fix-2] the remove-data dialog says why Sync now cannot finish', async () => {
+    vi.spyOn(syncMod, 'syncNow').mockResolvedValue();
+    setStatus('offline', 2);
+    const user = userEvent.setup();
+    const dialog = await openRemoveDialog(user);
+
+    expect(within(dialog).getByRole('status')).toHaveTextContent(
+      "You're offline. Reconnect to sync before removing data.",
+    );
+    expect(within(dialog).queryByRole('button', { name: 'Sync now' })).not.toBeInTheDocument();
+
+    setStatus('retrying', 2);
+    expect(within(dialog).getByRole('status')).toHaveTextContent(
+      "Couldn't reach the sync server. Try again in a moment.",
+    );
+    expect(within(dialog).getByRole('button', { name: 'Sync now' })).toBeEnabled();
+
+    setStatus('needsAttention', 0, 'Sign in again to keep syncing.');
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Sign in again to keep syncing.');
+    expect(within(dialog).getByTestId('signout-pending')).toHaveTextContent(
+      "The last sync didn't finish",
+    );
+
+    setStatus('upToDate');
+    expect(within(dialog).queryByRole('status')).not.toBeInTheDocument();
+  }, 20_000);
+
+  it('[nit-8] a missing new reset passphrase is flagged on its field', async () => {
+    const reset = vi.spyOn(syncMod, 'resetAccount');
+    const user = userEvent.setup();
+    renderAt('/account/reset');
+
+    const field = await screen.findByLabelText('New passphrase');
+    await user.type(screen.getByLabelText('Confirmation phrase'), 'RESET lifter');
+    await user.click(screen.getByRole('button', { name: 'Reset encrypted account' }));
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveAccessibleDescription(/Choose a new passphrase for your reset account\./);
+    expect(reset).not.toHaveBeenCalled();
+
+    await user.type(field, PASSPHRASE);
+    expect(field).not.toHaveAttribute('aria-invalid');
   }, 20_000);
 
   it('[Q3-1s-7] a mismatched reset phrase explains itself on the field; case and spacing do not matter', async () => {

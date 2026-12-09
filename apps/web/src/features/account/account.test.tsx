@@ -666,7 +666,7 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     );
     await user.click(screen.getByRole('button', { name: 'Delete account permanently' }));
     const delDialog = await screen.findByRole('alertdialog');
-    await user.click(within(delDialog).getByRole('button', { name: 'Delete permanently' }));
+    await user.click(within(delDialog).getByRole('button', { name: 'Delete account' }));
     expect(
       await screen.findByText('Local only — your data stays on this device.'),
     ).toBeInTheDocument();
