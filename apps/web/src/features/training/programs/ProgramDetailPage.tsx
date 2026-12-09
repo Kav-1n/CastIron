@@ -140,6 +140,22 @@ function ProgramDayExerciseLinks({
             <Link
               to="/train/exercises/$id"
               params={{ id: slot.exerciseId }}
+              onKeyDown={(event) => {
+                if (
+                  !isDirty ||
+                  event.defaultPrevented ||
+                  event.repeat ||
+                  event.key !== 'Enter' ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                onGuardLeave(slot.exerciseId);
+              }}
               onClick={(event) => {
                 if (
                   !isDirty ||
@@ -1093,6 +1109,7 @@ export function ProgramDetailPage() {
           <>
             <Button
               variant="secondary"
+              autoFocus
               onPress={() => {
                 setPendingLeave(null);
               }}
