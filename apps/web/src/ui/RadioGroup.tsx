@@ -63,33 +63,67 @@ export interface RadioProps extends Omit<RadioFieldProps, 'className' | 'childre
   readonly className?: string;
 }
 
+const RADIO_BUTTON_CLASS = [
+  'group flex min-h-[44px] w-full items-start gap-[12px] rounded-[8px] border',
+  'border-line-subtle bg-surface-raised p-[12px] motion-safe:transition-colors',
+  'duration-[var(--duration-fast)] cursor-pointer hover:border-line-control',
+  'hover:bg-surface-interactive-hover data-[selected]:border-accent',
+  'data-[selected]:bg-surface-selected data-[disabled]:border-line-subtle',
+  'data-[disabled]:bg-surface-sunken data-[disabled]:cursor-not-allowed',
+].join(' ');
+
 export function Radio({ children, description, className = '', ...rest }: RadioProps) {
   return (
     <RadioField {...rest} className={className}>
-      <RadioButton className="group flex min-h-[44px] w-full items-start gap-3 rounded-[8px] border border-line-subtle bg-surface-raised p-3 motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer hover:border-line-control hover:bg-surface-interactive-hover data-[selected]:border-accent data-[selected]:bg-surface-selected data-[disabled]:border-line-subtle data-[disabled]:bg-surface-sunken data-[disabled]:cursor-not-allowed">
-        {({ isSelected }) => (
-          <>
-            <span
-              data-ui="control"
-              className={`mt-0.5 inline-flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[var(--radius-full)] border-2 ${isSelected ? 'border-accent' : 'border-line-control'} group-data-[disabled]:border-line-subtle`}
-            >
-              {isSelected ? (
-                <span className="h-[10px] w-[10px] rounded-[var(--radius-full)] bg-accent" />
-              ) : null}
-            </span>
-            <span className="flex flex-col gap-0.5">
-              <span className="text-[length:var(--text-base)] font-medium text-fg group-data-[disabled]:text-fg-disabled">
-                {children}
+      <div
+        className="contents"
+        onFocus={(event) => {
+          // Native focus scrolls the 13 px radio input, which can leave tall wrapped cards clipped
+          // at the bottom at 320 px / 200% text (B15B-FIX). Reveal the whole label when it fits.
+          const label = event.target instanceof Element ? event.target.closest('label') : null;
+          if (!label || typeof label.scrollIntoView !== 'function') return;
+          const rect = label.getBoundingClientRect();
+          const clipped = rect.bottom > window.innerHeight || rect.top < 0;
+          if (clipped && rect.height <= window.innerHeight) {
+            label.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }
+        }}
+      >
+        <RadioButton className={RADIO_BUTTON_CLASS}>
+          {({ isSelected }) => (
+            <>
+              <span
+                data-ui="control"
+                className={`mt-0.5 inline-flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[var(--radius-full)] border-2 ${isSelected ? 'border-accent' : 'border-line-control'} group-data-[disabled]:border-line-subtle`}
+              >
+                {isSelected ? (
+                  <span className="h-[10px] w-[10px] rounded-[var(--radius-full)] bg-accent" />
+                ) : null}
               </span>
-              {description ? (
-                <span className="text-[length:var(--text-sm)] text-fg-muted group-data-[disabled]:text-fg-disabled">
-                  {description}
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span
+                  className={
+                    'text-[length:var(--text-base)] font-medium text-fg break-words ' +
+                    'group-data-[disabled]:text-fg-disabled'
+                  }
+                >
+                  {children}
                 </span>
-              ) : null}
-            </span>
-          </>
-        )}
-      </RadioButton>
+                {description ? (
+                  <span
+                    className={
+                      'text-[length:var(--text-sm)] text-fg-muted break-words ' +
+                      'group-data-[disabled]:text-fg-disabled'
+                    }
+                  >
+                    {description}
+                  </span>
+                ) : null}
+              </span>
+            </>
+          )}
+        </RadioButton>
+      </div>
     </RadioField>
   );
 }
