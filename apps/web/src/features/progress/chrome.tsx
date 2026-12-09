@@ -140,13 +140,19 @@ export function SectionNav({ active }: { readonly active: ProgressSection | null
   const listRef = useRef<HTMLUListElement>(null);
   // On a phone the row scrolls: bring the current screen's link into view, so "Strength Score" is never cut off at
   // the edge (`revealLink`). It runs again when the link or the row changes size (the web font arriving, the text
-  // size changing, or the window narrowing).
+  // size changing, or the window narrowing); a link that has focus then wins, so the late resize never scrolls a
+  // keyboard user's link back out of view.
   useLayoutEffect(() => {
     const list = listRef.current;
     const link = list?.querySelector<HTMLElement>('[aria-current="page"]');
     if (!list || !link) return;
     const reveal = () => {
-      revealLink(list, link);
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused !== link && list.contains(focused)) {
+        revealLink(list, focused, NAV_RING_PX);
+      } else {
+        revealLink(list, link);
+      }
     };
     reveal();
     if (typeof ResizeObserver === 'undefined') return;
