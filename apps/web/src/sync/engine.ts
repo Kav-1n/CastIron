@@ -17,13 +17,14 @@
  * exists (`sync/index.ts`), so a signed-out visit never downloads them.
  */
 import { LIMITS } from '@castiron/core/sync';
+import { enqueueAllSynced } from '../db/account.ts';
 import { clearKeys } from '../db/keys.ts';
 import { getDb } from '../db/open.ts';
 import type { CastironDb, SyncIdentity } from '../db/schema.ts';
 import { postSync, subscribeSync, type SyncMessage } from '../lib/broadcast.ts';
 import { errorCode, log } from '../lib/log.ts';
 import { getCrypto, type CryptoClient } from './crypto-client.ts';
-import { completeMerge } from './merge.ts';
+import { completeMerge, dropLocalCheckIns } from './merge.ts';
 import { pullAll, retryForeignRows, type PullFailure, type PullResult } from './pull.ts';
 import {
   heldTooLargeCount,
@@ -32,7 +33,7 @@ import {
   type PendingCache,
   type PushDeps,
 } from './push.ts';
-import { clearPendingBatch, getFlag, getIdentity, setIdentity, STATE } from './state.ts';
+import { clearPendingBatch, getFlag, getIdentity, setFlag, setIdentity, STATE } from './state.ts';
 import { defaultLocks, SYNC_LOCK, type LockManagerLike } from './lock.ts';
 import { getSyncStatus, type SyncAttentionCode, type SyncState } from './shared.ts';
 import { publishSyncStatus, setStatusLeader } from './statusShare.ts';
@@ -352,7 +353,9 @@ export function createEngine(deps: EngineDeps = {}): Engine {
 
   /**
    * Pull with the 410 row: check the session; a changed `dekGen` is a reset elsewhere, a 401 is signed out, and
-   * otherwise the pending batch is dropped and one full resync runs (follow-ups 2 and 4).
+   * otherwise the pending batch is dropped and one full resync runs (follow-ups 2 and 4). When that 410 interrupted a
+   * pending Merge (§5.3), the full resync finishes the Merge in the same run (Q3F-1s fix round 2): `completeMerge`'s
+   * next incremental pull could get the same 410 again, so going back to it would never end.
    */
   async function pull(
     db: CastironDb,
@@ -360,9 +363,8 @@ export function createEngine(deps: EngineDeps = {}): Engine {
   ): Promise<PullResult | PullFailure | TransportError> {
     const deps = pushDeps(db);
     // A pending Merge flow (§5.3) runs in place of the plain pull until it completes.
-    const first = (await getFlag(db, STATE.firstSyncPending))
-      ? await completeMerge(deps, identity)
-      : await pullAll(deps, identity);
+    const merging = await getFlag(db, STATE.firstSyncPending);
+    const first = merging ? await completeMerge(deps, identity) : await pullAll(deps, identity);
     if (first.ok || first.kind !== 'http' || first.status !== 410) return first;
     log('info', 'sync', 'pull.gone', { reason: first.reason ?? 'unknown' });
     const session = await transport.session();
@@ -370,12 +372,21 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     if (session.value.dekGen !== identity.dekGen) return { ok: false, kind: 'staleKey' };
     await clearPendingBatch(db);
     cache.current = null;
-    const second = await pullAll(deps, identity, { full: true });
+    const second = await pullAll(deps, identity, { full: true, replaceSingletons: merging });
     if (!second.ok && second.kind === 'http' && second.status === 410) {
       // A full pull is never `purged`; a second `gone` means the account moved under us. Retry later.
       return { ok: false, kind: 'invalid', status: 410 };
     }
+    if (second.ok && merging) await finishMerge(db);
     return second;
+  }
+
+  /** The rest of `completeMerge` after its pull: the `checkIns` rule, the enqueue and the flag (§5.3). */
+  async function finishMerge(db: CastironDb): Promise<void> {
+    const dropped = await dropLocalCheckIns({ db });
+    const queued = await enqueueAllSynced({ withoutRecordSeq: true, now: now() }, db);
+    await setFlag(db, STATE.firstSyncPending, false);
+    log('info', 'sync', 'merge.done', { dropped, queued, resync: true });
   }
 
   async function runOnce(requested: Mode): Promise<void> {
@@ -463,10 +474,12 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     attempt = 0;
     clearRetry();
     if (await getFlag(db, STATE.firstSyncPending)) {
-      // The Merge pull took the 410 full-resync path, which does not queue the local records: not backed up yet.
-      // The continuation runs in full, so `completeMerge` gets another go.
-      await publish(db, { state: 'syncing', lastSyncAt, message: null, attentionCode: null });
-      scheduleContinue();
+      // Every successful pull finishes a pending Merge (`completeMerge`, or `finishMerge` after a 410), so the flag is
+      // set here only if something set it again during the run. The local records are not queued yet, so this is not
+      // "up to date": back off like a failure, so this can never loop at the continuation's pace.
+      log('warn', 'sync', 'engine.mergePending');
+      await publish(db, { state: 'retrying', lastSyncAt, message: null, attentionCode: null });
+      scheduleRetry();
       return;
     }
     if ((await heldTooLargeCount(db)) > 0) {
@@ -528,6 +541,8 @@ export function createEngine(deps: EngineDeps = {}): Engine {
         } catch (err) {
           log('error', 'sync', 'engine.runFailed', { error: errorCode(err) });
           scheduleRetry();
+          // Without this the status would stay at the run's `syncing` through the backoff (Q3F-1s fix round 2).
+          await publishRetrying();
         }
         deferRerunToContinuation();
         next = rerun;
@@ -537,6 +552,20 @@ export function createEngine(deps: EngineDeps = {}): Engine {
       running = null;
     });
     return running;
+  }
+
+  async function publishRetrying(): Promise<void> {
+    if (!active()) return;
+    try {
+      await publish(dbOf(), {
+        state: 'retrying',
+        lastSyncAt: getSyncStatus().lastSyncAt,
+        message: null,
+        attentionCode: null,
+      });
+    } catch (err) {
+      log('warn', 'sync', 'engine.statusFailed', { error: errorCode(err) });
+    }
   }
 
   async function publishPending(): Promise<void> {

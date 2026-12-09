@@ -307,6 +307,86 @@ describe('a Merge sign-in that has not queued its local records yet (Q3F-1s fix 
     }
     await engine.stop();
   }, 60_000);
+
+  /** A Merge sign-in whose pull has not run: one local record that is not queued yet, and the flag set. */
+  async function pendingMerge(): Promise<ReturnType<typeof water>> {
+    const [local] = await queueRecords(1);
+    if (local === undefined) throw new Error('queueRecords returned no record');
+    await device.db.outbox.delete(local.id);
+    await setFlag(device.db, STATE.firstSyncPending, true);
+    return local;
+  }
+
+  it('finishes the merge in one pull and one push on a healthy server', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const local = await pendingMerge();
+    const engine = engineFor(device);
+    engine.start();
+    await until(() => getSyncStatus().state === 'upToDate');
+    await settle();
+    // The same requests as before fix round 2: the merge's pull, then one push with the local record.
+    expect(requests(PULL)).toBe(1);
+    expect(requests(PUSH)).toBe(1);
+    expect(await getFlag(device.db, STATE.firstSyncPending)).toBe(false);
+    expect(server.records('lifter').has(local.id)).toBe(true);
+    await engine.stop();
+  }, 60_000);
+
+  it('finishes the merge after a 410 full resync instead of repeating it every 5 s (fix round 2)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const local = await pendingMerge();
+    // Every incremental pull is `gone`; the full resync succeeds.
+    server.intercept((request) =>
+      request.path === PULL && request.query.get('mode') !== 'full'
+        ? errorResponse('gone', { minValidSeq: 0, reason: 'purged' })
+        : null,
+    );
+    const engine = engineFor(device);
+    engine.start();
+    await engine.requestSync();
+    await settle();
+    // start() and requestSync() ran twice; on this server every run's incremental pull is `gone` (2 pulls a run).
+    expect(requests(PULL)).toBeLessThanOrEqual(4);
+    const pulls = requests(PULL);
+    for (let i = 0; i < 4; i += 1) {
+      await vi.advanceTimersByTimeAsync(CONTINUE_DELAY_MS);
+      await settle();
+    }
+    // No continuation repeats the 410 and the full resync: 20 s later nothing more was sent.
+    expect(requests(PULL)).toBe(pulls);
+    expect(getSyncStatus().state).toBe('upToDate');
+    // The merge finished in the first run: the local record went up in its one push.
+    expect(requests(PUSH)).toBe(1);
+    expect(await getFlag(device.db, STATE.firstSyncPending)).toBe(false);
+    expect(server.records('lifter').has(local.id)).toBe(true);
+    await engine.stop();
+  }, 60_000);
+});
+
+describe('a run that throws (Q3F-1s fix round 2)', () => {
+  it('publishes retrying while it backs off, then syncs on the retry', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    let failing = true;
+    const transport = {
+      ...device.transport,
+      pull: (...args: Parameters<typeof device.transport.pull>) =>
+        failing ? Promise.reject(new Error('boom')) : device.transport.pull(...args),
+    };
+    await queue(1);
+    const engine = engineFor(device, { transport });
+    engine.start();
+    await engine.requestSync();
+    await settle();
+    expect(getSyncStatus().state).toBe('retrying');
+    expect(requests(PUSH)).toBe(0);
+
+    failing = false;
+    // start() and requestSync() each asked for a run, so the backoff is at its second step (4 s).
+    await vi.advanceTimersByTimeAsync(BACKOFF_BASE_MS * 2 * 1.2);
+    await until(() => getSyncStatus().state === 'upToDate');
+    expect(await device.db.outbox.count()).toBe(0);
+    await engine.stop();
+  }, 60_000);
 });
 
 describe('the offline signal (Q3-1s-5)', () => {
