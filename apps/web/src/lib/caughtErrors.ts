@@ -28,8 +28,17 @@ export function isMarkedChunkBoundary(boundary: unknown): boolean {
   return typeof type === 'function' && CHUNK_BOUNDARY_MARK in type;
 }
 
-/** `createRoot(container, { onCaughtError })`: logs a caught error once, at the boundary that handles it. */
+/**
+ * `createRoot(container, { onCaughtError })`: logs a caught error once, at the boundary that handles it. Production
+ * logs exactly what React's default does, `console.error(error)`; a development build adds the component stack to the
+ * same call, as React's development default shows where the error happened (B16-SYNC fix round, finding 2).
+ */
 export function onCaughtError(error: unknown, errorInfo: CaughtErrorInfo): void {
   if (isMarkedChunkBoundary(errorInfo.errorBoundary)) return;
+  const stack = errorInfo.componentStack;
+  if (import.meta.env.DEV && stack !== undefined && stack !== '') {
+    console.error(error, `\nThe above error was caught by an error boundary at:${stack}`);
+    return;
+  }
   console.error(error);
 }

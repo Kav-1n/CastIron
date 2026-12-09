@@ -30,6 +30,7 @@ class MarkedBoundary extends Component<{ readonly children?: ReactNode }> {
 describe('lib/caughtErrors (K72 one log per caught chunk failure)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it('recognises an instance of a marked class and nothing else', () => {
@@ -59,6 +60,32 @@ describe('lib/caughtErrors (K72 one log per caught chunk failure)', () => {
     onCaughtError(bare, { componentStack: '', errorBoundary: null });
     onCaughtError('thrown string', {});
     expect(consoleError.mock.calls).toEqual([[hostError], [bare], ['thrown string']]);
+  });
+
+  it('adds the component stack to the same single call in a development build (fix round, finding 2)', () => {
+    vi.stubEnv('DEV', true);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const hostError = new Error('card crashed');
+    const componentStack = '\n    at NutritionCard\n    at HostBoundary';
+    onCaughtError(hostError, {
+      componentStack,
+      errorBoundary: new HostBoundary({ children: null }),
+    });
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    expect(consoleError.mock.calls[0]?.[0]).toBe(hostError);
+    expect(consoleError.mock.calls[0]?.[1]).toContain(componentStack);
+    expect(consoleError.mock.calls[0]).toHaveLength(2);
+  });
+
+  it('logs only the error in a production build, exactly as React does (fix round, finding 2)', () => {
+    vi.stubEnv('DEV', false);
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const hostError = new Error('card crashed');
+    onCaughtError(hostError, {
+      componentStack: '\n    at NutritionCard\n    at HostBoundary',
+      errorBoundary: new HostBoundary({ children: null }),
+    });
+    expect(consoleError.mock.calls).toEqual([[hostError]]);
   });
 });
 
