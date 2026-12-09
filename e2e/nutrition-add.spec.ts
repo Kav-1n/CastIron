@@ -185,24 +185,43 @@ test.describe('Add food', () => {
     expect(quickWidths).toHaveLength(2);
     expect(Math.abs((quickWidths[0] ?? 0) - (quickWidths[1] ?? 0))).toBeLessThanOrEqual(1);
 
-    // Mine filter at 1440x900 must never wrap into an uneven 3+1 layout (m2): either 1 row or a full stack of 4.
-    await page.goto(`/food/${today}/add?tab=mine`);
-    const mineGroup = page.getByRole('radiogroup', { name: 'Show' });
-    await expect(mineGroup).toBeVisible({ timeout: 15_000 });
-    const rowCounts = await mineGroup.evaluate((group) => {
-      const items = Array.from(group.querySelectorAll<HTMLElement>('[data-ui="segmented-item"]'));
-      const byTop = new Map<number, number>();
-      for (const item of items) {
-        const top = Math.round(item.getBoundingClientRect().top / 4) * 4;
-        byTop.set(top, (byTop.get(top) ?? 0) + 1);
-      }
-      return Array.from(byTop.values());
-    });
-    const isSingleRow = rowCounts.length === 1 && rowCounts[0] === 4;
-    const isFullStack = rowCounts.length === 4 && rowCounts.every((c) => c === 1);
-    expect(
-      isSingleRow || isFullStack,
-      `Mine filter wrapped unevenly at 1440x900: rowCounts=${JSON.stringify(rowCounts)}`,
-    ).toBe(true);
+    // Mine filter at 1440x900 and 390x844 (100% text) must fit in at most 2 symmetric rows
+    // (1x4 or 2x2) with no clipping (m2, R-M2).
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+    ] as const) {
+      await page.setViewportSize(vp);
+      await page.goto(`/food/${today}/add?tab=mine`);
+      const mineGroup = page.getByRole('radiogroup', { name: 'Show' });
+      await expect(mineGroup).toBeVisible({ timeout: 15_000 });
+      const check = await mineGroup.evaluate((group) => {
+        const items = Array.from(group.querySelectorAll<HTMLElement>('[data-ui="segmented-item"]'));
+        const byTop = new Map<number, number>();
+        const clipped: string[] = [];
+        for (const item of items) {
+          const top = Math.round(item.getBoundingClientRect().top / 4) * 4;
+          byTop.set(top, (byTop.get(top) ?? 0) + 1);
+          if (item.scrollWidth > item.clientWidth + 1) {
+            clipped.push(item.textContent.trim());
+          }
+        }
+        return {
+          layout: group.getAttribute('data-layout'),
+          rowCounts: Array.from(byTop.values()),
+          clipped,
+        };
+      });
+      const symmetric = check.rowCounts.every((c) => c === check.rowCounts[0]);
+      expect(
+        check.rowCounts.length,
+        `Mine filter rows at ${String(vp.width)}px: ${JSON.stringify(check)}`,
+      ).toBeLessThanOrEqual(2);
+      expect(
+        symmetric,
+        `Mine filter uneven rows at ${String(vp.width)}px: ${JSON.stringify(check.rowCounts)}`,
+      ).toBe(true);
+      expect(check.clipped, `Mine filter clipped at ${String(vp.width)}px`).toEqual([]);
+    }
   });
 });

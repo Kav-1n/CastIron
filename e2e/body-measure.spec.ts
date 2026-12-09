@@ -230,15 +230,40 @@ test.describe('Q3F-1k Card title wrapping (Q3-4-11, K56)', () => {
       const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
       const distinctLines = new Set(rects.map((r) => Math.round(r.top))).size;
 
-      // Feature-detect whether this host browser ships an English hyphenation dictionary.
+      // R-m3: count characters per line for the heading word so a 1- or 2-letter orphan
+      // ("Measurement / s") always fails whether or not a hyphenation dictionary exists.
+      const text = textNode.textContent ?? '';
+      const charsByLine = new Map<number, number>();
+      for (let i = 0; i < text.length; i += 1) {
+        const ch = text[i];
+        if (!ch || /\s/.test(ch)) continue;
+        const charRange = document.createRange();
+        charRange.setStart(textNode, i);
+        charRange.setEnd(textNode, i + 1);
+        const charRect = charRange.getClientRects()[0];
+        if (!charRect || charRect.width <= 0) continue;
+        const y = Math.round(charRect.top);
+        charsByLine.set(y, (charsByLine.get(y) ?? 0) + 1);
+      }
+      const lineCharCounts = Array.from(charsByLine.values());
+
+      // Probe the host engine's English hyphenation dictionary with a lowercase word (R-m3).
       const probeAuto = document.createElement('div');
       const probeNone = document.createElement('div');
+      const baseProbeCss = [
+        'position:fixed',
+        'left:-9999px',
+        'width:160px',
+        `font-size:${String(fontSize)}px`,
+        'font-weight:700',
+        'overflow-wrap:break-word',
+      ].join(';');
       for (const [node, mode] of [
         [probeAuto, 'auto'],
         [probeNone, 'none'],
       ] as const) {
-        node.style.cssText = `position:fixed;left:-9999px;width:160px;font-size:${String(fontSize)}px;font-weight:700;hyphens:${mode};-webkit-hyphens:${mode};overflow-wrap:break-word;`;
-        node.textContent = 'Measurements';
+        node.style.cssText = `${baseProbeCss};hyphens:${mode};-webkit-hyphens:${mode};`;
+        node.textContent = 'measurements';
         document.body.appendChild(node);
       }
       const rAuto = document.createRange();
@@ -250,23 +275,6 @@ test.describe('Q3F-1k Card title wrapping (Q3-4-11, K56)', () => {
       const engineHasHyphenDict = autoFirstW !== noneFirstW;
       probeAuto.remove();
       probeNone.remove();
-
-      // When wrapped with a hyphenation dictionary, auto-hyphenated first line is strictly narrower
-      // than a forced unhyphenated break at the exact same heading width.
-      let unhyphenatedBreak = false;
-      if (distinctLines > 1 && engineHasHyphenDict) {
-        const headingWidth = el.getBoundingClientRect().width;
-        const cmp = document.createElement('div');
-        cmp.style.cssText = `position:fixed;left:-9999px;width:${String(headingWidth)}px;font-size:${String(fontSize)}px;font-weight:${cs.fontWeight};letter-spacing:${cs.letterSpacing};font-family:${cs.fontFamily};hyphens:none;-webkit-hyphens:none;overflow-wrap:break-word;`;
-        cmp.textContent = 'Measurements';
-        document.body.appendChild(cmp);
-        const cmpRange = document.createRange();
-        cmpRange.selectNodeContents(cmp.firstChild as ChildNode);
-        const cmpFirstW = Math.round(cmpRange.getClientRects()[0]?.width ?? 0);
-        const actualFirstW = Math.round(rects[0]?.width ?? 0);
-        unhyphenatedBreak = actualFirstW === cmpFirstW;
-        cmp.remove();
-      }
 
       const card = el.closest<HTMLElement>('[data-ui="card"]');
       const headingRect = el.getBoundingClientRect();
@@ -280,8 +288,8 @@ test.describe('Q3F-1k Card title wrapping (Q3-4-11, K56)', () => {
         overflowWrap,
         lang,
         distinctLines,
+        lineCharCounts,
         engineHasHyphenDict,
-        unhyphenatedBreak,
         headingRight: headingRect.right,
         cardRight: cardRect?.right ?? 320,
         docOverflow,
@@ -295,9 +303,12 @@ test.describe('Q3F-1k Card title wrapping (Q3-4-11, K56)', () => {
     expect(check.hyphens).toBe('auto');
     expect(check.overflowWrap).toBe('break-word');
     expect(check.lang).toBe('en');
-    expect(check.unhyphenatedBreak, 'unhyphenated mid-word break when dictionary present').toBe(
-      false,
-    );
+    // Regardless of hyphenation dictionary availability, no line may hold only 1-2 orphan letters.
+    const minLineChars = Math.min(...check.lineCharCounts);
+    expect(
+      check.lineCharCounts.length === 1 || minLineChars >= 3,
+      `Measurements broke with orphan fragment: lineCharCounts=${JSON.stringify(check.lineCharCounts)}`,
+    ).toBe(true);
     expect(check.headingRight).toBeLessThanOrEqual(check.cardRight + 1);
     expect(check.docOverflow).toBeLessThanOrEqual(1);
   });

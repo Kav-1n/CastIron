@@ -695,7 +695,7 @@ describe('ui design-system components', () => {
     expect(skeleton?.className).not.toContain('rounded-[var(--radius-md)]');
   });
 
-  it('switches SegmentedControl between one equal-width row and a clean vertical stack as width changes (Q3-1-2, Q3-4-3, Q3-2-21)', async () => {
+  it('switches SegmentedControl across row, 2x2 two-col, and stack tiers (Q3-1-2, R-M1, R-M2)', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     let containerWidth = 520;
@@ -709,8 +709,8 @@ describe('ui design-system components', () => {
             options={[
               { value: 'all', label: 'All' },
               { value: 'custom', label: 'Custom foods' },
-              { value: 'fav', label: 'Favorites' },
-              { value: 'recipes', label: 'Recipes' },
+              { value: 'fav', label: 'Recipes' },
+              { value: 'recipes', label: 'Saved meals' },
             ]}
             value={val}
             onChange={(next) => {
@@ -736,7 +736,7 @@ describe('ui design-system components', () => {
       configurable: true,
       get: () => containerWidth,
     });
-    const intrinsicWidths = [44, 118, 90, 82];
+    const intrinsicWidths = [44, 118, 82, 108];
     radios.forEach((btn, idx) => {
       Object.defineProperty(btn, 'scrollWidth', {
         configurable: true,
@@ -749,9 +749,14 @@ describe('ui design-system components', () => {
     expect(group).toHaveAttribute('data-layout', 'row');
     expect(group.className).toContain('auto-cols-fr');
 
-    // Narrow to 347 px (iPhone 390 / narrow pane): switches to a full 1-column vertical stack
-    // instead of an uneven 3+1 wrap.
+    // At 347 px (iPhone 390 / desktop add panel): 4-col row does not fit, so 2x2 fits cleanly.
     containerWidth = 347;
+    fireEvent(window, new Event('resize'));
+    expect(group).toHaveAttribute('data-layout', 'two-col');
+    expect(group.className).toContain('grid-cols-2');
+
+    // At 200 px (320 px with 200% text): 2x2 does not fit, so it falls back to a 1-col stack.
+    containerWidth = 200;
     fireEvent(window, new Event('resize'));
     expect(group).toHaveAttribute('data-layout', 'stack');
     expect(group.className).toContain('grid-cols-1');
@@ -761,13 +766,17 @@ describe('ui design-system components', () => {
     await user.keyboard('{ArrowDown}');
     expect(onChange).toHaveBeenLastCalledWith('custom');
 
-    // Widen past hysteresis threshold: returns cleanly to one equal-width row.
+    // Widening returns cleanly through two-col and back to one equal-width row.
+    containerWidth = 347;
+    fireEvent(window, new Event('resize'));
+    expect(group).toHaveAttribute('data-layout', 'two-col');
+
     containerWidth = 520;
     fireEvent(window, new Event('resize'));
     expect(group).toHaveAttribute('data-layout', 'row');
   });
 
-  it('toggles Switch state and keeps labels wrappable with high-contrast off/on thumbs (Q3-1-2, Q3-1-11)', async () => {
+  it('toggles Switch state and keeps labels wrappable with high-contrast thumbs (Q3-1-2, Q3-1-11)', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
@@ -800,7 +809,7 @@ describe('ui design-system components', () => {
     expect(thumb.className).not.toContain('bg-fg-muted');
   });
 
-  it('keeps Card and ListRowContent headings at token font sizes without cqi clamps and enables hyphenation (Q3-1-5, Q3-4-11)', () => {
+  it('keeps Card and ListRowContent at token sizes, inline chevron, no subtitle hyphens (R-m1, R-m2, R-n1)', () => {
     render(
       <Card title="Measurements">
         <ListRowContent
@@ -808,9 +817,18 @@ describe('ui design-system components', () => {
           subtitle="Scale weight and measurements"
           showChevron
         />
+        <ListRowContent
+          title="Weekly target"
+          subtitle="Adjusted on check-in"
+          trailing="2,200 kcal"
+          showChevron
+        />
       </Card>,
     );
     const cardHeading = screen.getByRole('heading', { level: 2, name: 'Measurements' });
+    const cardSection = cardHeading.closest('[data-ui="card"]') as HTMLElement;
+    expect(cardSection.className).toContain('p-[8px]');
+    expect(cardSection.className).toContain('min-[360px]:p-[12px]');
     expect(cardHeading.className).toContain('text-[length:var(--text-lg)]');
     expect(cardHeading.className).toContain('hyphens-auto');
     expect(cardHeading.className).toContain('break-words');
@@ -823,13 +841,24 @@ describe('ui design-system components', () => {
     expect(rowTitle.className).toContain('break-words');
     expect(rowTitle.className).not.toContain('cqi');
 
+    // R-n1: subtitles rely on overflow-only break-words, never auto-hyphenating at 100% text.
     const rowSubtitle = screen.getByText('Scale weight and measurements');
-    expect(rowSubtitle.className).toContain('hyphens-auto');
+    expect(rowSubtitle.className).not.toContain('hyphens-auto');
     expect(rowSubtitle.className).toContain('break-words');
+
+    // R-m1: chevron-only rows keep the chevron inline at >= 360px; trailing-text rows may wrap.
+    const chevronOnlyRow = rowTitle.closest('.min-h-\\[52px\\]') as HTMLElement;
+    expect(chevronOnlyRow.className).toContain('min-[360px]:flex-nowrap');
+
+    const trailingRow = screen
+      .getByText('Weekly target')
+      .closest('.min-h-\\[52px\\]') as HTMLElement;
+    expect(trailingRow.className).toContain('flex-wrap');
+    expect(trailingRow.className).not.toContain('flex-nowrap');
   });
 
-  it('sizes EnergyRing in rem so the SVG scales with root text size (Q3-2-3)', () => {
-    const { container } = render(
+  it('sizes EnergyRing in rem with responsive SVG fill and accessible label (Q3-2-3, R-n2)', () => {
+    const { container, rerender } = render(
       <EnergyRing
         consumed={1221}
         target={2200}
@@ -844,18 +873,36 @@ describe('ui design-system components', () => {
     const svg = ring.querySelector('svg');
     expect(svg).not.toHaveAttribute('width');
     expect(svg).not.toHaveAttribute('height');
+    expect(svg?.getAttribute('class')).toContain('h-full');
+    expect(svg?.getAttribute('class')).toContain('w-full');
     expect(ring).toHaveAttribute('role', 'img');
     expect(ring).toHaveAttribute('aria-label', '1,221 of 2,200 kcal consumed');
+
+    rerender(
+      <EnergyRing
+        size={64}
+        consumed={500}
+        target={2000}
+        centerValue="1500"
+        centerLabel="kcal left"
+        ariaLabel="500 of 2,000 kcal consumed"
+      />,
+    );
+    expect(ring.style.width).toBe('4rem');
+    expect(ring.style.height).toBe('4rem');
   });
 
-  it('toggles data-empty on SearchInput as the user types and clears input (Q3-2-14)', async () => {
+  it('hides SearchInput clear button when empty and toggles data-empty on input (Q3-2-14, R-n3)', async () => {
     const user = userEvent.setup();
     render(<SearchInput label="Search foods" placeholder="Search foods" />);
     const input = screen.getByLabelText('Search foods');
     const searchField = input.closest('[data-empty]');
     expect(searchField).toBeTruthy();
+    expect(searchField?.className.split(/\s+/)).toContain('group');
 
     const clearBtn = screen.getByRole('button', { name: 'Clear search' });
+    expect(clearBtn.className).toContain('group-data-[empty]:hidden');
+
     await user.type(input, 'oats');
     expect(searchField).not.toHaveAttribute('data-empty');
     expect(input).toHaveValue('oats');
@@ -880,9 +927,10 @@ describe('ui design-system components', () => {
     const sm = screen.getByRole('button', { name: 'Small action' });
     await user.click(sm);
     expect(onPress).toHaveBeenCalledTimes(1);
-    expect(sm.className).toContain('py-2');
-    expect(screen.getByRole('button', { name: 'Medium action' }).className).toContain('py-2');
-    expect(screen.getByRole('button', { name: 'Large action' }).className).toContain('py-2.5');
+    expect(sm.className).toContain('py-[4px]');
+    expect(sm.className).toContain('leading-[1.2]');
+    expect(screen.getByRole('button', { name: 'Medium action' }).className).toContain('py-[5px]');
+    expect(screen.getByRole('button', { name: 'Large action' }).className).toContain('py-[8px]');
   });
 
   it('renders BrandMark with #0e1116 dark canvas background (Q3-1-16)', () => {

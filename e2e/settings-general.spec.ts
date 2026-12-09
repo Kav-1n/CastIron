@@ -393,17 +393,32 @@ test.describe('settings sections, install card, and SW update deferral (PL-8, PL
                   range.setStart(textNode, match.index);
                   range.setEnd(textNode, match.index + match[0].length);
                   const wordRects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
-                  const rectsByLine = new Map<number, number>();
+                  const rectsByLine = new Map<number, DOMRect[]>();
                   for (const r of wordRects) {
                     const y = Math.round(r.top);
-                    rectsByLine.set(y, (rectsByLine.get(y) ?? 0) + 1);
+                    const list = rectsByLine.get(y) ?? [];
+                    list.push(r);
+                    rectsByLine.set(y, list);
                   }
-                  // A real `hyphens: auto` break emits >= 2 rects on the first line (prefix + generated hyphen).
-                  // A single rect on the first line across multiple lines is an unhyphenated mid-word chop.
-                  const firstLineRects = [...rectsByLine.values()][0] ?? 0;
-                  if (rectsByLine.size > 1 && firstLineRects < 2) {
+                  // R-n4: When Chromium applies `hyphens: auto`, line 1 emits the word prefix rect
+                  // followed by a narrow generated-hyphen rect (<= 0.75 * fontSize). An unhyphenated
+                  // overflow-wrap chop emits a single rect on line 1.
+                  const spanCs = getComputedStyle(span);
+                  const spanHyphens =
+                    spanCs.getPropertyValue('hyphens') ||
+                    spanCs.getPropertyValue('-webkit-hyphens');
+                  const spanFontPx = Number.parseFloat(spanCs.fontSize) || 16;
+                  const firstLine = [...rectsByLine.values()][0] ?? [];
+                  const lastOnFirstLine = firstLine[firstLine.length - 1];
+                  const isAutoHyphenated =
+                    spanHyphens === 'auto' &&
+                    firstLine.length >= 2 &&
+                    lastOnFirstLine !== undefined &&
+                    lastOnFirstLine.width <= spanFontPx * 0.75;
+                  if (rectsByLine.size > 1 && !isAutoHyphenated) {
+                    const lineCount = String(rectsByLine.size);
                     issues.push(
-                      `Switch word "${match[0]}" broke mid-word without hyphen across ${String(rectsByLine.size)} lines`,
+                      `Switch word "${match[0]}" broke without hyphen across ${lineCount} lines`,
                     );
                   }
                   match = wordRe.exec(text);
@@ -422,6 +437,65 @@ test.describe('settings sections, install card, and SW update deferral (PL-8, PL
         expect(report.groupCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(5);
         expect(report.switchCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(2);
         expect(report.issues, `at ${String(vp.width)}px (200% text)`).toEqual([]);
+      }
+    });
+
+    test('[R-M1] SegmentedControl updates layout across 100->200->100->200->100 toggles at 390px', async ({
+      page,
+    }) => {
+      await seedRecords(page, RETURNING_SETTINGS);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto('/settings/general');
+      await expect(page.getByRole('radio', { name: 'Dark' })).toBeVisible({
+        timeout: 15_000,
+      });
+
+      const steps = [
+        { size: '100%', expected: 'row' },
+        { size: '200%', expected: 'stack' },
+        { size: '100%', expected: 'row' },
+        { size: '200%', expected: 'stack' },
+        { size: '100%', expected: 'row' },
+      ] as const;
+
+      const readLayouts = () =>
+        page.evaluate(() =>
+          Array.from(document.querySelectorAll<HTMLElement>('[role="radiogroup"]')).map((g) => ({
+            label: g.getAttribute('aria-label') ?? g.getAttribute('aria-labelledby') ?? '',
+            layout: g.getAttribute('data-layout') ?? '',
+          })),
+        );
+
+      const initial = await readLayouts();
+      expect(initial.length).toBeGreaterThanOrEqual(6);
+
+      for (const [idx, step] of steps.entries()) {
+        await page.evaluate((sz) => {
+          document.documentElement.style.fontSize = sz;
+        }, step.size);
+        await expect
+          .poll(async () => (await readLayouts()).map((r) => r.layout), {
+            message: `/settings/general step ${String(idx + 1)} (${step.size})`,
+            timeout: 5_000,
+          })
+          .toEqual(initial.map(() => step.expected));
+      }
+
+      // Same 100 -> 200 -> 100 -> 200 -> 100 toggle check on Quick add mode control.
+      await page.goto('/food/2026-12-06/add?tab=quick');
+      const quickGroup = page.getByRole('radiogroup', { name: 'Quick add mode' });
+      await expect(quickGroup).toBeVisible({ timeout: 15_000 });
+
+      for (const [idx, step] of steps.entries()) {
+        await page.evaluate((sz) => {
+          document.documentElement.style.fontSize = sz;
+        }, step.size);
+        await expect
+          .poll(() => quickGroup.getAttribute('data-layout'), {
+            message: `Quick add mode step ${String(idx + 1)} (${step.size})`,
+            timeout: 5_000,
+          })
+          .toBe(step.expected);
       }
     });
 

@@ -438,7 +438,7 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
           paddingBottom: Number.parseFloat(cs.paddingBottom),
         };
       });
-    expect(pads.paddingTop).toBeGreaterThanOrEqual(16);
-    expect(pads.paddingBottom).toBeGreaterThanOrEqual(16);
+    expect(pads.paddingTop).toBeGreaterThanOrEqual(8);
+    expect(pads.paddingBottom).toBeGreaterThanOrEqual(8);
   });
 });

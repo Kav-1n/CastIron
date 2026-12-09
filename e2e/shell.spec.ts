@@ -882,9 +882,10 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
             }),
         );
 
-        const result = await page.evaluate(() => {
+        const result = await page.evaluate((vpWidth) => {
           const broken: string[] = [];
           const sizeIssues: string[] = [];
+          const chevronIssues: string[] = [];
           const rootPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
           const expectedTitlePx = rootPx; // --text-base = 1rem
           const expectedSubPx = rootPx * 0.875; // --text-sm = 0.875rem
@@ -898,9 +899,32 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
             if (titleEl) {
               const titlePx = Number.parseFloat(getComputedStyle(titleEl).fontSize);
               if (Math.abs(titlePx - expectedTitlePx) > 0.5) {
+                const name = titleEl.textContent.trim();
                 sizeIssues.push(
-                  `title "${titleEl.textContent.trim()}" fontSize=${titlePx.toFixed(1)}px expected ${expectedTitlePx.toFixed(1)}px`,
+                  `title "${name}" fontSize=${titlePx.toFixed(1)}px expected ${expectedTitlePx.toFixed(1)}px`,
                 );
+              }
+              // R-m1: at 390px with 200% text, chevron-only rows keep the chevron beside the title row.
+              if (vpWidth >= 390) {
+                const svgs = row.querySelectorAll<SVGElement>('svg');
+                const chevron = svgs[svgs.length - 1];
+                const leftBlock = titleEl.parentElement;
+                if (chevron && leftBlock) {
+                  const chevRect = chevron.getBoundingClientRect();
+                  const textRect = leftBlock.getBoundingClientRect();
+                  const inlineWithRow =
+                    chevRect.left >= textRect.right - 1 &&
+                    chevRect.top < textRect.bottom &&
+                    chevRect.bottom > textRect.top;
+                  if (!inlineWithRow) {
+                    const name = titleEl.textContent.trim();
+                    chevronIssues.push(
+                      `"${name}" chevron wrapped: left=${chevRect.left.toFixed(1)} ` +
+                        `textRight=${textRect.right.toFixed(1)} ` +
+                        `top=${chevRect.top.toFixed(1)} textBottom=${textRect.bottom.toFixed(1)}`,
+                    );
+                  }
+                }
               }
             }
             for (const span of spans) {
@@ -920,7 +944,8 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
                   }
                   if (Math.abs(subPx - expectedSubPx) > 0.5) {
                     sizeIssues.push(
-                      `subtitle "${text.trim()}" fontSize=${subPx.toFixed(1)}px expected ${expectedSubPx.toFixed(1)}px`,
+                      `subtitle "${text.trim()}" fontSize=${subPx.toFixed(1)}px ` +
+                        `expected ${expectedSubPx.toFixed(1)}px`,
                     );
                   }
                 }
@@ -944,13 +969,17 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
           }
           const overflow =
             document.documentElement.scrollWidth - document.documentElement.clientWidth;
-          return { rowCount: rows.length, broken, sizeIssues, overflow };
-        });
+          return { rowCount: rows.length, broken, sizeIssues, chevronIssues, overflow };
+        }, vp.width);
 
         expect(result.rowCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(8);
         expect(result.sizeIssues, `token font sizes at ${String(vp.width)}px (200% text)`).toEqual(
           [],
         );
+        expect(
+          result.chevronIssues,
+          `chevron inline alignment at ${String(vp.width)}px (200% text)`,
+        ).toEqual([]);
         expect(result.broken, `mid-word breaks at ${String(vp.width)}px (200% text)`).toEqual([]);
         expect(result.overflow, `horizontal overflow at ${String(vp.width)}px`).toBeLessThanOrEqual(
           1,
