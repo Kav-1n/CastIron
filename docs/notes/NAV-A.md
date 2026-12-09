@@ -206,9 +206,10 @@ Q4-BUG-3 test and the note are in the last commit.
 ## Outcome
 
 - **The "+" (phone only, below `lg`).** It sits at the right end of the title row on **Train**, the **Progress
-  overview** (`/progress` only) and **More**. On those tabs it comes after the sync badge; on More it comes after
-  P8's gear. It is a 44 × 44 tinted icon button named **"Add"**, with `aria-haspopup="dialog"`, `aria-expanded` and
-  the shared focus ring. Today and Food have no "+". Desktop has no "+" in any title row and keeps the sidebar
+  overview** (`/progress` only) and **More**. Train and Progress have no sync badge on their title row, so there
+  the "+" is the only control after the title; on More it comes after the sync badge and P8's gear. It is a
+  44 × 44 tinted icon button named **"Add"**, with `aria-haspopup="dialog"`, `aria-expanded` and the shared focus
+  ring. Today and Food have no "+". Desktop has no "+" in any title row and keeps the sidebar
   "+ Add". There is no floating button.
 - **The Add sheet.** The "+" opens a modal sheet with the heading **"Add"**:
   - First, the group "Quick actions": Today's quick actions with the same words, icons and order. They come from
@@ -377,8 +378,10 @@ the fit metrics. The pictures were taken on iphone-webkit with an uncommitted ca
 run passed 14 / 14 (load 43.63). The metrics show no overlap, no clipped title, no target under 44 px and no
 sideways scroll in the sheet. Progress at 320 px with 200 % text scrolls sideways before and after (the heat map;
 pre-existing, not the header), and its subnav tab strip scrolls by design. At 320 px with 200 % text the More
-controls wrap below the title, and Train's header has two rows at 200 %; both are allowed at 200 %. Train's header
-grows from 62 to 77 px at 100 %, because the title row is now as tall as the 44 px "+". I also looked at the pictures
+controls wrap below the title, which is allowed at 200 %. Train keeps its title and "+" on one row at 200 % text,
+at 390 and at 320 px (the review measured it; the extra 16 px under the row is the existing `gap-y-2` above the
+hidden desktop nav). Train's header grows from 62 to 77 px at 100 %, because the title row is now as tall as the
+44 px "+". I also looked at the pictures
 by eye (Progress 390 light before and after, More 320 / 200 % closed, Train 390 dark open, More 390 dark open,
 Progress 320 / 200 % open); they look right.
 
@@ -389,10 +392,12 @@ Progress 320 / 200 % open); they look right.
   into their PageHeader `status`. More is in `app` and renders `<PhoneAddMenu />` directly. The context carries a
   ReactNode, the stable element `PHONE_ADD_MENU`, because the `react-hooks/static-components` lint rule rejects
   rendering a component taken from context. The value is the same on every render.
-- **The sheet body is a lazy chunk.** It is loaded with `retryableLazy(quietChunk(...))` inside a chunk boundary
-  (K57 bans plain `lazy`). It preloads on hover, focus and press. It reads the registry only inside that chunk, so
-  feature pages never import `@/app/registry` (the `t.routes` import cycle from Part 1). The eager part is small: the
-  bundle headroom went from 12.24 KB to 10.43 KB, part of which comes from batch 15b.
+- **The sheet body is a lazy chunk.** It is loaded with `retryableLazy(...)` inside a chunk boundary (K57 bans
+  plain `lazy`). It preloads on hover, focus and press (not while offline, since the fix round). It reads the
+  registry only inside that chunk, so feature pages never import `@/app/registry` (the `t.routes` import cycle from
+  Part 1). Part 3 as first pushed added 1.81 KB gzip to the initial bundle against `8a02a8b` (headroom 12.24 KB →
+  10.43 KB), none of it from batch 15b. The fix round moved the three extra icons into the lazy chunk (figures in
+  "Fix round (P9 review)").
 - **Palette.** It shows "Weekly check-in" always, as before; only the phone sheet hides it when no check-in is due.
   "Progress photos" in the palette is now **"Add progress photo"**, the same words as the sheet. An extra action
   appears only if its feature registered a command with the same id, so a missing feature cannot leave a dead row.
@@ -435,8 +440,8 @@ Progress 320 / 200 % open); they look right.
    (and Weekly check-in, when one is due).
 2. Tap **Log food**: the sheet closes, and Add Food opens. Go back.
 3. Tap **Progress**, then the **"+"**. Tap **Close**: the sheet closes.
-4. Tap **More**. The title row shows the sync badge, the gear and the **"+"**. Open the "+" and swipe the sheet down
-   (or tap outside it): it closes.
+4. Tap **More**. The title row shows the sync badge, the gear and the **"+"**. Open the "+" and tap outside the
+   sheet (or tap **Close**): it closes. Swiping the sheet down does not close it yet; that is a separate task.
 5. Open the "+" on More and tap **Log measurement**: Body opens with the measurement sheet.
 6. Tap **Today** and **Food**: neither has a "+".
 7. Make the text much larger (iOS Settings › Accessibility › Display & Text Size › Larger Text). Repeat steps 1, 3
@@ -445,3 +450,113 @@ Progress 320 / 200 % open); they look right.
 8. Turn on VoiceOver. On Train, move to the "+": it says "Add, button, pop-up" (or "dialog pop-up"). Double-tap: focus
    goes into the sheet, and each row reads its words. Close it with the two-finger scrub (Z gesture) or with Close:
    focus returns to the "+".
+
+# Fix round (P9 review)
+
+Task `task_417a49ff2762`, dispatch `ctx_614021d0bb9f`. The review (`docs/notes/NAV-A-P9-review.md`, gemini-4-neon,
+`f3d265f`) found 0 blocking, 0 major, 3 minor and 2 nits. I fixed the three minors and nit 4; nit 5 is left as a
+follow-up, as asked. Base: `f3d265f` (`b26d350` plus the review note, fast-forwarded). No `npm ci` (same lockfile).
+
+## Findings and changes
+
+1. **Minor 1, offline with nothing cached: the "+" went dead for 3 s with no message.**
+   - `PhoneAddMenu.tsx` passes the plain `import('./PhoneAddSheetBody')` to `retryableLazy`, which wraps it in
+     `quietChunk` once (it was wrapped twice, so a failure waited 2 × 1.5 s).
+   - The hover, focus and press-start preloads are skipped while `navigator.onLine` is false (they could only fail).
+   - `SheetChunkBoundary`'s error path now shows an error toast (`pushToast`, one fixed ID, so a second failure
+     replaces the first toast). Offline: "You're offline, so Add can't open. Reconnect, then tap + again." Other
+     failures (for example a stale deploy): "Add didn't open. Tap + to try again, or reload the app." The words are
+     short on purpose: the shared toast shows about one word per line at 320 px with 200 % text, and my first,
+     longer wording ran off the top of the screen there (seen in the pictures, then shortened).
+   - The "+" stays enabled, `aria-expanded` goes back to false, and the next tap imports the chunk again (the
+     boundary remounts with a new key, as before).
+2. **Minor 2, no swipe-down on the shared Sheet.** No code change (`ui/Dialog.tsx` is B16-UIKIT2's; a gesture for
+   every sheet is a separate task the coordinator records). iPhone step 4 now says to tap outside the sheet or tap
+   Close, and that swiping down does not close it yet.
+3. **Minor 3, three lazy-only icons in the initial bundle.** `MORE_ADD_ACTIONS` no longer has `icon`
+   (`MoreAddAction` is now `{ id, label, to, showWhen? }` with a typed `MoreAddActionId`). The lazy
+   `PhoneAddSheetBody.tsx` maps the IDs to `ClipboardCheck`, `Ruler` and `Camera` (`MORE_ADD_ICONS`, a `Record` over
+   the ID type, so a new action without an icon fails to compile). `runAddAction` takes either kind of action.
+   `commands.tsx` needed no change (it reads only `id`, `label` and `to`). The sheet looks exactly as before: the
+   before and after pictures of the open sheet are byte-identical PNGs, light and dark. The Decisions bullet now
+   says that Part 3 as first pushed added 1.81 KB gzip against `8a02a8b`, none of it from batch 15b.
+4. **Nit 4, wording.** The Outcome bullet now says that Train and Progress have no sync badge on their title row.
+   The Pictures paragraph now says that Train keeps its title and "+" on one row at 200 % text (the extra 16 px is
+   the existing `gap-y-2` above the hidden desktop nav). I did not take the optional path-prefix change.
+5. **Nit 5:** no change (follow-up, already listed).
+
+## Bundle (`npm run check:bundle`, initial route)
+
+| Build | Raw | Gzip | Headroom under 200 KB gzip |
+|---|---|---|---|
+| Before, `f3d265f` (load 56.14) | 558.90 KB | 189.58 KB | 10.42 KB |
+| After, the fix round (final build, load 60.09) | 558.13 KB | 189.16 KB | 10.84 KB |
+
+The fix round takes 0.42 KB gzip (0.77 KB raw) out of the initial bundle. The review estimated 0.7 to 0.8 KB for the
+three icons; the measured saving is smaller (lucide icons share code). Against `8a02a8b` (189.57 KB gzip in the
+review's run), Part 3 now adds about 1.4 KB gzip.
+
+## Fail before, pass after
+
+- **Unit test** (`PhoneAddMenu.test.tsx`, new describe "the sheet chunk fails to load"). A `vi.doMock` makes the
+  first import of the sheet reject and the second load the real module; `navigator.onLine` is false for the first
+  tap. It checks that the toast shows, `aria-expanded` is false, there is no dialog, the "+" is enabled, only one
+  import ran (no preloads offline), and that a second tap, back online, opens the sheet. A second new test checks
+  that each extra row draws its lucide icon (clipboard-check, ruler, camera) and that `MORE_ADD_ACTIONS` has no
+  `icon`.
+  - On the `f3d265f` sources (with only the `PHONE_ADD_ERROR_COPY` constant added, so the test can compile; load
+    58.59): **2 failed, 9 passed**. The offline test found no toast in 5 s; the icon test failed on `'icon' in
+    action`.
+  - On the fix: **11 / 11 passed**.
+- **Real case, throwaway probe** (`e2e/zz-p9fix-probe.spec.ts`, deleted): iphone-webkit, root config (CSP on),
+  service workers blocked, `/train` at 390 × 844, `context.setOffline(true)`, tap "+". Load 53.66: the toast showed
+  **2.47 s** after the tap, `aria-expanded="false"`, no dialog, the "+" enabled. Back online, the next tap opened the
+  sheet. The review measured 3 s and no toast before. The four capture runs below gave 1.85 to 2.86 s (loads about
+  60). The console still shows the browser's failed requests for the chunk and React's report of the caught error
+  (5 lines in the probe, 4 in the captures); the toast is the user-facing part.
+
+## Checks (load average at the start of each run)
+
+| Check | Load | Result |
+|---|---|---|
+| `df -h /` | – | 16 GB free |
+| `npx prettier --check` (the 4 changed files) | – | PASS |
+| Added lines over 120 characters (`git diff -U0`) | – | none |
+| `npm run typecheck` | 61.05 | PASS |
+| `LINT_BASE=8a02a8b npm run lint:changed` | 62.84 | PASS, 22 files |
+| vitest PhoneAddMenu, commands, commands.dedupe (`--maxWorkers=2`) | 62.60 | 3 files, 29 / 29 PASS |
+| `npm run build` (final) | 60.09 | PASS |
+| `npm run check:bundle` (final) | – | PASS, 10.84 KB headroom |
+
+E2E on the final build, one spec per run, `nice -n 10 --workers=1 --retries=0 --trace=off`:
+
+| Spec | Project | Load | Passed | Failed | Skipped |
+|---|---|---|---|---|---|
+| `e2e/nav-headers.spec.ts` | desktop-chromium | 64.31 | 36 | 0 | 0 |
+| `e2e/nav-headers.spec.ts` | iphone-webkit | 66.00 | 36 | 0 | 0 |
+| `e2e/shell.spec.ts` | desktop-chromium | 70.08 | 26 | 0 | 0 |
+
+No timeouts, so no reruns. I deleted the `test-results/` output.
+
+## Pictures
+
+`.shots/NAV-A-P9-fix/index.html` (iphone-webkit, a throwaway capture spec, deleted):
+
+- The open Add sheet on Train at 390 × 844, light and dark, before (`f3d265f`) and after: byte-identical.
+- After only: the offline toast at 390 × 844 and at 320 × 568 with 200 % text, light and dark, with the time to the
+  toast, `aria-expanded`, and the page's sideways scroll (0 px in all four). At 320 / 200 % the toast is tall (one word
+  per line) but fits between the header and the tab bar, and the "+" stays visible.
+
+## Files changed (fix round)
+
+`apps/web/src/app/PhoneAddMenu.tsx`, `apps/web/src/app/PhoneAddMenu.test.tsx`,
+`apps/web/src/app/PhoneAddSheetBody.tsx`, `docs/notes/NAV-A.md`. Nothing else.
+
+## Follow-ups (fix round)
+
+- The shared toast (`ui/Toast.tsx`) leaves a very narrow text column at 320 px with 200 % text (about one word per
+  line), so any long toast can run off the top of the screen there. That affects every toast, not just this one.
+- A swipe-down gesture for the shared `Sheet` (the coordinator records it).
+- Nit 5: `PhoneAddSheetBody` lists the extra actions without checking that their features registered them, and
+  `body/index.ts` still labels its command "Progress photos" (the palette overrides it). Both are for the move of
+  `MORE_ADD_ACTIONS` into feature contributions.
