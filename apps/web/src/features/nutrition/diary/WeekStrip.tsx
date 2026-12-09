@@ -114,7 +114,7 @@ function WeekStripInner({
       className={[
         'flex min-h-[138px] flex-col justify-center rounded-[var(--radius-lg)]',
         'border border-line-subtle bg-surface-raised px-2 py-1',
-        'shadow-[var(--shadow-sm)]',
+        'shadow-[var(--shadow-sm)] [&_td.tabular-nums]:whitespace-nowrap',
       ].join(' ')}
     >
       <MiniBarChart

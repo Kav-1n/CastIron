@@ -175,7 +175,7 @@ export function EnergyRing({
         : 'text-[length:var(--text-lg)]';
   const labelTextClass =
     centerLabel.length >= 10 || centerValue.length >= 6
-      ? 'text-[0.6875rem]'
+      ? 'text-[length:var(--text-2xs)]'
       : 'text-[length:var(--text-xs)]';
   // B16 m2: split long Consumed labels ("/ 2,200 kcal") onto two lines so both ends clear the inner arc.
   const splitIdx = centerLabel.length >= 11 ? centerLabel.lastIndexOf(' ') : -1;
@@ -233,7 +233,7 @@ export function EnergyRing({
           data-ring-label=""
           className={
             labelLines
-              ? 'max-w-full text-[0.625rem] leading-[1.05] text-fg-muted'
+              ? 'max-w-full text-[length:var(--text-2xs)] leading-none text-fg-muted'
               : `max-w-full whitespace-nowrap leading-tight text-fg-muted ${labelTextClass}`
           }
         >
