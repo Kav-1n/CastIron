@@ -181,12 +181,15 @@ test.describe('account safety (Q3F-1s)', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signUp(page, info, 'rmv');
 
-    // Refuse pushes so a new change stays queued (the engine retries; Sync now is still offered).
+    // Refuse pushes with a 400 so a new change stays queued. A 400 is not retried by waiting (the engine shows Needs
+    // attention and Sync now stays offered), so nothing can push the change between the unroute and the click. A 500
+    // was retried on the engine's own backoff, which could send the change first, remove the button and leave the
+    // click waiting (fix round 2, minor 2).
     await page.route(/\/api\/sync\/push/, (route) =>
       route.fulfill({
-        status: 500,
+        status: 400,
         contentType: 'application/json',
-        body: JSON.stringify({ error: { code: 'server_error', message: 'Server error' } }),
+        body: JSON.stringify({ error: { code: 'bad_request', message: 'Bad request' } }),
       }),
     );
     await page.goto('/account');
@@ -214,6 +217,10 @@ test.describe('account safety (Q3F-1s)', () => {
       /^\d+ changes? (hasn't|haven't) synced yet and will be lost\.$/,
       { timeout: 30_000 },
     );
+    await expect(dialog.getByRole('status')).toHaveText(
+      "Castiron sent something the server couldn't read. " +
+        'Try again; if it keeps happening, copy a report from Diagnostics.',
+    );
     await expectNoAxeViolations(page, DIALOG_AXE);
     await shot(page, 'signout-remove-pending-390');
 
@@ -236,6 +243,9 @@ test.describe('account safety (Q3F-1s)', () => {
     await page.context().setOffline(true);
     await expect(dialog.getByRole('status')).toHaveText(
       "You're offline. Reconnect to sync before removing data.",
+    );
+    await expect(dialog.getByTestId('signout-pending')).toHaveText(
+      "Castiron can't confirm everything on this device is backed up while you're offline.",
     );
     await page.context().setOffline(false);
     await expect(dialog.getByRole('status')).toHaveText(
