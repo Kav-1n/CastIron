@@ -1,7 +1,7 @@
 # NAV-D — One tap to exercise history (P5) and P2 back-link style
 
-- **Task:** `task_b4085cbbf2a5` (initial build) + `task_390a4702bcd1` (fix round) — `docs/qa/NAV-1.md` §5 P5 both
-  slices + P2 back-link style on owned pages.
+- **Task:** `task_b4085cbbf2a5` (build) + `task_390a4702bcd1` (fix 1) + `task_5173c71b3984` (fix 2) —
+  `docs/qa/NAV-1.md` §5 P5 both slices + P2 back-link style on owned pages.
 - **Branch:** `Kav1n/nav-d-exercise-links` (cut from `refs/coord/batch15b-wip` at
   `582e214292e6586f9e927fa4d635e3cc668b6c2a`; merged `refs/coord/batch15b` at
   `8a02a8b99b5a2ee0141f72d3593e9cbf3d52b22b` via merge commit `7e2a8f77528f06e2c1454fb7ec70249d3f0945cb`).
@@ -221,6 +221,81 @@ All commands ran with `source ~/.nvm/nvm.sh && nvm use 26; export CI=; export NP
 - `e2e/training-glyphs.spec.ts` (`desktop-chromium`): **4 passed**, 41.1s (load `85.25, 79.12, 68.29`).
 - Fix-round screenshots capture (`iphone-webkit`): after shots (4 PNGs, 25.2s, load `75.60, 76.93, 68.43`) + before n4
   shot on `8a02a8b` `ExerciseDetailView.tsx` (1 PNG, 12.9s, load `69.47, 75.26, 68.27`), restored tip and rebuilt.
+
+## Fix round 2 (responding to `docs/notes/NAV-D-fix-check.md` at `6d814f8`)
+
+### Root cause and measured evidence (m1: `iphone-webkit` Enter focus & Escape)
+
+- Instrumented `keydown`, `keyup`, `click` (`detail`, `pointerType`, `isTrusted`), `focus`, `blur`, `transition*`,
+  `rAF`, and `HTMLElement.prototype.focus` call stacks on `iphone-webkit`, `desktop-webkit`, and `desktop-chromium`.
+- Pressing `Enter` on `<Link>` (`<a>`) fires `keydown (Enter)` (setting React Aria `currentModality = 'keyboard'`),
+  followed 4–13 ms later by a native synthetic `click` with `detail=0, pointerType="", isTrusted=true`.
+- React Aria's capture-phase `useFocusVisible.handleClickEvent` treats that click as `isVirtualClick(e) === true` and
+  overwrites `currentModality` from `'keyboard'` to `'virtual'` before React's `onClick` handler runs.
+- When `<AlertDialog>` mounts, `useDialog` calls `focusSafely(ref.current)`, which checks
+  `getInteractionModality() === 'virtual'` and defers focus into `runAfterTransition` (`window.requestAnimationFrame`
+  plus waiting for any active CSS transitions) instead of calling `focusWithoutScrolling` synchronously.
+- Measured on `iphone-webkit` (program editor after `Move Lower A up` -> `Enter`): `click` at `+1627 ms` ->
+  `DLG_VISIBLE` at `+1790 ms` with `activeElement = A` inside `[inert]` -> `CALL_FOCUS` from `runAfterTransition` did
+  not run until `+2304 ms` (677 ms later). A dedicated `rAF` probe confirmed `BEFORE_ENTER` at `+3549 ms` ->
+  `DLG_VISIBLE` at `+3660 ms` (`active=A`) -> `rAF#1` delayed until `+4097 ms` (548 ms later).
+- Across a 6-scenario `iphone-webkit` matrix (Move up click/tap, Remove click, edit name, toggle Wed, JS `.focus()`),
+  0/6 moved focus before `Escape`: all 6 left `activeElement` on `A` or `BODY` and `Escape` left the dialog open.
+
+### Changes
+
+- **m1 (`ProgramDetailPage.tsx`, no `ui/Dialog.tsx` edits, zero timers):**
+  - Added an `onKeyDown` handler on `<Link>` in `ProgramDayExerciseLinks` for plain `Enter` when `isDirty` (ignores
+    `repeat` and modifier keys): calls `event.preventDefault()` and `onGuardLeave(slot.exerciseId)`. Cancelling the
+    `keydown` default prevents WebKit's synthetic `click(detail=0, pointerType="")`, so React Aria stays in
+    `'keyboard'` modality and opens the dialog with synchronous focus.
+  - Added `autoFocus` to the safe `Keep editing` `<Button>` in `ProgramDetailPage.tsx`'s `AlertDialog` so focus lands
+    immediately on `Keep editing` with a visible focus ring; `Escape` and `Keep editing` both return focus to the link.
+  - Re-running the 6-scenario `iphone-webkit` matrix passed 6/6 immediately (`BUTTON:Keep editing`, `inDlg=true`,
+    `Escape` -> `dlgPresent=false` and `active=A:Barbell Bench Press`).
+- **Tests (`e2e/nav-exercise-links.spec.ts`):**
+  - m1: after `Enter` on a link of a dirty saved program, immediately asserted `document.activeElement` is inside
+    `[role="alertdialog"]`, then `Escape` hides the dialog and returns focus to the link.
+  - n1: asserted focus returns to the link after `Keep editing`, and added a loop over `/train/programs/new?template=`
+    making the template form dirty via schedule (`Rotation`), weekday (`Wed`), start date (`2027-01-04`), deload
+    (`Off`), and name (`Custom Upper / Lower`), verifying each opens the dialog.
+  - n2: scoped `routineRows` to `page.getByRole('region', { name: /^Program routines/ }).locator('ol > li')`.
+
+### Fail-before proof on `iphone-webkit` (`nav-exercise-links.spec.ts -g "program exercise links guard"`)
+
+- **Reverted (`6d814f8` `ProgramDetailPage.tsx`, new tests kept, rebuilt):** **1 failed** (25.8s, load
+  `50.53, 54.96, 58.91`) at line 384 (`expect(focusedOnSecondEnter).toBe(true)` received `false`).
+- **Restored (fixed `ProgramDetailPage.tsx`, rebuilt):** **1 passed** (58.0s, load `56.55, 55.92, 59.06`).
+
+### Fix-round 2 pictures (`.shots/NAV-D/fix2/` + `.shots/NAV-D/index.html`)
+
+- `before-enter-focus__390-light-100.png` (`6d814f8`, `iphone-webkit` 390×844 light): focus ring stays on
+  `Barbell Bench Press` behind the modal scrim (`activeElement = A:Barbell Bench Press`, `inDlg=false`).
+- `after-enter-focus__390-light-100.png` (fix round 2, `iphone-webkit` 390×844 light): focus ring moves immediately
+  onto `Keep editing` inside the dialog (`activeElement = BUTTON:Keep editing`, `inDlg=true`).
+
+### Fix-round 2 commands run (with result and load 1/5/15 min)
+
+- `df -h /`: 16 GB free (above 10 GB floor).
+- `git fetch origin && git merge --ff-only origin/Kav1n/nav-d-fix-check`: fast-forwarded to `6d814f8`.
+- `nice -n 10 npm run build` (`6d814f8`): exit 0 (2.87s, SW 89ms, 338 precache).
+- Focus measurement probes (`iphone-webkit`, `desktop-chromium`, `desktop-webkit`; temporary specs deleted): reproduced
+  m1 6/6 on `iphone-webkit` (load `54.07, 53.12, 59.77`), traced `runAfterTransition` 677 ms delay (load
+  `70.33, 60.19, 61.59`), and verified 6/6 immediate pass after fix (load `55.49, 59.82, 61.02`).
+- `npx prettier --check` on changed files + 0 added lines over 120 chars + `docs/notes/NAV-D.md` <= 120 chars: exit 0.
+- `npm run typecheck`: exit 0 (load `54.25, 54.74, 57.14`).
+- `LINT_BASE=8a02a8b npm run lint:changed` (11 files): exit 0 (load `54.25, 54.74, 57.14`).
+- `nice -n 10 npm run build` + `npm run check:bundle`: exit 0, PASS `187.75 KB` gzip (`12.25 KB` headroom).
+- `e2e/nav-exercise-links.spec.ts` (`desktop-chromium`): **6 passed, 0 failed, 0 skipped**, 53.0s (load
+  `49.35, 54.89, 58.30`).
+- `e2e/nav-exercise-links.spec.ts` (`iphone-webkit`): **6 passed, 0 failed, 0 skipped**, 1.6m (load
+  `45.76, 52.86, 57.40`).
+- `e2e/nav-exercise-links.spec.ts` (`desktop-webkit`): **6 passed, 0 failed, 0 skipped**, 1.4m (load
+  `57.42, 54.44, 57.47`).
+- `e2e/training-programs.spec.ts` (`iphone-webkit`): **7 passed, 0 failed, 0 skipped**, 1.1m (load
+  `59.37, 56.06, 57.79`).
+- Fix-round 2 focus shots (`iphone-webkit`): after (9.6s, load `60.20, 57.62, 59.37`) + before on `6d814f8` (8.0s,
+  load `58.60, 57.36, 59.26`), restored tip and rebuilt.
 
 ## Open issues and follow-ups
 
