@@ -215,7 +215,7 @@ taken before the full page.
 |---|---|---|---|
 | Q3-3-1, Q3-3-8 | `train-routines-id__loaded-dark__390.first.png` | `train` | Details first, slot name full width, compact set rows |
 | Q3-3-8 | `train-routines-id__loaded-dark__1440.first.png` | `train` | Volume preview is the right pane, level with the exercises |
-| Q3-3-1, Q3-3-8 | `train-routines-id__text200-dark__390.png`, `__small-dark__320.png` | `train` | Rows and opened fields hold at 200% text and 320 px |
+| Q3-3-1, Q3-3-8 | `train-routines-id__text200-dark__390.png`, `__small-dark__320.png` | `train` | Rows and opened fields hold at 200% text and 320 px. **Stale:** these predate the M-1 fix; see "Fix round" for the fresh `.shots/Q3F-3b-fix/` set |
 | Q3-3-31 | `train-routines__empty-dark__390.png` | `train` | One New routine (in the empty state) |
 | Q3-3-31 | `train-routines-new__empty-dark__390.png` | `train` | No preview toggle with no planned set |
 | Q3-3-19, Q3-3-20 | `train-routines-id__loaded-dark__390.png`, `train-programs-id__loaded-dark__1440.png` | `train` | Quiet disabled arrows; aligned volume bars |
@@ -242,7 +242,7 @@ layout from the `.first.png` viewport shots.
 | `npm run typecheck` | pass (also after the last change) |
 | `LINT_BASE=c34b9f5 npm run lint:changed` | pass, 22 files |
 | `npx prettier --check` on every changed file and this note | pass |
-| `npm run check:bundle` | PASS, total gzip 185.71 KB (+0.08 KB on 185.63), 14.29 KB headroom |
+| `npm run check:bundle` | PASS, total gzip 185.72 KB (+0.09 KB on 185.63), 14.28 KB headroom (corrected in the fix round: the earlier 185.71 was a run before the last change) |
 | Vitest programs, routines, progression, hv1, hub, ui | 16 files, 138/138 |
 | Vitest training-ui, training-logger, hosts chunk, today, components, logger | 17 files, 167/167 |
 | Vitest ui, training/settings, onboarding, targets (after Q3-1-10) | 29 files, 289/289 |
@@ -277,3 +277,119 @@ The full `npm run ci` was not run here: it is the pre-merge gate through the sha
 - **Other Resume labels.** `git grep` finds no other place that labels a routine Resume, so the three surfaces
   above are all of them. The Today card and the hub's "Up next" start the planned workout through
   `training.startWorkout`; I didn't change them.
+
+## Fix round (review FAIL at 9c56a0b: 1 major, 4 minor, 3 nits)
+
+Branch `Kav1n/q3f-3b-routines`, on top of `d288f5b`. Review: `docs/notes/Q3F-3b-review.md` at `9c56a0b`.
+
+### Per item
+
+- **M-1 (major): the collapsed set-row summary ran into Remove set and off the page at 200% text.**
+  - Change (`RoutineEditorView.tsx`): the row button wraps (`flex-wrap`, `gap-x-2 gap-y-0.5`). The chevron and "Set N" are
+    one unbreakable group. The summary is a flex item with basis `8rem` (`flex-[1_1_8rem]`), so it sits beside "Set N"
+    while it fits and drops onto its own line below when it doesn't. Each part ("Working", "8–12 reps", "RIR 2") is
+    still a nowrap span, and now carries its own trailing " ·", so lines break only between parts and a separator
+    never starts a line. The accessible name is unchanged ("Set 1, Working · 8–12 reps · RIR 2").
+  - Proof: new E2E `[Q3F-3b M-1] collapsed set rows wrap inside their button at 390 and 320 px with 200% text`
+    (`e2e/training-routines.spec.ts`). With the rows collapsed (asserted) at 390 px/100%, 390 px/200% and 320 px/200%,
+    it checks that every summary part is inside its button and on one line, that no part starts with "·", that the
+    button ends left of its row's Remove set button, that the button is at least 44 px high, and that the document
+    has no horizontal overflow.
+  - Break-and-revert: with `RoutineEditorView.tsx` from `d288f5b` (rebuilt), the test fails at 390 px/200%:
+    `"Working" at 390 px, 200% text — Expected <= 289, Received 306` (the part ends 17 px past its button). With the
+    fix (rebuilt) it passes on desktop-chromium and iphone-webkit.
+- **m-2: blank active-workout name.** `activeWorkoutGuard.tsx` uses `activeWorkout?.name.trim() || 'Workout'`, like
+  `TrainingTodayCard` and `actions.ts`. Test `[Q3F-3b m-2]` in `b6b1-integration.test.tsx` (name `'   '`): the dialog
+  is "Finish or discard Workout first". Fails on `d288f5b` (no such dialog name).
+- **m-3: collapsed rows and distance errors.**
+  - Save with an invalid distance opens each offending row (`handleSave` collects their row keys).
+  - That path was unreachable before: a stored distance <= 0 (only a synced or older record can carry one; the field
+    never stores one) also fails the size guard's schema check, which disabled Save and showed the raw schema text
+    "Too small: expected number to be >0" with the row closed. Save now stays enabled when the guard's only failure
+    is `invalidSchema` and a distanceTime slot has a stored distance <= 0 (`saveBlockedByGuard`). Save's own check
+    then names the problem on the slot and opens the row; `handleSave` still runs the size guard before `put`.
+  - Collapsing a row clears the slot's distance error when no other row of that slot is open and every stored
+    distance of the slot is valid (option "clear the error"): closing discards the draft, so the error no longer
+    describes anything. If another row of the slot is open (its draft may be the bad one) or a stored value is
+    invalid, the error stays.
+  - `openSetRows` resets when the editor shows another routine (the id part of `syncKey` changes; `RoutineDetailPage`
+    keeps the editor mounted across `/train/routines/A` → `/B`). A new version of the same routine (after Save or a
+    sync) keeps the open rows that still exist.
+  - `handleRemoveSlot` prunes the removed slot's open-row keys and its error.
+  - Tests (`b6b1-integration.test.tsx`, `[Q3F-3b m-3] [m-4] compact set rows`): Save with a raw-seeded distance 0 in
+    collapsed set 2 opens set 2 only and shows the error and the field with "0"; after a fix, an invalid draft
+    followed by collapsing clears the error, and reopening shows no "0" draft. Switching from one routine to another
+    with the same slot key shows every row collapsed. Both fail on `d288f5b` (the first fails at its m-4 assertion
+    before it reaches Save, since the base sets `aria-controls` on collapsed rows; the second because the row stays
+    open).
+- **m-4:** `aria-controls` is set only while the row is open. Covered by the two tests above (absent when collapsed,
+  points at the mounted panel when open).
+- **m-5: failure sheet flash on reopen.** `ReadinessChunkBoundary` resets `failed` in `getDerivedStateFromProps` on
+  the closed-to-open change (state keeps `wasOpen`), so the reset happens before that render;
+  `componentDidUpdate` is gone. Test in `useReadinessStart.chunk.test.tsx`: open, cancel the loading sheet with
+  Escape, let the chunk fail while closed, then reopen with a `MutationObserver` recording every added node; the
+  alert is never added, the loading sheet shows, and the failure comes back after the grace period. Fails on
+  `d288f5b` (`flashed` is true).
+- **n-7:** `useReadinessStart` sets a `selectingRef` synchronously on the first choice and ignores further choices
+  until `onStart` settles. Test: two `.click()`s on Start without check-in inside one `act` call `onStart` once.
+  Fails on `d288f5b` (called 2 times).
+- **n-8:** the bundle line in Checks is corrected to what `check:bundle` reports now (185.72 KB, 14.28 KB headroom),
+  and the stale 200%-text images are replaced by the fresh set below.
+- **n-6 (follow-up, not changed):** the two-tab start race. `startWorkoutFromRoutine` (`programs/actions.ts`) writes a
+  new active workout without re-checking `listActiveWorkouts()`, unlike `startOrResumeScheduledWorkout` (around
+  `:346`). It never discards the other workout. Recommended follow-up: re-check inside the start transaction and
+  return the existing active workout.
+
+Break-and-revert of the unit tests, with the fix's sources swapped for `d288f5b`'s and restored from a tar after
+(`git diff` checked after each restore): `useReadinessStart.chunk.test.tsx` 3 failed, 2 passed (n-7, m-5 and the
+following "stays quiet while the page is leaving" test, which fails as a knock-on because m-5 stops with a held
+chunk import); `b6b1-integration.test.tsx -t Q3F-3b` 3 failed of 3. With the fix: 5/5 and 3/3.
+
+### Fix-round checks (load average at the start of each run in brackets)
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | pass [32.0] |
+| `LINT_BASE=d288f5b npm run lint:changed` | pass, 7 files [32.0] (after removing two unnecessary `??` in the new spec) |
+| `npx prettier --check` on every changed file and this note | pass |
+| Vitest `useReadinessStart.chunk.test.tsx` | 5/5 [34.1] |
+| Vitest `b6b1-integration.test.tsx -t Q3F-3b` | 3/3 [35.7] |
+| Vitest routines, progression, programs, `hv1-integration` (`--maxWorkers=2`) | 8 files 81/81 [36.4]; `b6b2-integration` fails to load from `apps/web` (it reads its fixture relative to the repo root), and passes 15/15 run from the root [37.2] |
+| `npm run build`, `npm run check:bundle` | PASS, total gzip 185.72 KB, 14.28 KB headroom [30.7] |
+| E2E `training-routines.spec.ts` desktop-chromium | 6/6 [32.2] |
+| E2E `training-routines.spec.ts` iphone-webkit | 6/6 [35.2] |
+| E2E `training-programs.spec.ts` desktop-chromium | 7/7 [37.2] |
+
+### Fresh images (`.shots/Q3F-3b-fix/`, gitignored)
+
+18 files, from the fix-round tip, against the production build:
+
+| Run | Result | Files |
+|---|---|---|
+| `train-states.visual.ts --grep "train-routines-id small"`, iphone-webkit | 1 passed [38.9] | `train-routines-id__small-dark__320`, `__text200-dark__320`, `__text200-dark__390` (each with `.first`) |
+| `train.visual.ts --grep train-routines-id`, iphone-webkit | 2 passed [49.9] | `train-routines-id__loaded-{light,dark}__390` (with `.first`), `__empty-{light,dark}__390` |
+| `train.visual.ts --grep train-routines-id`, desktop-chromium | 2 passed [45.8] | `train-routines-id__loaded-{light,dark}__1440` (with `.first`), `__empty-{light,dark}__1440` |
+
+What `text200-dark__320.png` shows (the M-1 case at its narrowest): each collapsed set row puts the chevron and
+"Set N" on the first line, then the summary parts whole on their own lines ("Working ·", "87.5 kg ·", "5–7 reps ·",
+"RIR 2"). Every part stays inside its row button and left of the Remove set icon; nothing overflows or is clipped.
+At 100% text (390 and 1440) the summary stays on the same line as "Set N", as before.
+
+### Decisions
+
+- **Summary basis 8rem, not the review's 12rem.** At 100% text and 390 px about 147 px are left beside "Set N", so
+  8rem (128 px) keeps the summary on the same line there; at 200% text 8rem is 256 px and the summary drops below.
+- **Clear the error on collapse** rather than keep the draft: the editor holds drafts only in mounted fields.
+- **Reset open rows on another routine id, prune on the same routine,** so Save (new hlc) doesn't close the rows the
+  user is editing.
+- **Save stays enabled for a stored invalid distance** (only that schema failure), so the editor can show where it
+  is.
+
+### Open issues and follow-ups (fix round)
+
+- n-6 above.
+- The size guard shows the first schema issue's raw text ("Too small: expected number to be >0") in its warning
+  banner. With m-3 the slot banner and the opened row now say what to fix, but the top banner keeps the raw text
+  until the value is fixed. `sizeGuard.ts` is outside this task's files; a follow-up could map schema issues to copy.
+- The light theme at 200% text isn't a harness state (the `text200` states are dark only); the light theme is shown
+  at normal text.
