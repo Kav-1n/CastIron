@@ -240,6 +240,33 @@ describe('/account states (Q3-1s)', () => {
     });
   }, 30_000);
 
+  it('B16-SYNC fix round (finding 3): a sign-out that removes all data never sets the sign-out mark', async () => {
+    await seed(true);
+    mockSummary();
+    syncMod.setSyncStatus({ state: 'upToDate', pending: 0, lastSyncAt: Date.now(), message: null });
+    const signOut = vi.spyOn(syncMod, 'signOut').mockImplementation(async (opts) => {
+      if (opts.removeData) await deleteDatabase();
+      syncMod.resetSyncStatusForTests();
+      return { ok: true, serverSignedOut: true };
+    });
+    // `/account` also clears the mark once no account is left, so watch the writes, not only the end state.
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const user = userEvent.setup();
+    render(<RouterProvider router={createTestRouter('/account/signout')} />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign out' })).toBeVisible();
+    await user.click(screen.getByRole('radio', { name: /Remove all data from this device/ }));
+    await user.click(screen.getByRole('button', { name: /^Sign out$/ }));
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Remove all data from this device?',
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Sign out & remove data' }));
+
+    expect(await screen.findByText('Signed out and removed local data')).toBeInTheDocument();
+    expect(signOut).toHaveBeenCalledWith({ removeData: true });
+    expect(setItem.mock.calls.filter(([key]) => key === 'castiron.signOutIntent')).toEqual([]);
+    expect(window.sessionStorage.getItem('castiron.signOutIntent')).toBeNull();
+  }, 30_000);
+
   it('Q3-1s-5: offline shows the offline banner, a reason beside the disabled "Sync now", and an offline status line', async () => {
     await seed(true);
     mockSummary();
