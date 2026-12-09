@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCatalogStatus, type CatalogStatusValue } from '@/db';
 import type { SearchApi, SearchResult } from '@/workers/search.worker';
-import { createSearchClient, type SearchClient } from './client';
+import { REFRESH_WAIT_MS, createSearchClient, type SearchClient } from './client';
 import { useCatalogSearchGate, useCatalogSearchGateFor } from './useCatalogSearchGate';
 
 vi.mock('@/db', async (importOriginal) => ({
@@ -294,5 +294,62 @@ describe('nutrition/search/useCatalogSearchGate', () => {
 
     result.current.prepare(client);
     expect(refresh).toHaveBeenCalledTimes(4);
+  });
+
+  it('reverts the gate key and retries after a hung gate refresh hits REFRESH_WAIT_MS (R2F2 minor-1 probe P2)', async () => {
+    vi.useFakeTimers();
+    try {
+      let hangRefresh = true;
+      const refreshMock = vi.fn(() =>
+        hangRefresh ? new Promise<void>(() => undefined) : Promise.resolve(),
+      );
+      const api: SearchApi = {
+        init: vi.fn(() => Promise.resolve(0)),
+        search: vi.fn((query: string): Promise<SearchResult> =>
+          Promise.resolve({ query, hits: [], total: hangRefresh ? 0 : 1 }),
+        ),
+        matchLines: vi.fn(() => Promise.resolve([])),
+        setUsage: vi.fn(() => Promise.resolve()),
+        refresh: refreshMock,
+        size: () => 0,
+      };
+      const client = createSearchClient(() => ({ api }));
+
+      const { result, rerender } = renderHook(
+        ({ catalog }: { readonly catalog: CatalogStatusValue }) => useCatalogSearchGateFor(catalog),
+        { initialProps: { catalog: LOADING } },
+      );
+
+      // Search #1 while loading.
+      result.current.prepare(client);
+      await client.search('oats');
+      expect(refreshMock).not.toHaveBeenCalled();
+
+      // Transition to READY_1 with a hung worker refresh: client unblocks at REFRESH_WAIT_MS without failing.
+      rerender({ catalog: READY_1 });
+      result.current.prepare(client);
+      let firstDone = false;
+      const firstSearch = client.search('oats').then((res) => {
+        firstDone = true;
+        return res;
+      });
+      await vi.advanceTimersByTimeAsync(REFRESH_WAIT_MS - 1);
+      expect(firstDone).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect((await firstSearch)?.total).toBe(0);
+      expect(client.failed).toBe(false);
+      expect(refreshMock).toHaveBeenCalledTimes(1);
+
+      // Gate reverted its key on timeout; the next search retries once the worker recovers.
+      hangRefresh = false;
+      result.current.prepare(client);
+      const retried = await client.search('oats');
+      expect(refreshMock).toHaveBeenCalledTimes(2);
+      expect(retried?.total).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

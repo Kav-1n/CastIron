@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FoodUsage, FoodUsageMap } from '@castiron/core/nutrition';
 import type { CatalogFood, TableRecord } from '@castiron/core/schema';
 import {
@@ -189,6 +189,9 @@ function usageOf(
 }
 
 describe('FoodSearchEngine', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   it('indexes every kind and returns typed hits', async () => {
     const data = emptyData();
     data.catalog.push(catalog('Banana, raw', 'sr', { category: 'Fruits' }));
@@ -614,8 +617,80 @@ describe('FoodSearchEngine', () => {
       // The hung sync was evicted on timeout, so the next query answers immediately without another 4 s stall.
       const immediate = await api.search('home oats');
       expect(immediate.total).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('bounds exposed api.refresh for catalogFoods and evicts the hung sync so the next query answers at once (R2F2 minor-1)', async () => {
+    vi.useFakeTimers();
+    try {
+      const data = emptyData();
+      data.custom.push(customFood(1, 'Home oats'));
+      const baseSource = fakeSource(data);
+      let hangCatalog = false;
+      const source: SearchSource = {
+        ...baseSource,
+        listCatalogFoods: () =>
+          hangCatalog ? new Promise<never>(() => undefined) : baseSource.listCatalogFoods(),
+      };
+      const engine = new FoodSearchEngine(source);
+      const api = createSearchApi(engine);
+      await api.init();
+
+      hangCatalog = true;
+      let rejected: unknown = null;
+      const refreshPromise = api.refresh(['catalogFoods']).catch((err: unknown) => {
+        rejected = err;
+      });
+      await vi.advanceTimersByTimeAsync(CATALOG_SYNC_WAIT_MS - 1);
+      expect(rejected).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(1);
+      await refreshPromise;
+      expect(rejected).toBeInstanceOf(Error);
+      // Evicted on timeout: an immediate query answers without waiting another 4 s.
+      expect((await api.search('home oats')).total).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops a late older catalog snapshot if a newer catalog sync already applied (R2F2 nit-1 probe P1)', async () => {
+    const data = emptyData();
+    const baseSource = fakeSource(data);
+    let resolveStale: ((rows: readonly CatalogFood[]) => void) | null = null;
+    let holdFirst = false;
+    const source: SearchSource = {
+      ...baseSource,
+      listCatalogFoods: () => {
+        if (holdFirst) {
+          holdFirst = false;
+          return new Promise<readonly CatalogFood[]>((resolve) => {
+            resolveStale = resolve;
+          });
+        }
+        return baseSource.listCatalogFoods();
+      },
+    };
+    const engine = new FoodSearchEngine(source);
+    await engine.init();
+
+    // Start refresh #1 while catalog is still empty; it hangs holding the older snapshot.
+    holdFirst = true;
+    const staleRefresh = engine.refresh(['catalogFoods']);
+    await engine.waitForCatalogSync(10);
+
+    // Newer release commits and refresh #2 applies it.
+    data.catalog.push(catalog('Banana, raw'));
+    await engine.refresh(['catalogFoods']);
+    expect(engine.search('banana').total).toBe(1);
+
+    // Refresh #1 finally settles late with the older empty snapshot: it must not overwrite the newer index.
+    (resolveStale as ((rows: readonly CatalogFood[]) => void) | null)?.([]);
+    await staleRefresh;
+    expect(engine.search('banana').total).toBe(1);
   });
 });

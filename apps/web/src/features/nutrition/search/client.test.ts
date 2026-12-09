@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { SearchApi, SearchResult } from '@/workers/search.worker';
 import {
+  REFRESH_WAIT_MS,
   createSearchClient,
   getSearchClient,
   setSearchClientForTests,
@@ -217,6 +218,47 @@ describe('nutrition/search client', () => {
     expect(factory).toHaveBeenCalledTimes(1);
     expect(stuck.search).not.toHaveBeenCalled();
     expect(stuck.matchLines).not.toHaveBeenCalled();
+  });
+
+  it('bounds a hung client.refresh so searches unblock at REFRESH_WAIT_MS without marking failed (R2F2 minor-1 probe P2)', async () => {
+    vi.useFakeTimers();
+    try {
+      const api = fakeApi({ refresh: vi.fn(() => new Promise<void>(() => undefined)) });
+      const client = createSearchClient(() => ({ api }));
+      await client.ready();
+
+      let refreshResult: boolean | undefined;
+      const refreshPromise = client.refresh(['catalogFoods']).then((ok) => {
+        refreshResult = ok;
+        return ok;
+      });
+      let searchDone = false;
+      let matchDone = false;
+      const searchPromise = client.search('oats').then((res) => {
+        searchDone = true;
+        return res;
+      });
+      const matchPromise = client.matchLines(['oats']).then((res) => {
+        matchDone = true;
+        return res;
+      });
+
+      await vi.advanceTimersByTimeAsync(REFRESH_WAIT_MS - 1);
+      expect(refreshResult).toBeUndefined();
+      expect(searchDone).toBe(false);
+      expect(matchDone).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await refreshPromise).toBe(false);
+      expect(client.failed).toBe(false);
+      expect((await searchPromise)?.total).toBe(7);
+      expect(await matchPromise).toEqual([null]);
+      expect(searchDone).toBe(true);
+      expect(matchDone).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shares one client per tab and lets tests replace it', () => {
