@@ -91,6 +91,7 @@ export {
   getRecord,
   getRecords,
   listAll,
+  listAllPaged,
   listByDay,
   listByDayRange,
   listByIndex,

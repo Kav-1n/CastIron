@@ -48,8 +48,13 @@ export function isDerivedFresh(
 async function readState(
   db: CastironDb,
   key: string,
-): Promise<{ row: DerivedRow | undefined; versions: Readonly<Record<string, number>> }> {
+): Promise<{
+  key: string;
+  row: DerivedRow | undefined;
+  versions: Readonly<Record<string, number>>;
+}> {
   return db.transaction('r', ['derived', 'meta'], async () => ({
+    key,
     row: await db.derived.get(key),
     versions: await getTableVersions(db),
   }));
@@ -144,15 +149,24 @@ export function useDerived<V>(
   options: UseDerivedOptions = {},
 ): DerivedState<V> {
   const revalidateOnWrite = options.revalidateOnWrite ?? true;
-  // Set when a compute of this mount has started (not when it was only scheduled: a cancelled idle callback must
-  // not count, or a write before idle would leave the value of an older mount for good).
-  const computedOnce = useRef(false);
+  // The keys whose compute has started during this mount (not when it was only scheduled: a cancelled idle callback
+  // must not count, or a write before idle would leave the value of an older mount for good). Kept per key, so a
+  // `key` change (the logger's inspector follows the focused exercise) starts with the new key unset.
+  const computedKeys = useRef(new Set<string>());
+  // With `revalidateOnWrite: false`: the key whose compute has no stored value to show yet, so writes that land
+  // meanwhile (the logger's ticks) don't each start another full read of the input tables (K96b). Cleared when the
+  // stored value shows, or when the compute fails (the `failed` change then re-runs the effect for a retry). Another
+  // key's compute never holds back this key's.
+  const awaitingKey = useRef<string | null>(null);
   const computeRef = useRef(compute);
   useEffect(() => {
     computeRef.current = compute;
   });
   const inputsKey = inputTables.join(',');
-  const state = useLiveQuery(() => readState(getDb(), key), [key]);
+  const live = useLiveQuery(() => readState(getDb(), key), [key]);
+  // After a `key` change, useLiveQuery returns the previous key's state until the new read lands: that counts as
+  // loading, so no frame shows the old key's value or marks the new key fresh.
+  const state = live?.key === key ? live : undefined;
   const [failed, setFailed] = useState<string | null>(null);
 
   const fresh =
@@ -165,20 +179,35 @@ export function useDerived<V>(
   const hasValue = state?.row?.calcVersion === calcVersion;
 
   useEffect(() => {
+    // A compute of the previous key no longer holds anything back, and its late failure is not this key's.
+    if (awaitingKey.current !== key) awaitingKey.current = null;
+    if (sig === null) return;
+    if (hasValue) awaitingKey.current = null;
     if (fresh) {
-      // A current value counts as this mount's compute.
-      computedOnce.current = true;
+      // A current value counts as this mount's compute of the key.
+      computedKeys.current.add(key);
       return;
     }
-    if (sig === null || failed === sig) return;
-    if (!revalidateOnWrite && computedOnce.current && hasValue) return;
+    if (failed === sig) return;
+    if (
+      !revalidateOnWrite &&
+      (awaitingKey.current === key || (computedKeys.current.has(key) && hasValue))
+    ) {
+      return;
+    }
     let active = true;
     const tables = inputsKey === '' ? [] : inputsKey.split(',');
     const cancel = runWhenIdle(() => {
-      computedOnce.current = true;
+      computedKeys.current.add(key);
+      if (!revalidateOnWrite && !hasValue) awaitingKey.current = key;
       getDerived(key, tables, calcVersion, (db) => computeRef.current(db)).catch((err: unknown) => {
         log('error', 'derived', 'compute.failed', { key, error: errorCode(err) });
-        if (active) setFailed(sig);
+        if (awaitingKey.current === key) {
+          // No other compute of this key was scheduled while this one ran, so this failure must re-run the effect.
+          awaitingKey.current = null;
+          setFailed(sig);
+        } else if (active) setFailed(sig);
+        // Otherwise the hook has moved on (another key, or newer versions that scheduled their own compute).
       });
     });
     return () => {
