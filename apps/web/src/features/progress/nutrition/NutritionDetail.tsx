@@ -37,6 +37,7 @@ import {
   computeTrend,
   microRows,
   trendDays,
+  trendWindow,
   type MicroKey,
   type MicroRow,
   type NutritionTrend,
@@ -103,19 +104,10 @@ function NutritionBody({
 }) {
   const locale = useLocale();
   const settings = useSettings();
-  // Today's diary is still filling up, so the screen leaves it out until the user marks it complete; plotted, it
-  // reads as a sharp drop (Q3-3-30). The automatic check is not enough: it calls any day above half the usual
-  // intake complete. Everything below (charts, averages, the days-logged line, water and micronutrients) then uses
-  // the same days: the range's other days, ending yesterday.
-  const todayLeftOut = days.some(
-    (d) => d.day === today && d.entryCount > 0 && d.completeness.manual !== true,
-  );
-  const usedDays = useMemo(
-    () => (todayLeftOut ? days.filter((d) => d.day !== today) : days),
-    [days, today, todayLeftOut],
-  );
-  const lastDay = todayLeftOut ? addDays(today, -1) : today;
-  const windowDays = todayLeftOut ? range - 1 : range;
+  // An unfinished today is left out (Q3-3-30, `trendWindow`, shared with the overview card). Everything below
+  // (charts, averages, the days-logged line, water and micronutrients) then uses the same days.
+  const span = useMemo(() => trendWindow(days, today, range), [days, today, range]);
+  const { days: usedDays, lastDay, windowDays, todayLeftOut } = span;
   const paired = useMemo(() => trendDays(usedDays, targets), [usedDays, targets]);
   const trend = useMemo(
     () => computeTrend(lastDay, paired, windowDays),
@@ -133,9 +125,16 @@ function NutritionBody({
         title={COPY.nutrition.emptyTitle}
         description={COPY.nutrition.empty}
         action={
-          <RouterLink to="/food" className={LINK_BUTTON_CLASS}>
-            {COPY.nutrition.logFood}
-          </RouterLink>
+          <div className="flex flex-col items-start gap-3">
+            {todayLeftOut ? (
+              <p className={MUTED_CLASS} data-testid="nutrition-today-counts">
+                {COPY.nutrition.todayCounts}
+              </p>
+            ) : null}
+            <RouterLink to="/food" className={LINK_BUTTON_CLASS}>
+              {COPY.nutrition.logFood}
+            </RouterLink>
+          </div>
         }
       />
     );
@@ -167,6 +166,11 @@ function NutritionBody({
       <p className={MUTED_CLASS} data-testid="nutrition-days-logged">
         {COPY.nutrition.daysLogged(trend.daysLogged, windowDays)}
       </p>
+      {todayLeftOut ? (
+        <p className={MUTED_CLASS} data-testid="nutrition-today-left-out">
+          {COPY.nutrition.todayLeftOut(numbersLight)}
+        </p>
+      ) : null}
       {numbersLight ? <Banner variant="wellbeing">{COPY.nutrition.numbersLightNote}</Banner> : null}
       {/* Two charts side by side from lg up (Route 5); the micronutrient table below stays full width. */}
       <div className={`grid grid-cols-1 gap-5 ${numbersLight ? '' : 'lg:grid-cols-2'}`}>
@@ -216,11 +220,6 @@ function NutritionBody({
           emptyMessage={COPY.nutrition.chartEmpty}
         />
       </div>
-      {todayLeftOut ? (
-        <p className={MUTED_CLASS} data-testid="nutrition-today-left-out">
-          {COPY.nutrition.todayLeftOut(numbersLight)}
-        </p>
-      ) : null}
       <Card title={COPY.nutrition.averagesTitle} headingLevel={2}>
         <dl
           className="m-0 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3"
