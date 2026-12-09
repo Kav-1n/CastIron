@@ -47,6 +47,18 @@ async function seedHistory(): Promise<void> {
       'sets',
       makeSetInput(workoutId, slotA, BENCH, { id: ids[1], order: 2000, completedAt: at(5) }),
     );
+    // Same `order` as the set above, completed later but with a lower id: the session keeps the two in input order
+    // (a stable sort by `order`), so the summary matches the full map's only when the input is in id order.
+    await put(
+      'sets',
+      makeSetInput(workoutId, slotA, BENCH, {
+        id: makeUuid(897 - i * 10),
+        order: 2000,
+        weight: { value: 85, unit: 'kg' },
+        reps: 6,
+        completedAt: at(7),
+      }),
+    );
     await put(
       'sets',
       makeSetInput(workoutId, slotA, BENCH, {

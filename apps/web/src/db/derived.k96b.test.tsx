@@ -144,3 +144,124 @@ describe('useDerived with revalidateOnWrite: false while the first compute runs 
     expect(runs).toBe(2);
   });
 });
+
+describe('useDerived when the key changes while mounted (PERF-K96b round 3)', () => {
+  // The logger keeps its inspector mounted across exercise switches, with `revalidateOnWrite: false` during a workout,
+  // and the key follows the focused exercise (`exerciseStats:<id>`).
+  interface Props {
+    readonly k: string;
+  }
+  const options = { revalidateOnWrite: false };
+
+  it('computes the new key when it changes while the first key still computes', async () => {
+    const a = gated();
+    const runs: string[] = [];
+    const compute = (k: string) => (d: CastironDb) => {
+      runs.push(k);
+      return k === 'k96b-sw1-a' ? a.compute(d) : d.waterLogs.count().then((n) => n + 100);
+    };
+    await put('waterLogs', water());
+    const { result, rerender } = renderHook(
+      ({ k }: Props) => useDerived(k, ['waterLogs'], 1, compute(k), options),
+      { initialProps: { k: 'k96b-sw1-a' } },
+    );
+    await waitFor(() => {
+      expect(runs).toEqual(['k96b-sw1-a']);
+    });
+    rerender({ k: 'k96b-sw1-b' });
+    await waitFor(() => {
+      expect(result.current).toEqual({ value: 101, status: 'fresh', stale: false });
+    });
+    a.release();
+    await settle();
+    expect(result.current).toEqual({ value: 101, status: 'fresh', stale: false });
+    expect(runs).toEqual(['k96b-sw1-a', 'k96b-sw1-b']);
+  });
+
+  it('recomputes a new key whose stored value is stale after the first key has computed', async () => {
+    const runs: string[] = [];
+    const compute = (k: string) => (d: CastironDb) => {
+      runs.push(k);
+      return d.waterLogs.count();
+    };
+    // Key B holds a value computed before a write, so it is stale.
+    await getDerived('k96b-sw2-b', ['waterLogs'], 1, () => Promise.resolve(0), db);
+    await put('waterLogs', water());
+    const { result, rerender } = renderHook(
+      ({ k }: Props) => useDerived(k, ['waterLogs'], 1, compute(k), options),
+      { initialProps: { k: 'k96b-sw2-a' } },
+    );
+    await waitFor(() => {
+      expect(result.current).toEqual({ value: 1, status: 'fresh', stale: false });
+    });
+    rerender({ k: 'k96b-sw2-b' });
+    await waitFor(() => {
+      expect(result.current).toEqual({ value: 1, status: 'fresh', stale: false });
+    });
+    await settle();
+    expect(runs).toEqual(['k96b-sw2-a', 'k96b-sw2-b']);
+  });
+
+  it("never renders the previous key's value under the new key", async () => {
+    await getDerived('k96b-sw3-a', ['waterLogs'], 1, () => Promise.resolve(111), db);
+    await getDerived('k96b-sw3-b', ['waterLogs'], 1, () => Promise.resolve(222), db);
+    const renders: { k: string; value: number | undefined; status: string }[] = [];
+    const { result, rerender } = renderHook(
+      ({ k }: Props) => {
+        const state = useDerived(k, ['waterLogs'], 1, () => Promise.resolve(-1), options);
+        renders.push({ k, value: state.value, status: state.status });
+        return state;
+      },
+      { initialProps: { k: 'k96b-sw3-a' } },
+    );
+    await waitFor(() => {
+      expect(result.current.value).toBe(111);
+    });
+    rerender({ k: 'k96b-sw3-b' });
+    await waitFor(() => {
+      expect(result.current).toEqual({ value: 222, status: 'fresh', stale: false });
+    });
+    const underB = renders.filter((r) => r.k === 'k96b-sw3-b');
+    expect(underB.some((r) => r.value === 111)).toBe(false);
+    expect(underB.filter((r) => r.status === 'fresh').every((r) => r.value === 222)).toBe(true);
+  });
+
+  it("ignores a late failure of the previous key's compute", async () => {
+    let open: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const runs: string[] = [];
+    const compute = (k: string) => async (d: CastironDb) => {
+      runs.push(k);
+      if (k === 'k96b-sw4-a') {
+        await gate;
+        throw new TypeError('boom');
+      }
+      return d.waterLogs.count();
+    };
+    const statuses: string[] = [];
+    const { result, rerender } = renderHook(
+      ({ k }: Props) => {
+        const state = useDerived(k, ['waterLogs'], 1, compute(k), options);
+        if (k === 'k96b-sw4-b') statuses.push(state.status);
+        return state;
+      },
+      { initialProps: { k: 'k96b-sw4-a' } },
+    );
+    await waitFor(() => {
+      expect(runs).toEqual(['k96b-sw4-a']);
+    });
+    rerender({ k: 'k96b-sw4-b' });
+    // Key B does not wait for key A's compute to settle.
+    await waitFor(() => {
+      expect(result.current).toEqual({ value: 0, status: 'fresh', stale: false });
+    });
+    open();
+    await settle();
+    await settle();
+    expect(result.current).toEqual({ value: 0, status: 'fresh', stale: false });
+    expect(statuses).not.toContain('error');
+    expect(runs).toEqual(['k96b-sw4-a', 'k96b-sw4-b']);
+  });
+});
