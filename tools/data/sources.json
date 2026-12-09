@@ -33,6 +33,8 @@
       "filename": "FoodData_Central_branded_food_csv_2026-10-29.zip",
       "url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_branded_food_csv_2026-10-29.zip",
       "sha256": "17f1e52ea91854d8c6c266487597bf1dd6ce63441bfe27c9e61f64e2768440c7",
+      "sha256Alternates": ["8083c1ee3d64d34b2ce5339bfca691b5c46cc675e51a938a64cb7c7eb9eab5e5"],
+      "sha256AlternatesNote": "fdc.nal.usda.gov serves two copies of this ZIP under one name: ETag 6ae24372-1af04656 (sha256) and ETag 6aff0739-1af04656, Last-Modified 2026-11-19 (8083c1ee). Checked 2026-12-09: same 451,954,262 bytes and the same 18 entries with equal names, sizes, compressed sizes and CRC-32s; only the entry timestamps differ (2026-10-23 and 2026-10-26).",
       "bytes": 451954262,
       "license": "CC0-1.0",
       "release": "2026-10-29",
