@@ -198,4 +198,71 @@ describe('app/PhoneAddMenu (NAV-A P9)', () => {
     );
     expect(screen.getByRole('button', { name: 'Add' })).toHaveAttribute('aria-haspopup', 'dialog');
   });
+
+  it('draws each other add action with its icon, picked by ID in the lazy sheet', async () => {
+    dueState.due = true;
+    const user = userEvent.setup();
+    render(withRegistry(<PhoneAddMenu />));
+    const { dialog } = await openSheet(user);
+    const more = within(within(dialog).getByRole('group', { name: PHONE_ADD_SHEET_COPY.more }));
+    const iconOf = (name: string) =>
+      more.getByRole('button', { name }).querySelector('svg')?.getAttribute('class') ?? '';
+    expect(iconOf('Weekly check-in')).toMatch(/\blucide-clipboard-check\b/);
+    expect(iconOf('Log measurement')).toMatch(/\blucide-ruler\b/);
+    expect(iconOf('Add progress photo')).toMatch(/\blucide-camera\b/);
+    expect(MORE_ADD_ACTIONS.some((action) => 'icon' in action)).toBe(false);
+  });
+});
+
+describe('app/PhoneAddMenu: the sheet chunk fails to load (P9 review, finding 1)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.doUnmock('./PhoneAddSheetBody');
+    vi.resetModules();
+  });
+
+  it('offline: shows an error toast, resets the "+", and the next tap tries again', async () => {
+    const loads = { count: 0 };
+    vi.resetModules();
+    vi.doMock('./PhoneAddSheetBody', async (importOriginal) => {
+      loads.count += 1;
+      if (loads.count === 1) throw new TypeError('Importing a module script failed.');
+      return importOriginal<typeof import('./PhoneAddSheetBody')>();
+    });
+    const onLine = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    // Fresh module instances, so the menu, the toast store and the registry context are the ones the test renders.
+    const menu = await import('./PhoneAddMenu');
+    const toast = await import('@/ui/Toast');
+    const reg = await import('./registry');
+    const registry = reg.buildRegistry([{ quickActions: [...QUICK_ACTIONS] }]);
+    const user = userEvent.setup();
+    render(
+      <reg.RegistryContext.Provider value={registry}>
+        <menu.PhoneAddMenu />
+        <toast.ToastRegion />
+      </reg.RegistryContext.Provider>,
+    );
+    const plus = screen.getByRole('button', { name: 'Add' });
+
+    await user.click(plus);
+    // The toast, and its copy in the screen reader announcer.
+    const shown = await screen.findAllByText(menu.PHONE_ADD_ERROR_COPY.offline, undefined, {
+      timeout: 5_000,
+    });
+    expect(shown.length).toBeGreaterThan(0);
+    expect(plus).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('dialog', { name: PHONE_ADD_SHEET_COPY.title })).toBeNull();
+    expect(plus).toBeEnabled();
+    // Offline, the hover, focus and press preloads are skipped: only the sheet's own import ran.
+    expect(loads.count).toBe(1);
+
+    onLine.mockReturnValue(true);
+    await user.click(plus);
+    expect(
+      await screen.findByRole('dialog', { name: PHONE_ADD_SHEET_COPY.title }, { timeout: 5_000 }),
+    ).toBeInTheDocument();
+    expect(loads.count).toBeGreaterThanOrEqual(2);
+    expect(plus).toHaveAttribute('aria-expanded', 'true');
+    toast.resetToastsForTests();
+  }, 20_000);
 });
