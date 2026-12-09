@@ -219,6 +219,24 @@ async function expectVisibleFocus(page: Page, contextLabel: string): Promise<voi
       );
     };
 
+    const isVisuallyRendered = (el: HTMLElement): boolean => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) return false;
+      let node: HTMLElement | null = el;
+      while (node) {
+        const st = getComputedStyle(node);
+        if (
+          st.display === 'none' ||
+          st.visibility === 'hidden' ||
+          Number.parseFloat(st.opacity) === 0
+        ) {
+          return false;
+        }
+        node = node.parentElement;
+      }
+      return true;
+    };
+
     const candidateEls: HTMLElement[] = [active];
     // Explicit focus-styling wrappers (e.g. native iOS switch label[data-set-complete]:has(input:focus-visible))
     const switchLabel = active.closest<HTMLElement>('label[data-set-complete]');
@@ -228,7 +246,9 @@ async function expectVisibleFocus(page: Page, contextLabel: string): Promise<voi
       candidateEls.push(focusWithinHost);
 
     const preMap = window.__q4PreFocusStyles;
-    const candidates = candidateEls.map((el) => {
+    // Skip invisible candidates (e.g. opacity-0 overlaid checkbox inside SetCompleteSwitch) so a
+    // hidden input's global outline cannot mask a missing/static outline on its visible wrapper.
+    const candidates = candidateEls.filter(isVisuallyRendered).map((el) => {
       const style = getComputedStyle(el);
       return {
         outlineStyle: style.outlineStyle,
@@ -505,6 +525,13 @@ test.describe('Q4 keyboard-only flows', () => {
     await expect(page.locator('[data-ui="toast"]').first()).toBeVisible({ timeout: 10_000 });
 
     // 2. Food search & log on /food/$day/add via keyboard only
+    // Count seeded oats diary rows on today's diary first so the end assertion proves +1 new entry.
+    const oatsPrefix = new RegExp(FIXTURE_OATS.name.slice(0, 12), 'i');
+    await gotoAndWaitForHeading(page, `/food/${today}`);
+    const oatsRows = page.locator('main li[data-entry-row]').filter({ hasText: oatsPrefix });
+    await expect(oatsRows.first()).toBeVisible({ timeout: 10_000 });
+    const oatsCountBefore = await oatsRows.count();
+
     await gotoAndWaitForHeading(page, `/food/${today}/add?tab=search`);
     const searchPanel = page.getByRole('tabpanel').first();
     const searchInput = page
@@ -515,9 +542,7 @@ test.describe('Q4 keyboard-only flows', () => {
     await page.keyboard.type('oats');
 
     // Wait for fixture oats result button inside the search tabpanel and activate by keyboard
-    const resultBtn = searchPanel
-      .getByRole('button', { name: new RegExp(FIXTURE_OATS.name.slice(0, 12), 'i') })
-      .first();
+    const resultBtn = searchPanel.getByRole('button', { name: oatsPrefix }).first();
     await expect(resultBtn).toBeVisible({ timeout: 15_000 });
     await tabToElement(page, resultBtn, 'Oats search result', 25);
     await page.keyboard.press('Enter');
@@ -527,12 +552,11 @@ test.describe('Q4 keyboard-only flows', () => {
     await expect(logBtn).toBeVisible({ timeout: 10_000 });
     await tabToElement(page, logBtn, 'Serving picker Add button', 25);
     await page.keyboard.press('Enter');
-    const oatsPrefix = new RegExp(FIXTURE_OATS.name.slice(0, 12), 'i');
     const loggedToast = page.locator('[data-ui="toast"]').filter({ hasText: oatsPrefix }).first();
     await expect(loggedToast).toBeVisible({ timeout: 10_000 });
     await expect(loggedToast).toContainText(/Added|Logged/i);
     await gotoAndWaitForHeading(page, `/food/${today}`);
-    await expect(page.locator('main')).toContainText(oatsPrefix, { timeout: 10_000 });
+    await expect(oatsRows).toHaveCount(oatsCountBefore + 1, { timeout: 10_000 });
   });
 
   test('workout start, set edit/complete (Space, Enter, Mod+Enter), rest timer, and 2.4.11 focus visibility', async ({
@@ -647,7 +671,7 @@ test.describe('Q4 keyboard-only flows', () => {
         await expectVisibleFocus(page, `Keypad digit ${digit}`);
         await page.keyboard.press('Enter');
       }
-      await expect(keypad.locator('[data-ui="keypad-summary"]')).toContainText('90');
+      await expect(keypad.locator('[data-ui="keypad-summary"] strong')).toHaveText(/^\s*90\s*$/);
       const doneBtn = keypad.getByRole('button', { name: /Done/i }).first();
       await expect(doneBtn).toBeVisible({ timeout: 5_000 });
       await recordUnfocusedShadows(page);
@@ -657,7 +681,7 @@ test.describe('Q4 keyboard-only flows', () => {
       await expect(secondRow.locator('input[type="checkbox"]').first()).toBeChecked({
         timeout: 10_000,
       });
-      await expect(weightBtn).toContainText('90');
+      await expect(weightBtn).toHaveText(/^\s*90(\s|$)/);
     }
 
     // Skip rest timer via keyboard (Skip button must be visible while rest timer is running)

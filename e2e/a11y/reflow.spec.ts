@@ -290,7 +290,7 @@ test.describe('Q4 target size & reflow', () => {
     }
   });
 
-  test('real SetRow has zero overflow across setrow-reflow.mjs widths (722/332/306/280) and 0.875x-3.0x root font sizes', async ({
+  test('real SetRow has zero overflow across 722/332/306/280 widths and 0.875x-3.0x root font sizes', async ({
     page,
     browserName,
   }) => {
@@ -359,7 +359,7 @@ test.describe('Q4 text resize (1.4.4) and text spacing (1.4.12) — bypassCSP co
   // so WCAG 1.4.12 text-spacing user stylesheets can be injected without loosening the app CSP.
   test.use({ bypassCSP: true });
 
-  test('200% root text (WCAG 1.4.4) and text spacing (WCAG 1.4.12) cause zero horizontal overflow on main screens', async ({
+  test('200% root text (WCAG 1.4.4) and text spacing (WCAG 1.4.12) cause no overflow on main screens', async ({
     page,
     browserName,
   }) => {

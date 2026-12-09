@@ -534,7 +534,7 @@ test.describe('Q4 axe sweep — open sheets & dialogs (light & dark)', () => {
     const deleteWorkoutBtn = page.getByRole('button', { name: /Delete workout/i }).first();
     await expect(deleteWorkoutBtn).toBeVisible({ timeout: 15_000 });
     await deleteWorkoutBtn.click();
-    const deleteConfirm = page.getByRole('alertdialog').or(page.getByRole('dialog')).first();
+    const deleteConfirm = page.getByRole('alertdialog', { name: /Delete this workout\?/i });
     await expect(deleteConfirm).toBeVisible({ timeout: 10_000 });
     for (const theme of THEMES) {
       await applyTheme(page, theme);
@@ -606,21 +606,25 @@ test.describe('Q4 axe sweep — open sheets & dialogs (light & dark)', () => {
       await expectNoAxeViolations(page);
     }
 
-    // 5. Add Food Frequent tab with loaded results
+    // 5. Add Food Frequent tab with loaded results (must show seeded oats row, not empty CTA)
     await gotoAndWaitForHeading(page, `/food/${today}/add?tab=frequent`);
-    await expect(page.getByRole('tabpanel').first().getByRole('button').first()).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(
+      page.getByRole('tabpanel').first().getByRole('button', { name: /oats/i }).first(),
+    ).toBeVisible({ timeout: 15_000 });
     for (const theme of THEMES) {
       await applyTheme(page, theme);
       await expectNoAxeViolations(page);
     }
 
-    // 6. Add Food Mine tab with loaded custom foods / recipes / saved meals
+    // 6. Add Food Mine tab with loaded custom foods / recipes / saved meals (seeded custom food)
     await gotoAndWaitForHeading(page, `/food/${today}/add?tab=mine`);
-    await expect(page.getByRole('tabpanel').first().getByRole('button').first()).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(
+      page
+        .getByRole('tabpanel')
+        .first()
+        .getByRole('button', { name: /House Protein Shake/i })
+        .first(),
+    ).toBeVisible({ timeout: 15_000 });
     for (const theme of THEMES) {
       await applyTheme(page, theme);
       await expectNoAxeViolations(page);
