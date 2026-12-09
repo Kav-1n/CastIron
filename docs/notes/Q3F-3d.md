@@ -282,3 +282,190 @@ media-query components (a known harness artifact).
   Reported to the coordinator for the Q3F-3b fix author. The full CI stays red on TR-6 until that is fixed.
 - **Not run here:** the full `npm run ci` and the full E2E suite (left for the pre-merge gate in the queue), and
   WebKit runs of the other training specs.
+
+## Fix round (after the gemini-4-neon review, FAIL 0 blocking / 1 major / 4 minor / 3 nits)
+
+Base: `03a4dee`. Review: `git show origin/Kav1n/q3f-3d-review:docs/notes/Q3F-3d-review.md` (`831a2da`). Commits:
+
+1. `4d4a1cb` fix(training): hub tiles fit at every width, Resume workout leads the active card, bar room from 1024 px (Q3-3-26, Q3-3-6)
+2. `5222f25` fix(training): custom exercise actions never sit under the workout bar; every invalid submit shows the error (Q3-3-17)
+3. `cd8bd2d` fix(training): History live match count, focus after Clear filters, URL filter labels, PRs after delete and Undo (Q3-3-14)
+4. `536466a` test(e2e): hub tiles, hub and editor clearance of the workout bar; account-sync picks the bar's Resume by exact name
+5. this section
+
+| Review item | State | Proof |
+|---|---|---|
+| M-1 hub tiles squeezed at 640 and 1920 (Q3-3-26) | fixed | E2E `training-hub-layout.spec.ts` (2 tests fail on base, pass now), captures |
+| m-3 hub active card is a dead end (Q3-3-6) | fixed | RTL (fails on base), captures |
+| Room for the bar (hub) | from 1024 px only | RTL class check, E2E 1440 last-row test, batch check below |
+| m-1 editor Create under the bar (Q3-3-17) | fixed, phones and desktop | E2E (3 tests fail on base on desktop-chromium, 2 on iphone-webkit), RTL (fails on base), captures |
+| m-2 History status region, focus, URL labels | fixed | RTL 2 new tests + 1 changed (fail on base) |
+| m-4 PR counts after delete and Undo | fixed | RTL (fails on base, also with only the two refresh calls removed) |
+| n-2 account-sync button by name | fixed | E2E account-sync 1/1 |
+| n-3 every invalid submit shows the banner | fixed | RTL (fails on base) |
+| n-1 finish sheet / share card copy | follow-up (Q3F-3a's files) | — |
+| "Back to History" keeps the filters | left for batch 16 (`WorkoutLoggerPage.tsx`, Q3F-3a) | — |
+
+### Per item
+
+**M-1, quick tiles (`TrainHubPage.tsx`).** The review's `md:grid-cols-4 lg:grid-cols-2` was not enough: my new E2E
+test also failed on the base at 320 px (Exercises and History wrapped "142 available" / "48 workouts" at 100% text) and
+at 200% text on 320 and 390 px (every tile's meta on two lines, clipped). So the tiles no longer follow the window at all:
+
+- the grid sits in a `@container` and picks its columns from its own width in rem: one column below 18rem, two from
+  18rem, four from 44rem (each tile then has about 11rem). Rem-based container queries follow the text size, so 200%
+  text drops to fewer columns by itself, and the shell's 1440 px cap no longer matters;
+- inside a tile the label and meta sit beside the icon while they have 6rem (`flex-[1_1_6rem]` in a wrapping row);
+  otherwise they move under the icon instead of breaking.
+- Result at 100% text: 320 and 390 px two columns, 640 and 768 px four in a row, 1024 to 1920 px two columns (the
+  hub's left column is about 36rem). Every label and meta are one line at 320, 390, 640, 768, 1024, 1440 and 1920
+  (E2E measures line boxes with a Range). At 200% text on 320 and 390 the tiles go to one column; nothing clips,
+  overlaps or splits a word (E2E checks scroll vs client size, rect overlap, and that every word is on one line).
+
+**m-3, Resume workout.** The hub's active card leads with a primary, large "Resume workout" button (`ctx.onResume`),
+before the gym switcher, so it is the card's first control and comes before the library tiles in the Tab order. "Open
+it from the workout bar…" is gone; the card says "N exercises added." under the button. The floating bar is unchanged
+(whether it hides on `/train` is NAV-1, batch 16). The hub test now asserts the button, its position, that it opens the
+workout, and that the bar still opens it too.
+
+**Room for the bar (hub).** The hub's own padding is now `lg:pb-[calc(var(--workout-bar-h)+1rem)]`: from 1024 px the bar
+floats bottom-right and `main` keeps only `lg:pb-8`; on phones Q3F-1's `--floating-room` reserves the bar. See the batch
+check for the phone result.
+
+**m-1, editor actions (`CustomExerciseEditor.tsx`).**
+
+- Phones, workout active: the action bar is not sticky (`lg:sticky` only); it ends the form. No phone room was added in
+  the editor; Q3F-1's room clears it at full scroll (batch check below). With no workout the bar stays sticky as
+  before.
+- Desktop: my E2E test showed the review missed one case: at 1440 the sticky bar's Create was under the bottom-right
+  workout bar (32 px covered) on the base. While a workout runs the bar keeps `lg:sticky` but adds
+  `lg:pr-[calc(380px+2.25rem)]` (the floating bar is 380 px wide, 24 px in, plus a 12 px gap), so Cancel and Create
+  sit left of the bar at every width from 1024 px. The 380 px matches `Shell.tsx`'s `lg:w-[380px]`; if that width
+  becomes a token, this should use it (follow-up).
+- SC 2.4.11: on phones while a workout runs there is no sticky bar to cover a focused field; with no workout and on
+  desktop the behaviour is the one from the first round (the page scrolls focused fields into view above it). Not
+  measured field by field here.
+- n-3: a counter (`errorSeq`) goes up on every failed submit, so the banner scrolls into view on each one, also when the
+  message is the same.
+
+**m-2, History (`HistoryPage.tsx`, `copy.ts`).**
+
+- One `<p role="status" class="sr-only">` right under the page header holds the match count ("1 workout", "0 workouts"
+  when nothing matches, empty without filters). It sits outside the list on purpose: the list used to remount whenever
+  the preview pane came or went (a search with no match), which would replace a live region inside it. The visible
+  count next to Clear filters is now `aria-hidden` so it isn't read twice.
+- The split layout now stays while there is any workout, with an empty inspector when nothing matches, so the list and
+  the search field never remount. Before, typing a search with no match remounted the field and dropped focus mid-word
+  (the new test types "zz" and keeps focus).
+- Clear filters (both buttons) puts focus on the Search workouts input.
+- A month or program from the URL that the lists don't offer gets an option with a real label: the formatted month
+  (`?month=2025-01` shows "January 2025", placed in date order), the program's name when it exists but has no
+  workouts, "No program", or "Unknown program" (new `HISTORY_COPY.unknownProgram`). The selects show when a filter is
+  set even if the lists would otherwise be empty. Never "Select an option".
+- "Back to History" keeping the filters needs `WorkoutLoggerPage.tsx` (Q3F-3a): left for batch 16.
+
+**m-4, PRs after a delete.** New `refreshWorkoutSummaries()` in `workoutSummaries.ts` calls `getDerived` (a fresh
+cache comes back as is). History calls it after `deleteWorkoutAndSets` and again after Undo, so the other rows' PR
+counts change at once (the test deletes an October 120 kg bench: Leg Day and Upper A each get their PR back; Undo
+takes them away again).
+
+**n-2.** `account-sync.spec.ts` clicks the bar's `getByRole('button', { name: 'Resume', exact: true })`. The bar's
+rest-timer mode has no Resume button, but rest timers live in the device's `meta` table and don't sync, so device B
+shows Resume.
+
+### Break-and-revert tallies
+
+Unit tests (Vitest, 2 workers): each source file set back to `03a4dee` with the new tests kept, then restored from a
+copy; `git diff` matched the fix afterwards. Script and log: `scratch/tally.sh`, `scratch/tally-fix.log` in my brain
+folder.
+
+| Reverted | Result reverted | Result fixed | Load |
+|---|---|---|---|
+| `hub/TrainHubPage.tsx` | 1 failed / 8 (Q3-3-6 Resume test) | 8/8 | 33.7 |
+| `exercises/CustomExerciseEditor.tsx` | 2 failed / 7 (m-1, n-3) | 7/7 | 34.3 |
+| `history/HistoryPage.tsx` | 4 failed / 8 (two m-2 tests, m-4, and the filter test's visible-count check) | 8/8 | 36.7 |
+| only the two `refreshWorkoutSummaries()` calls | 1 failed / 8 (m-4) | 8/8 | 37.4 |
+
+All fixed: 15/15 (load 40.7).
+
+E2E `e2e/training-hub-layout.spec.ts`, base `03a4dee` build vs fix build:
+
+| Project | Base | Fix | Load |
+|---|---|---|---|
+| desktop-chromium | 5 failed / 6: tiles 100% (320 px), tiles 200% (320 px), editor 1440 (32 px covered), editor 390 100% (top), editor 390 200% (top, 50 px); the hub 1440 last-row test passed | 6 passed | 25 to 31 / 33.8 |
+| iphone-webkit | 4 failed / 4 run (tiles 100% at 320, tiles 200% at 320, editor 390 100% 44 px, editor 390 200% 50 px); 2 desktop-only tests skipped | 4 passed, 2 skipped | 28.4 / 34.2 |
+
+### Checks (branch tip `536466a`)
+
+| Check | Result | Load |
+|---|---|---|
+| `npx prettier --check` (9 changed files) | pass | 35.8 |
+| `npm run typecheck` | pass | 35.8 |
+| `LINT_BASE=e338b67… npm run lint:changed` (33 files) | pass | 40.6 |
+| Vitest touched tests (hub-history-q3f3d, CustomExerciseEditor) | 15/15 | 40.7 |
+| Vitest `src/features/training` (from `apps/web`) | 341/343; `share.test.ts` and `b6b2-integration.test.tsx` fail there by design (run from the root, below); `ActiveWorkoutBar.test.tsx` "Rest complete banner … auto-dismiss" failed once under load and passed 2/2 alone (5/5 each); not a file I touch | 46.1 |
+| Vitest `b6b2-integration.test.tsx`, `share.test.ts` from the repo root | 22/22 | 41.6 |
+| `npm run build` | pass | 33.5 |
+| `npm run check:bundle` | PASS, 185.78 KB gzip (+0.01 KB vs 185.77), 14.22 KB headroom | 46.6 |
+| E2E `training-library-gyms` desktop-chromium | 6 passed | 43.9 |
+| E2E `journeys/account-sync` desktop-chromium | 1 passed | 46.1 |
+| E2E `journeys/training-session` desktop-chromium | 2 passed | 43.7 |
+| E2E `training-hub-layout` desktop-chromium / iphone-webkit | 6 passed / 4 passed, 2 skipped | 33.8 / 34.2 |
+
+Playwright ran one spec file per run under `nice -n 10 --workers=1` on one production build; no full CI, no full E2E.
+
+### Batch check (throwaway `tmp/q3f3d-b15`, local only, never pushed)
+
+`536466a` + `origin/Kav1n/q3f-1-shell` (tip was `3d17c4b`, not the `7dd43dd` in the brief) + `origin/Kav1n/q3f-3b-routines`
+(`f76b772`): both merges clean, no conflicts.
+
+| Check (on the batch build) | Result | Load |
+|---|---|---|
+| `npm run build` | pass | 38.4 |
+| `ui-refresh-training.spec.ts -g "TR-6"` desktop-chromium | 14 passed | 35.9 |
+| `ui-refresh-training.spec.ts -g "TR-6"` iphone-webkit | 11 passed, 3 skipped | 49.4 |
+| `training-hub-layout` iphone-webkit (full-scroll branch on: `--floating-room` present) | 4 passed, 2 skipped: the hub's last Recent row and Create exercise end above the bar (gap ≥ 0) at 100% and 200% text | 43.3 |
+| `training-hub-layout` desktop-chromium | 6 passed | 46.1 |
+| b15 captures and `clearance.txt` (band height between content and bar) | **not taken**: cut off by the VM-shutdown pause | 44.4 |
+
+So phones do not need the hub's own room (item 3 holds: `lg:` only). The empty-band figure (target about 16 px) is
+still open.
+
+### Captures (`.shots/Q3F-3d-fix/`)
+
+`before/` from the `03a4dee` build, `after/` from `536466a`, `b15/` from the throwaway batch build; light and dark,
+viewport-sized. Taken with a temporary capture file on the Q3-0 harness (not committed).
+
+| Files | What to see |
+|---|---|
+| `train__loaded-{light,dark}__{640,1440,1920}.png` | Before: four 151 px tiles at 640 (meta wraps) and 140 px at 1920. After: four tiles in a row at 640, 2×2 at 1440 and 1920, each meta on one line. |
+| `train__active-top-{light,dark}__390.png` | After: "Resume workout" leads the in-progress card; the "Open it from the workout bar" sentence is gone. |
+| `train__active-bottom-{light,dark}__390.png` | Branch alone (no Q3F-1): the bar covers the last Recent row at full scroll, as expected without the shell's room; see `b15/`. |
+| `train-exercises-new__active-text{100,200}-{mid,bottom}-{light,dark}__390.png` | Before: the sticky action bar rides under the workout bar. After: no sticky bar on phones while a workout runs; the form scrolls under the bar. The full-scroll pair that matters is in `b15/`. |
+| `train-history__filtered-…__390.png`, `train-history__unknown-month-…__390.png` | `?month=2026-11` and `?month=2025-01`: before, the unknown month showed "Select an option"; after, "January 2025". |
+| `b15/…` | Not taken yet (paused); see below. |
+
+### Follow-ups
+
+- **"Back to History" keeps the filters** (`WorkoutLoggerPage.tsx`, Q3F-3a's lines): batch 16.
+- **n-1:** the finish sheet and the share card still say "Working sets"; History and the hub say "sets". Q3F-3a's files.
+- **NAV-1 (batch 16):** whether the floating bar hides on `/train` now that the card has Resume again.
+- **380 px bar width** is written in `Shell.tsx` and now in the editor's desktop padding; a `--floating-w` token would
+  keep them together.
+- `ctx.onResume` in `hub/sections.ts` is used again (the earlier open issue is closed).
+
+### Paused 2026-12-09 (VM shutdown)
+
+- **Step:** item 8, the last part: b15 captures at 390 with an active workout (hub and editor bottom, 100% and 200%
+  text, light and dark) and `clearance.txt` with the band height. Everything else in items 1 to 8 is done and pushed
+  (code `536466a`, this note on top).
+- **Checks done:** all in the tables above (unit break-and-revert tallies, typecheck, lint, Vitest, build, bundle
+  185.78 KB, targeted E2E, before/after captures, batch merges, batch build, TR-6 on both projects, hub-layout on the
+  batch build).
+- **Still open:** the b15 captures and the band measurement; then switch back, delete the local `tmp/q3f3d-b15`
+  branch, rebuild, clean up `/tmp/q3f3d-fix-*` and `test-results/`, and send worker_done.
+- **First after the restart:** `git switch tmp/q3f3d-b15` (local branch, still there), `npm run build`, then run the
+  capture file `e2e/visual/q3f3d-fix.visual.ts` (untracked, kept on disk; not to be committed) with
+  `Q3F3D_PHASE=b15 npx playwright test -c e2e/visual/playwright.visual.config.ts q3f3d-fix.visual.ts
+  --project=iphone-webkit --grep "@b15|@phone-editor" --workers=1` under `nice -n 10`, read `clearance.txt`, add the
+  band figure here, then the clean-up above.
