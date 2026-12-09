@@ -349,7 +349,19 @@ export function RoutineEditorView({
   const dragIndexRef = useRef<number | null>(null);
 
   if (prevSyncKey !== syncKey) {
+    const sameRoutine = prevSyncKey.split(':')[0] === syncKey.split(':')[0];
     setPrevSyncKey(syncKey);
+    // Open set rows belong to one routine (Q3F-3b review m-3): another routine starts with every row collapsed. A
+    // new version of the same routine (after Save or a sync) keeps the rows that still exist open.
+    setOpenSetRows((prev) => {
+      if (!sameRoutine || prev.size === 0) return new Set();
+      const exists = new Set(
+        (existing?.exercises ?? []).flatMap((slot) =>
+          slot.sets.map((_, idx) => setRowKey(slot.key, idx)),
+        ),
+      );
+      return new Set([...prev].filter((key) => exists.has(key)));
+    });
     setName(existing?.name ?? '');
     setFolder(existing?.folder ?? '');
     setNotes(existing?.notes ?? '');
@@ -388,6 +400,21 @@ export function RoutineEditorView({
   );
 
   const currentSizeGuard = useMemo(() => validateRoutineSizeGuard(sizeCandidate), [sizeCandidate]);
+  // A synced or older record can carry a planned distance <= 0, which the schema check above refuses. Save stays
+  // available then: its own check names the problem and opens the rows to fix (Q3F-3b review m-3), where a disabled
+  // Save would leave those fields hidden in collapsed rows.
+  const hasInvalidStoredDistance = useMemo(
+    () =>
+      slots.some(
+        (slot) =>
+          exercisesById.get(slot.exerciseId)?.trackingMode === 'distanceTime' &&
+          slot.sets.some((ps) => ps.distance !== null && !(ps.distance.value > 0)),
+      ),
+    [exercisesById, slots],
+  );
+  const saveBlockedByGuard =
+    !currentSizeGuard.ok &&
+    !(currentSizeGuard.code === 'invalidSchema' && hasInvalidStoredDistance);
 
   const canAddExerciseGuard = useMemo(() => {
     if (slots.length >= ROUTINE_EXERCISES_MAX) {
@@ -498,6 +525,11 @@ export function RoutineEditorView({
 
   const handleRemoveSlot = (slotKey: string) => {
     setSlots((prev) => prev.filter((s) => s.key !== slotKey));
+    // Forget the removed slot's open rows and its error, so nothing stale points at it.
+    setOpenSetRows((prev) => new Set([...prev].filter((key) => !key.startsWith(`${slotKey}:`))));
+    setSlotErrors((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([k]) => k !== slotKey)),
+    );
     setDirty(true);
     setSaveError(null);
   };
@@ -526,13 +558,31 @@ export function RoutineEditorView({
     return check.ok ? { ok: true } : { ok: false, reason: check.reason };
   };
 
-  const toggleSetRow = (rowKey: string) => {
+  const toggleSetRow = (slot: RoutineExercise, rowKey: string) => {
+    const closing = openSetRows.has(rowKey);
     setOpenSetRows((prev) => {
       const next = new Set(prev);
       if (next.has(rowKey)) next.delete(rowKey);
       else next.add(rowKey);
       return next;
     });
+    // Closing a row discards its unsaved field drafts. A distance error raised by such a draft no longer describes
+    // anything once the saved sets are all valid and no other row of the slot is open (its draft may be the one at
+    // fault), so it goes with the draft (Q3F-3b review m-3).
+    const otherRowOpen = [...openSetRows].some(
+      (key) => key !== rowKey && key.startsWith(`${slot.key}:`),
+    );
+    if (
+      closing &&
+      !otherRowOpen &&
+      slot.sets.every((ps) => ps.distance === null || ps.distance.value > 0)
+    ) {
+      setSlotErrors((prev) =>
+        prev[slot.key] === ROUTINE_COPY.invalidDistance
+          ? Object.fromEntries(Object.entries(prev).filter(([k]) => k !== slot.key))
+          : prev,
+      );
+    }
   };
 
   const handleAddSet = (slot: RoutineExercise, trackingMode: ExerciseRecord['trackingMode']) => {
@@ -594,6 +644,7 @@ export function RoutineEditorView({
     setNameError(null);
 
     const nextErrors: Record<string, string> = {};
+    const invalidRows: string[] = [];
     const finalizedSlots: RoutineExercise[] = slots.map((slot) => {
       const ex = exercisesById.get(slot.exerciseId);
       const mode = ex?.trackingMode ?? 'weightReps';
@@ -611,11 +662,12 @@ export function RoutineEditorView({
       }
 
       if (mode === 'distanceTime') {
-        for (const ps of slot.sets) {
+        slot.sets.forEach((ps, idx) => {
           if (ps.distance !== null && !(ps.distance.value > 0)) {
             nextErrors[slot.key] = ROUTINE_COPY.invalidDistance;
+            invalidRows.push(setRowKey(slot.key, idx));
           }
-        }
+        });
       }
 
       return {
@@ -630,6 +682,8 @@ export function RoutineEditorView({
 
     if (Object.keys(nextErrors).length > 0) {
       setSlotErrors(nextErrors);
+      // Open every set row with an invalid distance, so its field is there to fix (Q3F-3b review m-3).
+      if (invalidRows.length > 0) setOpenSetRows((prev) => new Set([...prev, ...invalidRows]));
       return;
     }
     setSlotErrors({});
@@ -967,38 +1021,49 @@ export function RoutineEditorView({
                           className="rounded-[var(--radius-sm)] border border-line-subtle bg-surface-sunken"
                         >
                           <div className="flex items-center gap-1">
+                            {/* The button wraps: when the row is too narrow for "Set N" and the summary side by side
+                                (200% text, 320 px), the summary drops onto its own line below "Set N" instead of
+                                running into Remove set (Q3F-3b review M-1). */}
                             <button
                               type="button"
                               aria-expanded={isOpen}
-                              aria-controls={panelId}
+                              {...(isOpen ? { 'aria-controls': panelId } : {})}
                               onClick={() => {
-                                toggleSetRow(rowKey);
+                                toggleSetRow(slot, rowKey);
                               }}
-                              className="flex min-h-[44px] min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[var(--radius-sm)] py-1.5 pr-1 pl-2.5 text-left text-fg outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default"
+                              className="flex min-h-[44px] min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-2 gap-y-0.5 rounded-[var(--radius-sm)] py-1.5 pr-1 pl-2.5 text-left text-fg outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-default"
                             >
-                              {isOpen ? (
-                                <ChevronDown
-                                  className="h-4 w-4 shrink-0 text-fg-muted"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                <ChevronRight
-                                  className="h-4 w-4 shrink-0 text-fg-muted"
-                                  aria-hidden="true"
-                                />
-                              )}
-                              <span className="shrink-0 text-[length:var(--text-sm)] font-semibold tabular-nums">
-                                Set {setNumber}
-                                <span className="sr-only">,</span>
+                              <span className="inline-flex shrink-0 items-center gap-2 text-[length:var(--text-sm)] font-semibold tabular-nums">
+                                {isOpen ? (
+                                  <ChevronDown
+                                    className="h-4 w-4 shrink-0 text-fg-muted"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <ChevronRight
+                                    className="h-4 w-4 shrink-0 text-fg-muted"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span>
+                                  Set {setNumber}
+                                  <span className="sr-only">,</span>
+                                </span>
                               </span>
-                              <span className="min-w-0 text-[length:var(--text-sm)] text-fg-muted tabular-nums [overflow-wrap:anywhere]">
-                                {/* Each part stays whole ("RIR 2", "8–12 reps"); lines break between parts only. */}
-                                {plannedSetSummary(ps, mode, effortMode).map((part, partIdx) => (
-                                  <Fragment key={part}>
-                                    {partIdx > 0 ? ' · ' : null}
-                                    <span className="whitespace-nowrap">{part}</span>
-                                  </Fragment>
-                                ))}
+                              <span className="min-w-0 flex-[1_1_8rem] text-[length:var(--text-sm)] text-fg-muted tabular-nums [overflow-wrap:anywhere]">
+                                {/* Each part stays whole ("RIR 2", "8–12 reps") and carries its own trailing " ·", so a
+                                    line breaks only between parts and never leaves a separator alone on a line. */}
+                                {plannedSetSummary(ps, mode, effortMode).map(
+                                  (part, partIdx, parts) => (
+                                    <Fragment key={partIdx}>
+                                      {partIdx > 0 ? ' ' : null}
+                                      <span className="whitespace-nowrap">
+                                        {part}
+                                        {partIdx < parts.length - 1 ? ' ·' : null}
+                                      </span>
+                                    </Fragment>
+                                  ),
+                                )}
                               </span>
                             </button>
                             {!readOnly ? (
@@ -1349,7 +1414,7 @@ export function RoutineEditorView({
             <Button
               variant="primary"
               size="sm"
-              isDisabled={saving || !currentSizeGuard.ok}
+              isDisabled={saving || saveBlockedByGuard}
               onPress={() => {
                 void handleSave();
               }}
