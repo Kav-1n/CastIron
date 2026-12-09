@@ -14,6 +14,7 @@ import {
   ensureMeta,
   getDb,
   put,
+  setMeta,
   type CastironDb,
   type PutInput,
 } from '@/db';
@@ -188,6 +189,17 @@ export async function seedCatalog(
   items: readonly CatalogExercise[] = SAMPLE_CATALOG,
 ): Promise<void> {
   await getDb().catalogExercises.bulkPut([...items]);
+  await markCatalogReady();
+}
+
+/** Writes `meta.catalog`, as a finished catalog load does, so `useCatalogStatus()` reports `ready`. */
+export async function markCatalogReady(): Promise<void> {
+  await setMeta(getDb(), 'catalog', {
+    source: 'fixtures',
+    release: 'test',
+    hashes: {},
+    loadedAt: Date.parse('2026-01-01T00:00:00Z'),
+  });
 }
 
 export function workoutInput(
@@ -378,4 +390,9 @@ export async function putWater(day: string, ml: number) {
     loggedAt: Date.parse(`${day}T10:00:00Z`),
     amount: { value: ml, unit: 'ml' as const },
   });
+}
+
+/** The user's complete (`true`) or incomplete (`false`) mark on a diary day. */
+export async function putDayStatus(day: string, complete: boolean) {
+  return put('dayStatus', { id: uuid(), day, complete, note: '' });
 }

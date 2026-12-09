@@ -6,7 +6,9 @@ import {
   Component,
   createContext,
   useContext,
+  useLayoutEffect,
   useMemo,
+  useRef,
   type MouseEvent,
   type ReactNode,
 } from 'react';
@@ -93,13 +95,41 @@ const NAV_LINK =
 
 /** Links between the Progress screens, plus Targets. `aria-current` marks the screen you are on. */
 export function SectionNav({ active }: { readonly active: ProgressSection | null }) {
+  const listRef = useRef<HTMLUListElement>(null);
+  // On a phone the row scrolls: bring the current screen's link into view, so "Strength Score" is never cut off at
+  // the edge. Only the row scrolls (not the page), and only when the link is outside it. It runs again when the
+  // link changes size (the web font arriving, or the user changing the text size), since that moves it.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const link = list?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!list || !link) return;
+    const reveal = () => {
+      const start =
+        link.getBoundingClientRect().left - list.getBoundingClientRect().left + list.scrollLeft;
+      const end = start + link.getBoundingClientRect().width;
+      if (start < list.scrollLeft) list.scrollLeft = start;
+      else if (end > list.scrollLeft + list.clientWidth) list.scrollLeft = end - list.clientWidth;
+    };
+    reveal();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(link);
+    return () => {
+      observer.disconnect();
+    };
+  }, [active]);
   return (
     <nav aria-label={COPY.subNavLabel} data-testid="progress-nav">
-      <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
+      {/* Q3-3-28: one row that scrolls sideways on a phone instead of wrapping onto two. The 2px padding keeps
+          each link's focus ring inside the scroller, and the negative margin keeps the first link aligned. */}
+      <ul
+        ref={listRef}
+        className="-m-0.5 flex list-none snap-x gap-1 overflow-x-auto p-0.5 [scrollbar-width:thin]"
+      >
         {SECTIONS.map((section) => {
           const current = section.id === active;
           return (
-            <li key={section.id}>
+            <li key={section.id} className="shrink-0 snap-start">
               <RouterLink
                 to={section.to}
                 aria-current={current ? 'page' : undefined}
@@ -110,7 +140,7 @@ export function SectionNav({ active }: { readonly active: ProgressSection | null
             </li>
           );
         })}
-        <li>
+        <li className="shrink-0 snap-start">
           <RouterLink
             to="/targets"
             className={`${NAV_LINK} text-fg-muted hover:bg-surface-raised hover:text-fg`}

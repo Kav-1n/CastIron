@@ -88,8 +88,37 @@ for (const viewport of VIEWPORTS) {
       await page.keyboard.press('Enter');
       await expect(details.getByRole('grid')).toBeVisible();
 
-      if (viewport.width >= 1024) {
-        await expect(page.getByTestId('recent-prs')).toContainText('Barbell Bench Press');
+      // Q3-3-13: the recent records show at every size, three on a phone and up to five on desktop.
+      const prs = page.getByTestId('recent-prs');
+      await expect(prs).toContainText('Barbell Bench Press', { timeout: 20_000 });
+      const shown = await prs
+        .getByRole('listitem')
+        .evaluateAll((items) => items.filter((li) => li.getClientRects().length > 0).length);
+      expect(shown).toBeGreaterThan(0);
+      expect(shown).toBeLessThanOrEqual(viewport.width < 1024 ? 3 : 5);
+
+      // Q3-3-28: the tabs sit on one row, the calendar rows carry weekday letters and its first week a date.
+      const tabTops = await nav
+        .getByRole('link')
+        .evaluateAll((links) => links.map((a) => Math.round(a.getBoundingClientRect().top)));
+      expect(new Set(tabTops).size, `tab rows at ${viewport.name}px: ${tabTops.join(',')}`).toBe(1);
+      await expect(page.getByTestId('calendar-weekday')).toHaveCount(7);
+      await expect(page.getByTestId('calendar-first-week')).toHaveText(/^[A-Z][a-z]{2} \d{1,2}$/);
+      if (viewport.width >= 1280) {
+        // Body trends runs full width, so no column ends far above the other (the gap under Nutrition).
+        const cards = ['overview-strength', 'overview-volume', 'overview-nutrition'];
+        const tops = await Promise.all(
+          cards.map(async (id) => {
+            const box = await page.getByTestId(id).boundingBox();
+            return box === null ? 0 : box.y;
+          }),
+        );
+        expect(new Set(tops.map(Math.round)).size, 'the three summary cards share a row').toBe(1);
+        const body = await page.getByTestId('overview-body').boundingBox();
+        const calendar = await page.getByTestId('overview-calendar').boundingBox();
+        expect(Math.round(body?.width ?? 0)).toBeGreaterThanOrEqual(
+          Math.round((calendar?.width ?? 0) - 2),
+        );
       }
       await expectNoAxeViolations(page);
 
@@ -192,6 +221,36 @@ test.describe('keyboard paths and 320 px reflow on all five Progress routes', ()
       await page.waitForLoadState('networkidle');
       expect(await scrollsHorizontally(page), `${route} scrolls horizontally at 320px`).toBe(false);
       await expectNoAxeViolations(page);
+    }
+  });
+
+  test('[Q3-3-28] the tabs stay on one row and the current one scrolls into view', async ({
+    page,
+  }) => {
+    test.slow();
+    await seedRecords(page, fullData());
+    for (const [route, name] of [
+      ['/progress/nutrition', 'Nutrition'],
+      ['/progress/volume', 'Volume & Freshness'],
+      ['/progress', 'Overview'],
+    ] as const) {
+      await page.goto(route);
+      const nav = page.getByTestId('progress-nav');
+      const current = nav.getByRole('link', { name });
+      await expect(current).toHaveAttribute('aria-current', 'page', { timeout: 20_000 });
+      const fit = await nav.locator('ul').evaluate((list) => {
+        const link = list.querySelector('[aria-current="page"]');
+        const l = list.getBoundingClientRect();
+        const r = link?.getBoundingClientRect();
+        const tops = [...list.querySelectorAll('a')].map((a) =>
+          Math.round(a.getBoundingClientRect().top),
+        );
+        return {
+          inView: r !== undefined && r.left >= l.left - 1 && r.right <= l.right + 1,
+          rows: new Set(tops).size,
+        };
+      });
+      expect(fit, route).toEqual({ inView: true, rows: 1 });
     }
   });
 
