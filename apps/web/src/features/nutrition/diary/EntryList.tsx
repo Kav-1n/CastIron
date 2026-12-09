@@ -7,7 +7,7 @@ import { Button as AriaButton } from 'react-aria-components/Button';
 import { Ellipsis, Plus } from 'lucide-react';
 import type { EnergyUnit } from '@castiron/core/schema';
 import { formatTimeOfDay, type Day } from '@/lib/dates';
-import { IconButton } from '@/ui/Button';
+import { Button, IconButton } from '@/ui/Button';
 import { ActionMenu } from '@/ui/Menu';
 import { Checkbox } from '@/ui/Switch';
 import type { DiaryEntryRecord, DiarySection } from '../data';
@@ -137,8 +137,11 @@ function EntryRow({
   const amount = amountText(entry);
   const time = formatTimeOfDay(entry.loggedAt);
   const energy = numbersLight ? null : entryEnergy(entry, energyUnit);
-  const macros = numbersLight ? macroLine(entry.totals, true) : '';
-  const detail = [amount, showTime ? time : ''].filter((part) => part !== '');
+  const entryMacros = macroLine(entry.totals, true);
+  const macros = numbersLight ? entryMacros : '';
+  const detail = [amount, showTime ? time : '', !numbersLight ? entryMacros : ''].filter(
+    (part) => part !== '',
+  );
   // The row's name is its visible text (WCAG 2.5.3 label in name), led by a hidden verb; separators are hidden.
   const verb = isSelecting ? (isSelected ? 'Deselect' : 'Select') : 'Edit';
 
@@ -223,7 +226,8 @@ export function EntryList({
     return (
       <section
         aria-labelledby={`timeline-${day}`}
-        className="flex flex-col gap-1"
+        data-ui="card"
+        className="flex flex-col gap-1 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
         data-testid="diary-timeline"
       >
         <div className="flex items-center justify-between gap-2">
@@ -274,7 +278,8 @@ export function EntryList({
           <section
             key={group.key}
             aria-labelledby={headingId}
-            className="flex flex-col gap-1"
+            data-ui="card"
+            className="flex flex-col gap-1 rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
             data-diary-section={group.key}
           >
             <div className="flex items-center justify-between gap-2 border-b border-line-subtle pb-1">
@@ -326,9 +331,34 @@ export function EntryList({
               </div>
             </div>
             {group.entries.length === 0 ? (
-              <p className="px-2 py-2 text-[length:var(--text-sm)] text-fg-tertiary">
-                Nothing logged yet
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-2">
+                <p className="m-0 text-[length:var(--text-sm)] text-fg-tertiary">
+                  Nothing logged yet
+                </p>
+                {isOther ? null : (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Log food to ${group.name}`}
+                      onPress={() => {
+                        onAddToSection(group.sectionId);
+                      }}
+                    >
+                      Log food
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onPress={() => {
+                        onSectionAction(group, 'copyYesterday');
+                      }}
+                    >
+                      Copy yesterday
+                    </Button>
+                  </div>
+                )}
+              </div>
             ) : (
               <ul className="flex flex-col">
                 {group.entries.map((entry) => (

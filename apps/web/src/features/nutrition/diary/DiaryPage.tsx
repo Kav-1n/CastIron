@@ -3,11 +3,19 @@
  * and water, the day's targets, and the derived completeness. Add Food opens beside it on desktop (≥ 1024 px) and in
  * its place on iPhone.
  */
-import { Component, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { snapshotDensity } from '@castiron/core/nutrition';
 import { Outlet, useMatches, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { CalendarRange, Ellipsis, ListChecks, Microscope, Plus, Zap } from 'lucide-react';
+import {
+  CalendarRange,
+  Ellipsis,
+  ListChecks,
+  Microscope,
+  Plus,
+  ScanBarcode,
+  Zap,
+} from 'lucide-react';
 import {
   getTargetsRange,
   isReadOnlyRecord,
@@ -18,15 +26,15 @@ import {
   useTargets,
 } from '@/db';
 import { addDays, formatDayHeading, type Day } from '@/lib/dates';
-import { errorCode, log } from '@/lib/log';
 import { Button, IconButton } from '@/ui/Button';
 import { DateStrip } from '@/ui/DateStrip';
-import { EmptyState, ErrorState, LoadingSkeleton } from '@/ui/Feedback';
+import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { ActionMenu } from '@/ui/Menu';
 import { PageHeader } from '@/ui/PageHeader';
 import { SegmentedControl } from '@/ui/RadioGroup';
 import { SplitPane } from '@/ui/SplitPane';
 import { pushToast } from '@/ui/Toast';
+import { AddFoodPage } from '../add/AddFoodPage';
 import { useDiaryCommand } from '../commandChannel';
 import { CheckLabelFixButton, CheckLabelNotice, type FixSource } from '../library/CheckLabelFix';
 import { barcodeFromFoodKey } from '../library/foods/barcode';
@@ -46,6 +54,7 @@ import { DESKTOP_QUERY, useMediaQuery } from '../useMediaQuery';
 import { BulkBar } from './BulkBar';
 import { CompletenessPill } from './CompletenessPill';
 import { DayPickerDialog } from './DayPickerDialog';
+import { DIARY_ERROR_TEXT, DIARY_ERROR_TITLE, DiaryErrorBoundary } from './DiaryErrorBoundary';
 import { EntryEditSheet } from './EntryEditSheet';
 import { EntryList, type EntryGroup, type SectionAction } from './EntryList';
 import { MicrosSheet } from './MicrosSheet';
@@ -53,45 +62,7 @@ import { WaterPanel } from './WaterPanel';
 import { WEEK_STRIP_DAYS } from './weekStrip';
 import { WeekStrip } from './WeekStrip';
 
-export const DIARY_ERROR_TITLE = "Couldn't show this day";
-export const DIARY_ERROR_TEXT = 'Your entries are safe on this device. Try again.';
-
-interface BoundaryProps {
-  readonly children: ReactNode;
-}
-
-interface BoundaryState {
-  readonly failed: boolean;
-}
-
-/** Keeps a rendering fault inside the diary: the rest of the app stays usable and Retry re-renders. */
-export class DiaryErrorBoundary extends Component<BoundaryProps, BoundaryState> {
-  override state: BoundaryState = { failed: false };
-
-  static getDerivedStateFromError(): BoundaryState {
-    return { failed: true };
-  }
-
-  override componentDidCatch(error: unknown): void {
-    log('warn', 'nutrition', 'diary.render.failed', { error: errorCode(error) });
-  }
-
-  override render(): ReactNode {
-    if (this.state.failed) {
-      return (
-        <ErrorState
-          title={DIARY_ERROR_TITLE}
-          description={DIARY_ERROR_TEXT}
-          onRetry={() => {
-            this.setState({ failed: false });
-          }}
-          className="m-4"
-        />
-      );
-    }
-    return this.props.children;
-  }
-}
+export { DIARY_ERROR_TEXT, DIARY_ERROR_TITLE, DiaryErrorBoundary };
 
 type CopyTarget =
   { readonly kind: 'day' } | { readonly kind: 'section'; readonly group: EntryGroup };
@@ -291,12 +262,16 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
   return (
     <div className="flex flex-col" data-testid="diary-page">
       <PageHeader
-        sticky
+        sticky={isDesktopLayout}
+        className={
+          isDesktopLayout
+            ? 'max-lg:static [@media(max-height:700px)]:static'
+            : 'max-lg:static border-b border-line-subtle bg-surface px-4 pt-[calc(var(--space-3)+var(--safe-top))] pb-3 lg:px-6 lg:pt-5 lg:pb-4'
+        }
         headingProps={{ 'data-diary-heading': '', tabIndex: -1 }}
         title={
           <>
-            <span className="sr-only">Food diary, </span>
-            {headingLabel}
+            Food <span className="sr-only">diary, {headingLabel}</span>
           </>
         }
         actions={
@@ -340,30 +315,35 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
         }
       />
 
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 lg:p-6">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 lg:p-6">
         {dayRow === undefined || weekLoading ? (
           <LoadingSkeleton
             lines={2}
             label="Loading this day's totals"
             className={
-              entries === undefined || list.length > 0
-                ? 'min-h-[340px] w-full'
-                : 'min-h-[220px] w-full'
+              targets.mode === 'off' || dayTargets === null
+                ? 'min-h-[210px] w-full'
+                : 'min-h-[340px] w-full'
             }
           />
         ) : (
           <>
-            <MacroSummary
-              totals={daySummary(dayRow)}
-              targets={dayTargets?.targets ?? null}
-              energyUnit={energyUnit}
-              numbersLight={numbersLight}
-              showRemaining={remaining}
-              onShowRemainingChange={(next) => {
-                setShowRemaining(next);
-                void updateDiarySettings(settings, { showRemaining: next });
-              }}
-            />
+            <div
+              data-ui="card"
+              className="rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
+            >
+              <MacroSummary
+                totals={daySummary(dayRow)}
+                targets={dayTargets?.targets ?? null}
+                energyUnit={energyUnit}
+                numbersLight={numbersLight}
+                showRemaining={remaining}
+                onShowRemainingChange={(next) => {
+                  setShowRemaining(next);
+                  void updateDiarySettings(settings, { showRemaining: next });
+                }}
+              />
+            </div>
             <WeekStrip
               day={day}
               today={today}
@@ -392,6 +372,29 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
             <Button
               variant="ghost"
               size="sm"
+              className="lg:hidden"
+              leadingIcon={<ScanBarcode aria-hidden="true" className="size-4" />}
+              onPress={() => {
+                const sec = defaultSection();
+                go(`/food/${day}/scan${sec ? `?section=${encodeURIComponent(sec)}` : ''}`);
+              }}
+            >
+              Scan
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="lg:hidden"
+              leadingIcon={<Zap aria-hidden="true" className="size-4" />}
+              onPress={() => {
+                go(addPath(defaultSection(), 'quick'));
+              }}
+            >
+              Quick
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               leadingIcon={<Microscope aria-hidden="true" className="size-4" />}
               onPress={() => {
                 setMicrosOpen(true);
@@ -417,7 +420,13 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
           <LoadingSkeleton lines={6} label="Loading this day" className="min-h-[240px] w-full" />
         ) : list.length === 0 ? (
           <EmptyState
-            title={day === today ? 'Nothing logged yet today' : `Nothing logged on ${dayLabel}`}
+            title={
+              day === today
+                ? 'Nothing logged yet today'
+                : day === addDays(today, -1)
+                  ? 'Nothing logged yesterday'
+                  : `Nothing logged on ${formatDayHeading(day, { today, style: 'short' })}`
+            }
             description={
               numbersLight
                 ? 'Add a food, or quick add macros.'
@@ -482,7 +491,22 @@ export function DiaryPage({ day, modeOverride }: DiaryPageProps) {
           />
         )}
 
-        <WaterPanel day={day} logs={water} settings={settings} targetMl={targets.waterMl} />
+        {dayRow === undefined || weekLoading || entries === undefined ? (
+          <div
+            data-ui="card"
+            className="rounded-[var(--radius-lg)] border border-line-subtle bg-surface-raised p-4 shadow-[var(--shadow-sm)]"
+          >
+            <LoadingSkeleton lines={2} label="Loading water" className="min-h-[120px] w-full" />
+          </div>
+        ) : (
+          <WaterPanel
+            day={day}
+            today={today}
+            logs={water}
+            settings={settings}
+            targetMl={targets.waterMl}
+          />
+        )}
       </div>
 
       {isSelecting ? (
@@ -585,7 +609,22 @@ export function DiaryRoute() {
       <DiaryPage day={day} {...(search.mode ? { modeOverride: search.mode } : {})} />
     </DiaryErrorBoundary>
   );
-  if (layout === null) return diary;
+  if (layout === null) {
+    if (!isDesktop) return diary;
+    return (
+      <div className="min-h-full [&_[data-split-pane]]:min-h-full [&_[data-split-pane]]:lg:items-stretch">
+        <SplitPane
+          variant="main-inspector"
+          primary={diary}
+          secondary={
+            <DiaryErrorBoundary key={`${day}-embedded-add`}>
+              <AddFoodPage day={day} search={{ tab: 'recent' }} embedded />
+            </DiaryErrorBoundary>
+          }
+        />
+      </div>
+    );
+  }
   if (layout === 'modal') {
     return (
       <>
@@ -594,5 +633,9 @@ export function DiaryRoute() {
       </>
     );
   }
-  return <SplitPane variant="main-inspector" primary={diary} secondary={<Outlet />} />;
+  return (
+    <div className="min-h-full [&_[data-split-pane]]:min-h-full [&_[data-split-pane]]:lg:items-stretch">
+      <SplitPane variant="main-inspector" primary={diary} secondary={<Outlet />} />
+    </div>
+  );
 }

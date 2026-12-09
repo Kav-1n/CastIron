@@ -51,6 +51,12 @@ function lastHref(): string {
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useNavigate: () => navigateMock,
+  useLocation: ({
+    select,
+  }: { readonly select?: (loc: { readonly state: Record<string, unknown> }) => unknown } = {}) => {
+    const loc = { state: {} };
+    return select ? select(loc) : loc;
+  },
   useParams: vi.fn(() => ({ day: todayDay() })),
   useSearch: vi.fn(() => ({})),
   useMatches: ({
@@ -71,6 +77,7 @@ vi.mock('@/db', async (importOriginal) => ({
   useDayTargets: vi.fn(),
   useByDay: vi.fn(),
   useNutritionDaily: vi.fn(),
+  useCatalogStatus: vi.fn(() => ({ status: 'ready', release: '2026.10' })),
   put: vi.fn(() => Promise.resolve()),
   putMany: vi.fn(() => Promise.resolve()),
   upsertByKey: vi.fn(() => Promise.resolve()),
@@ -510,5 +517,69 @@ describe('nutrition/DiaryRoute', () => {
     expect(
       childLayoutOf([{ fullPath: '/food/$day/scan', staticData: { foodLayout: 'modal' } }]),
     ).toBe('modal');
+  });
+
+  it('mounts the always-ready Add Food split pane on desktop /food/$day (Q3-2-8)', () => {
+    routeMatches.current = [{ fullPath: '/food/$day', staticData: {} }];
+    vi.mocked(useMediaQuery).mockReturnValue(true);
+    const { container } = render(<DiaryRoute />);
+    expect(screen.getByTestId('diary-page')).toBeInTheDocument();
+    expect(container.querySelector('[data-split-pane]')).not.toBeNull();
+    expect(screen.getByTestId('add-food-page')).toBeInTheDocument();
+  });
+});
+
+describe('DiaryPage UX audit fixes (Q3-2-1, Q3-2-6, Q3-2-10, Q3-2-16, Q3-2-19)', () => {
+  it('shows "Food" as the visible heading and unsticks the multi-row header on tight viewports (Q3-2-1)', () => {
+    const { container } = render(<DiaryPage day={DAY} />);
+    const h1 = screen.getByRole('heading', { level: 1, name: /^Food diary/ });
+    // Visible heading is concise "Food" without duplicating the DateStrip date.
+    const visibleText = [...h1.childNodes]
+      .filter((node) => !(node instanceof HTMLElement && node.classList.contains('sr-only')))
+      .map((node) => node.textContent)
+      .join('')
+      .trim();
+    expect(visibleText).toBe('Food');
+    const header = container.querySelector('header');
+    expect(header?.className).toContain('max-lg:static');
+  });
+
+  it('guards WaterPanel while diary totals load and sizes targets-off skeleton compactly (Q3-2-6)', () => {
+    entries = [];
+    vi.mocked(useNutritionDaily).mockReturnValue({
+      value: undefined,
+      status: 'computing',
+    } as unknown as ReturnType<typeof useNutritionDaily>);
+    render(<DiaryPage day={DAY} />);
+    expect(screen.queryByRole('button', { name: /Add .* water/i })).not.toBeInTheDocument();
+    const skeleton = screen.getByRole('status', { name: "Loading this day's totals" });
+    expect(skeleton.className).not.toContain('min-h-[340px]');
+  });
+
+  it('uses an unambiguous Remaining/Consumed toggle in MacroSummary (Q3-2-10)', () => {
+    entries = [entry('e1', 'Rice', 1, 200)];
+    render(<DiaryPage day={DAY} />);
+    const summary = screen.getByTestId('macro-summary');
+    // Should not display the imperative "Show remaining" while remaining is already active.
+    expect(
+      within(summary).queryByRole('button', { name: 'Show remaining' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('uses accurate past-day copy for WaterPanel and empty days (Q3-2-16)', () => {
+    entries = [];
+    const yesterday = '2026-12-07';
+    render(<DiaryPage day={yesterday} />);
+    expect(screen.queryByText(/Water today/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0 ml today/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Nothing logged yesterday')).toBeInTheDocument();
+  });
+
+  it('shows inline P · C · F macros on standard diary rows and cards diary panels (Q3-2-19)', () => {
+    entries = [entry('e1', 'Rice', 1, 200)];
+    const { container } = render(<DiaryPage day={DAY} />);
+    const row = screen.getByRole('button', { name: /^Edit Rice/ });
+    expect(row).toHaveTextContent(/P 10 g/);
+    expect(container.querySelectorAll('[data-ui="card"]').length).toBeGreaterThanOrEqual(3);
   });
 });
