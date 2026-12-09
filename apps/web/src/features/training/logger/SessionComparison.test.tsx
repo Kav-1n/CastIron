@@ -196,7 +196,8 @@ describe('FinishSummarySheet TR-15 session comparison (integration)', () => {
       />,
     );
 
-    await screen.findByText('640 kg');
+    // The total volume, and the set-volume PR badge, whose value is its own element since Q3-3-24.
+    expect(await screen.findAllByText('640 kg')).not.toHaveLength(0);
     expect(screen.queryByTestId('session-comparison')).not.toBeInTheDocument();
   });
 });
