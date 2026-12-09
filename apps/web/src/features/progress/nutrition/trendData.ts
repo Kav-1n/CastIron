@@ -12,7 +12,7 @@ import type { Nutrients } from '@castiron/core/schema';
 import type { DayTargets, NutritionDay } from '@/db';
 import { addDays, type Day } from '@/lib/dates';
 
-/** The 11 nutrients a Nutrition Facts label shows beyond energy, macros and fibre. */
+/** The 11 nutrients a Nutrition Facts label shows beyond energy, macros and fiber. */
 export const MICRO_KEYS = [
   'sodiumMg',
   'potassiumMg',
@@ -72,6 +72,39 @@ export function trendDays(
     totals: dayTotalsOf(d),
     targets: targetsByDay.get(d.day) ?? null,
   }));
+}
+
+/** The days a nutrition trend uses, and the window they span. */
+export interface TrendWindow {
+  readonly days: readonly NutritionDay[];
+  /** The window's last day: yesterday when today is left out, else today. */
+  readonly lastDay: Day;
+  readonly windowDays: number;
+  /** Today has food logged but its diary is not marked complete, so it is not counted. */
+  readonly todayLeftOut: boolean;
+}
+
+/**
+ * The unfinished-today rule (Q3-3-30), shared by `/progress/nutrition` and the overview card so they always agree:
+ * today's diary is still filling up, so a trend leaves it out until the user marks it complete (plotted or averaged,
+ * it reads as a sharp drop). The automatic check is not enough: it calls any day above half the usual intake
+ * complete. The window then ends yesterday and is one day shorter.
+ */
+export function trendWindow(
+  days: readonly NutritionDay[],
+  today: Day,
+  windowDays: number,
+): TrendWindow {
+  const todayLeftOut = days.some(
+    (d) => d.day === today && d.entryCount > 0 && d.completeness.manual !== true,
+  );
+  if (!todayLeftOut) return { days, lastDay: today, windowDays, todayLeftOut };
+  return {
+    days: days.filter((d) => d.day !== today),
+    lastDay: addDays(today, -1),
+    windowDays: windowDays - 1,
+    todayLeftOut,
+  };
 }
 
 export function computeTrend(today: Day, days: readonly NutritionTrendDay[], windowDays: number) {

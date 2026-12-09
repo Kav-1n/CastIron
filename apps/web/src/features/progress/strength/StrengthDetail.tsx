@@ -1,5 +1,5 @@
 /** `/progress/strength` content: the score, its gaps, the weekly chart, the group breakdown and how it works. */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { dotsScore, STRENGTH_RULE } from '@castiron/core/training';
 import type { Anchor } from '@castiron/core/schema';
 import { useSettings } from '@/db';
@@ -7,6 +7,7 @@ import { useExerciseStats, type ExerciseStatsMap } from '@/features/training';
 import { useNumbersLight } from '@/features/targets';
 import { formatMass, formatNumber } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
+import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { ChartContainer } from '@/ui/ChartContainer';
 import { DEFAULT_STRENGTH_RANGE, exercisePath, type StrengthRange } from '../search';
@@ -41,6 +42,9 @@ const RANGE_OPTIONS = [
   { value: '1y', label: COPY.range.oneYear },
   { value: 'all', label: COPY.range.all },
 ] as const satisfies readonly { readonly value: StrengthRange; readonly label: string }[];
+
+/** Weeks the history table shows before "Show all". */
+const HISTORY_RECENT_WEEKS = 8;
 
 const GROUP_ANCHORS: Readonly<Record<StrengthGroup, readonly Anchor[]>> = {
   legs: ['squat', 'deadlift'],
@@ -98,7 +102,7 @@ function StrengthBody({
         <div className="flex flex-col gap-3">
           {summary !== null ? (
             <p
-              className="m-0 text-[length:var(--text-2xl)] font-bold text-fg"
+              className="m-0 min-w-0 text-[length:var(--text-2xl)] font-bold text-fg [overflow-wrap:anywhere] [hyphens:auto]"
               data-testid="strength-summary"
             >
               {summary}
@@ -185,6 +189,7 @@ function ScoreChart({
 }) {
   const today = useToday();
   const locale = useLocale();
+  const [showAll, setShowAll] = useState(false);
   const chart = useMemo(
     () => buildStrengthChart(value.points, range, today, locale),
     [value.points, range, today, locale],
@@ -196,12 +201,14 @@ function ScoreChart({
         .slice(0, 52)
         .map((point) => ({
           key: point.weekEnd,
-          week: weekEndLabel(point.weekEnd, locale),
+          week: weekEndLabel(point.weekEnd, today, locale),
           score: scoreSummary(point) ?? gapWeekLabel(point.gap),
           groups: point.overall === null ? '' : `${String(point.scored)}/5`,
         })),
-    [value.points, locale],
+    [value.points, today, locale],
   );
+  // The page scrolls, so the table doesn't: it shows the latest weeks and grows in place on "Show all" (Q3-3-29).
+  const rows = showAll ? history : history.slice(0, HISTORY_RECENT_WEEKS);
   return (
     <div className="flex flex-col gap-3">
       <ChartContainer<StrengthRange>
@@ -219,8 +226,7 @@ function ScoreChart({
         <Card title={COPY.strength.historyTitle} headingLevel={3}>
           <DataTable
             label={COPY.strength.chartTitle}
-            maxHeight="20rem"
-            rows={history}
+            rows={rows}
             rowKey={(row) => row.key}
             columns={[
               { id: 'week', header: COPY.strength.tableWeek, cell: (row) => row.week },
@@ -233,6 +239,22 @@ function ScoreChart({
               },
             ]}
           />
+          {history.length > HISTORY_RECENT_WEEKS ? (
+            <div className="mt-3">
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-expanded={showAll}
+                onPress={() => {
+                  setShowAll((shown) => !shown);
+                }}
+              >
+                {showAll
+                  ? COPY.strength.historyShowRecent(HISTORY_RECENT_WEEKS)
+                  : COPY.strength.historyShowAll(history.length)}
+              </Button>
+            </div>
+          ) : null}
         </Card>
       ) : null}
     </div>
@@ -340,7 +362,7 @@ function AnchorRow({
           {COPY.strength.noContributing}
         </span>
       ) : (
-        <ul className="m-0 flex list-none flex-wrap gap-x-4 p-0">
+        <ul className="m-0 flex list-none flex-wrap gap-x-2 p-0">
           {contributing.map(({ exercise, e1rm }) => (
             <li key={exercise.id}>
               <RouterLink

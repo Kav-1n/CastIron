@@ -25,9 +25,28 @@ export interface RecentPrRows {
 
 export const PR_WEEKS = 12;
 export const MAX_RECENT_PRS = 5;
+/** On a phone the Overview lists the newest three (Q3-3-13). */
+export const MAX_RECENT_PRS_PHONE = 3;
 
+/** The newest records within {@link PR_WEEKS} of `today`, at most {@link MAX_RECENT_PRS}. */
 export function computeRecentPrs(rows: RecentPrRows, today: Day): RecentPr[] {
+  return recentPrsSince(computePrEvents(rows), today);
+}
+
+/**
+ * Keeps the records of the last {@link PR_WEEKS} weeks. `events` is newest first, so the window is a prefix and the
+ * cached list of {@link computePrEvents} stays valid when the day changes.
+ */
+export function recentPrsSince(events: readonly RecentPr[], today: Day): RecentPr[] {
   const since = addDays(today, -PR_WEEKS * 7);
+  return events.filter((pr) => pr.day >= since).slice(0, MAX_RECENT_PRS);
+}
+
+/**
+ * Every session that beat its exercise's earlier best e1RM, newest first, at most {@link MAX_RECENT_PRS}. It does not
+ * depend on the day, so the Overview caches it as a derived value and filters it by date when it renders.
+ */
+export function computePrEvents(rows: RecentPrRows): RecentPr[] {
   const info = buildExerciseInfo(rows.catalog, rows.custom);
   const names = new Map<string, string>();
   for (const row of rows.catalog) names.set(row.id, row.name);
@@ -56,7 +75,7 @@ export function computeRecentPrs(rows: RecentPrRows, today: Day): RecentPr[] {
     for (const session of sessions) {
       const value = session.bestE1rmKg;
       if (value === null) continue;
-      if (best !== null && value > best && session.day >= since) {
+      if (best !== null && value > best) {
         prs.push({ exerciseId, name, day: session.day, e1rmKg: value });
       }
       if (best === null || value > best) best = value;

@@ -5,10 +5,16 @@ import { COPY } from '../copy';
 import * as derived from '../derived';
 import {
   BENCH_ID,
+  CURL_ID,
+  PRESS_ID,
+  ROW_ID,
   SQUAT_ID,
   ago,
   freshDb,
+  markCatalogReady,
+  putDayStatus,
   putDiaryDays,
+  putDiaryEntry,
   putSession,
   putSettings,
   putWeighIn,
@@ -34,6 +40,19 @@ vi.mock('../derived', async (importOriginal) => {
   };
 });
 
+// Lets one test make the recent records load fail while the hook stays real for the rest.
+const prsFailing = vi.hoisted(() => ({ on: false }));
+vi.mock('./useRecentPrs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./useRecentPrs')>();
+  return {
+    ...actual,
+    useRecentPrs: (today: Parameters<typeof actual.useRecentPrs>[0]) => {
+      const state = actual.useRecentPrs(today);
+      return prsFailing.on ? { prs: undefined, failed: true } : state;
+    },
+  };
+});
+
 describe('/progress', () => {
   beforeAll(async () => {
     await Promise.all([
@@ -45,6 +64,7 @@ describe('/progress', () => {
 
   beforeEach(async () => {
     failing.mode = 'off';
+    prsFailing.on = false;
     stubCanvas();
     stubMatchMedia(true);
     await freshDb();
@@ -58,6 +78,7 @@ describe('/progress', () => {
   });
 
   it('shows all five cards, each with an empty state on a new install', async () => {
+    await markCatalogReady();
     renderProgress('/progress');
     expect(
       await screen.findByRole('heading', { level: 1, name: COPY.pageTitle }),
@@ -91,9 +112,10 @@ describe('/progress', () => {
     renderProgress('/progress');
     const strength = await screen.findByTestId('overview-strength');
     await within(strength).findByText(/\d+\/\d+|Building|\d+/);
+    // Today is logged but not marked complete, so the card counts the 6 days before it (r1).
     expect(
       await within(await screen.findByTestId('overview-nutrition')).findByText(
-        /5 of 7 days logged · protein/,
+        /4 of 6 days logged · protein/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -107,6 +129,37 @@ describe('/progress', () => {
     expect(hrefs).toEqual(
       expect.arrayContaining(['/progress/strength', '/progress/volume', '/progress/nutrition']),
     );
+  });
+
+  it('[r1] 6 full days and an unfinished today: the card counts 6 of 6, like the detail screen', async () => {
+    await putDiaryDays(6, { energyKcal: 2200, proteinG: 120 }, 1);
+    await putDiaryEntry(ago(0), { energyKcal: 600, proteinG: 30 });
+    renderProgress('/progress');
+    const card = await screen.findByTestId('overview-nutrition');
+    expect(
+      await within(card).findByText(COPY.overview.nutritionLine(6, 6, '120 g')),
+    ).toBeInTheDocument();
+    expect(within(card).getByTestId('overview-nutrition-today')).toHaveTextContent(
+      COPY.nutrition.todayCounts,
+    );
+    // Marked complete, today counts: 7 of 7, and the light day pulls protein down to (6 × 120 + 30) / 7.
+    await putDayStatus(ago(0), true);
+    expect(
+      await within(card).findByText(COPY.overview.nutritionLine(7, 7, '107 g')),
+    ).toBeInTheDocument();
+    expect(within(card).queryByTestId('overview-nutrition-today')).not.toBeInTheDocument();
+  });
+
+  it('[r1] 2 finished days and an unfinished today: the card says today counts once complete', async () => {
+    await putDiaryDays(2, { energyKcal: 2200, proteinG: 120 }, 1);
+    await putDiaryEntry(ago(0), { energyKcal: 600, proteinG: 30 });
+    renderProgress('/progress');
+    const card = await screen.findByTestId('overview-nutrition');
+    expect(await within(card).findByText(COPY.overview.nutritionEmpty)).toBeInTheDocument();
+    expect(within(card).getByTestId('overview-nutrition-today')).toHaveTextContent(
+      COPY.nutrition.todayCounts,
+    );
+    expect(within(card).queryByText(/days logged/)).not.toBeInTheDocument();
   });
 
   it('says the body trend once, with the weekly rate to 2 decimals', async () => {
@@ -145,11 +198,90 @@ describe('/progress', () => {
     expect(prs).toHaveTextContent(/Barbell Back Squat/);
   });
 
-  it('hides recent personal records below the desktop width', async () => {
+  it('[Q3-3-13] lists recent personal records on a phone too, three of them, with short dates', async () => {
     stubMatchMedia(false);
+    await seedCatalog();
+    const lifts = [BENCH_ID, SQUAT_ID, ROW_ID, PRESS_ID, CURL_ID] as const;
+    for (const [i, id] of lifts.entries()) {
+      await putSession(ago(30 + i), id, 50, 5, 3);
+      await putSession(ago(10 + i), id, 60, 5, 3);
+    }
+    renderProgress('/progress');
+    const prs = await screen.findByTestId('recent-prs');
+    await within(prs).findByText(/Barbell Bench Press/);
+    const items = within(prs).getAllByRole('listitem');
+    expect(items).toHaveLength(5);
+    // CSS shows the first three below `lg`; the rest carry `hidden lg:block`.
+    expect(items.map((li) => li.classList.contains('hidden'))).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(prs).not.toHaveTextContent(/, \d{4}|\/\d{2}\//);
+  });
+
+  it('[Q3-3-13] says the recent records could not be loaded when the load fails, not that there are none', async () => {
+    await markCatalogReady();
+    prsFailing.on = true;
+    renderProgress('/progress');
+    const prs = await screen.findByTestId('recent-prs');
+    expect(await within(prs).findByText(COPY.overview.recentPrsError)).toBeInTheDocument();
+    expect(within(prs).queryByText(COPY.overview.recentPrsEmpty)).not.toBeInTheDocument();
+    expect(within(prs).queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('[Q3-3-13] holds the recent records space with a loading skeleton until the catalog is ready', async () => {
+    renderProgress('/progress');
+    const prs = await screen.findByTestId('recent-prs');
+    expect(within(prs).getByRole('status', { name: COPY.loading })).toBeInTheDocument();
+    await markCatalogReady();
+    expect(await within(prs).findByText(COPY.overview.recentPrsEmpty)).toBeInTheDocument();
+    expect(within(prs).queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('[Q3-3-13] a set logged while the overview is open does not rescan every table for records', async () => {
+    await seedCatalog();
+    await putSession(ago(20), BENCH_ID, 90, 5, 3);
+    await putSession(ago(5), BENCH_ID, 100, 5, 3);
+    renderProgress('/progress');
+    const prs = await screen.findByTestId('recent-prs');
+    await within(prs).findByText(/Barbell Bench Press/);
+    const summary = await screen.findByTestId('calendar-summary');
+    await waitFor(() => {
+      expect(summary).toHaveTextContent(/^2 days with a workout/);
+    });
+    // A new record today. The calendar, which revalidates on every write, picks it up; the records list keeps
+    // its stored value until the next visit instead of re-reading every set, workout and weigh-in.
+    await putSession(ago(30), CURL_ID, 30, 8, 3);
+    await putSession(ago(0), CURL_ID, 40, 8, 3);
+    await waitFor(() => {
+      expect(summary).toHaveTextContent(/^4 days with a workout/);
+    });
+    expect(prs).not.toHaveTextContent(/Barbell Biceps Curl/);
+  });
+
+  it('shows the new record on the next visit', async () => {
+    await seedCatalog();
+    await putSession(ago(30), CURL_ID, 30, 8, 3);
+    await putSession(ago(0), CURL_ID, 40, 8, 3);
+    renderProgress('/progress');
+    const prs = await screen.findByTestId('recent-prs');
+    expect(await within(prs).findByText(/Barbell Biceps Curl/)).toBeInTheDocument();
+  });
+
+  it('[Q3-3-28] labels the calendar rows with weekdays from the week start, and its first week', async () => {
+    await seedCatalog();
+    await putSettings({ weekStart: 1 });
+    await putSession(ago(2), BENCH_ID, 80, 8, 3);
     renderProgress('/progress');
     await screen.findByTestId('calendar-summary');
-    expect(screen.queryByTestId('recent-prs')).not.toBeInTheDocument();
+    const letters = (await screen.findAllByTestId('calendar-weekday')).map((t) => t.textContent);
+    expect(letters).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
+    expect(screen.getByTestId('calendar-first-week').textContent).toMatch(
+      /^[A-Z][a-z]{2} \d{1,2}$/,
+    );
   });
 
   it('opens the calendar as a table of weeks', async () => {

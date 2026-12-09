@@ -68,7 +68,11 @@ for (const viewport of VIEWPORTS) {
       await expect(page.getByTestId('overview-strength')).toContainText(/\d+ · /, {
         timeout: 20_000,
       });
-      await expect(page.getByTestId('overview-nutrition')).toContainText('7 of 7 days logged');
+      // Today is logged but not marked complete, so the card counts the 6 days before it, like /progress/nutrition.
+      await expect(page.getByTestId('overview-nutrition')).toContainText('6 of 6 days logged');
+      await expect(page.getByTestId('overview-nutrition-today')).toHaveText(
+        'Today counts once you mark its diary complete.',
+      );
 
       // PR-5 / PR-6: the body trend has a text summary, a keyboard data table and a link to /body.
       const body = page.getByTestId('overview-body');
@@ -88,8 +92,37 @@ for (const viewport of VIEWPORTS) {
       await page.keyboard.press('Enter');
       await expect(details.getByRole('grid')).toBeVisible();
 
-      if (viewport.width >= 1024) {
-        await expect(page.getByTestId('recent-prs')).toContainText('Barbell Bench Press');
+      // Q3-3-13: the recent records show at every size, three on a phone and up to five on desktop.
+      const prs = page.getByTestId('recent-prs');
+      await expect(prs).toContainText('Barbell Bench Press', { timeout: 20_000 });
+      const shown = await prs
+        .getByRole('listitem')
+        .evaluateAll((items) => items.filter((li) => li.getClientRects().length > 0).length);
+      expect(shown).toBeGreaterThan(0);
+      expect(shown).toBeLessThanOrEqual(viewport.width < 1024 ? 3 : 5);
+
+      // Q3-3-28: the tabs sit on one row, the calendar rows carry weekday letters and its first week a date.
+      const tabTops = await nav
+        .getByRole('link')
+        .evaluateAll((links) => links.map((a) => Math.round(a.getBoundingClientRect().top)));
+      expect(new Set(tabTops).size, `tab rows at ${viewport.name}px: ${tabTops.join(',')}`).toBe(1);
+      await expect(page.getByTestId('calendar-weekday')).toHaveCount(7);
+      await expect(page.getByTestId('calendar-first-week')).toHaveText(/^[A-Z][a-z]{2} \d{1,2}$/);
+      if (viewport.width >= 1280) {
+        // Body trends runs full width, so no column ends far above the other (the gap under Nutrition).
+        const cards = ['overview-strength', 'overview-volume', 'overview-nutrition'];
+        const tops = await Promise.all(
+          cards.map(async (id) => {
+            const box = await page.getByTestId(id).boundingBox();
+            return box === null ? 0 : box.y;
+          }),
+        );
+        expect(new Set(tops.map(Math.round)).size, 'the three summary cards share a row').toBe(1);
+        const body = await page.getByTestId('overview-body').boundingBox();
+        const calendar = await page.getByTestId('overview-calendar').boundingBox();
+        expect(Math.round(body?.width ?? 0)).toBeGreaterThanOrEqual(
+          Math.round((calendar?.width ?? 0) - 2),
+        );
       }
       await expectNoAxeViolations(page);
 
@@ -192,6 +225,140 @@ test.describe('keyboard paths and 320 px reflow on all five Progress routes', ()
       await page.waitForLoadState('networkidle');
       expect(await scrollsHorizontally(page), `${route} scrolls horizontally at 320px`).toBe(false);
       await expectNoAxeViolations(page);
+    }
+  });
+
+  test('[Q3-3-28] the tabs stay on one row and the current one scrolls into view', async ({
+    page,
+  }) => {
+    test.slow();
+    await seedRecords(page, fullData());
+    for (const [route, name] of [
+      ['/progress/nutrition', 'Nutrition'],
+      ['/progress/volume', 'Volume & Freshness'],
+      ['/progress', 'Overview'],
+    ] as const) {
+      await page.goto(route);
+      const nav = page.getByTestId('progress-nav');
+      const current = nav.getByRole('link', { name });
+      await expect(current).toHaveAttribute('aria-current', 'page', { timeout: 20_000 });
+      const fit = await nav.locator('ul').evaluate((list) => {
+        const link = list.querySelector('[aria-current="page"]');
+        const l = list.getBoundingClientRect();
+        const r = link?.getBoundingClientRect();
+        const tops = [...list.querySelectorAll('a')].map((a) =>
+          Math.round(a.getBoundingClientRect().top),
+        );
+        return {
+          inView: r !== undefined && r.left >= l.left - 1 && r.right <= l.right + 1,
+          rows: new Set(tops).size,
+        };
+      });
+      expect(fit, route).toEqual({ inView: true, rows: 1 });
+    }
+  });
+
+  test('[Q3-3-28] the current tab is whole, start and end, at 390 and 320 px with 200% text', async ({
+    page,
+  }) => {
+    test.slow();
+    await seedRecords(page, fullData());
+    for (const [route, name] of [
+      ['/progress/strength', 'Strength Score'],
+      ['/progress/volume', 'Volume & Freshness'],
+      ['/progress/nutrition', 'Nutrition'],
+      ['/progress', 'Overview'],
+    ] as const) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(route);
+      const list = page.getByTestId('progress-nav').locator('ul');
+      await expect(list.getByRole('link', { name })).toHaveAttribute('aria-current', 'page', {
+        timeout: 20_000,
+      });
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      // 390 px after the text grows, then 320 px without a reload (the row narrows, the link does not change).
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        // The link lies inside the row's box; a link wider than the row starts at the row's left edge (within its
+        // 4 px padding). Polled: WebKit settles scroll snapping a frame or two after the resize.
+        await expect
+          .poll(
+            () =>
+              list.evaluate((ul) => {
+                const link = ul.querySelector('[aria-current="page"]');
+                const l = ul.getBoundingClientRect();
+                const r = link?.getBoundingClientRect();
+                if (!r) return 'no current link';
+                const inside = r.left >= l.left - 1 && r.right <= l.right + 1;
+                const wideAtStart =
+                  r.width > l.width && r.left >= l.left - 1 && r.left <= l.left + 5;
+                return inside || wideAtStart
+                  ? 'whole'
+                  : `link ${String(Math.round(r.left))}..${String(Math.round(r.right))} in row ` +
+                      `${String(Math.round(l.left))}..${String(Math.round(l.right))}`;
+              }),
+            { message: `${name} at ${String(width)} px, 200% text` },
+          )
+          .toBe('whole');
+      }
+    }
+  });
+
+  test('[Q3-3-28] each tab reached with Tab scrolls whole into the row, with its 2 px focus ring', async ({
+    page,
+  }) => {
+    test.slow();
+    await seedRecords(page, fullData());
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/progress');
+    const list = page.getByTestId('progress-nav').locator('ul');
+    const first = list.getByRole('link', { name: 'Overview' });
+    await expect(first).toHaveAttribute('aria-current', 'page', { timeout: 20_000 });
+    const names = ['Overview', 'Strength Score', 'Volume & Freshness', 'Nutrition', 'Targets'];
+    for (const [width, text] of [
+      [390, '100%'],
+      [390, '200%'],
+      [320, '200%'],
+    ] as const) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size;
+      }, text);
+      await page.setViewportSize({ width, height: 844 });
+      await list.evaluate((ul) => {
+        ul.scrollLeft = 0;
+      });
+      await first.focus();
+      for (const name of names) {
+        if (name !== 'Overview') await page.keyboard.press('Tab');
+        await expect(list.getByRole('link', { name })).toBeFocused();
+        // The focused link's box plus its 2 px ring lies inside the row's box; a link wider than the row starts at
+        // the row's left edge. Polled: WebKit settles scroll snapping a frame or two after the scroll.
+        await expect
+          .poll(
+            () =>
+              list.evaluate((ul) => {
+                const a = document.activeElement;
+                if (!(a instanceof HTMLAnchorElement) || !ul.contains(a))
+                  return 'focus left the row';
+                const l = ul.getBoundingClientRect();
+                const r = a.getBoundingClientRect();
+                const ring = 2;
+                const inside = r.left - ring >= l.left - 0.5 && r.right + ring <= l.right + 0.5;
+                const wideAtStart =
+                  r.width + 2 * ring > l.width &&
+                  r.left - ring >= l.left - 0.5 &&
+                  r.left <= l.left + 5;
+                return inside || wideAtStart
+                  ? 'whole'
+                  : `link ${r.left.toFixed(1)}..${r.right.toFixed(1)} in row ` +
+                      `${l.left.toFixed(1)}..${l.right.toFixed(1)}`;
+              }),
+            { message: `${name} at ${String(width)} px, ${text} text` },
+          )
+          .toBe('whole');
+      }
     }
   });
 

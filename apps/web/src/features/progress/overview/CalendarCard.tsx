@@ -2,8 +2,8 @@
  * The 12-week training calendar (PR-7): an SVG grid of workout days, a plain summary, a week-level table and, on
  * desktop, the recent personal records. Days come from the cached `workoutDays`.
  */
-import { useEffect, useMemo, useState } from 'react';
-import { useSettings } from '@/db';
+import { useMemo } from 'react';
+import { useCatalogStatus, useSettings } from '@/db';
 import { formatMass } from '@/lib/format';
 import { addDays, dateFromDay, startOfWeek, type Day } from '@/lib/dates';
 import { Card } from '@/ui/Card';
@@ -11,12 +11,17 @@ import { useWeeklyVolume } from '../derived';
 import { DataTable } from '../DataTable';
 import { DerivedGate, MUTED_CLASS, useLocale, useToday } from '../chrome';
 import { COPY } from '../copy';
-import { PR_WEEKS } from './recentPrs';
+import { shortDayLabel } from '../dates';
+import { MAX_RECENT_PRS, MAX_RECENT_PRS_PHONE, PR_WEEKS } from './recentPrs';
 import { useRecentPrs } from './useRecentPrs';
 
 const CELL = 14;
 const GAP = 4;
 const DAYS_IN_WEEK = 7;
+/** Room for the weekday letters on the left and the first week's date on top (Q3-3-28), in SVG units. */
+const GUTTER = 12;
+const HEADER = 12;
+const LABEL_SIZE = 8;
 
 interface WeekSummary {
   readonly week: Day;
@@ -66,28 +71,6 @@ export function buildCalendar(
   return { columns, weeks, trainedDays };
 }
 
-/** True from the `lg` breakpoint up. Without `matchMedia` (tests) it is true. */
-function useDesktop(): boolean {
-  const query = '(min-width: 1024px)';
-  const [matches, setMatches] = useState(() =>
-    typeof window === 'undefined' || typeof window.matchMedia !== 'function'
-      ? true
-      : window.matchMedia(query).matches,
-  );
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const media = window.matchMedia(query);
-    const onChange = () => {
-      setMatches(media.matches);
-    };
-    media.addEventListener('change', onChange);
-    return () => {
-      media.removeEventListener('change', onChange);
-    };
-  }, []);
-  return matches;
-}
-
 export function CalendarCard() {
   const state = useWeeklyVolume();
   return (
@@ -123,9 +106,17 @@ function CalendarBody({
     [locale],
   );
   const summary = COPY.overview.calendarSummary(model.trainedDays, PR_WEEKS);
-  const width = PR_WEEKS * (CELL + GAP) - GAP;
-  const height = DAYS_IN_WEEK * (CELL + GAP) - GAP;
-  const desktop = useDesktop();
+  const width = GUTTER + PR_WEEKS * (CELL + GAP) - GAP;
+  const height = HEADER + DAYS_IN_WEEK * (CELL + GAP) - GAP;
+  // Row labels follow the week start ("M T W T F S S" or "S M T W T F S"), from the oldest week's days.
+  const weekdayLetters = useMemo(() => {
+    const fmt = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
+    const first = model.weeks[0]?.week ?? today;
+    return Array.from({ length: DAYS_IN_WEEK }, (_, d) =>
+      fmt.format(dateFromDay(addDays(first, d))),
+    );
+  }, [locale, model.weeks, today]);
+  const firstWeek = model.weeks[0]?.week;
 
   return (
     <>
@@ -139,12 +130,32 @@ function CalendarBody({
         className="h-auto w-full max-w-[420px]"
       >
         <title>{summary}</title>
+        <g style={{ fill: 'var(--text-muted)' }} fontSize={LABEL_SIZE}>
+          {firstWeek === undefined ? null : (
+            <text x={GUTTER} y={LABEL_SIZE} data-testid="calendar-first-week">
+              {weekFmt.format(dateFromDay(firstWeek))}
+            </text>
+          )}
+          {weekdayLetters.map((letter, r) => (
+            <text
+              // Letters repeat (T, S), so the row index is the key.
+              key={r}
+              x={GUTTER - 4}
+              y={HEADER + r * (CELL + GAP) + CELL / 2}
+              textAnchor="end"
+              dominantBaseline="central"
+              data-testid="calendar-weekday"
+            >
+              {letter}
+            </text>
+          ))}
+        </g>
         {model.columns.map((column, c) =>
           column.map((cell, r) =>
             cell === null ? null : (
               <g
                 key={cell.day}
-                transform={`translate(${String(c * (CELL + GAP))} ${String(r * (CELL + GAP))})`}
+                transform={`translate(${String(GUTTER + c * (CELL + GAP))} ${String(HEADER + r * (CELL + GAP))})`}
               >
                 <title>
                   {COPY.overview.calendarDay(dayFmt.format(dateFromDay(cell.day)), cell.count)}
@@ -207,20 +218,18 @@ function CalendarBody({
           />
         </div>
       </details>
-      {desktop ? <RecentPrs today={today} /> : null}
+      <RecentPrs today={today} />
     </>
   );
 }
 
+/**
+ * Recent personal records under the calendar at every size (Q3-3-13): the newest five from `lg` up, three on a phone
+ * (CSS hides the rest, so no width listener remounts it). A skeleton of the loaded height holds the space while the
+ * catalog or the cached list loads.
+ */
 function RecentPrs({ today }: { readonly today: Day }) {
-  const locale = useLocale();
-  const unit = useSettings().units.mass;
-  const prs = useRecentPrs(today, true);
-  const dateFmt = useMemo(
-    () => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }),
-    [locale],
-  );
-  if (prs === undefined) return null;
+  const catalog = useCatalogStatus();
   return (
     <section
       aria-labelledby="recent-prs-title"
@@ -233,20 +242,59 @@ function RecentPrs({ today }: { readonly today: Day }) {
       >
         {COPY.overview.recentPrs}
       </h3>
-      {prs.length === 0 ? (
-        <p className={MUTED_CLASS}>{COPY.overview.recentPrsEmpty}</p>
-      ) : (
-        <ul className="m-0 flex list-none flex-col gap-1 p-0">
-          {prs.map((pr) => (
-            <li key={`${pr.exerciseId}-${pr.day}`} className="text-[length:var(--text-sm)] text-fg">
-              {COPY.overview.prLine(
-                pr.name,
-                `${formatMass(pr.e1rmKg, unit, { precision: 'e1rm', locale })} ${COPY.overview.prEst} · ${dateFmt.format(dateFromDay(pr.day))}`,
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      {catalog.status === 'loading' ? <RecentPrsSkeleton /> : <RecentPrsList today={today} />}
     </section>
+  );
+}
+
+/** One line per record the list can show: three on a phone, five from `lg` up. */
+function RecentPrsSkeleton() {
+  return (
+    <div role="status" aria-label={COPY.loading} data-testid="recent-prs-loading">
+      <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-hidden="true">
+        {Array.from({ length: MAX_RECENT_PRS }, (_, index) => (
+          <li
+            key={index}
+            className={`${index >= MAX_RECENT_PRS_PHONE ? 'hidden lg:block' : ''} text-[length:var(--text-sm)]`}
+          >
+            {/* A non-breaking space gives the bar the height of one text line, as in the loaded list. */}
+            <span className="inline-block w-3/4 rounded-[var(--radius-sm)] bg-surface-sunken motion-safe:animate-pulse">
+              {'\u00a0'}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function RecentPrsList({ today }: { readonly today: Day }) {
+  const locale = useLocale();
+  const unit = useSettings().units.mass;
+  const { prs, failed } = useRecentPrs(today);
+  // A failed load is not "no records": say so, briefly, without an alarm (the rest of the card still works).
+  if (failed) {
+    return (
+      <p className={MUTED_CLASS} data-testid="recent-prs-error">
+        {COPY.overview.recentPrsError}
+      </p>
+    );
+  }
+  if (prs === undefined) return <RecentPrsSkeleton />;
+  if (prs.length === 0) return <p className={MUTED_CLASS}>{COPY.overview.recentPrsEmpty}</p>;
+  return (
+    <ul className="m-0 flex list-none flex-col gap-1 p-0">
+      {prs.map((pr, index) => (
+        <li
+          key={`${pr.exerciseId}-${pr.day}`}
+          className={`${index >= MAX_RECENT_PRS_PHONE ? 'hidden lg:block' : ''} text-[length:var(--text-sm)] text-fg`.trim()}
+        >
+          {COPY.overview.prLine(
+            pr.name,
+            `${formatMass(pr.e1rmKg, unit, { precision: 'e1rm', locale })} ${COPY.overview.prEst} · ${shortDayLabel(pr.day, today, locale)}`,
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

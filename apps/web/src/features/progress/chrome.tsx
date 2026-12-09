@@ -6,7 +6,10 @@ import {
   Component,
   createContext,
   useContext,
+  useLayoutEffect,
   useMemo,
+  useRef,
+  type FocusEvent,
   type MouseEvent,
   type ReactNode,
 } from 'react';
@@ -90,16 +93,89 @@ const SECTIONS: readonly { id: ProgressSection; to: string; label: string }[] = 
 
 const NAV_LINK =
   'inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-3 text-[length:var(--text-sm)] font-medium no-underline outline-none focus-visible:ring-2 focus-visible:ring-focus';
+/** The width of `NAV_LINK`'s focus ring (`ring-2`), drawn outside the link. */
+const NAV_RING_PX = 2;
+
+/**
+ * Scrolls the row so `link` is whole, with `ring` px to spare on its right (its start keeps the row's 2px scroll
+ * padding). It scrolls to the link's start, which is also its snap point, so WebKit's `snap-x` keeps it there
+ * (scrolling to its end snapped back to the first tab), and a link wider than the row shows its start. Only the row
+ * scrolls, never the page, and only when the link is not already whole. Instant: nothing sets smooth scrolling.
+ */
+function revealLink(list: HTMLElement, link: HTMLElement, ring = 0): void {
+  const pad = Number.parseFloat(getComputedStyle(list).scrollPaddingLeft) || 0;
+  const box = link.getBoundingClientRect();
+  const start = box.left - list.getBoundingClientRect().left + list.scrollLeft - pad;
+  const end = start + pad + box.width + ring;
+  if (Math.abs(list.scrollLeft - start) < 1) return;
+  if (start < list.scrollLeft || end > list.scrollLeft + list.clientWidth) list.scrollLeft = start;
+}
+
+/**
+ * A link reached by keyboard (Tab) scrolls wholly into the row with its focus ring (r2). The browser's own focus
+ * scroll stops at the nearest snap point and could leave it cut off. Pointer focus is left alone, since moving the
+ * link under a pressed mouse button would lose the click.
+ */
+function revealFocused(event: FocusEvent<HTMLUListElement>): void {
+  const link = event.target instanceof HTMLElement ? event.target.closest('a') : null;
+  if (!link) return;
+  let keyboard = true;
+  try {
+    keyboard = link.matches(':focus-visible');
+  } catch {
+    // A browser without :focus-visible: reveal on every focus.
+  }
+  if (!keyboard) return;
+  const list = event.currentTarget;
+  revealLink(list, link, NAV_RING_PX);
+  // WebKit runs its own focus scroll after this event and, with `snap-x`, can land back on the first tab; check
+  // again on the next frame.
+  requestAnimationFrame(() => {
+    revealLink(list, link, NAV_RING_PX);
+  });
+}
 
 /** Links between the Progress screens, plus Targets. `aria-current` marks the screen you are on. */
 export function SectionNav({ active }: { readonly active: ProgressSection | null }) {
+  const listRef = useRef<HTMLUListElement>(null);
+  // On a phone the row scrolls: bring the current screen's link into view, so "Strength Score" is never cut off at
+  // the edge (`revealLink`). It runs again when the link or the row changes size (the web font arriving, the text
+  // size changing, or the window narrowing); a link that has focus then wins, so the late resize never scrolls a
+  // keyboard user's link back out of view.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const link = list?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!list || !link) return;
+    const reveal = () => {
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused !== link && list.contains(focused)) {
+        revealLink(list, focused, NAV_RING_PX);
+      } else {
+        revealLink(list, link);
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(link);
+    observer.observe(list);
+    return () => {
+      observer.disconnect();
+    };
+  }, [active]);
   return (
     <nav aria-label={COPY.subNavLabel} data-testid="progress-nav">
-      <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
+      {/* Q3-3-28: one row that scrolls sideways on a phone instead of wrapping onto two. The 2px padding keeps
+          each link's focus ring inside the scroller, and the negative margin keeps the first link aligned. */}
+      <ul
+        ref={listRef}
+        onFocus={revealFocused}
+        className="-m-0.5 flex list-none snap-x scroll-px-0.5 gap-1 overflow-x-auto p-0.5 [scrollbar-width:thin]"
+      >
         {SECTIONS.map((section) => {
           const current = section.id === active;
           return (
-            <li key={section.id}>
+            <li key={section.id} className="shrink-0 snap-start">
               <RouterLink
                 to={section.to}
                 aria-current={current ? 'page' : undefined}
@@ -110,7 +186,7 @@ export function SectionNav({ active }: { readonly active: ProgressSection | null
             </li>
           );
         })}
-        <li>
+        <li className="shrink-0 snap-start">
           <RouterLink
             to="/targets"
             className={`${NAV_LINK} text-fg-muted hover:bg-surface-raised hover:text-fg`}
