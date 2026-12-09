@@ -37,6 +37,21 @@ function SettingsHostFallback() {
   );
 }
 
+/**
+ * Shown while a lazy route's chunk downloads (cold load or a slow network), so the page is never blank (Q3-2-18).
+ * Neutral on purpose: one page-header-height bar and one content block, in the route's padding.
+ */
+const PENDING_BLOCK = 'motion-safe:animate-pulse rounded-[var(--radius-md)] bg-surface-sunken';
+
+function RoutePending() {
+  return (
+    <div role="status" aria-label="Loading page" className="flex flex-col gap-4 p-4 lg:p-6">
+      <div aria-hidden="true" className={`h-9 w-48 max-w-full ${PENDING_BLOCK}`} />
+      <div aria-hidden="true" className={`h-64 w-full ${PENDING_BLOCK}`} />
+    </div>
+  );
+}
+
 function TodayRouteComponent() {
   const registry = useAppRegistry();
   const navigate = useNavigate();
@@ -166,6 +181,10 @@ export function createAppRouter(history?: RouterHistory, registry: AppRegistry =
     routeTree: tree,
     defaultPreload: 'intent',
     defaultErrorComponent: RouteErrorScreen,
+    defaultPendingComponent: RoutePending,
+    // Show it only when a chunk is slow, and keep it briefly once shown so it does not flash.
+    defaultPendingMs: 150,
+    defaultPendingMinMs: 200,
     ...(history ? { history } : {}),
   });
 }

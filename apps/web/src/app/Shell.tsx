@@ -466,10 +466,15 @@ function MobileTabBar({ pathname }: { readonly pathname: string }) {
             key={item.to}
             to={item.to}
             active={active}
-            className={`flex min-h-[var(--tabbar-h)] min-w-[max(20%,44px)] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 border-t-[3px] px-2 py-1 text-[length:var(--text-xs)] whitespace-nowrap no-underline motion-safe:transition-colors duration-[var(--duration-fast)] ${active ? 'border-t-accent font-bold text-accent-text' : 'border-t-transparent font-medium text-fg-muted hover:text-fg forced-colors:border-t-[Canvas]'}`}
+            className={`@container flex min-h-[var(--tabbar-h)] min-w-[max(20%,44px)] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 border-t-[3px] px-1 py-1 text-[length:var(--text-xs)] whitespace-nowrap no-underline motion-safe:transition-colors duration-[var(--duration-fast)] ${active ? 'border-t-accent font-bold text-accent-text' : 'border-t-transparent font-medium text-fg-muted hover:text-fg forced-colors:border-t-[Canvas]'}`}
           >
             <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>{item.label}</span>
+            {/* The label keeps the caption size while it fits the tab and shrinks with the tab's width, never below
+                11 px, so large text never makes neighbours collide (Q3-1-4). The divisor is the em width of the
+                longest label ("Progress" in bold) plus a margin. */}
+            <span className="max-w-full text-[length:max(11px,min(var(--text-xs),calc(100cqi/4.8)))]">
+              {item.label}
+            </span>
           </ShellLink>
         );
       })}
@@ -538,6 +543,27 @@ function ShellFrame() {
 
   const bannerSlots = registry.shellSlots.filter((slot) => slot.area === 'banner');
   const floatingSlots = registry.shellSlots.filter((slot) => slot.area === 'floating');
+  const hasFloatingSlots = floatingSlots.length > 0;
+
+  // Phone `main` keeps room for whatever floats above the tab bar (the workout bar, its error card), so the last
+  // control on a page can be scrolled clear of it (ia.md §4, Q3-1-7). Measured, because the height changes with
+  // the text size and with which slot is showing; 0 while nothing shows.
+  const floatingRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const aside = floatingRef.current;
+    const main = mainRef.current;
+    if (!aside || !main) return undefined;
+    const update = () => {
+      main.style.setProperty('--floating-room', `${String(aside.offsetHeight)}px`);
+    };
+    update();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(aside);
+    return () => {
+      observer?.disconnect();
+      main.style.removeProperty('--floating-room');
+    };
+  }, [hasFloatingSlots]);
 
   return (
     <div className="min-h-dvh bg-surface text-fg">
@@ -562,7 +588,7 @@ function ShellFrame() {
             id="main-content"
             ref={mainRef}
             tabIndex={-1}
-            className={`min-w-0 flex-1 pr-[var(--safe-right)] pl-[var(--safe-left)] ${hideChrome ? 'pb-[var(--safe-bottom)]' : 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+32px)] lg:pb-8'}`}
+            className={`min-w-0 flex-1 pr-[var(--safe-right)] pl-[var(--safe-left)] ${hideChrome ? 'pb-[var(--safe-bottom)]' : 'pb-[calc(var(--tabbar-h)+var(--safe-bottom)+32px+var(--floating-room,0px))] lg:pb-8'}`}
           >
             <ErrorBoundary area="route">
               <Outlet />
@@ -571,8 +597,9 @@ function ShellFrame() {
         </div>
       </div>
 
-      {floatingSlots.length > 0 ? (
+      {hasFloatingSlots ? (
         <aside
+          ref={floatingRef}
           aria-label="Active session controls"
           className="pointer-events-none fixed right-3 bottom-[calc(var(--tabbar-h)+var(--safe-bottom)+8px)] left-3 z-[var(--z-floating)] flex flex-col gap-2 lg:right-6 lg:bottom-6 lg:left-auto lg:w-[380px]"
         >
