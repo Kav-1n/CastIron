@@ -430,9 +430,7 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     await expectNoAxeViolations(page);
 
     await page.getByLabel('New passphrase', { exact: true }).fill(PASSPHRASE_B);
-    await page
-      .getByLabel(`Type "RESET ${username}" to confirm`, { exact: true })
-      .fill(`RESET ${username}`);
+    await page.getByLabel('Confirmation phrase', { exact: true }).fill(`RESET ${username}`);
     await page.getByRole('button', { name: 'Reset encrypted account' }).click();
     await confirmRecoveryKitStep(page, 'Confirm new recovery kit');
 
@@ -446,6 +444,10 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
 
     await page.getByLabel('Current passphrase', { exact: true }).fill(PASSPHRASE_B);
     await page.getByRole('button', { name: 'Delete account permanently' }).click();
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Delete account', exact: true })
+      .click({ timeout: 60_000 });
     await expect(page.getByText('Local only — your data stays on this device.')).toBeVisible({
       timeout: 60_000,
     });

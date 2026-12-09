@@ -5,7 +5,9 @@
  * operation in any tab steals the lock while it changes the identity, keys or database (K52, `lifecycle.ts`): the
  * leader then steps down, aborts its request in flight and queues for the lock again behind the operation.
  *
- * A run pulls every page, then pushes at most 5 rounds (a `refetch` conflict pulls again before the next round).
+ * A run pulls every page, then pushes at most 5 rounds (a `refetch` conflict pulls again before the next round). When
+ * the cap leaves changes queued the status stays `syncing` and the push continues 5 s later (Q3-1s-1); "up to date" is
+ * published only once nothing sendable is left. `offline` publishes Offline at once (Q3-1s-5).
  * Triggers: start-up, a local write (`dirty` on `castiron-sync`, debounced 2 s), `online`, the page becoming
  * visible, every 5 minutes while visible, sign-in and Sync now. Failures follow §7.4 row by row; backoff doubles
  * from 2 s to 5 min with ±20 % jitter, and a 429 waits at least `Retry-After`. When the page is hidden or leaving,
@@ -15,13 +17,14 @@
  * exists (`sync/index.ts`), so a signed-out visit never downloads them.
  */
 import { LIMITS } from '@castiron/core/sync';
+import { enqueueAllSynced } from '../db/account.ts';
 import { clearKeys } from '../db/keys.ts';
 import { getDb } from '../db/open.ts';
 import type { CastironDb, SyncIdentity } from '../db/schema.ts';
 import { postSync, subscribeSync, type SyncMessage } from '../lib/broadcast.ts';
 import { errorCode, log } from '../lib/log.ts';
 import { getCrypto, type CryptoClient } from './crypto-client.ts';
-import { completeMerge } from './merge.ts';
+import { completeMerge, dropLocalCheckIns } from './merge.ts';
 import { pullAll, retryForeignRows, type PullFailure, type PullResult } from './pull.ts';
 import {
   heldTooLargeCount,
@@ -30,7 +33,7 @@ import {
   type PendingCache,
   type PushDeps,
 } from './push.ts';
-import { clearPendingBatch, getFlag, getIdentity, setIdentity, STATE } from './state.ts';
+import { clearPendingBatch, getFlag, getIdentity, setFlag, setIdentity, STATE } from './state.ts';
 import { defaultLocks, SYNC_LOCK, type LockManagerLike } from './lock.ts';
 import { getSyncStatus, type SyncAttentionCode, type SyncState } from './shared.ts';
 import { publishSyncStatus, setStatusLeader } from './statusShare.ts';
@@ -48,6 +51,12 @@ export const BACKOFF_BASE_MS = 2000;
 export const BACKOFF_MAX_MS = 5 * 60 * 1000;
 export const JITTER = 0.2;
 export const MAX_PUSH_ROUNDS = 5;
+/**
+ * A run that hits the round cap with changes left continues after this pause instead of waiting for the 5-minute
+ * interval (Q3-1s-1). Each continuation sends at most `MAX_PUSH_ROUNDS` requests and never pulls first, so a long
+ * backlog costs at most 5 requests per 5 s (60 a minute), half the server's default `SYNC_RATE_PER_MIN` of 120.
+ */
+export const CONTINUE_DELAY_MS = 5000;
 /** 413 halving (200 → 1 is 8 steps) and a 422 rebuild don't use up rounds; this caps the loop regardless. */
 const MAX_PUSH_ITERATIONS = MAX_PUSH_ROUNDS + 9;
 
@@ -129,7 +138,8 @@ export interface Engine {
   retryForeign(): Promise<void>;
 }
 
-type Mode = 'full' | 'pushOnce';
+/** `continue`: push the rest of a backlog after the round cap, without pulling first. */
+type Mode = 'full' | 'pushOnce' | 'continue';
 
 /** The backoff delay for the `attempt`-th consecutive failure (0-based), with jitter. */
 export function backoffDelay(attempt: number, random: () => number): number {
@@ -169,6 +179,9 @@ export function createEngine(deps: EngineDeps = {}): Engine {
   let clockWarning = false;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let continueTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A full run was asked for while a continuation was pending; the continuation runs in full instead. */
+  let continueFull = false;
   let intervalTimer: ReturnType<typeof setInterval> | null = null;
   let unsubscribe: (() => void) | null = null;
 
@@ -196,9 +209,37 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     }, delay);
   }
 
+  function clearContinue(): void {
+    if (continueTimer !== null) clearTimeout(continueTimer);
+    continueTimer = null;
+    continueFull = false;
+  }
+
+  /**
+   * A trigger that arrived during a capped run waits for the continuation pause instead of starting a run at once
+   * (the pause keeps the request budget); a full request makes the continuation pull too.
+   */
+  function deferRerunToContinuation(): void {
+    if (rerun === null || continueTimer === null) return;
+    if (rerun === 'full') continueFull = true;
+    rerun = null;
+  }
+
+  /** Pushes the rest of a backlog after a short pause (see `CONTINUE_DELAY_MS`). */
+  function scheduleContinue(): void {
+    clearContinue();
+    continueTimer = setTimeout(() => {
+      continueTimer = null;
+      const mode: Mode = continueFull ? 'full' : 'continue';
+      continueFull = false;
+      void run(mode);
+    }, CONTINUE_DELAY_MS);
+  }
+
   function halt(): void {
     halted = true;
     clearRetry();
+    clearContinue();
   }
 
   async function signedOut(db: CastironDb, identity: SyncIdentity): Promise<void> {
@@ -312,7 +353,9 @@ export function createEngine(deps: EngineDeps = {}): Engine {
 
   /**
    * Pull with the 410 row: check the session; a changed `dekGen` is a reset elsewhere, a 401 is signed out, and
-   * otherwise the pending batch is dropped and one full resync runs (follow-ups 2 and 4).
+   * otherwise the pending batch is dropped and one full resync runs (follow-ups 2 and 4). When that 410 interrupted a
+   * pending Merge (§5.3), the full resync finishes the Merge in the same run (Q3F-1s fix round 2): `completeMerge`'s
+   * next incremental pull could get the same 410 again, so going back to it would never end.
    */
   async function pull(
     db: CastironDb,
@@ -320,9 +363,8 @@ export function createEngine(deps: EngineDeps = {}): Engine {
   ): Promise<PullResult | PullFailure | TransportError> {
     const deps = pushDeps(db);
     // A pending Merge flow (§5.3) runs in place of the plain pull until it completes.
-    const first = (await getFlag(db, STATE.firstSyncPending))
-      ? await completeMerge(deps, identity)
-      : await pullAll(deps, identity);
+    const merging = await getFlag(db, STATE.firstSyncPending);
+    const first = merging ? await completeMerge(deps, identity) : await pullAll(deps, identity);
     if (first.ok || first.kind !== 'http' || first.status !== 410) return first;
     log('info', 'sync', 'pull.gone', { reason: first.reason ?? 'unknown' });
     const session = await transport.session();
@@ -330,21 +372,35 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     if (session.value.dekGen !== identity.dekGen) return { ok: false, kind: 'staleKey' };
     await clearPendingBatch(db);
     cache.current = null;
-    const second = await pullAll(deps, identity, { full: true });
+    const second = await pullAll(deps, identity, { full: true, replaceSingletons: merging });
     if (!second.ok && second.kind === 'http' && second.status === 410) {
       // A full pull is never `purged`; a second `gone` means the account moved under us. Retry later.
       return { ok: false, kind: 'invalid', status: 410 };
     }
+    if (second.ok && merging) await finishMerge(db);
     return second;
   }
 
-  async function runOnce(mode: Mode): Promise<void> {
+  /** The rest of `completeMerge` after its pull: the `checkIns` rule, the enqueue and the flag (§5.3). */
+  async function finishMerge(db: CastironDb): Promise<void> {
+    const dropped = await dropLocalCheckIns({ db });
+    const queued = await enqueueAllSynced({ withoutRecordSeq: true, now: now() }, db);
+    await setFlag(db, STATE.firstSyncPending, false);
+    log('info', 'sync', 'merge.done', { dropped, queued, resync: true });
+  }
+
+  async function runOnce(requested: Mode): Promise<void> {
     const db = dbOf();
     const identity = await getIdentity(db);
     if (identity?.signedIn !== true) {
       halt();
       return;
     }
+    clearContinue();
+    // A Merge sign-in (§5.3) queues this device's records only after its pull (`completeMerge`). Until that has run, a
+    // push-only run would find an empty outbox and report "up to date" with nothing backed up, so it runs in full.
+    const mergePending = await getFlag(db, STATE.firstSyncPending);
+    const mode: Mode = mergePending ? 'full' : requested;
     const lastSyncAt = getSyncStatus().lastSyncAt;
     await publish(db, { state: 'syncing', lastSyncAt, message: null, attentionCode: null });
     let future = false;
@@ -361,10 +417,16 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     const deps = pushDeps(db);
     let rounds = 0;
     let limit: number = LIMITS.maxChanges;
+    // `idle`: nothing this client can send is left (held and newer-client rows stay behind by design). Until then the
+    // run must not report "up to date" (Q3-1s-1).
+    let drained = false;
     for (let i = 0; i < MAX_PUSH_ITERATIONS && rounds < MAX_PUSH_ROUNDS; i += 1) {
       const result = await pushRound(deps, identity, limit, cache);
       if (result.ok) {
-        if (result.kind === 'idle') break;
+        if (result.kind === 'idle') {
+          drained = true;
+          break;
+        }
         rounds += 1;
         if (result.future) future = true;
         if (mode === 'pushOnce') break;
@@ -387,9 +449,39 @@ export function createEngine(deps: EngineDeps = {}): Engine {
       return;
     }
 
+    if (future) clockWarning = true;
+    // A round that sent the last rows ends the loop at the cap (or after a hidden page's single round) without
+    // seeing `idle`; an empty outbox means drained all the same.
+    if (!drained && (await db.outbox.count()) === 0) drained = true;
+    if (!drained) {
+      if (rounds === 0) {
+        // Every iteration was spent on 413 halving or a rebuilt batch without one accepted round: no progress, so
+        // back off like any other failure instead of looping.
+        log('warn', 'sync', 'engine.noProgress');
+        await publish(db, { state: 'retrying', lastSyncAt, message: null, attentionCode: null });
+        scheduleRetry();
+        return;
+      }
+      // The round cap (or a single hidden-page round) left changes queued: stay in `syncing` with the pending count
+      // and carry on shortly. A hidden page continues when it is shown again (its visibility trigger runs in full).
+      attempt = 0;
+      clearRetry();
+      await publish(db, { state: 'syncing', lastSyncAt, message: null, attentionCode: null });
+      if (mode !== 'pushOnce') scheduleContinue();
+      return;
+    }
+
     attempt = 0;
     clearRetry();
-    if (future) clockWarning = true;
+    if (await getFlag(db, STATE.firstSyncPending)) {
+      // Every successful pull finishes a pending Merge (`completeMerge`, or `finishMerge` after a 410), so the flag is
+      // set here only if something set it again during the run. The local records are not queued yet, so this is not
+      // "up to date": back off like a failure, so this can never loop at the continuation's pace.
+      log('warn', 'sync', 'engine.mergePending');
+      await publish(db, { state: 'retrying', lastSyncAt, message: null, attentionCode: null });
+      scheduleRetry();
+      return;
+    }
     if ((await heldTooLargeCount(db)) > 0) {
       await publish(db, {
         state: 'needsAttention',
@@ -449,7 +541,10 @@ export function createEngine(deps: EngineDeps = {}): Engine {
         } catch (err) {
           log('error', 'sync', 'engine.runFailed', { error: errorCode(err) });
           scheduleRetry();
+          // Without this the status would stay at the run's `syncing` through the backoff (Q3F-1s fix round 2).
+          await publishRetrying();
         }
+        deferRerunToContinuation();
         next = rerun;
       }
     })();
@@ -457,6 +552,20 @@ export function createEngine(deps: EngineDeps = {}): Engine {
       running = null;
     });
     return running;
+  }
+
+  async function publishRetrying(): Promise<void> {
+    if (!active()) return;
+    try {
+      await publish(dbOf(), {
+        state: 'retrying',
+        lastSyncAt: getSyncStatus().lastSyncAt,
+        message: null,
+        attentionCode: null,
+      });
+    } catch (err) {
+      log('warn', 'sync', 'engine.statusFailed', { error: errorCode(err) });
+    }
   }
 
   async function publishPending(): Promise<void> {
@@ -470,6 +579,9 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     if (debounceTimer !== null) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
+      // A backlog continuation is due within `CONTINUE_DELAY_MS` and pushes this write too; an extra full run now
+      // would break the request budget a continuation keeps (Q3-1s-1).
+      if (continueTimer !== null) return;
       void run('full');
     }, DEBOUNCE_MS);
     void publishPending().catch(() => undefined);
@@ -500,6 +612,17 @@ export function createEngine(deps: EngineDeps = {}): Engine {
   const onOnline = (): void => {
     void run('full');
   };
+  /** Shows Offline at once instead of after the next request fails (Q3-1s-5); `online` runs a sync. */
+  const onOffline = (): void => {
+    if (!active()) return;
+    clearContinue();
+    void publish(dbOf(), {
+      state: 'offline',
+      lastSyncAt: getSyncStatus().lastSyncAt,
+      message: null,
+      attentionCode: null,
+    }).catch(() => undefined);
+  };
   const onVisibility = (): void => {
     if (document.visibilityState === 'visible') {
       startInterval();
@@ -522,11 +645,17 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     });
     if (hasDom()) {
       window.addEventListener('online', onOnline);
+      window.addEventListener('offline', onOffline);
       window.addEventListener('pagehide', onPageHide);
       document.addEventListener('visibilitychange', onVisibility);
       if (document.visibilityState === 'visible') startInterval();
     }
     log('info', 'sync', 'engine.leader');
+    if (hasDom() && !navigator.onLine) {
+      // Started offline: say so now; the `online` event starts the first run.
+      onOffline();
+      return;
+    }
     void run('full');
   }
 
@@ -537,11 +666,13 @@ export function createEngine(deps: EngineDeps = {}): Engine {
     if (debounceTimer !== null) clearTimeout(debounceTimer);
     debounceTimer = null;
     clearRetry();
+    clearContinue();
     stopInterval();
     unsubscribe?.();
     unsubscribe = null;
     if (hasDom()) {
       window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);
     }

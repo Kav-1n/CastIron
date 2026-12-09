@@ -17,6 +17,8 @@ export interface PassphraseFieldProps {
   readonly username: string | null;
   readonly isDisabled?: boolean;
   readonly autoComplete?: string;
+  /** An error from the form (an empty field on submit, a server refusal); the live rule check takes precedence. */
+  readonly errorMessage?: string;
 }
 
 export function PassphraseField({
@@ -26,6 +28,7 @@ export function PassphraseField({
   username,
   isDisabled = false,
   autoComplete = 'new-password',
+  errorMessage,
 }: PassphraseFieldProps) {
   const [liveError, setLiveError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -84,7 +87,11 @@ export function PassphraseField({
         isDisabled={isDisabled}
         autoComplete={autoComplete}
         description="15–128 characters, or generate a random 6-word passphrase below."
-        {...(value.length > 0 && liveError ? { errorMessage: liveError } : {})}
+        {...(value.length > 0 && liveError
+          ? { errorMessage: liveError }
+          : errorMessage !== undefined
+            ? { errorMessage }
+            : {})}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button

@@ -51,7 +51,8 @@ export function Banner({
       className={`flex items-start gap-3 rounded-[var(--radius-md)] border border-line-subtle border-l-[3px] px-4 py-3 ${VARIANT_STYLES[variant]} ${className}`.trim()}
     >
       <BannerIcon variant={variant} />
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
+      {/* Q3-1s-15: a word wider than the column at 320 px / 200 % text breaks instead of running into the padding. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-2 break-words">
         {title ? <p className="m-0 text-[length:var(--text-base)] font-semibold">{title}</p> : null}
         <div className="text-[length:var(--text-sm)] leading-relaxed">{children}</div>
         {actions ? <div className="flex flex-wrap items-center gap-2 pt-0.5">{actions}</div> : null}
