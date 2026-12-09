@@ -90,14 +90,9 @@ function SettingsSectionRouteComponent() {
     typeof rawParams.section === 'string'
       ? rawParams.section
       : undefined;
-  let slug = rawSection;
-  if (rawSection) {
-    try {
-      slug = decodeURIComponent(rawSection);
-    } catch {
-      slug = rawSection;
-    }
-  }
+  // The router has already percent-decoded the param once. Decoding it again would open the General section at
+  // `/settings/%2567eneral` instead of showing `<NotFound />`.
+  const slug = rawSection;
   return (
     <Suspense fallback={<SettingsHostFallback />}>
       <LazySettingsHost {...(slug !== undefined ? { sectionSlug: slug } : {})} />
