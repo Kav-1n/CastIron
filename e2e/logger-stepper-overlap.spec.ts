@@ -15,6 +15,7 @@ import { expect, test } from './support/test';
 const WORKOUT_ID = '00000000-0000-4000-8000-0000000a1601';
 const SLOT_A = '00000000-0000-4000-8000-0000000a1602';
 const ROUTINE_ID = '00000000-0000-4000-8000-0000000a1610';
+const TIMED_ROUTINE_ID = '00000000-0000-4000-8000-0000000a1620';
 const BENCH = 'fx:Barbell_Bench_Press_-_Medium_Grip';
 
 const SIZES = [
@@ -99,6 +100,33 @@ async function seed(page: Page) {
                 load: null,
                 rir: 2,
                 durationSec: null,
+                distance: null,
+              },
+            ],
+            progression: { rule: 'double', increment: null },
+          },
+        ],
+      },
+      {
+        id: TIMED_ROUTINE_ID,
+        name: 'Core',
+        folder: '',
+        notes: '',
+        archived: false,
+        exercises: [
+          {
+            key: '00000000-0000-4000-8000-0000000a1621',
+            exerciseId: 'fx:Plank',
+            supersetGroup: null,
+            restSec: 60,
+            notes: '',
+            sets: [
+              {
+                kind: 'working',
+                reps: null,
+                load: null,
+                rir: null,
+                durationSec: 3600,
                 distance: null,
               },
             ],
@@ -322,14 +350,15 @@ test.describe('[LG-1] numbers never overlap plus/minus controls', () => {
     page,
   }) => {
     test.slow();
+    // oneLine (B16-TRAIN, LG-1 fix-check N2): Plate weight and Pairs share one line at 390 and 1440 px.
     const cases = [
-      { size: { width: 320, height: 568 }, text: 100 as const, sideBySide: true },
-      { size: { width: 390, height: 844 }, text: 100 as const, sideBySide: true },
-      { size: { width: 1440, height: 900 }, text: 100 as const, sideBySide: true },
-      { size: { width: 320, height: 568 }, text: 200 as const, sideBySide: false },
+      { size: { width: 320, height: 568 }, text: 100 as const, sideBySide: true, oneLine: false },
+      { size: { width: 390, height: 844 }, text: 100 as const, sideBySide: true, oneLine: true },
+      { size: { width: 1440, height: 900 }, text: 100 as const, sideBySide: true, oneLine: true },
+      { size: { width: 320, height: 568 }, text: 200 as const, sideBySide: false, oneLine: false },
     ];
     const problems: string[] = [];
-    for (const { size, text, sideBySide } of cases) {
+    for (const { size, text, sideBySide, oneLine } of cases) {
       await page.setViewportSize(size);
       await page.goto('/settings/equipment');
       const pairs = page.getByRole('textbox', { name: 'Pairs', exact: true });
@@ -339,7 +368,7 @@ test.describe('[LG-1] numbers never overlap plus/minus controls', () => {
       problems.push(...(await stepperProblems(page, where)));
       problems.push(
         ...(await pairs.evaluate(
-          (input, { w, side }) => {
+          (input, { w, side, line }) => {
             const out: string[] = [];
             const group = input.closest<HTMLElement>('[role="group"]');
             const [dec, inc] = group
@@ -372,15 +401,71 @@ test.describe('[LG-1] numbers never overlap plus/minus controls', () => {
                   `${w}: ${c.getAttribute('aria-label') ?? c.textContent} is under 44 px tall`,
                 );
             }
+            // LG-1 fix-check N1 and N2: beside Plate weight, the Pairs box and its label sit on the same lines (the
+            // group was 46 px against the text field's 44 px and stood 2 px higher in this bottom-aligned row).
+            const weightInput = row.querySelector<HTMLInputElement>('input');
+            const [weightLabel, pairsLabel] = [...row.querySelectorAll<HTMLElement>('label')];
+            if (weightInput && weightInput !== input && weightLabel && pairsLabel) {
+              const wb = weightInput.getBoundingClientRect();
+              const gb = group.getBoundingClientRect();
+              const sameLine = Math.abs(wb.bottom - gb.bottom) <= 4;
+              if (line && !sameLine) out.push(`${w}: Plate weight and Pairs are not on one line`);
+              if (sameLine) {
+                const step = (a: number, b: number) => Math.abs(a - b) > 0.5;
+                if (step(wb.top, gb.top) || step(wb.bottom, gb.bottom))
+                  out.push(
+                    `${w}: Pairs box ${gb.top.toFixed(1)}-${gb.bottom.toFixed(1)} vs Plate weight ` +
+                      `${wb.top.toFixed(1)}-${wb.bottom.toFixed(1)}`,
+                  );
+                const wl = weightLabel.getBoundingClientRect();
+                const pl = pairsLabel.getBoundingClientRect();
+                if (step(wl.top, pl.top))
+                  out.push(
+                    `${w}: Pairs label top ${pl.top.toFixed(1)} vs Plate weight label ${wl.top.toFixed(1)}`,
+                  );
+              }
+            } else out.push(`${w}: no Plate weight field beside Pairs`);
             const add = controls.find((c) => c.textContent.trim() === 'Add plate');
             if (!add) out.push(`${w}: no Add plate button`);
             else if (add.getBoundingClientRect().top - field.getBoundingClientRect().bottom > 16)
               out.push(`${w}: Add plate is not next to or right under the fields`);
             return out;
           },
-          { w: where, side: sideBySide },
+          { w: where, side: sideBySide, line: oneLine },
         )),
       );
+    }
+    expect(problems).toEqual([]);
+  });
+
+  // LG-1 review N3 and N1 (B16-TRAIN): the geometry behind NumberField.layout.test.tsx's class wiring. A compact field
+  // with a unit (the timed-set Duration, "s") stacks below 90px + 4rem: side by side at 150 px, "3600" scrolled
+  // inside its input under the old 90px + 3rem breakpoint.
+  test('routine editor compact Duration with a unit never clips its digits from 140 to 200 px', async ({
+    page,
+  }) => {
+    test.slow();
+    await page.setViewportSize(SIZES[0]);
+    await page.goto(`/train/routines/${TIMED_ROUTINE_ID}`);
+    const duration = page.getByRole('textbox', { name: /^Duration/ }).first();
+    const openSet = page.getByRole('button', { name: /^Set 1/ }).first();
+    await expect(duration.or(openSet)).toBeVisible({ timeout: 20_000 });
+    if (!(await duration.isVisible())) await openSet.click();
+    await expect(duration).toHaveValue('3600');
+    await setText(page, 100);
+    const problems: string[] = [];
+    for (const width of [140, 150, 160, 200]) {
+      await duration.evaluate((input, px) => {
+        const root = input.closest('[role="group"]')?.parentElement;
+        if (!root) return;
+        for (const name of ['width', 'min-width', 'max-width'])
+          root.style.setProperty(name, `${String(px)}px`);
+        root.style.flex = 'none';
+      }, width);
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      problems.push(...(await stepperProblems(page, `Duration at ${String(width)} px`)));
     }
     expect(problems).toEqual([]);
   });
