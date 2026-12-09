@@ -442,47 +442,77 @@ test.describe('Q4 text resize (1.4.4) and text spacing (1.4.12) — bypassCSP co
     await assertNoHorizontalOverflow(page, `200% text @ 390x844 /food/${today}`);
   });
 
-  // Known issue K56: at 320 px with 200% text the bottom tab labels touch each other and the
-  // `/body` card title "Measurements" breaks mid-word (docs/KNOWN_ISSUES.md K56).
-  test.fixme('K56: at 320x568 with 200% text bottom tab labels keep separation and /body Measurements heading does not break mid-word', async ({
+  // K56: at 320 px with 200% text every bottom tab label stays whole with a gap to its neighbours, and the `/body`
+  // card title "Measurements" does not break mid-word (docs/KNOWN_ISSUES.md K56).
+  test('K56: at 320x568 with 200% text bottom tab labels keep separation and /body Measurements heading does not break mid-word', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     const today = localDay();
     await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
-    await gotoAndWaitForHeading(page, '/body');
-    await page.evaluate(() => {
-      document.documentElement.style.fontSize = '32px';
-    });
-    const tabTouch = await page.evaluate(() => {
-      const labels = Array.from(
-        document.querySelectorAll<HTMLElement>('nav[aria-label="Primary"] a span'),
+    // /progress makes the longest label ("Progress") the bold, current one.
+    for (const path of ['/progress', '/body']) {
+      await gotoAndWaitForHeading(page, path);
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '32px';
+      });
+      const nav = page.locator('nav[aria-label="Bottom navigation"]');
+      // The bar grows with the text (tab height in rem); measure once the new layout is drawn.
+      await expect
+        .poll(() => nav.evaluate((el) => el.getBoundingClientRect().height))
+        .toBeGreaterThan(70);
+      const tabs = await nav.evaluate((el) =>
+        Array.from(el.querySelectorAll<HTMLElement>('a')).map((link) => {
+          const label = link.querySelector<HTMLElement>('span:not(.sr-only)');
+          const style = getComputedStyle(link);
+          const box = link.getBoundingClientRect();
+          const text = label?.getBoundingClientRect();
+          const content =
+            box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return {
+            name: label?.textContent ?? '',
+            top: Math.round(box.top),
+            width: box.width,
+            height: box.height,
+            content,
+            labelLeft: text?.left ?? 0,
+            labelRight: text?.right ?? 0,
+            labelWidth: label?.scrollWidth ?? 0,
+            clipped: label ? label.scrollWidth > label.clientWidth + 0.5 : true,
+            ellipsis: label ? getComputedStyle(label).textOverflow === 'ellipsis' : true,
+          };
+        }),
       );
-      for (let i = 0; i < labels.length - 1; i += 1) {
-        const a = labels[i]?.getBoundingClientRect();
-        const b = labels[i + 1]?.getBoundingClientRect();
-        if (a && b && a.right >= b.left) return true;
+      expect(tabs.map((tab) => tab.name)).toEqual(['Today', 'Food', 'Train', 'Progress', 'More']);
+      expect(new Set(tabs.map((tab) => tab.top)).size, `${path}: one row of tabs`).toBe(1);
+      for (const [i, tab] of tabs.entries()) {
+        expect(tab.width, `${path} ${tab.name}: target width`).toBeGreaterThanOrEqual(44);
+        expect(tab.height, `${path} ${tab.name}: target height`).toBeGreaterThanOrEqual(44);
+        expect(tab.clipped || tab.ellipsis, `${path} ${tab.name}: label whole`).toBe(false);
+        // Room for a system font up to 10% wider than the test machine's (SF Pro on an iPhone).
+        expect(
+          tab.labelWidth,
+          `${path} ${tab.name}: label fits its tab with room`,
+        ).toBeLessThanOrEqual(tab.content * 0.9);
+        const next = tabs[i + 1];
+        if (next) {
+          expect(
+            next.labelLeft - tab.labelRight,
+            `${path} ${tab.name}|${next.name}: gap`,
+          ).toBeGreaterThanOrEqual(8);
+        }
       }
-      return false;
-    });
-    expect(tabTouch, 'Bottom tab labels should not touch at 320 px 200% text (K56)').toBe(false);
-    const measurementsLines = await page.evaluate(() => {
-      const heading = Array.from(document.querySelectorAll<HTMLElement>('main h2, main h3')).find(
-        (el) => el.textContent.trim().toLowerCase() === 'measurements',
-      );
-      if (!heading) return -1;
+    }
+    // Still on /body at 200% text: "Measurements" sits on one line.
+    const lines = await page.evaluate(() => {
+      const title = Array.from(
+        document.querySelectorAll('main h2, main h3, main [data-ui="card"] *'),
+      ).find((el) => el.childElementCount === 0 && el.textContent.trim() === 'Measurements');
+      if (!title) return -1;
       const range = document.createRange();
-      range.selectNodeContents(heading);
-      const tops = new Set(
-        Array.from(range.getClientRects())
-          .filter((r) => r.width > 0 && r.height > 0)
-          .map((r) => Math.round(r.top)),
-      );
-      return tops.size;
+      range.selectNodeContents(title);
+      return new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top))).size;
     });
-    expect(
-      measurementsLines,
-      '/body Measurements heading must stay on one line without breaking mid-word (K56)',
-    ).toBe(1);
+    expect(lines, '/body "Measurements" on one line').toBe(1);
   });
 });

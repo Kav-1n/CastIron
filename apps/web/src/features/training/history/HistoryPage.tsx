@@ -11,7 +11,7 @@
  *   preview reads only the selected workout's sets.
  */
 import { useId, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+import { Link, useLocation, useNavigate, useSearch } from '@tanstack/react-router';
 import { Lock, RotateCcw, Trash2 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { TableRecord } from '@castiron/core/schema';
@@ -22,7 +22,7 @@ import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { AlertDialog } from '@/ui/Dialog';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
-import { PageHeader } from '@/ui/PageHeader';
+import { PageHeader, useNavEntryState } from '@/ui/PageHeader';
 import { Select, type SelectOption } from '@/ui/Select';
 import { SplitPane } from '@/ui/SplitPane';
 import { SearchInput } from '@/ui/TextField';
@@ -42,6 +42,12 @@ import { refreshWorkoutSummaries, useWorkoutSummaries } from './workoutSummaries
 
 const PAGE_SIZE = 40;
 const ALL = 'all';
+
+function isRowLimit(value: unknown): value is number {
+  return (
+    typeof value === 'number' && Number.isInteger(value) && value >= PAGE_SIZE && value <= 100_000
+  );
+}
 
 function monthHeadingFor(day: string): string {
   const date = dateFromDay(day);
@@ -63,7 +69,11 @@ export function HistoryPage() {
   const massUnit = useSettings().units.mass;
 
   const previewGuardId = useId();
-  const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE);
+  // Kept per history entry, so Back from a workout past the first 40 rows finds its row loaded (NAV-B P3 b).
+  const [visibleLimit, setVisibleLimit] = useNavEntryState('history.rows', PAGE_SIZE, isRowLimit);
+  // Rows pass the current History address (filters, search, selection) as `from`, so the workout page's back link and
+  // its after-delete navigation return to this list as it was, also after a reload (NAV-B P3 c).
+  const historyHref = useLocation({ select: (location) => location.href });
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [startingEmpty, setStartingEmpty] = useState(false);
   const repeatingRef = useRef(false);
@@ -82,7 +92,9 @@ export function HistoryPage() {
   const updateSearch = (patch: Partial<HistorySearch>) => {
     const merged: Record<string, unknown> = { ...search, ...patch };
     const cleaned = Object.fromEntries(Object.entries(merged).filter(([, val]) => Boolean(val)));
-    void navigate({ to: '/train/history', search: cleaned, replace: true });
+    // The search, the filters and the selected row are this page's own state: changing them keeps the scroll
+    // position (the router would scroll to the top, so selecting row 45 on the desktop lost the user's place).
+    void navigate({ to: '/train/history', search: cleaned, replace: true, resetScroll: false });
   };
 
   const clearFilters = () => {
@@ -362,6 +374,7 @@ export function HistoryPage() {
                       <Link
                         to="/train/workout/$id"
                         params={{ id: w.id }}
+                        search={{ from: historyHref }}
                         onClick={(event) => {
                           if (
                             typeof window !== 'undefined' &&
@@ -469,6 +482,7 @@ export function HistoryPage() {
           <Link
             to="/train/workout/$id"
             params={{ id: selectedWorkout.id }}
+            search={{ from: historyHref }}
             data-ui="control"
             className="inline-flex min-h-[44px] items-center rounded-[8px] bg-accent px-3 text-[length:var(--text-sm)] font-semibold text-fg-on-accent no-underline hover:bg-accent-hover"
           >
@@ -582,7 +596,7 @@ export function HistoryPage() {
       <PageHeader
         sticky
         title="History"
-        backLink={{ to: '/train', label: 'Train', ariaLabel: 'Back to Train' }}
+        backLink={{ to: '/train', label: 'Train', ariaLabel: 'Back to Train', showLabel: true }}
       />
       {/* The match count's live region (Q3F-3d m-2). It lives outside the list, which remounts when the preview
           pane comes and goes, so it is always the same element and screen readers hear every new count ("0

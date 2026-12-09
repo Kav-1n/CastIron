@@ -7,17 +7,26 @@ export interface EmptyStateProps {
   readonly description?: string;
   readonly action?: ReactNode;
   readonly className?: string;
+  /** 1 when the empty state is the whole page (its title is then the page's only h1); 2 inside a page (default). */
+  readonly headingLevel?: 1 | 2;
 }
 
-export function EmptyState({ title, description, action, className = '' }: EmptyStateProps) {
+export function EmptyState({
+  title,
+  description,
+  action,
+  className = '',
+  headingLevel = 2,
+}: EmptyStateProps) {
+  const Heading = headingLevel === 1 ? 'h1' : 'h2';
   return (
     <div
       className={`flex flex-col items-start gap-3 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-5 shadow-[var(--shadow-sm)] ${className}`.trim()}
     >
       <div className="flex flex-col gap-1">
-        <h2 className="m-0 text-[length:var(--text-lg)] font-bold tracking-[var(--tracking-tight)] text-fg">
+        <Heading className="m-0 text-[length:var(--text-lg)] font-bold tracking-[var(--tracking-tight)] text-fg">
           {title}
-        </h2>
+        </Heading>
         {description ? (
           <p className="m-0 max-w-[var(--measure-prose)] text-[length:var(--text-sm)] leading-relaxed text-fg-muted">
             {description}

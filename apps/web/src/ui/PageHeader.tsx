@@ -1,11 +1,182 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import type { ComponentPropsWithoutRef, ReactNode, RefObject } from 'react';
-import { Link } from '@tanstack/react-router';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import type { ComponentPropsWithoutRef, MouseEvent, ReactNode, RefObject } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 
-export interface PageHeaderBackLink {
+// --- Back navigation (NAV-B) --------------------------------------------------------------------------------------
+
+/** The in-app page before the current one, as the app shell's navigation stack (`app/navStack.ts`) knows it. */
+export interface NavPrevious {
+  readonly href: string;
+  readonly pathname: string;
+  /** Short page name for the back label, for example "History" or "Upper A". */
+  readonly title: string;
+}
+
+export interface NavBackSnapshot {
+  /** Key of the current history entry ('' without a stack). */
+  readonly key: string;
+  /** The previous in-app page, or null at the first entry (cold start, deep link, Home Screen launch). */
+  readonly previous: NavPrevious | null;
+}
+
+/**
+ * What the shell provides to back controls. The interface lives here, in `ui/`, because features may not import
+ * from `app/`; the shell implements it (`app/navStack.ts`) and provides it through `NavBackContext`.
+ */
+export interface NavBackSource {
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly getSnapshot: () => NavBackSnapshot;
+  /** Steps back one history entry. Call it only while `previous` is non-null. */
+  readonly back: () => void;
+  /** Small per-entry page state (for example how many History rows are loaded), kept for Back and a reload. */
+  readonly readEntryState: (name: string) => unknown;
+  readonly writeEntryState: (name: string, value: unknown) => void;
+}
+
+export const NavBackContext = createContext<NavBackSource | null>(null);
+
+const NO_STACK: NavBackSnapshot = { key: '', previous: null };
+const subscribeNothing = () => () => undefined;
+const noStackSnapshot = () => NO_STACK;
+
+/** The previous in-app page and a `back()` that pops to it (null previous without a stack or at the first entry). */
+export function useNavPrevious(): {
+  readonly previous: NavPrevious | null;
+  readonly back: () => void;
+} {
+  const source = useContext(NavBackContext);
+  const snapshot = useSyncExternalStore(
+    source?.subscribe ?? subscribeNothing,
+    source?.getSnapshot ?? noStackSnapshot,
+    source?.getSnapshot ?? noStackSnapshot,
+  );
+  return { previous: snapshot.previous, back: source?.back ?? noop };
+}
+
+function noop(): void {
+  // No stack: nothing to pop.
+}
+
+/** A click the browser should handle itself (new tab, new window, download). */
+export function isModifiedClick(event: MouseEvent<HTMLElement>): boolean {
+  return (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  );
+}
+
+export interface BackTarget {
+  readonly href: string;
+  /** Visible name of the page Back goes to. */
+  readonly label: string;
+  /** "Back to <label>" (or the fallback's own accessible name). */
+  readonly ariaLabel: string;
+  /** True when Back pops the history entry (the previous in-app page) instead of going to the fallback. */
+  readonly fromStack: boolean;
+  readonly onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
+}
+
+export interface BackFallback {
   readonly to: string;
   readonly label: string;
-  /** Accessible name when `showLabel` is false (defaults to `label`). */
+  readonly ariaLabel?: string | undefined;
+}
+
+/**
+ * Where a back control goes (NAV-B P3). With a previous in-app page it pops the history entry, so the history never
+ * grows a loop, and names that page. At the first entry (cold start, deep link, a reload with nothing kept) it
+ * navigates to the page's fixed fallback and never calls `history.back()`, so it never leaves the app.
+ */
+export function useBackTarget(fallback: BackFallback): BackTarget {
+  const navigate = useNavigate();
+  const { previous, back } = useNavPrevious();
+  if (previous) {
+    return {
+      href: previous.href,
+      label: previous.title,
+      ariaLabel: `Back to ${previous.title}`,
+      fromStack: true,
+      onClick: (event) => {
+        if (isModifiedClick(event)) return;
+        event.preventDefault();
+        back();
+      },
+    };
+  }
+  return {
+    href: fallback.to,
+    label: fallback.label,
+    ariaLabel: fallback.ariaLabel ?? `Back to ${fallback.label}`,
+    fromStack: false,
+    onClick: (event) => {
+      if (isModifiedClick(event)) return;
+      event.preventDefault();
+      void navigate({ href: fallback.to });
+    },
+  };
+}
+
+/**
+ * Page state kept per history entry (NAV-B P3 b): it survives Back, Forward and a reload, and starts from `initial`
+ * on a new entry. Without a stack it is plain component state.
+ */
+export function useNavEntryState<T>(
+  name: string,
+  initial: T,
+  isValid: (value: unknown) => value is T,
+): readonly [T, (next: T | ((previous: T) => T)) => void] {
+  const source = useContext(NavBackContext);
+  const snapshot = useSyncExternalStore(
+    source?.subscribe ?? subscribeNothing,
+    source?.getSnapshot ?? noStackSnapshot,
+    source?.getSnapshot ?? noStackSnapshot,
+  );
+  const read = (): T => {
+    const stored = source?.readEntryState(name);
+    return isValid(stored) ? stored : initial;
+  };
+  const [held, setHeld] = useState(() => ({ key: snapshot.key, value: read() }));
+  let value = held.value;
+  if (held.key !== snapshot.key) {
+    // A new history entry (or a replace that kept this page): take that entry's state.
+    value = read();
+    setHeld({ key: snapshot.key, value });
+  }
+  const set = (next: T | ((previous: T) => T)) => {
+    setHeld((current) => {
+      const resolved =
+        typeof next === 'function' ? (next as (previous: T) => T)(current.value) : next;
+      source?.writeEntryState(name, resolved);
+      return { key: current.key, value: resolved };
+    });
+  };
+  return [value, set] as const;
+}
+
+// --- Page header --------------------------------------------------------------------------------------------------
+
+export interface PageHeaderBackLink {
+  /**
+   * The fixed parent page: Back goes here when there is no previous in-app page (cold start, deep link, a reload
+   * with nothing kept). Otherwise the navigation stack's previous page replaces it (NAV-B P3).
+   */
+  readonly to: string;
+  readonly label: string;
+  /**
+   * Accessible name for the fixed parent. Defaults to "Back to <label>" with `showLabel`, else to `label`. With a
+   * previous in-app page the name is always "Back to <previous page>".
+   */
   readonly ariaLabel?: string;
   /** Render visible text beside the chevron (default false: icon-only 44×44 link). */
   readonly showLabel?: boolean;
@@ -93,7 +264,42 @@ function usePinGuard(ref: RefObject<HTMLElement | null>, enabled: boolean): bool
   return pinned;
 }
 const BACK =
-  'inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-[var(--radius-sm)] text-[length:var(--text-sm)] font-medium text-fg-muted no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover hover:text-fg';
+  'inline-flex min-h-[44px] min-w-[44px] max-w-full shrink-0 items-center justify-center gap-1 rounded-[var(--radius-sm)] text-[length:var(--text-sm)] font-medium text-fg-muted no-underline motion-safe:transition-colors hover:bg-surface-interactive-hover hover:text-fg';
+
+/**
+ * The visible back label truncates with an ellipsis instead of crowding the title; the full page name stays in the
+ * accessible name ("Back to <page>"). In vw so 200% text does not double the cap.
+ */
+export const BACK_LABEL = 'min-w-0 max-w-[min(14rem,55vw)] truncate';
+
+function HeaderBackLink({ backLink }: { readonly backLink: PageHeaderBackLink }) {
+  const target = useBackTarget({
+    to: backLink.to,
+    label: backLink.label,
+    ariaLabel: backLink.ariaLabel ?? (backLink.showLabel ? undefined : backLink.label),
+  });
+  return (
+    <a
+      href={target.href}
+      onClick={target.onClick}
+      aria-label={target.ariaLabel}
+      data-back-source={target.fromStack ? 'stack' : 'fallback'}
+      className={`${BACK} ${backLink.showLabel ? 'px-2.5' : ''} ${backLink.hideOnDesktop ? 'lg:hidden' : ''}`.trim()}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className="h-5 w-5 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <path d="m15 18-6-6 6-6" />
+      </svg>
+      {backLink.showLabel ? <span className={BACK_LABEL}>{target.label}</span> : null}
+    </a>
+  );
+}
 
 /**
  * Inline layout rule (K60 CLS). The row is a size container; below 42rem (Tailwind `@2xl`, in rem so it scales with
@@ -151,25 +357,7 @@ export function PageHeader({
         <div
           className={`flex min-w-0 max-w-full flex-auto items-center gap-x-2 gap-y-1 ${backLink?.showLabel ? 'flex-wrap' : ''}`.trim()}
         >
-          {backLink ? (
-            <Link
-              to={backLink.to}
-              aria-label={backLink.ariaLabel ?? (backLink.showLabel ? undefined : backLink.label)}
-              className={`${BACK} ${backLink.showLabel ? 'px-2.5' : ''} ${backLink.hideOnDesktop ? 'lg:hidden' : ''}`.trim()}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-5 w-5 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <path d="m15 18-6-6 6-6" />
-              </svg>
-              {backLink.showLabel ? <span>{backLink.label}</span> : null}
-            </Link>
-          ) : null}
+          {backLink ? <HeaderBackLink backLink={backLink} /> : null}
           {status === undefined ? (
             titleText
           ) : (
