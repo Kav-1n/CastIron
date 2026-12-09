@@ -4,8 +4,8 @@ This list is for checking Castiron on a real iPhone before release. Each row is 
 action to tap or try. Mark **Pass**, **Fail**, or **Blocked** in the last column and add a
 note if anything feels off.
 
-Rest-timer push alerts are not part of v1.0 and are left out on purpose. Batch-16
-navigation checks will be added after batch 16 lands.
+Rest-timer push alerts are not part of v1.0 and are left out on purpose. Section 5
+checks the batch-16 navigation changes.
 
 ---
 
@@ -143,9 +143,54 @@ Test each iPhone setting with Castiron opened from the Home Screen.
 
 ---
 
+## 5. Navigation changes (batch 16)
+
+Batch 16 changed how you move around the app (proposals P1 to P9 in `docs/qa/NAV-1.md`). Open Castiron from the
+Home Screen unless a row says Safari. Rows with the same number follow on from each other.
+
+| ID | What to do | What should happen | Ref | Result |
+|---|---|---|---|---|
+| NV-1 | On **Food**, tap **+ Add** at the top. | Add Food opens on **Recent**, search box at top. | P1 | |
+| NV-2a | On **More**, tap the gear at the top. | **Settings** opens. | P8 | |
+| NV-2b | Tap **‹ More** at the top left. | You are back on **More**. | P8 | |
+| NV-3a | On **More**, tap the sync badge at the top. | **Account & Sync** opens. | P8 | |
+| NV-3b | Tap **‹ More** at the top left. | You are back on **More**. | P8 | |
+| NV-4 | On **Train**, tap **+** at the top right. | **Add** sheet lists Today's quick actions. | P9 | |
+| NV-5 | In that sheet, tap **Log food**. | Sheet closes and **Add Food** opens. | P9 | |
+| NV-6a | On **More**, tap **+** at the top right. | The **Add** sheet opens. | P9 | |
+| NV-6b | Tap outside the sheet. | Sheet closes (swiping it down does not, yet). | P9 | |
+| NV-7 | Look at the **Today** and **Food** headers. | No **+** there; Food keeps its **+ Add**. | P9 | |
+| NV-8a | VoiceOver on: on **Train**, double-tap **+**. | Focus moves into the **Add** sheet. | P9 | |
+| NV-8b | Double-tap **Close** in the sheet. | Sheet closes; focus goes back to **+**. | P9 | |
+| NV-9a | On **Train**, open a past workout. | It opens with **‹ Train** at the top left. | P3 | |
+| NV-9b | Tap **‹ Train**. | You are back on **Train** in one tap. | P3 | |
+| NV-10a | In **History**, pick a filter. | Only matching workouts are listed. | P3 | |
+| NV-10b | Tap **Show more** below the list. | More workouts load. | P3 | |
+| NV-10c | Open a workout from the newly loaded rows. | The workout opens. | P3 | |
+| NV-10d | Swipe back from the left edge. | Filter, list and your place in it are kept. | P3 | |
+| NV-11a | In Safari, paste a past-workout link into a new tab. | The workout opens. | P3 | |
+| NV-11b | Tap **‹ History** at the top left. | The **History** list opens. | P3 | |
+| NV-12a | With a workout going, tap **Resume** on **Today**. | The workout opens; **Today** shows at top left. | P7 | |
+| NV-12b | Mark a set done so the rest timer starts. | The rest timer counts down. | P7 | |
+| NV-12c | Tap **Today** at the top left. | Today opens; the workout bar stays at the bottom. | P7 | |
+| NV-13a | In the workout, tap a weight box. | The number pad opens at the bottom. | P7 | |
+| NV-13b | Tap along the bottom edge of the screen. | No tab opens while the pad is up. | P7 | |
+| NV-14a | On **More**, tap **Body & Weight**. | It opens with **‹ More** at the top left. | P2 | |
+| NV-14b | Tap **‹ More**. | You are back on **More**. | P2 | |
+| NV-15a | In **Settings**, tap **Units & Display**. | It opens with **‹ Settings** at the top left. | P2 | |
+| NV-15b | Tap **‹ Settings**. | You are back on the Settings list. | P2 | |
+| NV-16a | In **Food Library**, open a custom food. | It opens with **‹ Custom foods** at the top left. | P2 | |
+| NV-16b | Tap **‹ Custom foods**. | You are back on the Foods list. | P2 | |
+| NV-17a | On **Today**, tap **Review** on the check-in card. | Check-in opens; **Today** tab stays lit. | P2, P6 | |
+| NV-17b | Tap **‹ Today**. | You are back on **Today**. | P2 | |
+| NV-18 | On Body or a Settings page, swipe from the left edge. | Goes back as smoothly as the header link. | P2 | |
+| NV-19 | Max Larger Text: look at Food, More, Train headers. | Buttons stay inside; title not covered. | P1, P8, P9 | |
+
+---
+
 ## Summary & sign-off
 
-- **Total checks for Kavin:** 76 (6 install/fit, 39 VoiceOver, 8 iOS accessibility, 23 device)
-- **Passed:** ____ / 76
+- **Total checks for Kavin:** 111 (6 install/fit, 39 VoiceOver, 8 iOS accessibility, 23 device, 35 navigation)
+- **Passed:** ____ / 111
 - **Failed / Blocked:** ____ (list IDs and notes below)
 - **Notes:**

@@ -2015,3 +2015,56 @@ Newest last. One entry per milestone: what changed, where, and verification.
   KNOWN_ISSUES closes K83, K85, K86 and K88, places K56, K72, K80-K82 and K84 in batch 16 and adds K89-K92 (Q4-BUG-1 to
   Q4-BUG-4) and K93.
 - **Disk:** 15,969 MB free at 10:42.
+
+## 2026-12-09 13:52 UTC — batch 16 merged (all nine navigation proposals); the final gate next
+- **Batch 16 merged and pushed:** app code `c833382`, branch tip `c833382` at 13:52 (fast-forward from `4011b10`): all
+  nine NAV-1 proposals (K78) as NAV-A to NAV-D, plus B16-SYNC, B16-UIKIT, B16-UIKIT2, B16-TRAIN, B16-FOOD, MM-1N and
+  Q4F-2, each after a review by the other model family and its fix rounds (details in STATUS), plus the CI fix round
+  B16-CI-FIX (`c833382`).
+- **CI:** 11:32 to 13:01 UTC through `heavy.sh` (1 h 29 min). Format, file-name case, lint, typecheck, unit tests with
+  coverage (332 files, 4958 passed and 3 skipped; 90.26% statements, 92.17% lines), script tests (32), build, the bundle
+  budget (6.99 KB headroom, down from 12.24 KB at batch 15b) and `npm audit --audit-level=high` passed (the same 4
+  moderate advisories in glob and minimatch under workbox-build, build-time only, on the follow-up list). E2E: 1885
+  passed, 6 failed, 200 skipped of 2091. The failures: the Ask your AI privacy test
+  `security/privacy-and-ask-ai.spec.ts:172` on all three projects, because NAV-B's per-tab back stack
+  (`castiron.navStack.v1` in sessionStorage) was not among the storage the test allows; and three on one project each:
+  `checkin-states.spec.ts:142` TG-3 on desktop-chromium (a race: the Tab walk began while the check-in still loaded),
+  `muscle-map.spec.ts:243` TR-1 on desktop-chromium (layout shift 0.0176 instead of 0 on the exercise page) and
+  `a11y/axe.spec.ts:436` on iphone-webkit (a race: the test's next page load raced the app's move to Train after the
+  workout summary closed). The fix round B16-CI-FIX (`Kav1n/b16-ci-fix` @ `c833382`, from `1a747f0`, claude-opus, the
+  NAV-B author) fixed all four and two gaps found on the way: the privacy tests check the stored back stack for leaks
+  (in-app paths only, nothing of the meal) instead of comparing it; the data wipe removes the stack and clears it in
+  memory (`lib/storage.ts`, a unit test and SEC-15); Ask your AI and Scan get their own back titles (on desktop the
+  stack named Ask your AI after the diary); TR-1's layout shift was real and came from NAV-D's card order (the exercise
+  history's loading state was 96 px high, its empty state 21 px), and a one-line loading state fixes it (CLS 0.0176 to
+  0, 10 of 10 repeats; pictures in `p2b-review/.shots/B16-CI-FIX/`); the axe sweep waits for Train, and the check-in
+  tests wait for the load. The coordinator's checks on `c833382` passed: typecheck, lint:changed (13 files), 68 unit
+  test files (769 tests), build, the bundle budget (6.79 KB headroom) and 18 reruns of the changed and nearby specs (the
+  privacy test on all three projects; sw-and-signout, nutrition-ask-ai, checkin-states, muscle-map, the axe open-sheets
+  tests, nav-back and nav-exercise-links on desktop-chromium and iphone-webkit; training-logger on desktop-chromium),
+  one at a time without retries: 137 passed, 17 skipped, none failed (13:41 to 13:52 UTC, load 3.0 to 9.7). So batch 16
+  merged with app tip `c833382`.
+- **Assembly (11:25 to 11:27 UTC, `ci-batch-b`):** eleven merges on `4011b10` in this order: Q4F-2 (`553dd4d`), NAV-A
+  (`c1201e7`), B16-SYNC (`b003341`), NAV-C (`395b8d0`), NAV-D (`7b64828`), B16-UIKIT (`6424f85`), B16-UIKIT2
+  (`47e16d2`), MM-1N (`8f3ba87`), B16-TRAIN (`9f5603b`), B16-FOOD (`1135ed1`) and NAV-B (`5e1415e`), then one docs-only
+  merge of seven review-note branches, giving `1b5f6dc`. The NAV-B merge had the two conflicts that the 11:09 dry run
+  found, resolved the same way: `apps/web/src/app/Shell.tsx` keeps both sets of imports, and `e2e/a11y/reflow.spec.ts`
+  takes NAV-B's K56 test, whose line check covers the Measurements heading that Q4F-2's added block checked. Every
+  pinned tip is in the merge; `package.json`, the lockfile and `playwright.config.ts` are unchanged since `4011b10`. On
+  the merged tree Prettier (the 188 changed files), typecheck, lint of the changed files, the build, the bundle budget
+  (6.99 KB headroom) and Vitest for the changed code (36 files, 459 tests) passed.
+- **Axe test:** `1a747f0` turns the last `test.fixme` in the E2E suite (`e2e/a11y/axe.spec.ts`, the missing-workout
+  page, Q4-BUG-1, K89) into a test, now that NAV-B fixed the workout half and NAV-D the program half. It was the CI
+  candidate; the CI fix round B16-CI-FIX (`c833382`) is on top of it.
+- **Browser tests before the CI:** on the dry-run tree `00a0498` (the same merges, with the axe test turned on for the
+  run only) nav-headers (36 tests), nav-back (17, 1 skipped), nav-backlinks (5), nav-exercise-links (6), shell (26),
+  page-header (2), training-logger (21, 3 skipped) and a11y/keyboard (6) passed on iphone-webkit, the Q4-BUG-1 axe test
+  on both engines, and a11y/semantics (8) and a11y/reflow (8) on desktop-chromium. On `1a747f0` the specs that the Q4F-2
+  fix round changed passed (semantics, keyboard and themes on both engines, the axe open-sheets and Q4-BUG-1 tests,
+  reflow), which covers the merge advice of the Q4F-2 review (keyboard on iphone-webkit, the semantics "distinct" titles
+  test on desktop-chromium).
+- **Docs:** STATUS has a new top section; TASKS marks NAV-A to NAV-D, B16-FOOD, B16-SYNC, B16-TRAIN, B16-UIKIT,
+  B16-UIKIT2, MM-1N and Q4F-2 done and adds B16-CI-FIX as done; KNOWN_ISSUES closes K56, K72, K78, K80, K81, K82, K84,
+  K89, K90, K91, K92, K93 and adds K94 as fixed; `docs/notes/B16-FOLLOWUPS.md` lists the open follow-ups;
+  `docs/qa/iphone-checklist.md` gets section 5 (35 navigation checks for P1, P2, P3, P6, P7, P8 and P9).
+- **Disk:** 21,347 MB free at 13:52.
