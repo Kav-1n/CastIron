@@ -153,3 +153,93 @@ Small things the captures show, left as they are:
 - **Q3F-1 (AccountPage.tsx):** Q3-1s-4, the offline banner and disabled-button reason of Q3-1s-5, -9, -10 and -11.
   The engine now publishes `offline` at once, so `AccountPage` only needs to render it.
 - **Merge note:** `account.test.tsx` is edited by both Q3F-1 and this task, on different lines (see above).
+
+## Fix round (review FAIL: 0 blocking, 1 major, 3 minor, 4 nits)
+
+The gemini-4-neon review (`origin/Kav1n/q3f-1s-review:docs/notes/Q3F-1s-review.md`, tip ad1cfd1) failed b66655e on
+one major. Every major, minor and nit below is fixed or listed as a follow-up. Commits on top of b66655e:
+ee15eb0 `fix(sync)`, e6496df `fix(account)`, 981abc7 `test(e2e)` and this note (`docs(notes)`). Files: `engine.ts`,
+`engine.backlog.test.ts`, `ManageFlows.tsx`, `ManageFlows.test.tsx`, `account.test.tsx` (line 669, the label only),
+`e2e/account-safety.spec.ts`, `e2e/account-flows.spec.ts`, `e2e/visual/q3-1s-signed-in.visual.ts` (label only) and
+this note; all inside the task's 15 files.
+
+### Per item: change and proof
+
+| Item | Change | Proof (fails on b66655e, passes with the fix) |
+|---|---|---|
+| 1 (major) false "backed up" | `SignOutFlow` says "Everything else is backed up to your account." only when `pending === 0` **and** the state is `upToDate`. With nothing pending but no finished sync it says "Sync hasn't finished yet, so recent changes on this device may not be backed up." (syncing) or "The last sync didn't finish, so …" (any other state), and offers Sync now unless the engine can't sync (offline, update required, signed out). **Merge gap:** `engine.ts` now runs any trigger in full while `firstSyncPending` is set, so a push-only run (page hide) can no longer report up to date before `completeMerge` has queued the device's records; and when the Merge pull took the 410 full-resync path (flag still set) the run stays `syncing` and the continuation, in full, retries the merge instead of publishing up to date. `merge.ts` is unchanged. | Unit `[fix-1]` in `ManageFlows.test.tsx`; engine test "runs a push-only trigger in full so it never reports up to date before the merge" in `engine.backlog.test.ts`; E2E `[Q3-1s-6]` now also forces a failed pull with nothing pending and expects the not-finished line, the status line and an enabled Sync now. |
+| 2 (minor) no reason when Sync now can't finish | A `role="status"` line under the main line: offline "You're offline. Reconnect to sync before removing data.", retrying "Couldn't reach the sync server. Try again in a moment.", needsAttention its own message (fallback "Sync needs attention. Check the account page for details."), update required and signed out/local only their own lines. It is absent when up to date or syncing. | Unit `[fix-2]`; the same E2E step checks the offline and retrying lines in a real browser. |
+| 3 (minor) E2E robustness | `openFlow` waits for `networkidle` before `page.goto`, so it no longer tears the page down while the engine loads its crypto worker. `deleteDialogOpen(page, creds, 2)` sets 200% text **before** the delete dialog opens. | account-safety passes on both projects (below). |
+| 4 (minor) label spills at 320×568, 200% | The confirm button is now "Delete account" (busy label "Deleting account…" unchanged). Tests that clicked "Delete permanently" were updated (`ManageFlows.test.tsx`, `account.test.tsx` line 669, `account-flows.spec.ts`, `q3-1s-signed-in.visual.ts`; the e2e ones with `exact: true`, since "Delete account permanently" is the page button). | New `expectLabelsInsideButtons` in account-safety `[Q3-1s-3]`: a DOM Range over each footer button's text must lie inside the button. On b66655e: `"Delete permanently" text 67-254 vs button 73-247` (chromium) and `68-252 vs 73-247` (webkit). Passes with the fix on desktop-chromium and iphone-webkit. |
+| Nit 7 rerun during the pause | A trigger that arrives while a capped run is in flight and a continuation is pending no longer starts a run at once: it rides on the continuation, and a `full` request makes the continuation pull too (`deferRerunToContinuation`, `continueFull`). | Engine tests "makes a sync asked for during a capped run wait for the pause, then pull and push" (base: `expected 6 to be 5`) and "sends nothing after stop() during the pause" (a guard; it passes on base too). |
+| Nit 8 reset field error | "Choose a new passphrase for your reset account." now sits on the New passphrase field (`aria-invalid`, described by the message) instead of the banner, and clears on typing. Server failures stay in the banner. | Unit `[nit-8]`. |
+| Nit 5, nit 6 | Not changed (UI kit); see follow-ups. | — |
+
+### Tallies
+
+| Suite | b66655e (fix files swapped back) | With the fix |
+|---|---|---|
+| `engine.backlog.test.ts` | 9 passed, 2 failed (the rerun test and the Merge test) | 11/11 |
+| `ManageFlows.test.tsx` | 4 passed, 5 failed (`[fix-1]`, `[fix-2]`, `[nit-8]`, and the two delete tests that click the renamed label) | 9/9 |
+| account-safety `[Q3-1s-6]` + `[Q3-1s-3]`, desktop-chromium, b66655e build, assertions made soft | 2 failed: no status line, "Everything else is backed up" after the failed pull, no Sync now; the label spill above | see below |
+| same, iphone-webkit (the before captures) | 2 failed, the same assertions | see below |
+
+### Commands and results (fix round)
+
+Every run was on the shared server; `load` is the 1-minute load average at the start.
+
+| Command | Result | load |
+|---|---|---|
+| `npx vitest run src/sync/engine.backlog.test.ts --maxWorkers=2` (fix; then b66655e `engine.ts` swapped in; restored) | 11/11; base 9 passed, 2 failed | 31; 28 |
+| `npx vitest run src/features/account/flows/ManageFlows.test.tsx --maxWorkers=2` (fix; then b66655e `ManageFlows.tsx`) | 9/9; base 4 passed, 5 failed | 25; 24 |
+| `npx vitest run --maxWorkers=2 src/sync src/features/account` (from apps/web) | 21 files, 325 tests passed | 26 |
+| `npx vitest run src/sync/engine.backlog.test.ts src/sync/engine.test.ts` after the lint fix | 2 files, 35 passed | 34 |
+| `npx prettier --check` on the changed files | pass | 24 |
+| `npm run typecheck` | pass (a first run caught a possibly-undefined in the new engine test; fixed) | 26 |
+| `LINT_BASE=762420f… npm run lint:changed` | 14 files, clean (a first run flagged two unnecessary conditionals; fixed) | 34 |
+| `npm run build`, `npm run check:bundle` | PASS, 14.37 KB headroom (b66655e: 14.36 KB) | 46 |
+| `playwright test account-safety.spec.ts --project=desktop-chromium --workers=1` | 4 passed (1.1 min) | 44 |
+| same, `--project=iphone-webkit`, `Q3F_SHOTS_DIR` set (after captures) | 4 passed (2.2 min) | 48 |
+| `playwright test account-flows.spec.ts --project=desktop-chromium --workers=1` | 6 passed (1.0 min) | 40 |
+| `playwright test signout-inflight.spec.ts --project=desktop-chromium --workers=1` | 3 passed | 37 |
+| `playwright test signout-multitab.spec.ts --project=desktop-chromium --workers=1` | 3 passed | 38 |
+| account-safety before copy, `-g "Q3-1s-6\|Q3-1s-3"`, b66655e build, desktop-chromium | 2 failed (expected; see Tallies) | 23 |
+| same, iphone-webkit, `Q3F_SHOTS_DIR` set (before captures) | 2 failed (expected) | 44 |
+
+All Playwright runs were single spec files under `nice -n 10` with `--workers=1` and `--trace=off`.
+
+### Captures (`.shots/Q3F-1s-fix/`, iphone-webkit, dark and light; gitignored)
+
+| Picture | Before (b66655e) | After |
+|---|---|---|
+| `signout-remove-pending-390-{dark,light}` | "1 change hasn't synced yet and will be lost." and Sync now, with no reason why it is failing | the same count, plus "Couldn't reach the sync server. Try again in a moment." above Sync now |
+| `signout-remove-uptodate-390-{dark,light}` | "Everything else is backed up to your account." | unchanged: nothing pending and the sync finished |
+| `signout-remove-failed-390-{dark,light}` (nothing pending, pull refused) | **"Everything else is backed up to your account."**, no Sync now | "The last sync didn't finish, so recent changes on this device may not be backed up.", the retry line and Sync now |
+| `delete-confirm-320-text200-{dark,light}` | "Delete permanently" wraps and "permanently" runs past both edges of the button | "Delete account" on two lines inside the button |
+
+Design check: both themes look right at 390; the status line uses the muted small text, the main line stays bold,
+Sync now sits where it did. At 320 with 200% text the title still scrolls with the body,
+as in the first round.
+
+### Decisions
+
+- **Sync now hides when it can't run** (offline, update required, signed out) and the status line says why; it stays
+  visible but disabled with "Syncing…" during a sync. The count copy for pending changes is unchanged.
+- **The Merge gap is closed in the engine, not in `merge.ts`.** Running full while `firstSyncPending` is set costs
+  one pull per trigger until the merge has run once, which is only the first sync after a Merge sign-in.
+- **The 410 path keeps the state `syncing` and retries through the continuation** rather than publishing a new
+  state. After the full resync the cursor is fresh, so the next `completeMerge` pull succeeds and clears the flag.
+- **The captures live in the account-safety spec behind `Q3F_SHOTS_DIR`** (off by default, so CI does nothing
+  extra). With it set the spec uses `bypassCSP`, as the visual config does, because WebKit's screenshot injects a
+  `<style>`.
+- The before captures were made by a temporary copy of the spec with the new assertions made soft, run against a
+  b66655e build (`ManageFlows.tsx` and `engine.ts` from b66655e); the copy was deleted.
+
+### Follow-ups
+
+- **Nit 5 (UI kit, `Banner.tsx`):** at 320 px with 200% text the banner column is about 80 px wide and long words
+  break without a hyphen. Add `hyphens: auto` (the document has `lang`) or stack the icon above the text at narrow
+  widths.
+- **Nit 6 (UI kit, `ModalOverlay`/`Dialog.tsx`):** the dialog does not pad for `env(safe-area-inset-*)`; on an iPhone
+  in landscape the footer can sit under the home indicator. Add safe-area padding to the overlay.
+- AccountPage could show the same "not backed up" wording near its sign-out link (Q3F-1 owns `AccountPage.tsx`).
