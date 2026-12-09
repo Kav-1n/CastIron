@@ -463,7 +463,11 @@ export function AccountPage() {
                   <Link
                     to="/account/$flow"
                     params={{ flow: 'recover' }}
-                    className="text-[length:var(--text-sm)] font-medium text-accent-text underline"
+                    // A standalone link, so it gets the 44 px row of a tap target (Q4-BUG-2).
+                    className={
+                      'inline-flex min-h-[44px] items-center ' +
+                      'text-[length:var(--text-sm)] font-medium text-accent-text underline'
+                    }
                   >
                     Forgot passphrase? Use recovery kit
                   </Link>

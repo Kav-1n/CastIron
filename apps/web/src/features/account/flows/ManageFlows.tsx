@@ -33,6 +33,7 @@ import { pushToast } from '@/ui/Toast';
 import { clearDeviceAfterWipe, useAccountIdentity } from '../data';
 import { accountFailureCopy } from '../errors';
 import { markRecoveryKitChecked } from '../kitCheck';
+import { markSignOutIntent } from '../signOutIntent';
 import { PassphraseField } from './PassphraseField';
 import { RecoveryKitStep } from './RecoveryKitStep';
 
@@ -848,6 +849,10 @@ export function SignOutFlow() {
       }
       if (removeData) {
         await clearDeviceAfterWipe();
+      } else {
+        // Only now is this sign-out the user's own, so `/account` shows the calm signed-out card (B16-SYNC m-4). A
+        // remove-all sign-out leaves no account, which `/account` shows as local-only and which needs no mark.
+        markSignOutIntent();
       }
       pushToast({
         message: removeData ? 'Signed out and removed local data' : 'Signed out',
