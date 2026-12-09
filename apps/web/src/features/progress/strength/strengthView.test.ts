@@ -96,6 +96,24 @@ describe('buildStrengthChart', () => {
     expect(buildStrengthChart(old, 'all', today, 'en-US').values).toHaveLength(5);
   });
 
+  it('labels each week like the history table: the year in full for a past year, none for this year', () => {
+    const across = [point('2025-12-28', 90), point('2026-01-04', 95), ...points];
+    expect(buildStrengthChart(across, 'all', today, 'en-US').labels).toEqual([
+      'Dec 28, 2025',
+      'Jan 4',
+      'Nov 15',
+      'Nov 22',
+      'Nov 29',
+      'Dec 6',
+    ]);
+    // A history that lies wholly in a past year still names the year.
+    const lastYear = [point('2025-11-30', 100), point('2025-12-07', 110)];
+    expect(buildStrengthChart(lastYear, 'all', today, 'en-US').labels).toEqual([
+      'Nov 30, 2025',
+      'Dec 7, 2025',
+    ]);
+  });
+
   it('says there is nothing to plot when no week has a score', () => {
     const chart = buildStrengthChart([point('2026-12-06', null, { gap: 'noSex' })], 'all', today);
     expect(chart.hasScore).toBe(false);
