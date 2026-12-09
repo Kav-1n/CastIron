@@ -128,3 +128,74 @@ chosen sign-out) follows a successful sign-out, which still marks it before `/ac
 - The sign-out mark stays until the engine records the sign-out reason (above). The cross-tab stale-mark path from the
   Q3F-1 review (sign in again in another tab, then a 401 in this tab before it shows `/account` or an account flow page
   signed in) remains; `sessionStorage` is per tab.
+
+## Fix round (review at `389295e`: PASS WITH NITS, 0 blocking, 0 major, 1 minor, 2 nit)
+
+All three findings are fixed on `Kav1n/b16-sync`, with no merge and no rebase. The fix-round commits are listed in the
+final report to the coordinator.
+
+### Finding 1 (minor): no retry or continue timer after stop() or resign()
+
+- **Change:** `scheduleRetry()` and `scheduleContinue()` in `engine.ts` now start with `if (!active()) return;`. Every
+  caller that comes back from an await (`fail()` after `publish()`, `runOnce()` after `db.outbox.count()`, `publish()`
+  or `getFlag()`) now arms nothing once the engine has stopped or resigned. A skipped retry does not count as an attempt.
+- **engine.ts:536 simplified:** `run()`'s catch is back to a plain `scheduleRetry();`. Its `if (active())` guard is now
+  redundant, because the guard sits inside `scheduleRetry()`. The nit 2 test still covers this path.
+- **Test:** "arms no retry when stop() lands while a failure awaits its status write (fix round, finding 1)" in
+  `engine.test.ts`.
+  - The pull answers 500.
+  - A spy on `db.outbox.count` calls `engine.stop()` once that response has been served. That is inside `fail()`'s
+    `publish()`, after the request and before `scheduleRetry()`.
+  - After the stop settles, `vi.getTimerCount()` is 0. Advancing fake timers by `2 × BACKOFF_MAX_MS` starts no pull.
+- **Fail before:** with `engine.ts` from `2d593ca` the test fails with "expected 1 to be +0" (`vi.getTimerCount()`).
+  It passes after the fix.
+- **Not covered by its own test:** the continue path. Reaching it needs a backlog at the round cap. It goes through
+  the same guard, in the same two lines.
+
+### Finding 2 (nit): the component stack in development
+
+- **Change:** in `caughtErrors.ts`, a development build with a non-empty `errorInfo.componentStack` logs
+  `console.error(error, '\nThe above error was caught by an error boundary at:' + stack)`. That is still one call per
+  caught error.
+- **Production is unchanged:** it logs exactly `console.error(error)`. `import.meta.env.DEV` is false there, so the
+  branch is removed from the bundle; `check:bundle` headroom is unchanged at 12.05 KB.
+- **Tests:** two new tests in `caughtErrors.test.tsx` set the flag with `vi.stubEnv('DEV', true | false)` and undo it
+  with `vi.unstubAllEnvs()`.
+  - Development: one call, with the error first and the stack second.
+  - Production: the calls are exactly `[[error]]`.
+- **Fail before:** with `caughtErrors.ts` from `2d593ca`, the development test fails because there is no second
+  argument. The production test passes both before and after.
+
+### Finding 3 (nit): a remove-all sign-out sets no mark
+
+- **Test:** a new test in `AccountPage.states.test.tsx`, "B16-SYNC fix round (finding 3): a sign-out that removes all
+  data never sets the sign-out mark".
+  - It runs the real flow: "Remove all data from this device", then Sign out, then "Sign out & remove data", with
+    `signOut` mocked to delete the database.
+  - It asserts that `signOut` got `{ removeData: true }`.
+  - It asserts that `Storage.prototype.setItem` was never called with `castiron.signOutIntent`, and that the key is
+    unset at the end. The first check watches the writes, because `/account` would clear a mark anyway once no account
+    is left.
+- **No code change:** the behaviour was already right.
+- **Break proof:** with `markSignOutIntent();` added before `if (removeData)` in `ManageFlows.tsx`, the test fails with
+  "expected [ [ 'castiron.signOutIntent', '1' ] ] to deeply equal []". The file was restored afterwards and does not
+  appear in `git diff`.
+
+### Fix-round checks
+
+| Command                                                                                     | Result                                                          | Load (1 min) |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | -----------: |
+| `vitest run src/sync/engine.test.ts -t "finding 1"` on the old `engine.ts`                  | 1 failed (expected 1 to be +0)                                  |         35.4 |
+| `vitest run` caughtErrors and AccountPage.states, with old `caughtErrors.ts` and broken flow | 2 failed, 16 passed (the two new tests)                         |         27.6 |
+| `vitest run` engine, caughtErrors and AccountPage.states (`--maxWorkers=2`)                 | 3 files, 45 passed                                              |         29.4 |
+| `npx prettier --check` on the 5 changed files                                               | clean (after `--write` on `caughtErrors.test.tsx`)              |         26.2 |
+| Added lines over 120 characters                                                             | none (the longest is exactly 120)                               |            — |
+| `npm run typecheck`                                                                         | pass                                                            |         26.2 |
+| `LINT_BASE=8a02a8b npm run lint:changed`                                                    | pass (13 files)                                                 |         27.2 |
+| `vitest run --maxWorkers=2 src/sync src/features/account caughtErrors quietLazy`            | 24 files, 358 passed                                            |  28.3 → 36.6 |
+| `npm run build`                                                                             | pass                                                            |         36.6 |
+| `npm run check:bundle`                                                                      | PASS, 12.05 KB headroom                                         |         37.8 |
+| `e2e/sync.spec.ts`, desktop-chromium, `--workers=1`, `nice -n 10`                           | 4 passed, 0 failed, 1 skipped (the WebKit-only keepalive test)  |  37.4 → 38.3 |
+| `e2e/account-flows.spec.ts`, desktop-chromium, `--workers=1`, `nice -n 10`                  | 7 passed, 0 failed, 0 skipped                                   |  38.3 → 51.8 |
+
+`test-results/` was deleted after the runs.
