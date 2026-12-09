@@ -278,8 +278,13 @@ export function TrainHubPage({
   const leftSections = ordered.filter((s) => s.column === 'left');
   const rightSections = ordered.filter((s) => s.column === 'right');
 
+  // While a workout runs, the floating workout bar sits above the tab bar (or bottom-right on desktop); `main` only
+  // reserves the tab bar, so the hub adds the bar's height plus a gap and its last Recent row stays clear (Q3-3-6).
   return (
-    <div className="flex flex-col">
+    <div
+      data-testid="train-hub"
+      className={`flex flex-col ${activeWorkout ? 'pb-[calc(var(--workout-bar-h)+1rem)]' : ''}`}
+    >
       <PageHeader
         sticky
         title={

@@ -241,6 +241,8 @@ describe('Q3F-3d: History and hub rows, filters, single Resume, program not-foun
       { timeout: 10_000 },
     );
     expect(within(recent).getAllByText('1 PR')[0]).toHaveClass('text-success-text');
+    // No workout runs, so the hub keeps its normal bottom spacing.
+    expect(screen.getByTestId('train-hub').className).not.toContain('--workout-bar-h');
   });
 
   it('[Q3-3-6] the hub card does not repeat Resume; the workout bar opens the workout', async () => {
@@ -261,6 +263,10 @@ describe('Q3F-3d: History and hub rows, filters, single Resume, program not-foun
       await screen.findByText(/Workout in progress · Phone Push Day/i, {}, { timeout: 10_000 }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Resume workout/i })).not.toBeInTheDocument();
+    // The hub reserves room for the floating bar, so its last row isn't covered.
+    expect(screen.getByTestId('train-hub').className).toContain(
+      'pb-[calc(var(--workout-bar-h)+1rem)]',
+    );
 
     const bar = await screen.findByRole('region', { name: 'Active workout and rest timer' });
     await user.click(within(bar).getByRole('button', { name: /Phone Push Day/ }));
