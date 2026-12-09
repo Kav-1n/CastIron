@@ -1,7 +1,68 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-09 13:52 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-09 15:10 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
+
+## The final gate passed (2026-12-09 15:10 UTC); deploy-ready apart from Kavin's iPhone check and his OK
+The coordinator's detailed log is `scratch/coord-log.md` in its Antigravity brain folder
+(`~/.gemini/antigravity-cli/brain/13568aaf-2ee3-4d12-8873-c17634886755/`). The sections below are older and partly out
+of date; where they differ, this one wins.
+
+**State.** The integration branch `Kav1n/feat-fitness-nutrition-app` passed the final gate, the Q4 strict performance
+re-run (`scripts/perf/strict-run.sh --require-quiet` through `heavy.sh` in `ci-batch-b`), on its second run, at
+`97767a7` (pushed at 15:04). Its app code is batch 16's `c833382`; on top are only the batch 16 docs (`2474b84`), a fix
+to a performance test (GATE-INT, `1a88318`) and docs. So `97767a7`, or this docs commit after it (the same app code), is
+the build for Kavin's private preview. The performance findings left (K95 to K98, below) are report-only measures, a
+limit of the test method and a gap in what is measured; none blocks the preview unless Kavin says so.
+Disk: 24,235 MB free at 15:07.
+
+**Run 1** (on `c833382`, to 14:13 UTC) stopped at the interaction test on desktop-chromium, a fault in the test and not
+in the app: its "+" lookup (`getByRole('button', { name: /^Log .+ to /i }).first()`) found the diary's "Log food to
+Lunch" button, which batch 15b added to empty meals after the Q4 test was written, so it opened Add for Lunch and no
+"Added" toast came; also, a toast left from one run could satisfy the next run's wait. **GATE-INT** (`Kav1n/gate-int` @
+`97767a7`, gemini-4-neon, the Q4 author; test only) finds "+" inside the Recent tab's list, checks that every run adds
+its food (the toast's text, and 20 new diary entries in IndexedDB at the end), clears the toasts outside the timed part
+and scopes the navigation, tab and keypad lookups; the budgets, run counts, timeouts and timing method are unchanged.
+It failed on the old test and passed after it on all three projects; the coordinator read the diff.
+
+**Run 2** (on `97767a7`, 14:34 to 14:55 UTC, exit code 0; every measurement counted, at load 1.9 to 6.3 on 16 cores).
+The data check passed on the full catalog (13,390 foods, 903 exercises, 1,000 barcode shards, release 2026-10-29); the
+fixtures were put back afterwards.
+- Bundle: passed, 6.79 KB under the 200 KB budget.
+- LCP of `/today` (budget 2 s, median of 5, two runs; Lighthouse's simulated slow 4G): Case A (4x CPU) cold 984 and
+  979 ms, warm 518 and 500 ms; Case B (iPhone 15 Pro, 1x CPU) cold 925 ms in both runs, warm 147 and 143 ms. On a
+  cold visit (a fresh browser profile) the largest element is now the page title "Today · <date>", which paints with
+  the first paint; in Q4 it was a Today card's text, at 7.1 to 7.3 s. So the gate no longer shows when the cards fill
+  in on a first visit over slow 4G, and Q4-1 stays open as a measurement follow-up (K98).
+- Food search (budget p95 50 ms): p95 6.4 ms on desktop-chromium and 6.0 ms on iphone-webkit.
+- Database queries on the two-year profile: all passed on the three projects (the worst p95 11 ms; the reference query
+  of one exercise's sets over all time takes 74 to 88 ms at p95 and has no budget).
+- Startup, report only: a warm `/today` takes 1,079 ms at p95 on desktop-chromium and 1,134 ms on iphone-webkit (p50 593
+  and 944 ms), over the 1 s line for a finding, so Q4-3 stays (K95; Q4 had 1,163 ms on Chromium).
+- Interactions on the two-year profile (p95, budget 100 ms, report only): on desktop-chromium at 1x CPU ticking a set
+  (24 ms), adding a recent food (48), switching tabs (64), opening Add food (56) and opening the number pad (32) are in
+  budget, but saving a ticked set to IndexedDB takes 17.5 ms at p50, 1,021.5 ms at p95 and 1,786 ms at most (K96; Q4 had
+  2,306 ms at p95 before K68). Linux WebKit is over budget on every interaction (K97): iphone-webkit 843, 174, 276, 211
+  and 138 ms in the same order and 547 ms for the save; desktop-webkit 902, 378, 290, 371, 103 and 533 ms. On WebKit the
+  test times from the event to the second frame after Playwright has seen the change, so its numbers include Playwright
+  round trips and two frames: an upper bound, to be checked on the real iPhone. Chromium at 4x CPU (information only) is
+  over budget on all but the tick.
+
+**Coordinator, next steps:**
+1. Kavin: the private preview from the build above, which he deploys himself (`docs/deploy-cloudflare.md` §1,
+   Cloudflare workers.dev), and the iPhone checklist on it (`docs/qa/iphone-checklist.md`, 111 checks; section 5
+   covers batch 16's navigation).
+2. At the first deploy, with Kavin's Cloudflare login: the security first-deploy checklist (`docs/security/Q2-report.md`
+   §8; the operator copy is `docs/deploy-cloudflare.md` §4.3). None of it can be tested locally.
+3. The real deploy only with Kavin's explicit OK.
+4. Batch 17, the performance follow-ups, on their own branches: K96 (the set-save tail) by the K68 author, and K97 and
+   K98 (WebKit timing inside the page; when the Today cards fill in on a cold visit) by the Q4 author, each reviewed by
+   the other model family, then the CI and a new gate before anything merges. The batch 16 follow-ups
+   (`docs/notes/B16-FOLLOWUPS.md`) wait for Kavin's iPhone findings, so that the UI fixes go in one round.
+
+**Outlook (15:10):** Deploy-ready now, apart from Kavin's iPhone check and his OK (promised for 18:00 to 21:00 UTC).
+Batch 17 does not change the preview build: it joins the branch only after its reviews, the CI and a new gate, and
+Kavin decides whether the real deploy waits for it.
 
 ## Batch 16 merged (2026-12-09 13:52 UTC); the final gate next
 The coordinator's detailed log is `scratch/coord-log.md` in its Antigravity brain folder

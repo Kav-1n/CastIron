@@ -2068,3 +2068,30 @@ Newest last. One entry per milestone: what changed, where, and verification.
   K89, K90, K91, K92, K93 and adds K94 as fixed; `docs/notes/B16-FOLLOWUPS.md` lists the open follow-ups;
   `docs/qa/iphone-checklist.md` gets section 5 (35 navigation checks for P1, P2, P3, P6, P7, P8 and P9).
 - **Disk:** 21,347 MB free at 13:52.
+
+## 2026-12-09 15:10 UTC — the final gate passed; deploy-ready apart from Kavin's iPhone check and his OK
+- **Final gate** (`scripts/perf/strict-run.sh --require-quiet` through `heavy.sh`, `ci-batch-b`, port 4926; the full
+  catalog for the data check and the measurements, the fixtures put back after). Run 1 (on `c833382`, to 14:13 UTC)
+  passed the bundle, LCP, search, queries and startup steps and stopped at the interaction test on desktop-chromium: the
+  five-second wait for the "Added" toast ran out on the first run. The trace showed a fault in the test: the "+" lookup
+  found the diary's "Log food to Lunch" button (batch 15b) before the Recent list's "+" and opened Add for Lunch; and a
+  toast left from one run could satisfy the next run's wait.
+- **GATE-INT** (`Kav1n/gate-int` @ `97767a7`, gemini-4-neon `ctx_5da40b6321cc`, the Q4 author, `p2b-polish`, from
+  `2474b84`; test `1a88318`, note `97767a7`; test only): "+" inside the Recent tab's list, every run checked for its
+  toast and, at the end, for 20 new diary entries in IndexedDB, the toasts cleared outside the timed part, and the
+  navigation, tab and keypad lookups scoped; the budgets, run counts, timeouts and timing method unchanged. It failed on
+  `2474b84` and passed after on all three projects; the coordinator read the diff. `$P` fast-forwarded `2474b84` ->
+  `97767a7` and pushed at 15:04.
+- **Run 2** (on `97767a7`, 14:34:45 to 14:55:08 UTC, exit code 0, every measurement counted at load 1.9 to 6.3): data
+  check OK (full catalog: 13,390 foods, 903 exercises, 1,000 barcode shards, release 2026-10-29); bundle 6.79 KB
+  headroom; LCP Case A cold 984 and 979 ms, warm 518 and 500, Case B cold 925 and 925, warm 147 and 143 (the two runs
+  within 3.4%); search p95 6.4 ms (desktop-chromium) and 6.0 ms (iphone-webkit); queries passed on all three projects;
+  startup (report only) warm p95 1,079 ms (desktop-chromium) and 1,134 ms (iphone-webkit); interactions (report only)
+  in budget on desktop-chromium at 1x except the IndexedDB save (p50 17.5, p95 1,021.5, max 1,786 ms), and over budget
+  on Linux WebKit.
+- **Findings:** KNOWN_ISSUES adds K95 (Q4-3, the warm start), K96 (the set-save tail that K68 left), K97 (the WebKit
+  interaction times, an upper bound) and K98 (on a cold visit the LCP element is now the page title, so the cards' time
+  on a first visit over slow 4G is not measured; Q4-1).
+- **Docs:** STATUS has a new top section; TASKS adds GATE-INT and the final gate (GATE). Next: batch 17, the
+  performance follow-ups, on their own branches; the preview build stays at app code `c833382`.
+- **Disk:** 24,235 MB free at 15:07 (a duplicate 451 MB USDA zip removed from the coordinator's scratch folder).
