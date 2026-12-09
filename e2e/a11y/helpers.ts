@@ -200,6 +200,10 @@ export async function navigateSpaAndWaitForHeading(
   // Wait for any route-level loading skeleton (`aria-label="Loading ..."`) to clear and an h1 to be visible.
   // Allow a brief (<= 300ms) settle window for lazy route components when pathname changes.
   const targetPathname = url.split('?')[0] ?? url;
+  const prevPathname = before.href.split('?')[0] ?? before.href;
+  const likelySameHeading =
+    targetPathname === prevPathname ||
+    (targetPathname.startsWith('/settings') && prevPathname.startsWith('/settings'));
   if (before.href !== url) {
     await page
       .waitForFunction(
@@ -213,7 +217,7 @@ export async function navigateSpaAndWaitForHeading(
           return h1Text.length > 0 && h1Text !== prevH1;
         },
         { prevH1: before.h1, wantPathname: targetPathname },
-        { timeout: 1_500 },
+        { timeout: likelySameHeading ? 1_500 : 15_000 },
       )
       .catch(() => {
         // Routes sharing an h1 (e.g. /settings/* tabs or ?mode=timeline) settle below.

@@ -1,29 +1,109 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../support/journey';
 import { FIXTURE_OATS, localDay, returningSettings, seedJourney } from '../support/records';
-import { A11Y_IDS, a11yTimeoutMs, buildLoadedA11yDataset, gotoAndWaitForHeading } from './helpers';
+import {
+  A11Y_IDS,
+  a11yTimeoutMs,
+  buildLoadedA11yDataset,
+  compositeOver,
+  contrastRatio,
+  gotoAndWaitForHeading,
+  parseCssColor,
+} from './helpers';
+
+declare global {
+  interface Window {
+    __q4PreFocusShadows?: WeakMap<Element, string>;
+  }
+}
 
 /**
- * Q4 Deliverable 8 — Keyboard-only usability (WCAG 2.1.1, 2.1.2, 2.1.4, 2.4.7, 2.4.11).
- *
- * Exercises every main flow via keyboard only: onboarding, food search logging, Quick Add (`q`),
- * starting a workout, ticking & editing sets (`Space`, `Enter`, `Cmd/Ctrl+Enter`), rest timer,
- * every major sheet and dialog (`Escape` + focus return), Command Palette (`Mod+K`), `?` dialog
- * (including WCAG 2.1.4 single-key shortcut disable switch), and `/account/signup`.
+ * Snapshots computed `boxShadow` for unfocused interactive controls before moving focus so
+ * `expectVisibleFocus` can prove a shadow-based ring actually changed on focus (rather than
+ * accepting a static card or button shadow).
  */
+async function recordUnfocusedShadows(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const map = window.__q4PreFocusShadows ?? new WeakMap<Element, string>();
+    window.__q4PreFocusShadows = map;
+    const active = document.activeElement;
+    const els = document.querySelectorAll<HTMLElement>(
+      'button, a[href], input, select, textarea, [tabindex], label[data-set-complete], [data-ui="control"]',
+    );
+    for (const el of els) {
+      if (el === active || (active && el.contains(active))) continue;
+      map.set(el, getComputedStyle(el).boxShadow);
+    }
+  });
+}
 
-/** Asserts that `document.activeElement` has a visible focus indicator (WCAG 2.4.7). */
+/**
+ * Asserts that `document.activeElement` has a real visible focus indicator (WCAG 2.4.7) whose
+ * colour meets ≥ 3:1 non-text contrast against its background (WCAG 1.4.11).
+ *
+ * Requires, on the focused element or an explicit focus wrapper (such as `label[data-set-complete]`
+ * or `[data-focus-within]`), either:
+ * - computed outline ≥ 1 px with non-none style and non-transparent colour, OR
+ * - computed `boxShadow` that strictly changed from the same element's unfocused `boxShadow`.
+ */
 async function expectVisibleFocus(page: Page, contextLabel: string): Promise<void> {
+  // Tailwind `transition-colors` transitions `outline-color` over `--duration-instant` (75ms)
+  // from unfocused `currentColor` to `--focus-ring`; await finite focus transitions before reading.
+  await page.evaluate(async () => {
+    const active = document.activeElement;
+    if (!(active instanceof Element) || typeof active.getAnimations !== 'function') return;
+    const anims = active.getAnimations().filter((a) => {
+      const dur = a.effect?.getComputedTiming().duration;
+      const iters = a.effect?.getComputedTiming().iterations ?? 1;
+      return typeof dur === 'number' && Number.isFinite(dur) && Number.isFinite(iters);
+    });
+    if (anims.length === 0) return;
+    await Promise.race([
+      Promise.allSettled(anims.map((a) => a.finished)),
+      new Promise<void>((r) => {
+        window.setTimeout(r, 300);
+      }),
+    ]);
+  });
+
   const info = await page.evaluate(() => {
     const active = document.activeElement as HTMLElement | null;
     if (!active || active === document.body || active === document.documentElement) {
-      return { tag: active?.tagName ?? 'null', hasIndicator: false, detail: 'body/null focused' };
+      return {
+        tag: active?.tagName ?? 'null',
+        hasIndicator: false,
+        ringColor: null as string | null,
+        bgColor: null as string | null,
+        detail: 'body/null focused',
+      };
     }
-    const labelHost = active.closest('label');
-    const candidates: HTMLElement[] = [active];
-    if (labelHost) candidates.push(labelHost);
-    if (active.parentElement) candidates.push(active.parentElement);
 
+    const resolveBg = (start: HTMLElement): string => {
+      let node: HTMLElement | null = start.parentElement;
+      while (node) {
+        const bg = getComputedStyle(node).backgroundColor;
+        if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') return bg;
+        node = node.parentElement;
+      }
+      return (
+        getComputedStyle(document.documentElement).backgroundColor ||
+        getComputedStyle(document.body).backgroundColor
+      );
+    };
+
+    const extractShadowColor = (shadow: string): string | null => {
+      const m = /rgba?\([^)]+\)/i.exec(shadow);
+      return m ? m[0] : null;
+    };
+
+    const candidates: HTMLElement[] = [active];
+    // Explicit focus-styling wrappers (e.g. native iOS switch label[data-set-complete]:has(input:focus-visible))
+    const switchLabel = active.closest<HTMLElement>('label[data-set-complete]');
+    if (switchLabel && !candidates.includes(switchLabel)) candidates.push(switchLabel);
+    const focusWithinHost = active.closest<HTMLElement>('[data-focus-within]');
+    if (focusWithinHost && !candidates.includes(focusWithinHost)) candidates.push(focusWithinHost);
+
+    const preMap = window.__q4PreFocusShadows;
     for (const el of candidates) {
       const style = getComputedStyle(el);
       const outlineWidth = Number.parseFloat(style.outlineWidth) || 0;
@@ -32,30 +112,63 @@ async function expectVisibleFocus(page: Page, contextLabel: string): Promise<voi
         outlineWidth >= 1 &&
         style.outlineColor !== 'rgba(0, 0, 0, 0)' &&
         style.outlineColor !== 'transparent';
-      const hasShadow = style.boxShadow !== 'none' && style.boxShadow !== '';
-      const hasFocusAttr =
-        el.hasAttribute('data-focus-visible') ||
-        el.hasAttribute('data-focused') ||
-        el.matches(':focus-visible');
-      if (hasOutline || hasShadow || hasFocusAttr) {
+      if (hasOutline) {
         return {
           tag: active.tagName,
           hasIndicator: true,
-          detail: `outline=${style.outlineStyle}/${style.outlineWidth}, shadow=${style.boxShadow !== 'none'}, attr=${String(hasFocusAttr)}`,
+          ringColor: style.outlineColor,
+          bgColor: resolveBg(el),
+          detail: `outline=${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
+        };
+      }
+
+      const preShadow = preMap?.get(el);
+      const hasChangedShadow =
+        style.boxShadow !== 'none' &&
+        style.boxShadow !== '' &&
+        preShadow !== undefined &&
+        style.boxShadow !== preShadow;
+      if (hasChangedShadow) {
+        return {
+          tag: active.tagName,
+          hasIndicator: true,
+          ringColor: extractShadowColor(style.boxShadow),
+          bgColor: resolveBg(el),
+          detail: `boxShadow changed (${preShadow} -> ${style.boxShadow})`,
         };
       }
     }
+
     const style = getComputedStyle(active);
     return {
       tag: active.tagName,
       hasIndicator: false,
-      detail: `outline=${style.outlineStyle}/${style.outlineWidth}, boxShadow=${style.boxShadow}`,
+      ringColor: null as string | null,
+      bgColor: null as string | null,
+      detail: `outline=${style.outlineStyle}/${style.outlineWidth}/${style.outlineColor}, shadow=${style.boxShadow}`,
     };
   });
+
   expect(
     info.hasIndicator,
     `Visible focus missing at ${contextLabel} (${info.tag}: ${info.detail})`,
   ).toBe(true);
+
+  const ring = info.ringColor ? parseCssColor(info.ringColor) : null;
+  const bg = info.bgColor ? parseCssColor(info.bgColor) : null;
+  expect(
+    ring && bg,
+    `Could not parse focus ring/bg at ${contextLabel}: ` +
+      `ring=${String(info.ringColor)}, bg=${String(info.bgColor)}`,
+  ).toBeTruthy();
+  if (ring && bg) {
+    const fgComposite = ring.a < 1 ? compositeOver(ring, bg) : ring;
+    const ratio = contrastRatio(fgComposite, bg);
+    expect(
+      ratio,
+      `Focus ring contrast ${ratio.toFixed(2)}:1 < 3:1 at ${contextLabel} (${info.detail} on ${String(info.bgColor)})`,
+    ).toBeGreaterThanOrEqual(3.0);
+  }
 }
 
 /**
@@ -114,6 +227,7 @@ async function tabToElement(
   maxTabs = 50,
 ): Promise<void> {
   await expect(target).toBeVisible({ timeout: 10_000 });
+  await recordUnfocusedShadows(page);
   for (let i = 0; i < maxTabs; i += 1) {
     const focused = await target.evaluate(
       (el) => el === document.activeElement || el.contains(document.activeElement),
@@ -189,7 +303,10 @@ test.describe('Q4 keyboard-only flows', () => {
     // 2. Food search & log on /food/$day/add via keyboard only
     await gotoAndWaitForHeading(page, `/food/${today}/add?tab=search`);
     const searchPanel = page.getByRole('tabpanel').first();
-    const searchInput = searchPanel.getByRole('searchbox').first();
+    const searchInput = page
+      .getByRole('main')
+      .getByRole('searchbox', { name: /Search foods/i })
+      .first();
     await tabToElement(page, searchInput, 'Add Food searchbox', 80);
     await page.keyboard.type('oats');
 
@@ -428,9 +545,10 @@ test.describe('Q4 keyboard-only flows', () => {
     await expect(sheetTrigger).toBeFocused({ timeout: 5_000 });
   });
 
-  // Q4-BUG-3: SyncBadgePopover (`ui/SyncBadge.tsx`) unmounts immediately when `isOpen` flips to
-  // false on Escape without calling `useRestoreFocus`, dropping focus to <body> on WebKit (owner: U1).
-  test.fixme('Q4-BUG-3: SyncBadge popover returns focus to SyncBadge trigger on Escape across all browsers', async ({
+  // Q4-BUG-3: On WebKit, SyncBadgePopover (`ui/SyncBadge.tsx`) unmounts immediately when `isOpen`
+  // flips to false on Escape without calling `useRestoreFocus`, dropping focus to `<body>`
+  // (Chromium returns focus to the SyncBadge trigger; owner: U1).
+  test.fixme('Q4-BUG-3: SyncBadge popover returns focus to SyncBadge trigger on Escape in WebKit', async ({
     page,
   }) => {
     await seedJourney(page, buildLoadedA11yDataset(localDay(), { includeActiveWorkout: false }));
@@ -468,6 +586,7 @@ test.describe('Q4 keyboard-only flows', () => {
     await expect(usernameInput).toHaveValue('q?tester');
 
     // Tab forward through passphrase controls and verify no keyboard trap (WCAG 2.1.2)
+    await recordUnfocusedShadows(page);
     const visited = new Set<string>();
     for (let i = 0; i < 6; i += 1) {
       await page.keyboard.press('Tab');

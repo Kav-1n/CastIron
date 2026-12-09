@@ -36,6 +36,17 @@ async function installLiveObserver(page: Page): Promise<void> {
         const targetEl = m.target instanceof Element ? m.target : m.target.parentElement;
         const liveHost = targetEl?.closest('[aria-live], [role="status"], [role="alert"]');
         if (liveHost) logRegion(liveHost);
+        for (const added of m.addedNodes) {
+          if (!(added instanceof Element)) continue;
+          if (added.matches('[aria-live], [role="status"], [role="alert"]')) {
+            logRegion(added);
+          }
+          for (const nested of added.querySelectorAll(
+            '[aria-live], [role="status"], [role="alert"]',
+          )) {
+            logRegion(nested);
+          }
+        }
       }
     });
     observer.observe(document.body, {
@@ -166,22 +177,53 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
     const today = localDay();
     await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
 
-    // Trigger an error state on Quick Add (empty submit) first (before mutating syncState, so we
-    // never navigate while `signedIn: true` without a session cookie) and verify alert semantics.
+    // Trigger an error state on Quick Add first (before mutating syncState, so we never navigate
+    // while `signedIn: true` without a session cookie) and verify scoped form error + assertive live region.
     await gotoAndWaitForHeading(page, `/food/${today}/add?tab=quick`);
-    const quickFormErr = page
-      .locator('main input[inputmode="decimal"]')
-      .first()
-      .locator('xpath=ancestor::form')
-      .first();
-    await quickFormErr
-      .getByRole('button', { name: /^Add\b/i })
-      .first()
-      .click();
-    const alertCount = await page.locator('[role="alert"], [aria-invalid="true"]').count();
+    await installLiveObserver(page);
+
+    const quickEnergyInput = page.locator('main input[inputmode="decimal"]').first();
+    const quickFormErr = quickEnergyInput.locator('xpath=ancestor::form').first();
+    const quickSubmitBtn = quickFormErr.getByRole('button', { name: /^Add\b/i }).first();
+
+    // 1. Empty submit must render a scoped form alert and announce it in an assertive live region
+    await quickSubmitBtn.click();
+    const formAlert = quickFormErr.locator('[role="alert"]').first();
+    await expect(formAlert).toBeVisible({ timeout: 5_000 });
+    const formAlertText = (await formAlert.textContent())?.trim() ?? '';
     expect(
-      alertCount,
-      'Submitting invalid Quick Add must surface alert / aria-invalid',
+      formAlertText.length,
+      'Quick Add form alert must have visible error text',
+    ).toBeGreaterThan(0);
+    await expect
+      .poll(async () => {
+        const log = await page.evaluate(() => window.__q4LiveLog ?? []);
+        return log.some((m) => m.politeness === 'assertive' && m.text.includes(formAlertText));
+      })
+      .toBe(true);
+
+    // 2. Invalid field value must mark the field aria-invalid="true" with aria-describedby visible text
+    await quickEnergyInput.fill('abc');
+    await quickSubmitBtn.click();
+    await expect(quickEnergyInput).toHaveAttribute('aria-invalid', 'true');
+    const fieldErrCheck = await quickEnergyInput.evaluate((el) => {
+      const form = el.closest('form');
+      const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+      const visibleTexts = ids
+        .map((id) => document.getElementById(id))
+        .filter((node): node is HTMLElement => {
+          if (!node || !form?.contains(node)) return false;
+          const st = getComputedStyle(node);
+          const rect = node.getBoundingClientRect();
+          return st.display !== 'none' && st.visibility !== 'hidden' && rect.height > 0;
+        })
+        .map((node) => node.textContent.trim())
+        .filter(Boolean);
+      return visibleTexts;
+    });
+    expect(
+      fieldErrCheck.length,
+      'Invalid Quick Add input must link aria-describedby to visible error text inside the form',
     ).toBeGreaterThan(0);
 
     await gotoAndWaitForHeading(page, '/today');

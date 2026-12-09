@@ -458,14 +458,18 @@ test.describe('Q4 axe sweep — open sheets & dialogs (light & dark)', () => {
       await page.keyboard.press('Escape');
     }
 
-    // 6. Logger Finish workout confirmation / summary dialog
+    // 6. Logger Finish workout undone-sets guard alertdialog (Q3-3-4) and summary dialog
     await gotoAndWaitForHeading(page, `/train/workout/${A11Y_IDS.activeWorkout}`);
-    const finishBtn = page
-      .locator('main')
-      .getByRole('button', { name: /^Finish\b/i })
-      .first();
-    await finishBtn.click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    const guard = page.getByRole('alertdialog', { name: /^Finish with \d+ sets? undone\?$/ });
+    await expect(guard).toBeVisible({ timeout: 15_000 });
+    for (const theme of THEMES) {
+      await applyTheme(page, theme);
+      await expectNoAxeViolations(page, MODAL_AXE_OPTIONS);
+    }
+    await guard.getByRole('button', { name: 'Finish workout' }).click();
+    const summary = page.getByRole('dialog', { name: 'Workout complete' });
+    await expect(summary).toBeVisible({ timeout: 15_000 });
     for (const theme of THEMES) {
       await applyTheme(page, theme);
       await expectNoAxeViolations(page, MODAL_AXE_OPTIONS);
