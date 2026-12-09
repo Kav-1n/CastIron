@@ -6,6 +6,8 @@ import { expect, expectNoAxeViolations, test } from './support/test';
 
 const ROUTINE_ID = '00000000-0000-4000-8000-00000000b630';
 
+const CANVAS_CHUNK = /\/assets\/MuscleMapCanvas-[\w-]+\.(css|js)(\?.*)?$/;
+
 async function waitForLayout(page: Page): Promise<void> {
   await page.evaluate(
     () =>
@@ -17,6 +19,25 @@ async function waitForLayout(page: Page): Promise<void> {
         });
       }),
   );
+}
+
+/** Distance from the flex container top to the sibling below `MuscleMap` (immune to scroll). */
+async function offsetBelowMap(page: Page, nextSelector: string): Promise<number> {
+  return page.evaluate((sel) => {
+    const next = document.querySelector<HTMLElement>(sel);
+    const parent = next?.parentElement;
+    if (!next || !parent) return Number.NaN;
+    return next.getBoundingClientRect().top - parent.getBoundingClientRect().top;
+  }, nextSelector);
+}
+
+async function applyRootTextScaleOnLoad(page: Page, scalePct: 100 | 200): Promise<void> {
+  if (scalePct !== 200) return;
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.style.fontSize = '200%';
+    });
+  });
 }
 
 async function seedRoutine(page: Page): Promise<void> {
@@ -109,8 +130,7 @@ test.describe('[K57-M1] a canvas chunk that cannot load', () => {
   }, testInfo) => {
     test.setTimeout(180_000);
     let blocked = true;
-    const CANVAS = /\/assets\/MuscleMapCanvas-[\w-]+\.(css|js)(\?.*)?$/;
-    await page.route(CANVAS, async (route) => {
+    await page.route(CANVAS_CHUNK, async (route) => {
       if (blocked) await route.abort('failed');
       else await route.continue();
     });
@@ -135,6 +155,8 @@ test.describe('[K57-M1] a canvas chunk that cannot load', () => {
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
     const cardHeight = (await card.boundingBox())?.height ?? 0;
     expect(cardHeight).toBeGreaterThan(250);
+    const nextSelector = 'ul[aria-label="Session volume & muscle preview"]';
+    const nextBefore390 = await offsetBelowMap(page, nextSelector);
     await retry.focus();
     await expect(retry).toBeFocused();
 
@@ -164,6 +186,7 @@ test.describe('[K57-M1] a canvas chunk that cannot load', () => {
     // already yields while taking the skipped screenshots above).
     await waitForLayout(page);
     const cardHeight1440 = (await card.boundingBox())?.height ?? 0;
+    const nextBefore1440 = await offsetBelowMap(page, nextSelector);
     testInfo.annotations.push({
       type: 'k57-m1-card-height',
       description: `390=${String(cardHeight)}, 1440=${String(cardHeight1440)}`,
@@ -177,21 +200,119 @@ test.describe('[K57-M1] a canvas chunk that cannot load', () => {
       timeout: 30_000,
     });
     await expect(page.getByLabel('Routine name')).toBeVisible();
-    // The message reserved the figure's room (including the colour key), so the swap does not shift
-    // the content below it at either desktop (1440 px) or phone (390 px) width (K86).
-    const figureHeight =
-      (await page.locator('[data-ui="muscle-map"]').first().boundingBox())?.height ?? 0;
-    expect(Math.abs(figureHeight - cardHeight1440)).toBeLessThanOrEqual(8);
+    await waitForLayout(page);
+    // The boundary wraps only the figure stage while the legend renders in both states, so the
+    // sibling below the map moves 0 px at both desktop (1440 px) and phone (390 px) widths (F1).
+    const stage = page.locator('[data-muscle-map-stage="true"]').first();
+    const stageHeight1440 = (await stage.boundingBox())?.height ?? 0;
+    const nextAfter1440 = await offsetBelowMap(page, nextSelector);
+    expect(Math.abs(stageHeight1440 - cardHeight1440)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(nextAfter1440 - nextBefore1440)).toBeLessThanOrEqual(0.5);
     await page.setViewportSize({ width: 390, height: 844 });
     await waitForLayout(page);
-    const figureHeight390 =
-      (await page.locator('[data-ui="muscle-map"]').first().boundingBox())?.height ?? 0;
+    const stageHeight390 = (await stage.boundingBox())?.height ?? 0;
+    const nextAfter390 = await offsetBelowMap(page, nextSelector);
     testInfo.annotations.push({
       type: 'k57-m1-figure-height',
-      description: `390=${String(figureHeight390)}, 1440=${String(figureHeight)}`,
+      description: `390=${String(stageHeight390)}, 1440=${String(stageHeight1440)}`,
     });
-    expect(Math.abs(figureHeight390 - cardHeight)).toBeLessThanOrEqual(8);
+    expect(Math.abs(stageHeight390 - cardHeight)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(nextAfter390 - nextBefore390)).toBeLessThanOrEqual(0.5);
     await expectNoAxeViolations(page);
+  });
+
+  test('[MM-1N F1] wrapping roles legend (Barbell Deadlift) moves 0 px on Try again at 100% and 200% text', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const nextSelector = 'main dl';
+    for (const scalePct of [100, 200] as const) {
+      let blocked = true;
+      await page.unroute(CANVAS_CHUNK);
+      await page.route(CANVAS_CHUNK, async (route) => {
+        if (blocked) await route.abort('failed');
+        else await route.continue();
+      });
+      if (scalePct === 200) {
+        await page.goto('about:blank');
+        await applyRootTextScaleOnLoad(page, 200);
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+      await page.goto('/train/exercises/fx:Barbell_Deadlift');
+      const card = page.getByTestId('chunk-card-error');
+      await expect(card).toBeVisible({ timeout: 60_000 });
+      await waitForLayout(page);
+
+      const retry = card.getByRole('button', { name: 'Try again' });
+      const btnBox = await retry.boundingBox();
+      expect(
+        btnBox?.height ?? 0,
+        `Try again height at ${String(scalePct)}%`,
+      ).toBeGreaterThanOrEqual(44);
+      expect(btnBox?.width ?? 0, `Try again width at ${String(scalePct)}%`).toBeGreaterThanOrEqual(
+        44,
+      );
+      const legendVisibleOnFail = await page.locator('[data-muscle-legend]').first().isVisible();
+      const nextBefore = await offsetBelowMap(page, nextSelector);
+
+      blocked = false;
+      await retry.click();
+      await expect(page.getByTestId('chunk-card-error')).toHaveCount(0, { timeout: 30_000 });
+      await expect(page.locator('[data-ui="muscle-map"] svg')).not.toHaveCount(0, {
+        timeout: 30_000,
+      });
+      await waitForLayout(page);
+      const nextAfter = await offsetBelowMap(page, nextSelector);
+      expect(
+        Math.abs(nextAfter - nextBefore),
+        `Barbell Deadlift shift at ${String(scalePct)}% text`,
+      ).toBeLessThanOrEqual(0.5);
+      expect(legendVisibleOnFail, 'roles legend stays visible during canvas failure').toBe(true);
+    }
+  });
+
+  test('[MM-1N F1] routine heat key moves 0 px on Try again at 390 px with 200% text', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    let blocked = true;
+    await page.route(CANVAS_CHUNK, async (route) => {
+      if (blocked) await route.abort('failed');
+      else await route.continue();
+    });
+    await seedRoutine(page);
+    await applyRootTextScaleOnLoad(page, 200);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    await page.goto(`/train/routines/${ROUTINE_ID}`);
+    const card = page.getByTestId('chunk-card-error');
+    await expect(card).toBeVisible({ timeout: 60_000 });
+    await waitForLayout(page);
+
+    const retry = card.getByRole('button', { name: 'Try again' });
+    const btnBox = await retry.boundingBox();
+    expect(btnBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(btnBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+    const legendVisibleOnFail = await page
+      .locator('[data-muscle-legend="heat"]')
+      .first()
+      .isVisible();
+    const nextSelector = 'ul[aria-label="Session volume & muscle preview"]';
+    const nextBefore = await offsetBelowMap(page, nextSelector);
+
+    blocked = false;
+    await retry.click();
+    await expect(page.getByTestId('chunk-card-error')).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.locator('[data-ui="muscle-map"] svg')).not.toHaveCount(0, {
+      timeout: 30_000,
+    });
+    await waitForLayout(page);
+    const nextAfter = await offsetBelowMap(page, nextSelector);
+    expect(Math.abs(nextAfter - nextBefore), 'routine heat shift at 200% text').toBeLessThanOrEqual(
+      0.5,
+    );
+    expect(legendVisibleOnFail, 'heat colour key stays visible during canvas failure').toBe(true);
   });
 });
 

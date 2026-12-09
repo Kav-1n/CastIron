@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { MUSCLES, type Muscle } from '@castiron/core/schema';
 import { BODY_ART } from './muscle-map/bodyArt';
-import { MuscleMap, muscleMapReservedMinHeight } from './MuscleMap';
+import { MUSCLE_MAP_SVG_STYLE } from './muscle-map/layout';
+import { MUSCLE_MAP_STAGE_MIN_HEIGHT, MuscleMap } from './MuscleMap';
 
 describe('MuscleMap body art and component', () => {
   it('maps every member of MUSCLES to at least one region in BODY_ART and pins the anatomy splits', () => {
@@ -280,39 +281,41 @@ describe('MuscleMap body art and component', () => {
     expect(container.querySelector('[data-muscle-legend]')).toBeNull();
   });
 
-  it('[K86] reserves figure + caption + legend height in heat and roles modes', () => {
-    expect(muscleMapReservedMinHeight({ mode: 'heat', showLegend: false })).toMatch(
-      /\+ 1\.5rem\)$/,
+  it('[MM-1N F1] reserves only the figure stage height and keeps the legend outside the swapped stage', async () => {
+    expect(MUSCLE_MAP_STAGE_MIN_HEIGHT).toBe(
+      `calc(${String(MUSCLE_MAP_SVG_STYLE.height)} + 1.5rem)`,
     );
-    expect(muscleMapReservedMinHeight({ mode: 'heat', showLegend: true })).toMatch(
-      /\+ 3\.375rem\)$/,
+
+    const { container } = render(
+      <MuscleMap
+        mode="roles"
+        primary={['hamstrings']}
+        secondary={[
+          'calves',
+          'forearms',
+          'glutes',
+          'lats',
+          'lower-back',
+          'middle-back',
+          'quadriceps',
+          'traps',
+        ]}
+      />,
     );
-    expect(
-      muscleMapReservedMinHeight({ mode: 'roles', primary: [], secondary: [], showLegend: true }),
-    ).toMatch(/\+ 1\.5rem\)$/);
-    expect(
-      muscleMapReservedMinHeight({
-        mode: 'roles',
-        primary: ['chest'],
-        secondary: [],
-        showLegend: true,
-      }),
-    ).toMatch(/\+ 3\.5625rem\)$/);
-    expect(
-      muscleMapReservedMinHeight({
-        mode: 'roles',
-        primary: ['chest'],
-        secondary: ['triceps'],
-        showLegend: true,
-      }),
-    ).toMatch(/\+ 5\.25rem\)$/);
-    expect(
-      muscleMapReservedMinHeight({
-        mode: 'roles',
-        primary: ['chest'],
-        secondary: ['triceps'],
-        showLegend: false,
-      }),
-    ).toMatch(/\+ 1\.5rem\)$/);
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('svg').length).toBe(2);
+    });
+
+    const stage = container.querySelector('[data-muscle-map-stage="true"]');
+    const legend = container.querySelector('[data-muscle-legend="true"]');
+    const figureRole = screen.getByRole('img', {
+      name: /Primary muscles: Hamstrings.*Secondary muscles:/i,
+    });
+    expect(stage).not.toBeNull();
+    expect(legend).not.toBeNull();
+    expect(stage?.contains(figureRole)).toBe(true);
+    expect(stage?.contains(legend)).toBe(false);
+    expect(figureRole.contains(legend)).toBe(false);
   });
 });

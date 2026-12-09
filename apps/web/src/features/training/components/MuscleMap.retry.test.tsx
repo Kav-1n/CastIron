@@ -61,6 +61,9 @@ describe('MuscleMap canvas chunk (K57 follow-up M1)', () => {
       expect.objectContaining({ widget: 'muscleMap' }),
     );
     expect(message.style.minHeight).not.toBe('');
+    // The legend stays mounted outside the failed stage, and Try again is not inside role="img".
+    expect(document.querySelector('[data-muscle-legend]')).toHaveTextContent(/Primary:.*Chest/);
+    expect(message.closest('[role="img"]')).toBeNull();
     // The page around the figure is untouched: no route-level error screen, and the editor keeps its content.
     expect(screen.getByRole('heading', { name: 'Routine editor' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Routine name' })).toHaveValue('Push day');
