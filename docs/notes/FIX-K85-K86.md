@@ -46,7 +46,7 @@ checks.
 
 Measured on `desktop-chromium` against the production build (`b12cf60` before vs tip after):
 
-| Mode & surface | Viewport | Before fail (px) | Before fig (px) | Before delta | After fail (px) | After fig (px) | After delta |
+| Mode & surface | Viewport | Pre fail | Pre fig | Pre Δ | Post fail | Post fig | Post Δ |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `heat` (`VolumePreviewPanel`) | `390×844` | `358.00` | `361.89` | `+3.89` | `361.89` | `361.89` | `0.00` |
 | `heat` (`VolumePreviewPanel`) | `1440×900` | `358.00` | `373.81` | `+15.81` | `373.81` | `373.81` | `0.00` |
@@ -66,12 +66,13 @@ confirms zero horizontal scroll and zero overlap at `320 px` with 200% text.
 
 Running the restored checks against the `b12cf60` production build (before the app fixes):
 
-- **K85:** `npx playwright test e2e/training-glyphs.spec.ts -g "project's own size" --project=desktop-chromium --workers=1 --retries=0 --trace=off`
-  (load `74.96 → 73.68`) — **FAIL**: `getByRole('heading', { name: '90/90 Hamstring', exact: true, level: 2 })` not found.
-- **K86 (Chromium):** `npx playwright test e2e/chunk-unload.spec.ts -g "K57-M1" --project=desktop-chromium --workers=1 --retries=0 --trace=off`
-  (load `73.58 → 78.30`) — **FAIL**: `Expected: <= 8, Received: 15.8125`.
-- **K86 (WebKit):** `npx playwright test e2e/chunk-unload.spec.ts -g "K57-M1" --project=iphone-webkit --workers=1 --retries=0 --trace=off`
-  (load `80.15 → 78.18`) — **FAIL**: `Expected: <= 8, Received: 15.8125`.
+- **K85:** `playwright test e2e/training-glyphs.spec.ts -g "project's own size"` (`desktop-chromium`,
+  `--workers=1 --retries=0 --trace=off`, load `74.96 → 73.68`) — **FAIL**:
+  `getByRole('heading', { name: '90/90 Hamstring', exact: true, level: 2 })` not found.
+- **K86 (Chromium):** `playwright test e2e/chunk-unload.spec.ts -g "K57-M1"` (`desktop-chromium`,
+  `--workers=1 --retries=0 --trace=off`, load `73.58 → 78.30`) — **FAIL**: `Expected: <= 8, Received: 15.8125`.
+- **K86 (WebKit):** `playwright test e2e/chunk-unload.spec.ts -g "K57-M1"` (`iphone-webkit`,
+  `--workers=1 --retries=0 --trace=off`, load `80.15 → 78.18`) — **FAIL**: `Expected: <= 8, Received: 15.8125`.
 
 ## Visual evidence
 
@@ -94,14 +95,14 @@ Index: `.shots/FIX-K85-K86/index.html` (gitignored, preserved in worktree).
 | `npx vitest run --maxWorkers=2` (4 touched test files) | `35.54` | PASS (`4 passed (4)`, `13 passed (13)`) |
 | `npm run build` | `70.09 → 68.26` | PASS |
 | `npm run check:bundle` | `35.54 → 32.96` | PASS (`187.76 KB` / `200 KB` gzip, `12.24 KB` headroom) |
-| `e2e/training-glyphs.spec.ts` (`desktop-chromium`) | `64.33 → 60.16` | PASS (`4 passed, 0 failed, 0 skipped`, `30.3s`) |
-| `e2e/training-glyphs.spec.ts` (`iphone-webkit`) | `58.79 → 57.92` | PASS (`3 passed, 0 failed, 1 skipped`, `25.4s`) |
-| `e2e/chunk-unload.spec.ts` (`iphone-webkit`) | `45.38 → 47.65` | PASS (`4 passed, 0 failed, 0 skipped`, `53.9s`) |
-| `e2e/chunk-unload.spec.ts` (`desktop-chromium`) | `45.02 → 37.25` | PASS (`3 passed, 0 failed, 1 skipped`, `30.3s`) |
-| `e2e/muscle-colours.spec.ts` (`desktop-chromium`) | `33.75` | PASS (`3 passed, 0 failed, 0 skipped`, `25.6s`) |
-| `e2e/training-library-gyms.spec.ts` (`desktop-chromium`) | `34.22 → 29.57` | PASS (`6 passed, 0 failed, 0 skipped`, `30.7s`) |
-| `e2e/training-routines.spec.ts` (`desktop-chromium`) | `27.49` | PASS (`6 passed, 0 failed, 0 skipped`, `40.9s`) |
-| `e2e/muscle-map.spec.ts` (`desktop-chromium`) | `32.33 → 36.22` | PASS (`3 passed, 0 failed, 0 skipped`, `12.8s`) |
+| `e2e/training-glyphs.spec.ts` (chromium) | `64.33 → 60.16` | PASS (`4 passed, 0 failed, 0 skipped`, `30.3s`) |
+| `e2e/training-glyphs.spec.ts` (webkit) | `58.79 → 57.92` | PASS (`3 passed, 0 failed, 1 skipped`, `25.4s`) |
+| `e2e/chunk-unload.spec.ts` (webkit) | `45.38 → 47.65` | PASS (`4 passed, 0 failed, 0 skipped`, `53.9s`) |
+| `e2e/chunk-unload.spec.ts` (chromium) | `45.02 → 37.25` | PASS (`3 passed, 0 failed, 1 skipped`, `30.3s`) |
+| `e2e/muscle-colours.spec.ts` (chromium) | `33.75` | PASS (`3 passed, 0 failed, 0 skipped`, `25.6s`) |
+| `e2e/training-library-gyms.spec.ts` (chromium) | `34.22 → 29.57` | PASS (`6 passed, 0 failed, 0 skipped`, `30.7s`) |
+| `e2e/training-routines.spec.ts` (chromium) | `27.49` | PASS (`6 passed, 0 failed, 0 skipped`, `40.9s`) |
+| `e2e/muscle-map.spec.ts` (chromium) | `32.33 → 36.22` | PASS (`3 passed, 0 failed, 0 skipped`, `12.8s`) |
 
 (The 1 skip in `training-glyphs` on `iphone-webkit` is the desktop-only split-pane check; the 1
 skip in `chunk-unload` on `desktop-chromium` is `[K57]`, which explicitly skips Chromium for a

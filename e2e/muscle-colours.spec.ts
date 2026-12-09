@@ -301,7 +301,8 @@ test.describe('MM-1 muscle map colours and colour keys', () => {
       await page.goto('/progress');
       await expect(page.getByTestId('calendar-summary')).toBeVisible({ timeout: 20_000 });
       const calendar = await page.evaluate(() => {
-        const svg = document.querySelector<SVGSVGElement>('svg[role="img"]');
+        const summary = document.querySelector('[data-testid="calendar-summary"]');
+        const svg = summary?.parentElement?.querySelector<SVGSVGElement>('svg[role="img"]') ?? null;
         const active = svg?.querySelector<SVGRectElement>('g:has(circle) rect');
         const empty = svg?.querySelector<SVGRectElement>('g:not(:has(circle)) rect');
         return {

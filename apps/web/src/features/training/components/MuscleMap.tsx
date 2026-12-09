@@ -60,31 +60,12 @@ const LazyMuscleMapCanvas = retryableLazy(() =>
 );
 
 /**
- * Reserves the full rendered height of `MuscleMapView` (SVG + caption + optional legend) so the
- * inline failure fallback swaps back to the figure with zero layout shift (K57-M1, K86).
+ * Reserves the figure stage height (SVG + `0.375rem` gap + `1.125rem` Front/Back caption) so the
+ * inline failure fallback swaps back to the canvas with zero layout shift (K57-M1, K86, MM-1N F1).
+ * The legend renders outside `ChunkCardBoundary` in both states so wrapped legends and 200% text
+ * never shift the content below.
  */
-export function muscleMapReservedMinHeight({
-  mode = 'roles',
-  primary = [],
-  secondary = [],
-  showLegend = true,
-}: Pick<MuscleMapProps, 'mode' | 'primary' | 'secondary' | 'showLegend'>): string {
-  // Figure row: SVG height + 0.375rem figure gap + 1.125rem figcaption (--text-xs * 1.5).
-  let extraRem = 1.5;
-  if (showLegend) {
-    if (mode === 'heat') {
-      // Outer gap-3 (0.75rem) + heat colour key line (--text-xs * 1.5 = 1.125rem).
-      extraRem += 1.875;
-    } else {
-      const rows = (primary.length > 0 ? 1 : 0) + (secondary.length > 0 ? 1 : 0);
-      if (rows > 0) {
-        // Outer gap-3 (0.75rem) + rows of --text-sm * 1.5 (1.3125rem) + gap-1.5 (0.375rem).
-        extraRem += 0.75 + rows * 1.3125 + (rows - 1) * 0.375;
-      }
-    }
-  }
-  return `calc(${String(MUSCLE_MAP_SVG_STYLE.height)} + ${String(extraRem)}rem)`;
-}
+export const MUSCLE_MAP_STAGE_MIN_HEIGHT = `calc(${String(MUSCLE_MAP_SVG_STYLE.height)} + 1.5rem)`;
 
 const HEAT_SWATCH_TOKENS = [
   'var(--muscle-0)',
@@ -121,25 +102,13 @@ function MuscleMapFiguresPlaceholder() {
 }
 
 /**
- * The figure, its legend and the failure fallback. The boundary sits outside the figure's `role="img"` root on
- * purpose: a button inside `role="img"` is presentational and would leave "Try again" out of the accessibility tree.
- * An outer container-query wrapper keeps `100cqi` inside `minHeight` matched to the stage width (K86).
+ * The figure stage, its failure fallback, and the legend. The boundary wraps only the figure stage
+ * inside `[data-muscle-map-stage]` (`container-type: inline-size`) so `100cqi` matches the stage
+ * width and the legend stays mounted in both states (zero shift even when the legend wraps or text
+ * scales to 200%, MM-1N F1). The `role="img"` / `role="group"` root sits inside the boundary so
+ * the failure fallback's "Try again" button is never nested inside `role="img"` (K57-M1).
  */
-export function MuscleMap(props: MuscleMapProps) {
-  return (
-    <div style={MUSCLE_MAP_STAGE_STYLE}>
-      <ChunkCardBoundary
-        widget="muscleMapCanvas"
-        message={CHUNK_FAILED_MUSCLE_MAP}
-        minHeight={muscleMapReservedMinHeight(props)}
-      >
-        <MuscleMapView {...props} />
-      </ChunkCardBoundary>
-    </div>
-  );
-}
-
-function MuscleMapView({
+export function MuscleMap({
   mode = 'roles',
   primary = [],
   secondary = [],
@@ -188,22 +157,28 @@ function MuscleMapView({
     <div
       ref={rootRef}
       data-ui="muscle-map"
-      role={keyboardInteractive ? 'group' : 'img'}
-      aria-label={summaryText}
       className={`flex min-w-0 max-w-full flex-col gap-3 ${className}`.trim()}
     >
       <div data-muscle-map-stage="true" style={MUSCLE_MAP_STAGE_STYLE}>
-        <Suspense fallback={<MuscleMapFiguresPlaceholder />}>
-          <LazyMuscleMapCanvas
-            mode={mode}
-            primarySet={primarySet}
-            secondarySet={secondarySet}
-            heat={heat}
-            selectedMuscle={selectedMuscle}
-            onSelectMuscle={onSelectMuscle}
-            keyboardInteractive={keyboardInteractive}
-          />
-        </Suspense>
+        <ChunkCardBoundary
+          widget="muscleMapCanvas"
+          message={CHUNK_FAILED_MUSCLE_MAP}
+          minHeight={MUSCLE_MAP_STAGE_MIN_HEIGHT}
+        >
+          <div role={keyboardInteractive ? 'group' : 'img'} aria-label={summaryText}>
+            <Suspense fallback={<MuscleMapFiguresPlaceholder />}>
+              <LazyMuscleMapCanvas
+                mode={mode}
+                primarySet={primarySet}
+                secondarySet={secondarySet}
+                heat={heat}
+                selectedMuscle={selectedMuscle}
+                onSelectMuscle={onSelectMuscle}
+                keyboardInteractive={keyboardInteractive}
+              />
+            </Suspense>
+          </div>
+        </ChunkCardBoundary>
       </div>
 
       {showLegend && mode === 'roles' ? (

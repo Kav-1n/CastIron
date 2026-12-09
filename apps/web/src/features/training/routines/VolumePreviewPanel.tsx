@@ -3,7 +3,7 @@
  *
  * Uses B6a's `MuscleMap` in `heat` mode alongside an accessible muscle-volume list compared
  * against `@castiron/core/training`'s `VOLUME_RULE.greenBand` ([6, 20] hard sets/week).
- * Calm WB-1 wording: zero red alarm styling.
+ * Warm heat fills follow standard fitness-app colours while the copy and band indicators stay calm.
  */
 import { useMemo } from 'react';
 import type { Muscle } from '@castiron/core/schema';
