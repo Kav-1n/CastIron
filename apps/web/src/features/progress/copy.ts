@@ -416,6 +416,7 @@ export const COPY = {
     calendarTable: { week: 'Week of', days: 'Days trained', workouts: 'Workouts' },
     recentPrs: 'Recent personal records',
     recentPrsEmpty: 'No personal records yet',
+    recentPrsError: 'Your recent records could not be loaded.',
     prLine: (name: string, value: string) => `${name}: ${value}`,
     prEst: 'est.',
   },

@@ -38,6 +38,19 @@ vi.mock('../derived', async (importOriginal) => {
   };
 });
 
+// Lets one test make the recent records load fail while the hook stays real for the rest.
+const prsFailing = vi.hoisted(() => ({ on: false }));
+vi.mock('./useRecentPrs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./useRecentPrs')>();
+  return {
+    ...actual,
+    useRecentPrs: (today: Parameters<typeof actual.useRecentPrs>[0]) => {
+      const state = actual.useRecentPrs(today);
+      return prsFailing.on ? { prs: undefined, failed: true } : state;
+    },
+  };
+});
+
 describe('/progress', () => {
   beforeAll(async () => {
     await Promise.all([
@@ -49,6 +62,7 @@ describe('/progress', () => {
 
   beforeEach(async () => {
     failing.mode = 'off';
+    prsFailing.on = false;
     stubCanvas();
     stubMatchMedia(true);
     await freshDb();
@@ -172,6 +186,16 @@ describe('/progress', () => {
       true,
     ]);
     expect(prs).not.toHaveTextContent(/, \d{4}|\/\d{2}\//);
+  });
+
+  it('[Q3-3-13] says the recent records could not be loaded when the load fails, not that there are none', async () => {
+    await markCatalogReady();
+    prsFailing.on = true;
+    renderProgress('/progress');
+    const prs = await screen.findByTestId('recent-prs');
+    expect(await within(prs).findByText(COPY.overview.recentPrsError)).toBeInTheDocument();
+    expect(within(prs).queryByText(COPY.overview.recentPrsEmpty)).not.toBeInTheDocument();
+    expect(within(prs).queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('[Q3-3-13] holds the recent records space with a loading skeleton until the catalog is ready', async () => {

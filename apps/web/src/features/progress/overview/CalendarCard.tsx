@@ -269,7 +269,14 @@ function RecentPrsList({ today }: { readonly today: Day }) {
   const locale = useLocale();
   const unit = useSettings().units.mass;
   const { prs, failed } = useRecentPrs(today);
-  if (failed) return <p className={MUTED_CLASS}>{COPY.overview.recentPrsEmpty}</p>;
+  // A failed load is not "no records": say so, briefly, without an alarm (the rest of the card still works).
+  if (failed) {
+    return (
+      <p className={MUTED_CLASS} data-testid="recent-prs-error">
+        {COPY.overview.recentPrsError}
+      </p>
+    );
+  }
   if (prs === undefined) return <RecentPrsSkeleton />;
   if (prs.length === 0) return <p className={MUTED_CLASS}>{COPY.overview.recentPrsEmpty}</p>;
   return (
