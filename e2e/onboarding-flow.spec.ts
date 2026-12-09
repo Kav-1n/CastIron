@@ -405,6 +405,127 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
       expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
     }
   });
+
+  test('[Q3-4-3] /onboarding/program SegmentedControl labels do not overlap or clip at 320x568 and 390x844 with 200% text', async ({
+    page,
+  }) => {
+    for (const vp of [
+      { width: 320, height: 568 },
+      { width: 390, height: 844 },
+    ] as const) {
+      await page.setViewportSize(vp);
+      await page.goto('/onboarding/program');
+      await expect(page.getByRole('radio', { name: 'Intermediate' })).toBeVisible({
+        timeout: 15_000,
+      });
+
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                resolve();
+              });
+            });
+          }),
+      );
+
+      const report = await page.evaluate((vw) => {
+        const issues: string[] = [];
+        const groups = Array.from(document.querySelectorAll<HTMLElement>('[role="radiogroup"]'));
+        for (const group of groups) {
+          const gRect = group.getBoundingClientRect();
+          const items = Array.from(
+            group.querySelectorAll<HTMLElement>('[data-ui="segmented-item"]'),
+          );
+          const rects = items.map((el) => ({
+            text: el.textContent.trim(),
+            rect: el.getBoundingClientRect(),
+            scrollWidth: el.scrollWidth,
+            clientWidth: el.clientWidth,
+          }));
+          for (const item of rects) {
+            if (item.rect.height < 43.5 || item.rect.width < 43.5) {
+              issues.push(
+                `"${item.text}" below 44px target: ${item.rect.width.toFixed(1)}x${item.rect.height.toFixed(1)}`,
+              );
+            }
+            if (item.scrollWidth > item.clientWidth + 1) {
+              issues.push(
+                `"${item.text}" overflows its button: scrollWidth ${String(item.scrollWidth)} > clientWidth ${String(item.clientWidth)}`,
+              );
+            }
+            if (item.rect.right > gRect.right + 1.5 || item.rect.right > vw + 1.5) {
+              issues.push(
+                `"${item.text}" spills past right edge: right=${item.rect.right.toFixed(1)} groupRight=${gRect.right.toFixed(1)} vw=${String(vw)}`,
+              );
+            }
+          }
+          for (let i = 0; i < rects.length; i += 1) {
+            for (let j = i + 1; j < rects.length; j += 1) {
+              const a = rects[i];
+              const b = rects[j];
+              if (!a || !b) continue;
+              const overlaps =
+                a.rect.left < b.rect.right - 0.5 &&
+                b.rect.left < a.rect.right - 0.5 &&
+                a.rect.top < b.rect.bottom - 0.5 &&
+                b.rect.top < a.rect.bottom - 0.5;
+              if (overlaps) {
+                issues.push(`"${a.text}" overlaps "${b.text}"`);
+              }
+            }
+          }
+        }
+        return { groupCount: groups.length, issues };
+      }, vp.width);
+
+      expect(report.groupCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(2);
+      expect(report.issues, `at ${String(vp.width)}px (200% text)`).toEqual([]);
+    }
+  });
+
+  test('[Q3-4-17] /welcome buttons keep 100% heights and have vertical padding at 200% text', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/welcome');
+    const getStarted = page.getByRole('button', { name: 'Get started' });
+    await expect(getStarted).toBeVisible();
+
+    const height100 = await getStarted.evaluate((el) => el.getBoundingClientRect().height);
+    expect(height100).toBeCloseTo(50, 0);
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
+
+    const pads = await page
+      .getByRole('button', { name: 'I already have an account' })
+      .evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          paddingTop: Number.parseFloat(cs.paddingTop),
+          paddingBottom: Number.parseFloat(cs.paddingBottom),
+        };
+      });
+    expect(pads.paddingTop).toBeGreaterThanOrEqual(8);
+    expect(pads.paddingBottom).toBeGreaterThanOrEqual(8);
+  });
 });
 
 test.describe('onboarding lazy step chunk failure (Q3-4-6)', () => {

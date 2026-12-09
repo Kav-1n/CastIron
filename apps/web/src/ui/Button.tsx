@@ -155,10 +155,12 @@ const VARIANT_CLASSES: Readonly<Record<ButtonVariant, string>> = {
   soft: 'bg-accent-soft text-accent-text border border-transparent hover:brightness-95 data-[pressed]:brightness-90',
 };
 
+// Fixed px vertical padding + tighter button leading keep 1-line buttons at their base
+// height at 200% text (TR-3, K81) while giving wrapped labels clear inner margin (Q3-4-17).
 const SIZE_CLASSES: Readonly<Record<ButtonSize, string>> = {
-  sm: 'min-h-[44px] min-w-[44px] px-3 text-[length:var(--text-sm)]',
-  md: 'min-h-[44px] min-w-[44px] px-4 text-[length:var(--text-base)]',
-  lg: 'min-h-[50px] min-w-[44px] px-5 text-[length:var(--text-base)]',
+  sm: 'min-h-[44px] min-w-[44px] px-3 py-[4px] leading-[1.2] text-[length:var(--text-sm)]',
+  md: 'min-h-[44px] min-w-[44px] px-4 py-[5px] leading-[1.2] text-[length:var(--text-base)]',
+  lg: 'min-h-[50px] min-w-[44px] px-5 py-[8px] leading-[1.2] text-[length:var(--text-base)]',
 };
 
 const BASE_BUTTON =

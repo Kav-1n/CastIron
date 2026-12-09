@@ -111,4 +111,143 @@ test.describe('Add food', () => {
     });
     await expect(review).not.toContainText(/1 cup, mashed/i);
   });
+
+  test('[Q3-2-12] Tabs scroll the active tab into view and show overflow fade cues at 320x568', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(`/food/${today}/add?tab=quick`);
+    const tabList = page.getByRole('tablist', { name: 'Ways to add food' });
+    const quickTab = page.getByRole('tab', { name: 'Quick', selected: true });
+    await expect(quickTab).toBeVisible({ timeout: 15_000 });
+
+    for (const scale of ['100%', '200%'] as const) {
+      await page.evaluate((s) => {
+        document.documentElement.style.fontSize = s === '100%' ? '' : s;
+      }, scale);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                resolve();
+              });
+            });
+          }),
+      );
+
+      const metrics = await tabList.evaluate((list) => {
+        const selected = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+        if (!selected) throw new Error('No selected tab');
+        const lr = list.getBoundingClientRect();
+        const tr = selected.getBoundingClientRect();
+        const cs = getComputedStyle(list);
+        const mask =
+          cs.getPropertyValue('mask-image') || cs.getPropertyValue('-webkit-mask-image') || '';
+        return {
+          listLeft: lr.left,
+          listRight: lr.right,
+          tabLeft: tr.left,
+          tabRight: tr.right,
+          overflowLeft: list.dataset.overflowLeft ?? null,
+          mask,
+        };
+      });
+
+      expect(metrics.tabLeft, `Quick tab left at 320px/${scale}`).toBeGreaterThanOrEqual(
+        metrics.listLeft - 1,
+      );
+      expect(metrics.tabRight, `Quick tab right at 320px/${scale}`).toBeLessThanOrEqual(
+        metrics.listRight + 1,
+      );
+      expect(metrics.overflowLeft, `left overflow cue at 320px/${scale}`).toBe('true');
+      expect(metrics.mask, `fade mask at 320px/${scale}`).toContain('linear-gradient');
+    }
+  });
+
+  test('[Q3-2-14] SearchInput clear button is hidden when empty and shown only when text is entered', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/food/${today}/add?tab=search`);
+    const search = page.getByRole('searchbox', { name: 'Search foods' });
+    await expect(search).toBeVisible({ timeout: 15_000 });
+
+    const clearBtn = page.getByRole('button', { name: 'Clear search' });
+    await expect(clearBtn).toBeHidden();
+
+    await search.fill('oats');
+    await expect(clearBtn).toBeVisible();
+
+    await clearBtn.click();
+    await expect(search).toHaveValue('');
+    await expect(clearBtn).toBeHidden();
+  });
+
+  test('[Q3-2-21] SegmentedControl keeps Quick Add on a single line at 1440x900', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/food/${today}/add?tab=quick`);
+    const quickRadio = page.getByRole('radio', { name: 'Quick Add' });
+    await expect(quickRadio).toBeVisible({ timeout: 15_000 });
+
+    const lines = await quickRadio.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+      return new Set(rects.map((r) => Math.round(r.top))).size;
+    });
+    expect(lines, '"Quick Add" should stay on one line at 1440x900').toBe(1);
+
+    // Quick Add and Multi-Add share equal widths on one row (n1).
+    const quickWidths = await page
+      .getByRole('radiogroup', { name: 'Quick add mode' })
+      .evaluate((group) =>
+        Array.from(group.querySelectorAll<HTMLElement>('[data-ui="segmented-item"]')).map((el) =>
+          Math.round(el.getBoundingClientRect().width),
+        ),
+      );
+    expect(quickWidths).toHaveLength(2);
+    expect(Math.abs((quickWidths[0] ?? 0) - (quickWidths[1] ?? 0))).toBeLessThanOrEqual(1);
+
+    // Mine filter at 1440x900 and 390x844 (100% text) must fit in at most 2 symmetric rows
+    // (1x4 or 2x2) with no clipping (m2, R-M2).
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+    ] as const) {
+      await page.setViewportSize(vp);
+      await page.goto(`/food/${today}/add?tab=mine`);
+      const mineGroup = page.getByRole('radiogroup', { name: 'Show' });
+      await expect(mineGroup).toBeVisible({ timeout: 15_000 });
+      const check = await mineGroup.evaluate((group) => {
+        const items = Array.from(group.querySelectorAll<HTMLElement>('[data-ui="segmented-item"]'));
+        const byTop = new Map<number, number>();
+        const clipped: string[] = [];
+        for (const item of items) {
+          const top = Math.round(item.getBoundingClientRect().top / 4) * 4;
+          byTop.set(top, (byTop.get(top) ?? 0) + 1);
+          if (item.scrollWidth > item.clientWidth + 1) {
+            clipped.push(item.textContent.trim());
+          }
+        }
+        return {
+          layout: group.getAttribute('data-layout'),
+          rowCounts: Array.from(byTop.values()),
+          clipped,
+        };
+      });
+      const symmetric = check.rowCounts.every((c) => c === check.rowCounts[0]);
+      expect(
+        check.rowCounts.length,
+        `Mine filter rows at ${String(vp.width)}px: ${JSON.stringify(check)}`,
+      ).toBeLessThanOrEqual(2);
+      expect(
+        symmetric,
+        `Mine filter uneven rows at ${String(vp.width)}px: ${JSON.stringify(check.rowCounts)}`,
+      ).toBe(true);
+      expect(check.clipped, `Mine filter clipped at ${String(vp.width)}px`).toEqual([]);
+    }
+  });
 });

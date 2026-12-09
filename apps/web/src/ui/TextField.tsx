@@ -165,7 +165,7 @@ export function SearchInput({
     <SearchField
       {...rest}
       {...(label ? {} : { 'aria-label': ariaLabel ?? placeholder })}
-      className={`flex flex-col gap-1.5 ${className}`.trim()}
+      className={`group flex flex-col gap-1.5 ${className}`.trim()}
     >
       {label ? (
         <Label className="text-[length:var(--text-sm)] font-medium text-fg">{label}</Label>

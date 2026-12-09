@@ -849,6 +849,144 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
       }
     });
   });
+
+  test.describe('Q3F-1k ListRowContent wrapping (Q3-1-5)', () => {
+    test.use({ serviceWorkers: 'block' });
+
+    test('[Q3-1-5] /more list rows never break words mid-word at 320x568 and 390x844 with 200% text', async ({
+      page,
+    }) => {
+      await seedRecords(page, RETURNING_USER);
+
+      for (const vp of [
+        { width: 320, height: 568 },
+        { width: 390, height: 844 },
+      ] as const) {
+        await page.setViewportSize(vp);
+        await page.goto('/more');
+        await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible({
+          timeout: 15_000,
+        });
+
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '200%';
+        });
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  resolve();
+                });
+              });
+            }),
+        );
+
+        const result = await page.evaluate((vpWidth) => {
+          const broken: string[] = [];
+          const sizeIssues: string[] = [];
+          const chevronIssues: string[] = [];
+          const rootPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+          const expectedTitlePx = rootPx; // --text-base = 1rem
+          const expectedSubPx = rootPx * 0.875; // --text-sm = 0.875rem
+
+          const rows = Array.from(
+            document.querySelectorAll<HTMLElement>('main [data-ui="card"] a'),
+          );
+          for (const row of rows) {
+            const titleEl = row.querySelector<HTMLElement>('.font-medium');
+            const spans = Array.from(row.querySelectorAll<HTMLElement>('span'));
+            if (titleEl) {
+              const titlePx = Number.parseFloat(getComputedStyle(titleEl).fontSize);
+              if (Math.abs(titlePx - expectedTitlePx) > 0.5) {
+                const name = titleEl.textContent.trim();
+                sizeIssues.push(
+                  `title "${name}" fontSize=${titlePx.toFixed(1)}px expected ${expectedTitlePx.toFixed(1)}px`,
+                );
+              }
+              // R-m1: at 390px with 200% text, chevron-only rows keep the chevron beside the title row.
+              if (vpWidth >= 390) {
+                const svgs = row.querySelectorAll<SVGElement>('svg');
+                const chevron = svgs[svgs.length - 1];
+                const leftBlock = titleEl.parentElement;
+                if (chevron && leftBlock) {
+                  const chevRect = chevron.getBoundingClientRect();
+                  const textRect = leftBlock.getBoundingClientRect();
+                  const inlineWithRow =
+                    chevRect.left >= textRect.right - 1 &&
+                    chevRect.top < textRect.bottom &&
+                    chevRect.bottom > textRect.top;
+                  if (!inlineWithRow) {
+                    const name = titleEl.textContent.trim();
+                    chevronIssues.push(
+                      `"${name}" chevron wrapped: left=${chevRect.left.toFixed(1)} ` +
+                        `textRight=${textRect.right.toFixed(1)} ` +
+                        `top=${chevRect.top.toFixed(1)} textBottom=${textRect.bottom.toFixed(1)}`,
+                    );
+                  }
+                }
+              }
+            }
+            for (const span of spans) {
+              if (span.getAttribute('aria-hidden') === 'true') continue;
+              // Check direct text nodes inside every span in the row (titles, subtitles, trailing).
+              for (const child of Array.from(span.childNodes)) {
+                if (child.nodeType !== Node.TEXT_NODE) continue;
+                const text = child.textContent ?? '';
+                if (!text.trim()) continue;
+                if (titleEl && span !== titleEl && span.className.includes('text-fg-muted')) {
+                  const subPx = Number.parseFloat(getComputedStyle(span).fontSize);
+                  const titlePx = Number.parseFloat(getComputedStyle(titleEl).fontSize);
+                  if (subPx >= titlePx) {
+                    sizeIssues.push(
+                      `subtitle "${text.trim()}" (${subPx.toFixed(1)}px) >= title (${titlePx.toFixed(1)}px)`,
+                    );
+                  }
+                  if (Math.abs(subPx - expectedSubPx) > 0.5) {
+                    sizeIssues.push(
+                      `subtitle "${text.trim()}" fontSize=${subPx.toFixed(1)}px ` +
+                        `expected ${expectedSubPx.toFixed(1)}px`,
+                    );
+                  }
+                }
+                const wordRe = /[^\s/-]+/g;
+                let match = wordRe.exec(text);
+                while (match !== null) {
+                  const range = document.createRange();
+                  range.setStart(child, match.index);
+                  range.setEnd(child, match.index + match[0].length);
+                  const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+                  const distinctLines = new Set(rects.map((r) => Math.round(r.top))).size;
+                  if (distinctLines > 1) {
+                    broken.push(
+                      `"${match[0]}" in "${text.trim()}" split across ${String(distinctLines)} lines`,
+                    );
+                  }
+                  match = wordRe.exec(text);
+                }
+              }
+            }
+          }
+          const overflow =
+            document.documentElement.scrollWidth - document.documentElement.clientWidth;
+          return { rowCount: rows.length, broken, sizeIssues, chevronIssues, overflow };
+        }, vp.width);
+
+        expect(result.rowCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(8);
+        expect(result.sizeIssues, `token font sizes at ${String(vp.width)}px (200% text)`).toEqual(
+          [],
+        );
+        expect(
+          result.chevronIssues,
+          `chevron inline alignment at ${String(vp.width)}px (200% text)`,
+        ).toEqual([]);
+        expect(result.broken, `mid-word breaks at ${String(vp.width)}px (200% text)`).toEqual([]);
+        expect(result.overflow, `horizontal overflow at ${String(vp.width)}px`).toBeLessThanOrEqual(
+          1,
+        );
+      }
+    });
+  });
 });
 
 async function settle(page: import('@playwright/test').Page): Promise<void> {

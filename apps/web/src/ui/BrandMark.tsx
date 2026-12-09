@@ -4,8 +4,8 @@ export interface BrandMarkProps {
 }
 
 /**
- * Castiron forged-plate emblem (`docs/design/assets/mark.svg`).
- * Artwork fills (`#16191d`, `#b8a6f8`, `#f2f2f5`) match the published app icon and favicon verbatim.
+ * Castiron forged-plate emblem (`apps/web/icons/mark.svg`).
+ * Artwork fills (`#0e1116`, `#b8a6f8`, `#f2f2f5`) match the dark canvas, published app icon, and favicon verbatim.
  */
 export function BrandMark({ className = 'h-7 w-7', decorative = true }: BrandMarkProps) {
   return (
@@ -17,7 +17,7 @@ export function BrandMark({ className = 'h-7 w-7', decorative = true }: BrandMar
       role={decorative ? undefined : 'img'}
       aria-label={decorative ? undefined : 'Castiron'}
     >
-      <rect width="512" height="512" rx="96" fill="#16191d" />
+      <rect width="512" height="512" rx="96" fill="#0e1116" />
       <path
         d="M 366 156 A 148 148 0 1 0 366 356"
         fill="none"
@@ -26,7 +26,7 @@ export function BrandMark({ className = 'h-7 w-7', decorative = true }: BrandMar
         strokeLinecap="round"
       />
       <circle cx="256" cy="256" r="46" fill="#f2f2f5" />
-      <circle cx="256" cy="256" r="20" fill="#16191d" />
+      <circle cx="256" cy="256" r="20" fill="#0e1116" />
     </svg>
   );
 }

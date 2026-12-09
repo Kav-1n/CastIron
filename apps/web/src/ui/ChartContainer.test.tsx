@@ -209,4 +209,75 @@ describe('ui/ChartContainer theme and contrast redraw', () => {
       window.localStorage.clear();
     }
   });
+
+  it('renders a dot legend swatch for pointsOnly series and a line swatch for line series (Q3-4-18)', () => {
+    const { container } = render(
+      <ChartContainer
+        title="Weight trend"
+        summary="Trend 82.9 kg."
+        labels={['Nov 6', 'Nov 7']}
+        series={[
+          { id: 'trend', label: 'Trend', unit: 'kg', values: [83.2, 83.1] },
+          { id: 'weight', label: 'Weight', unit: 'kg', values: [83.4, 82.9], pointsOnly: true },
+        ]}
+      />,
+    );
+
+    const legendSvgs = container.querySelectorAll('svg[viewBox="0 0 22 10"]');
+    expect(legendSvgs).toHaveLength(2);
+    // Series 0 (Trend): line swatch
+    expect(legendSvgs[0]?.querySelector('line')).not.toBeNull();
+    expect(legendSvgs[0]?.querySelector('circle')).toBeNull();
+    // Series 1 (Weight, pointsOnly): dot swatch
+    expect(legendSvgs[1]?.querySelector('circle')).not.toBeNull();
+    expect(legendSvgs[1]?.querySelector('line')).toBeNull();
+  });
+
+  it('hides Show data table when the chart has no finite data (Q3-1-21)', () => {
+    const { queryByRole, rerender } = render(
+      <ChartContainer
+        title="Weight trend"
+        summary="No weigh-ins yet."
+        labels={[]}
+        series={[{ id: 'trend', label: 'Trend', unit: 'kg', values: [] }]}
+        emptyMessage="Nothing to plot yet."
+      />,
+    );
+    expect(queryByRole('button', { name: /Show data table/i })).toBeNull();
+
+    // Non-empty labels with all-null values: still empty, no table toggle.
+    rerender(
+      <ChartContainer
+        title="Weight trend"
+        summary="No weigh-ins in range."
+        labels={['Mon', 'Tue']}
+        series={[{ id: 'trend', label: 'Trend', unit: 'kg', values: [null, null] }]}
+        emptyMessage="No weigh-ins in this range."
+      />,
+    );
+    expect(queryByRole('button', { name: /Show data table/i })).toBeNull();
+
+    // Non-finite NaN values: treated as empty, no table toggle.
+    rerender(
+      <ChartContainer
+        title="Weight trend"
+        summary="No valid weigh-ins."
+        labels={['Mon', 'Tue']}
+        series={[{ id: 'trend', label: 'Trend', unit: 'kg', values: [Number.NaN, null] }]}
+        emptyMessage="Nothing to plot yet."
+      />,
+    );
+    expect(queryByRole('button', { name: /Show data table/i })).toBeNull();
+
+    // Once finite data exists, the table toggle appears.
+    rerender(
+      <ChartContainer
+        title="Weight trend"
+        summary="Latest 82.9 kg."
+        labels={['Mon', 'Tue']}
+        series={[{ id: 'trend', label: 'Trend', unit: 'kg', values: [83.0, 82.9] }]}
+      />,
+    );
+    expect(queryByRole('button', { name: /data table/i })).not.toBeNull();
+  });
 });

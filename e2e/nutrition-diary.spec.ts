@@ -8,6 +8,7 @@ import {
   localDay,
   waterLog,
 } from './fixtures/nutrition/records';
+import { defaultTargets, makeCheckIn, shiftDay } from './support/records';
 import { seedRecords } from './support/seed';
 import { expect, test } from './support/test';
 import { expectAxeClean } from './fixtures/nutrition/axe';
@@ -272,5 +273,83 @@ test.describe('Food diary', () => {
     const submitBox = await submitBtn.boundingBox();
     expect(submitBox).not.toBeNull();
     expect((submitBox?.y ?? 999) + (submitBox?.height ?? 0)).toBeLessThanOrEqual(tabBarTop);
+  });
+
+  test('[Q3-2-3] EnergyRing scales in rem at 200% text so labels stay inside the ring arc at 320x568 and 390x844', async ({
+    page,
+  }) => {
+    await seedRecords(page, {
+      diaryEntries: [
+        diaryEntry(OATS, { day: today, grams: 50, loggedAt: atNoon(today, -240) }),
+        diaryEntry(YOGURT, { day: today, grams: 150, sectionId: SECTION_IDS.lunch }),
+      ],
+      targets: [defaultTargets()],
+      checkIns: [makeCheckIn(shiftDay(today, -7), 2200, { proteinG: 165, carbsG: 250, fatG: 70 })],
+    });
+
+    for (const vp of [
+      { width: 320, height: 568 },
+      { width: 390, height: 844 },
+    ] as const) {
+      await page.setViewportSize(vp);
+      await openDiary(page);
+      const ring = page.locator('[data-ui="energy-ring"]').first();
+      await expect(ring).toBeVisible();
+
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                resolve();
+              });
+            });
+          }),
+      );
+
+      const geometry = await ring.evaluate((el) => {
+        const ringRect = el.getBoundingClientRect();
+        const cx = ringRect.left + ringRect.width / 2;
+        const cy = ringRect.top + ringRect.height / 2;
+        // SVG viewBox is 92x92, circle r=38, strokeWidth=8 -> inner edge radius = 34/92 of box width.
+        const innerRadius = ringRect.width * (34 / 92);
+        const spans = Array.from(el.querySelectorAll<HTMLElement>('span'));
+        let maxCornerDist = 0;
+        const details: string[] = [];
+        for (const span of spans) {
+          const r = span.getBoundingClientRect();
+          const corners: [number, number][] = [
+            [r.left, r.top],
+            [r.right, r.top],
+            [r.left, r.bottom],
+            [r.right, r.bottom],
+          ];
+          const spanMax = Math.max(...corners.map(([x, y]) => Math.hypot(x - cx, y - cy)));
+          maxCornerDist = Math.max(maxCornerDist, spanMax);
+          details.push(
+            `"${span.textContent.trim()}" maxDist=${spanMax.toFixed(1)} innerR=${innerRadius.toFixed(1)}`,
+          );
+        }
+        return {
+          width: ringRect.width,
+          height: ringRect.height,
+          innerRadius,
+          maxCornerDist,
+          details,
+        };
+      });
+
+      expect(
+        geometry.width,
+        `ring width at ${String(vp.width)}px (200% text)`,
+      ).toBeGreaterThanOrEqual(160);
+      expect(
+        geometry.maxCornerDist,
+        `text inside ring at ${String(vp.width)}px (200% text): ${geometry.details.join(', ')}`,
+      ).toBeLessThanOrEqual(geometry.innerRadius + 2);
+    }
   });
 });

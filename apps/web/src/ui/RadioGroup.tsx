@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   FieldError,
   Label,
@@ -110,6 +110,63 @@ export type SegmentedControlProps<T extends string = string> = {
   | { readonly 'aria-label'?: string; readonly 'aria-labelledby': string }
 );
 
+type SegmentedLayout = 'row' | 'two-col' | 'stack';
+
+const LAYOUT_CLASSES: Readonly<Record<SegmentedLayout, string>> = {
+  row: 'inline-grid grid-flow-col auto-cols-fr',
+  'two-col': 'grid w-full grid-cols-2',
+  stack: 'grid w-full grid-cols-1',
+};
+
+const SEGMENT_BASE_CLASS = [
+  'inline-flex min-h-[44px] min-w-[44px] max-w-full items-center justify-center',
+  'rounded-[var(--radius-sm)] px-2.5 py-2 text-center text-[length:var(--text-sm)]',
+  'font-medium leading-snug text-fg-muted motion-safe:transition-colors',
+  'duration-[var(--duration-fast)] cursor-pointer select-none',
+  'hover:bg-surface-interactive-hover hover:text-fg',
+  'data-[pressed]:bg-surface-interactive-pressed',
+  'data-[selected]:bg-surface-raised data-[selected]:font-semibold',
+  'data-[selected]:text-fg data-[selected]:shadow-[var(--shadow-sm)]',
+  'data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed',
+].join(' ');
+
+function resolveLayoutParent(group: HTMLElement): HTMLElement | null {
+  const rawParent = group.parentElement;
+  if (!rawParent) return null;
+  const isContents =
+    rawParent.classList.contains('contents') || getComputedStyle(rawParent).display === 'contents';
+  return isContents ? rawParent.parentElement : rawParent;
+}
+
+function measureUnwrappedLabelWidth(btn: HTMLButtonElement): number {
+  const btnStyle = getComputedStyle(btn);
+  const btnPadX =
+    (Number.parseFloat(btnStyle.paddingLeft) || 0) +
+    (Number.parseFloat(btnStyle.paddingRight) || 0);
+  const labelEl = btn.firstElementChild as HTMLElement | null;
+  if (labelEl) {
+    // Measuring via Range works regardless of whether the button is currently row, 2-col, or stack.
+    if (typeof document.createRange === 'function' && labelEl.firstChild) {
+      const range = document.createRange();
+      if (typeof range.getClientRects === 'function') {
+        range.selectNodeContents(labelEl);
+        const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+        if (rects.length === 1 && rects[0]) {
+          return Math.ceil(rects[0].width + btnPadX);
+        }
+        if (rects.length > 1) {
+          let sum = 0;
+          for (const r of rects) sum += r.width;
+          return Math.ceil(sum + btnPadX);
+        }
+      }
+    }
+    const rectW = labelEl.getBoundingClientRect().width || labelEl.scrollWidth;
+    if (rectW > 0) return Math.ceil(rectW + btnPadX);
+  }
+  return btn.scrollWidth;
+}
+
 export function SegmentedControl<T extends string = string>({
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
@@ -119,7 +176,131 @@ export function SegmentedControl<T extends string = string>({
   isDisabled = false,
   className = '',
 }: SegmentedControlProps<T>) {
+  const groupRef = useRef<HTMLDivElement | null>(null);
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [layout, setLayout] = useState<SegmentedLayout>('row');
+  const layoutRef = useRef<SegmentedLayout>('row');
+  const lastFontSizeRef = useRef<number | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const optionsKey = options.map((opt) => `${opt.value}:${opt.label}`).join('|');
+
+  // Single layout-phase observer registration (R-M1): never torn down on layout switches,
+  // and reacts to both container resizes and runtime root font-size mutations on WebKit.
+  useLayoutEffect(() => {
+    const group = groupRef.current;
+    if (!group || options.length <= 1) return undefined;
+
+    const scheduleRecheck = () => {
+      if (typeof requestAnimationFrame !== 'function') return;
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        evaluateLayout();
+      });
+    };
+
+    function evaluateLayout(): void {
+      const el = groupRef.current;
+      if (!el || options.length <= 1) return;
+
+      const layoutParent = resolveLayoutParent(el);
+      if (!layoutParent) return;
+
+      const parentStyle = getComputedStyle(layoutParent);
+      const parentPad =
+        (Number.parseFloat(parentStyle.paddingLeft) || 0) +
+        (Number.parseFloat(parentStyle.paddingRight) || 0);
+      const availableWidth = layoutParent.clientWidth - parentPad;
+      if (availableWidth <= 0) return;
+
+      const groupStyle = getComputedStyle(el);
+      const currentFontSize = Number.parseFloat(groupStyle.fontSize) || 14;
+      const fontChanged =
+        lastFontSizeRef.current === null ||
+        Math.abs(lastFontSizeRef.current - currentFontSize) > 0.5;
+      lastFontSizeRef.current = currentFontSize;
+
+      const buttons = buttonRefs.current.slice(0, options.length);
+      let maxItemWidth = 44;
+      for (const btn of buttons) {
+        if (!btn) continue;
+        maxItemWidth = Math.max(maxItemWidth, measureUnwrappedLabelWidth(btn));
+      }
+
+      const gap = Number.parseFloat(groupStyle.columnGap) || 4;
+      const groupPad =
+        (Number.parseFloat(groupStyle.paddingLeft) || 0) +
+        (Number.parseFloat(groupStyle.paddingRight) || 0) +
+        (Number.parseFloat(groupStyle.borderLeftWidth) || 0) +
+        (Number.parseFloat(groupStyle.borderRightWidth) || 0);
+
+      const rowNeeded = options.length * maxItemWidth + (options.length - 1) * gap + groupPad;
+      const canTwoCol = options.length >= 4 && options.length % 2 === 0;
+      const twoColNeeded = 2 * maxItemWidth + gap + groupPad;
+
+      const prev = layoutRef.current;
+      const hysteresis = fontChanged ? 0 : 2;
+      const rowLimit = prev === 'row' ? availableWidth + 1 : availableWidth - hysteresis;
+      const twoColLimit = prev === 'stack' ? availableWidth - hysteresis : availableWidth + 1;
+
+      let next: SegmentedLayout;
+      if (rowNeeded <= rowLimit) {
+        next = 'row';
+      } else if (canTwoCol && twoColNeeded <= twoColLimit) {
+        next = 'two-col';
+      } else {
+        next = 'stack';
+      }
+
+      if (next !== prev) {
+        layoutRef.current = next;
+        setLayout(next);
+        scheduleRecheck();
+      }
+    }
+
+    evaluateLayout();
+
+    const layoutParent = resolveLayoutParent(group);
+    const onMutation = () => {
+      evaluateLayout();
+      scheduleRecheck();
+    };
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(evaluateLayout) : null;
+    if (layoutParent) resizeObserver?.observe(layoutParent);
+    resizeObserver?.observe(group);
+
+    const mutationObserver =
+      typeof MutationObserver !== 'undefined' ? new MutationObserver(onMutation) : null;
+    mutationObserver?.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['style', 'class'],
+    });
+
+    window.addEventListener('resize', evaluateLayout);
+
+    let cancelled = false;
+    const fonts = 'fonts' in document ? (document.fonts as FontFaceSet | undefined) : undefined;
+    if (fonts) {
+      void fonts.ready.then(() => {
+        if (!cancelled) evaluateLayout();
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      if (rafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+      window.removeEventListener('resize', evaluateLayout);
+    };
+  }, [options.length, optionsKey]);
 
   const handleSelectionChange = (keys: Set<Key>) => {
     const first = keys.values().next().value;
@@ -168,6 +349,7 @@ export function SegmentedControl<T extends string = string>({
   return (
     <div className="contents" onKeyDownCapture={handleKeyDownCapture}>
       <ToggleButtonGroup
+        ref={groupRef}
         {...(ariaLabel !== undefined ? { 'aria-label': ariaLabel } : {})}
         {...(ariaLabelledBy !== undefined ? { 'aria-labelledby': ariaLabelledBy } : {})}
         selectionMode="single"
@@ -175,7 +357,15 @@ export function SegmentedControl<T extends string = string>({
         isDisabled={isDisabled}
         selectedKeys={new Set([value])}
         onSelectionChange={handleSelectionChange}
-        className={`inline-flex max-w-full flex-wrap items-center gap-1 rounded-[8px] border border-line-subtle bg-surface-sunken p-1 ${className}`.trim()}
+        data-layout={layout}
+        className={[
+          LAYOUT_CLASSES[layout],
+          'max-w-full items-stretch gap-1 rounded-[8px] border',
+          'border-line-subtle bg-surface-sunken p-1',
+          className,
+        ]
+          .filter(Boolean)
+          .join(' ')}
       >
         {options.map((opt, index) => (
           <AriaToggleButton
@@ -185,9 +375,9 @@ export function SegmentedControl<T extends string = string>({
               buttonRefs.current[index] = el;
             }}
             data-ui="segmented-item"
-            className="inline-flex min-h-[44px] min-w-[44px] flex-1 items-center justify-center rounded-[var(--radius-sm)] px-3 text-[length:var(--text-sm)] font-medium text-fg-muted motion-safe:transition-colors duration-[var(--duration-fast)] cursor-pointer select-none hover:bg-surface-interactive-hover hover:text-fg data-[pressed]:bg-surface-interactive-pressed data-[selected]:bg-surface-raised data-[selected]:font-semibold data-[selected]:text-fg data-[selected]:shadow-[var(--shadow-sm)] data-[disabled]:text-fg-disabled data-[disabled]:cursor-not-allowed"
+            className={`${SEGMENT_BASE_CLASS} ${layout === 'stack' ? 'hyphens-auto break-words' : 'whitespace-nowrap'}`}
           >
-            {opt.label}
+            <span>{opt.label}</span>
           </AriaToggleButton>
         ))}
       </ToggleButtonGroup>
