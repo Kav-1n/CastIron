@@ -393,3 +393,93 @@ At 100% text (390 and 1440) the summary stays on the same line as "Set N", as be
   until the value is fixed. `sizeGuard.ts` is outside this task's files; a follow-up could map schema issues to copy.
 - The light theme at 200% text isn't a harness state (the `text200` states are dark only); the light theme is shown
   at normal text.
+
+## Fix round 2 (TR-6 at 320 px)
+
+Q3F-3d found that `e2e/ui-refresh-training.spec.ts` `[TR-6] every training route reflows at 320 and 390 px with 200%
+text` failed at Program detail (320 px, 200% text) after this branch: the page overflowed by 137 px. The cause was the
+fixed columns `grid-cols-[56px_4.5rem_5.5rem]` in `VolumePreviewPanel.tsx` (63a2c63, Q3-3-20). At 200% text they need
+about 408 px.
+
+### Change (`apps/web/src/features/training/routines/VolumePreviewPanel.tsx`, one file)
+
+- The bar, count and band group is now `ml-auto flex min-w-0 flex-wrap` instead of a fixed grid. The bar keeps
+  `w-[56px]`, the count has `min-w-[4.5rem]` (right-aligned) and the band has `min-w-[5.5rem]`. The minimum widths
+  are the old column widths, and at normal text every count and band fits inside them. So the group is one width on
+  every row, and with `ml-auto` every bar starts at the same x (Q3-3-20 kept: 390 px x = 133, 1440 px x = 1163,
+  routine editor at 390 px x = 229, the same as aa46777).
+- Where the three do not fit on one line (200% text at 320 and 390 px), the band wraps to its own line under the bar.
+  Nothing is clipped, truncated or overlapped. The bars still share one x (49 px) because every row wraps the same
+  way.
+- The muscle name dropped `min-w-0`, so it keeps its longest word, and gained `break-words`. On aa46777 at 320 px with
+  normal text, the name was squeezed under its text width and the bar was drawn over it: "Quadriceps" and "Hamstrings"
+  by 35 px, "Shoulders" by 25 px, and four other rows by 1 to 8 px (measured with a text range on iphone-webkit). Now,
+  when the name and the group do not fit side by side, the group drops under the name, still right-aligned. All eight
+  rows do this at 320 px, so the bars stay aligned (x = 63). TR-6 does not catch this overlap because it checks only
+  how far boxes reach past the viewport.
+- TR-6 on aa46777 also overflowed by 67 px at 390 px with 200% text. TR-6 stops at the first failure, so it never
+  reached that case. The same change fixes it.
+
+### Proof (load average in brackets, 1-minute value at the start of the run)
+
+| Run | aa46777 | Fix |
+|---|---|---|
+| TR-6 (`--grep "every training route reflows"`), desktop-chromium | **fails**: `Program detail at 320 px, 200% text`, `{ boxes: 137, page: 137 }` [47.0] | **1 passed** (19.8 s) [40.8] |
+| TR-6, iphone-webkit | **fails**: same route, `{ boxes: 137, page: 137 }` [48.6] | **1 passed** (49.8 s) [39.5] |
+| Whole `e2e/ui-refresh-training.spec.ts`, desktop-chromium | — | **27 passed** (6.1 min) [51.1] |
+| `e2e/training-programs.spec.ts`, desktop-chromium | — | **7 passed** (1.8 min) [58.2] |
+| `e2e/training-routines.spec.ts`, desktop-chromium | — | **6 passed** (1.6 min) [58.1] |
+
+Every Playwright run used `nice -n 10`, `--workers=1` and one spec file, against one production build.
+
+Measured on iphone-webkit by a throwaway capture spec, both themes, eight rows each. The spec was not committed and is
+deleted.
+
+| Case | aa46777 | Fix |
+|---|---|---|
+| Program detail, 320 px, 200% text | page overflow 137 px, every row reaches 137 px past the viewport | 0 overflow, bars x = 49 |
+| Program detail, 390 px, 200% text | page overflow 67 px | 0 overflow, bars x = 49 |
+| Program detail, 320 px, 100% text | 0 overflow, bar over the name in 7 of 8 rows (up to 35 px) | 0 overflow, 0 overlap, bars x = 63 |
+| Program detail, 390 px, 100% text | bars x = 133 | bars x = 133 |
+| Program detail, 1440 px | bars x = 1163 | bars x = 1163 |
+| Routine editor, 390 px | bars x = 229 | bars x = 229 |
+
+### Images (`.shots/Q3F-3b-fix2/`, gitignored, 24 files, iphone-webkit, light and dark)
+
+`before__…` (aa46777) and `after__…` (fix) for:
+
+- `program-volume__{light,dark}__320-text200` and `__390-text200`
+- `program-volume__{light,dark}__320` and `__390`
+- `program-volume__{light,dark}__1440` (bars aligned)
+- `routine-volume__{light,dark}__390` (the routine editor's preview)
+
+Each image is the volume list at the full viewport width, so anything that runs past the card shows. In the before
+images at 320 and 390 px with 200% text, the band is cut off at the right edge ("6–2…", "Belo…"). In the after
+images, the band sits whole on its own line under the bar. The capture spec's run ended "1 failed" both times only
+because of the fixture's CSP console guard: Playwright's screenshot injects a stylesheet in WebKit. Every image and
+measurement was written before teardown. TR-6 and the spec files above passed with the same guard.
+
+### Checks
+
+| Command | Result [load] |
+|---|---|
+| `npx prettier --check apps/web/src/features/training/routines/VolumePreviewPanel.tsx docs/notes/Q3F-3b.md` | pass |
+| `npm run typecheck` | pass [53.2] |
+| `LINT_BASE=c34b9f5… npm run lint:changed` | pass, 22 changed files [61.9] |
+| `npx vitest run --maxWorkers=2 src/features/training/routines/hv2-integration.test.tsx` (from `apps/web`; the panel's only test file) | 3/3 [48.7] |
+| `npm run build` | pass [46.6] |
+| `npm run check:bundle` | PASS, total gzip 185.72 KB, 14.28 KB headroom (unchanged) |
+
+### Decisions
+
+- **Minimum widths, not fixed columns.** They keep the Q3-3-20 alignment wherever the group fits, and they let the
+  band wrap where it does not. A container query could have switched the grid, but flex-wrap needs no breakpoint
+  and also covers the routine editor's narrow aside pane.
+- **The band wraps under the bar, left-aligned,** and is not squeezed: it stays readable and whole at 200% text.
+- **The name keeps its longest word.** This fixes the 320 px overlap that was already in aa46777, which the task's "no
+  overlapping text" asks for.
+
+### Follow-ups
+
+- TR-6 checks only overflow past the viewport. An overlap check (text range against a sibling box) would have caught
+  the 320 px name and bar overlap. That belongs in `e2e/ui-refresh-training.spec.ts`, so it is left for a test task.
