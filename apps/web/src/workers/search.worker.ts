@@ -39,6 +39,9 @@ type CustomFoodRecord = TableRecord<'customFoods'>;
 type RecipeRecord = TableRecord<'recipes'>;
 type SavedMealRecord = TableRecord<'savedMeals'>;
 
+/** Max time an exposed worker query waits for in-flight catalog re-reads before answering from memory (R2F minor-1). */
+export const CATALOG_SYNC_WAIT_MS = 4_000;
+
 /** The kinds of searchable item. `cached` is a UPC-shard or Open Food Facts food from `foodCache`. */
 export const SEARCH_KINDS = ['catalog', 'custom', 'recipe', 'meal', 'cached'] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
@@ -365,11 +368,33 @@ export class FoodSearchEngine {
 
   /**
    * Waits until every in-flight catalog refresh triggered on this engine (including `castiron-data` messages) has
-   * settled, so exposed worker queries see the committed catalog rows (K65 n-5). Never rejects.
+   * settled, bounded by `timeoutMs` so a hung IndexedDB read (for example after an iOS background resume) falls back
+   * to the current in-memory index instead of blocking queries for the life of the tab (K65 n-5, R2F minor-1).
+   * Evicts timed-out syncs so subsequent queries do not stall again; if a slow read finishes later its `apply` still
+   * updates the index. Never rejects.
    */
-  async waitForCatalogSync(): Promise<void> {
-    while (this.pendingCatalogSyncs.size > 0) {
-      await Promise.all([...this.pendingCatalogSyncs]);
+  async waitForCatalogSync(timeoutMs: number = CATALOG_SYNC_WAIT_MS): Promise<void> {
+    if (this.pendingCatalogSyncs.size === 0) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => {
+        resolve('timeout');
+      }, timeoutMs);
+    });
+    try {
+      while (this.pendingCatalogSyncs.size > 0) {
+        const current = [...this.pendingCatalogSyncs];
+        const outcome = await Promise.race([
+          Promise.all(current).then(() => 'done' as const),
+          deadline,
+        ]);
+        if (outcome === 'timeout') {
+          for (const pending of current) this.pendingCatalogSyncs.delete(pending);
+          return;
+        }
+      }
+    } finally {
+      clearTimeout(timer);
     }
   }
 

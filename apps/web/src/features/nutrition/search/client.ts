@@ -85,8 +85,9 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
   // Refreshes that have been sent and not answered yet. A query waits for them: the worker re-reads a table
   // asynchronously, and a query that overtook the re-read would answer from the old index.
   const refreshing = new Set<Promise<void>>();
-  // Per-connection disposal signal: resolved in `dispose()` so a call already awaiting `refreshesDone()` wakes
-  // immediately instead of staying parked on a terminated worker's unsettled promise (K65 r-3).
+  // Per-connection disposal signal for the refresh wait (`refreshesDone()`) only: resolved in `dispose()` so calls
+  // waiting on an in-flight refresh wake immediately instead of hanging on a terminated worker (K65 r-3, R2F nit-1).
+  // Calls parked inside `ready()` or a remote RPC are not woken (`dispose()` is test-only).
   let resolveDisposed: () => void = () => undefined;
   let disposed = new Promise<void>((resolve) => {
     resolveDisposed = resolve;
@@ -190,7 +191,8 @@ export function createSearchClient(factory: SearchApiFactory = defaultFactory): 
     },
     dispose() {
       // A refresh sent to the worker that is being closed may never settle; clear the set for later connections
-      // (K65 n-1) and wake any call already parked inside `refreshesDone()` (K65 r-3).
+      // (K65 n-1) and wake calls parked in the refresh wait (`refreshesDone()`, K65 r-3, R2F nit-1). Calls already
+      // inside `ready()` or a remote RPC are not woken (`dispose()` is test-only).
       refreshing.clear();
       resetDisposed();
       connection?.close?.();

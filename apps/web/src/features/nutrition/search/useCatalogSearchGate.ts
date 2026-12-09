@@ -31,13 +31,16 @@ export interface CatalogSearchGate {
 const searchedUnderByClient = new WeakMap<SearchClient, string | null>();
 
 /** Builds a search gate from an already-read `CatalogStatusValue` so callers avoid a second `meta.catalog` live query. */
-export function useCatalogSearchGateFor(catalog: CatalogStatusValue): CatalogSearchGate {
-  // Unresolved (`resolved === false`) -> `undefined` ("no key yet"); `Object.is` also tolerates legacy test mocks that omit `resolved`.
-  const key: string | null | undefined = Object.is(catalog.resolved, false)
-    ? undefined
-    : catalog.status === 'ready'
-      ? (catalog.release ?? '')
-      : null;
+export function useCatalogSearchGateFor(
+  catalog: Omit<CatalogStatusValue, 'resolved'> & { readonly resolved?: boolean },
+): CatalogSearchGate {
+  // Unresolved (`resolved === false`) -> `undefined` ("no key yet").
+  const key: string | null | undefined =
+    catalog.resolved === false
+      ? undefined
+      : catalog.status === 'ready'
+        ? (catalog.release ?? '')
+        : null;
 
   const prepare = useCallback(
     (client: SearchClient) => {
