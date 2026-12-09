@@ -4,6 +4,10 @@
 # Usage (run through the shared heavy queue so only this run and at most one other hold the host):
 #   E2E_PORT=4964 scripts/heavy.sh timeout 7200 scripts/perf/strict-run.sh [--allow-loaded]
 #
+# Notes:
+#   E2E_PORT defaults to 4964 if unset; pass your worktree port explicitly.
+#   Host 1-minute load is checked once before starting (each individual runner also logs peak load).
+#
 # Options:
 #   --require-quiet     Default. Exit 2 if 1-minute host load exceeds 12.00 before starting.
 #   --allow-loaded      Allow starting when host load exceeds 12.00 (report-only / dry run).

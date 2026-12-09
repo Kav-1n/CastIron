@@ -78,13 +78,10 @@ function readHostLoad() {
     ? Number(readFileSync('/proc/loadavg', 'utf8').trim().split(/\s+/)[0] ?? 0)
     : (loadavg()[0] ?? 0);
   const cores = Math.max(1, availableParallelism());
-  const counted = l1 <= MAX_COUNTED_LOAD;
   return {
     load1m: Number(l1.toFixed(2)),
     cores,
     loadPerCore: Number((l1 / cores).toFixed(2)),
-    counted,
-    statusLabel: counted ? ('counted' as const) : ('loaded, report only' as const),
   };
 }
 
