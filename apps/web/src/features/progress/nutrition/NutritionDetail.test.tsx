@@ -7,6 +7,7 @@ import {
   freshDb,
   putDiaryDays,
   putDiaryEntry,
+  putDayStatus,
   putSettings,
   putWater,
   putWeighIn,
@@ -79,6 +80,43 @@ describe('/progress/nutrition', () => {
       name: new RegExp(COPY.nutrition.micro.sodiumMg),
     });
     expect(sodium).not.toHaveTextContent(COPY.nutrition.microNoData);
+  });
+
+  it('[Q3-3-30] leaves an unfinished today out of the charts and says so, and keeps micro averages on one line', async () => {
+    await putSettings({ profile: PROFILE });
+    await putDiaryDays(5, { energyKcal: 2000, proteinG: 120, sodiumMg: 2796 }, 1);
+    // Breakfast only so far: the automatic check would call it complete (above half the usual intake).
+    await putDiaryEntry(ago(0), { energyKcal: 1100, proteinG: 40, sodiumMg: 900 });
+    const user = userEvent.setup();
+    renderProgress('/progress/nutrition?range=7');
+    expect(await screen.findByTestId('nutrition-today-left-out')).toHaveTextContent(
+      COPY.nutrition.todayLeftOut,
+    );
+    const toggles = await screen.findAllByRole('button', { name: /Show data table/ });
+    await user.click(toggles[toggles.length - 1] as HTMLElement);
+    const table = await screen.findByRole('grid', { name: /data table/ });
+    expect(within(table).getAllByRole('row').slice(1)).toHaveLength(6);
+    const micro = await screen.findByRole('grid', { name: COPY.nutrition.microTitle });
+    const sodium = await within(micro).findByRole('row', {
+      name: new RegExp(COPY.nutrition.micro.sodiumMg),
+    });
+    const average = within(sodium).getAllByRole('gridcell')[0];
+    expect(average).toHaveClass('whitespace-nowrap');
+  });
+
+  it('[Q3-3-30] plots today once the user marks it complete', async () => {
+    await putSettings({ profile: PROFILE });
+    await putDiaryDays(5, { energyKcal: 2000, proteinG: 120 }, 1);
+    await putDiaryEntry(ago(0), { energyKcal: 1900, proteinG: 110 });
+    await putDayStatus(ago(0), true);
+    const user = userEvent.setup();
+    renderProgress('/progress/nutrition?range=7');
+    await screen.findByTestId('nutrition-days-logged');
+    const toggles = await screen.findAllByRole('button', { name: /Show data table/ });
+    await user.click(toggles[toggles.length - 1] as HTMLElement);
+    const table = await screen.findByRole('grid', { name: /data table/ });
+    expect(within(table).getAllByRole('row').slice(1)).toHaveLength(7);
+    expect(screen.queryByTestId('nutrition-today-left-out')).not.toBeInTheDocument();
   });
 
   it('averages water over the days that logged some, and keeps a day without water out of the mean', async () => {

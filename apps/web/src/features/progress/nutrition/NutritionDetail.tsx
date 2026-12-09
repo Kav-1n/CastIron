@@ -105,7 +105,16 @@ function NutritionBody({
   const settings = useSettings();
   const paired = useMemo(() => trendDays(days, targets), [days, targets]);
   const trend = useMemo(() => computeTrend(today, paired, range), [today, paired, range]);
-  const columns = useMemo(() => chartColumns(paired), [paired]);
+  // Today's diary is still filling up, so the charts leave it out until the user marks it complete; plotted, it
+  // reads as a sharp drop (Q3-3-30). The automatic check is not enough: it calls any day above half the usual
+  // intake complete. The averages come from core's trend, which this does not change.
+  const todayLeftOut = days.some(
+    (d) => d.day === today && d.entryCount > 0 && d.completeness.manual !== true,
+  );
+  const columns = useMemo(
+    () => chartColumns(todayLeftOut ? paired.filter((d) => d.day !== today) : paired),
+    [paired, today, todayLeftOut],
+  );
   const labels = useMemo(() => {
     const fmt = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' });
     return columns.days.map((day) => fmt.format(dateFromDay(day)));
@@ -200,6 +209,11 @@ function NutritionBody({
           emptyMessage={COPY.nutrition.chartEmpty}
         />
       </div>
+      {todayLeftOut ? (
+        <p className={MUTED_CLASS} data-testid="nutrition-today-left-out">
+          {COPY.nutrition.todayLeftOut}
+        </p>
+      ) : null}
       <Card title={COPY.nutrition.averagesTitle} headingLevel={2}>
         <dl
           className="m-0 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3"
@@ -310,6 +324,8 @@ function Micronutrients({
               id: 'average',
               header: COPY.nutrition.microHeading.average,
               numeric: true,
+              // "2,796 mg" and "No data" never break over two lines (Q3-3-30).
+              className: 'whitespace-nowrap',
               cell: (row) =>
                 row.average === null ? COPY.nutrition.microNoData : amount(row.key, row.average),
             },

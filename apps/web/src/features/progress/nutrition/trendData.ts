@@ -12,7 +12,7 @@ import type { Nutrients } from '@castiron/core/schema';
 import type { DayTargets, NutritionDay } from '@/db';
 import { addDays, type Day } from '@/lib/dates';
 
-/** The 11 nutrients a Nutrition Facts label shows beyond energy, macros and fibre. */
+/** The 11 nutrients a Nutrition Facts label shows beyond energy, macros and fiber. */
 export const MICRO_KEYS = [
   'sodiumMg',
   'potassiumMg',
