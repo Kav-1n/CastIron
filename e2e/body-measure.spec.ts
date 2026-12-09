@@ -305,35 +305,6 @@ test.describe('Q3F-1k Card title wrapping (Q3-4-11, K56)', () => {
       }
       const lineCharCounts = Array.from(charsByLine.values());
 
-      // Probe the host engine's English hyphenation dictionary with a lowercase word (R-m3).
-      const probeAuto = document.createElement('div');
-      const probeNone = document.createElement('div');
-      const baseProbeCss = [
-        'position:fixed',
-        'left:-9999px',
-        'width:160px',
-        `font-size:${String(fontSize)}px`,
-        'font-weight:700',
-        'overflow-wrap:break-word',
-      ].join(';');
-      for (const [node, mode] of [
-        [probeAuto, 'auto'],
-        [probeNone, 'none'],
-      ] as const) {
-        node.style.cssText = `${baseProbeCss};hyphens:${mode};-webkit-hyphens:${mode};`;
-        node.textContent = 'measurements';
-        document.body.appendChild(node);
-      }
-      const rAuto = document.createRange();
-      rAuto.selectNodeContents(probeAuto.firstChild as ChildNode);
-      const rNone = document.createRange();
-      rNone.selectNodeContents(probeNone.firstChild as ChildNode);
-      const autoFirstW = Math.round(rAuto.getClientRects()[0]?.width ?? 0);
-      const noneFirstW = Math.round(rNone.getClientRects()[0]?.width ?? 0);
-      const engineHasHyphenDict = autoFirstW !== noneFirstW;
-      probeAuto.remove();
-      probeNone.remove();
-
       const card = el.closest<HTMLElement>('[data-ui="card"]');
       const headingRect = el.getBoundingClientRect();
       const cardRect = card?.getBoundingClientRect();
@@ -347,7 +318,6 @@ test.describe('Q3F-1k Card title wrapping (Q3-4-11, K56)', () => {
         lang,
         distinctLines,
         lineCharCounts,
-        engineHasHyphenDict,
         headingRight: headingRect.right,
         cardRight: cardRect?.right ?? 320,
         docOverflow,

@@ -237,6 +237,99 @@ test('[Q3-3-12] at 390 px, dates that carry a past year never run together on th
   await expectLabelsApart(page, labels);
 });
 
+test('[Q3F-3c r5] at 320 px, past-year x-axis labels keep at least twice the intra-label space between ticks', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'reads the uPlot canvas pixels on desktop-chromium');
+  test.slow();
+  const now = new Date();
+  const toLastDec31 = Math.round(
+    (new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
+      new Date(now.getFullYear() - 1, 11, 31).getTime()) /
+      86_400_000,
+  );
+  const bench = sessions(
+    Array.from({ length: 12 }, (_, i) => ({
+      ago: toLastDec31 + 7 * (11 - i),
+      exerciseId: EX.bench,
+      weightKg: 80 + 2.5 * i,
+      reps: 5,
+      name: `Bench ${String(i + 1)}`,
+    })),
+  );
+  await seedRecords(page, {
+    settings: [settingsRow({ sex: 'male' })],
+    bodyMetrics: [weighIn(-(toLastDec31 + 90), 80)],
+    workouts: bench.workouts,
+    sets: bench.sets,
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto(`${BENCH_PATH}?range=all`);
+  await waitForCatalogReady(page);
+  await expect(page.getByText(/across 12 sessions/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-ui="chart-canvas"] .uplot canvas').first()).toBeVisible();
+
+  const spacing = await page.evaluate(() => {
+    const root = document.querySelector('[data-ui="chart-canvas"] .uplot');
+    const canvas = root?.querySelector('canvas');
+    const over = root?.querySelector('.u-over');
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !over || !ctx) return null;
+    const dpr = canvas.width / canvas.getBoundingClientRect().width;
+    const canvasRect = canvas.getBoundingClientRect();
+    const plotBottom = (over.getBoundingClientRect().bottom - canvasRect.top) * dpr;
+    const top = Math.ceil(plotBottom + 12 * dpr);
+    const { data } = ctx.getImageData(0, top, canvas.width, canvas.height - top);
+    const rows = canvas.height - top;
+    const ink: boolean[] = [];
+    for (let x = 0; x < canvas.width; x += 1) {
+      let any = false;
+      for (let y = 0; y < rows && !any; y += 1) {
+        any = (data[(y * canvas.width + x) * 4 + 3] ?? 0) > 40;
+      }
+      ink.push(any);
+    }
+    const segments: { start: number; end: number }[] = [];
+    let segStart = -1;
+    let lastInk = -1;
+    for (let x = 0; x < ink.length; x += 1) {
+      if (!ink[x]) continue;
+      if (segStart === -1) segStart = x;
+      else if (x - lastInk > 2.5 * dpr) {
+        segments.push({ start: segStart / dpr, end: lastInk / dpr });
+        segStart = x;
+      }
+      lastInk = x;
+    }
+    if (segStart !== -1) segments.push({ start: segStart / dpr, end: lastInk / dpr });
+    const gaps: number[] = [];
+    for (let i = 1; i < segments.length; i += 1) {
+      const cur = segments[i];
+      const prev = segments[i - 1];
+      if (cur && prev) gaps.push(Math.round((cur.start - prev.end) * 10) / 10);
+    }
+    const intraGaps = gaps.filter((g) => g <= 7);
+    const interGaps = gaps.filter((g) => g > 7);
+    const maxIntra = intraGaps.length > 0 ? Math.max(...intraGaps) : 0;
+    const minInter = interGaps.length > 0 ? Math.min(...interGaps) : 0;
+    return {
+      canvasWidth: Math.round(canvasRect.width),
+      gaps,
+      maxIntra,
+      minInter,
+      ticks: interGaps.length + 1,
+    };
+  });
+
+  expect(spacing, 'chart canvas was not found').not.toBeNull();
+  if (!spacing) return;
+  const detail = JSON.stringify(spacing);
+  expect(spacing.ticks, detail).toBe(2);
+  expect(spacing.maxIntra, detail).toBeGreaterThan(0);
+  expect(spacing.minInter, detail).toBeGreaterThanOrEqual(spacing.maxIntra * 2);
+});
+
 test('[PR-2] an exercise with no sessions and an unknown id show a plain state, not a crash', async ({
   page,
 }) => {
