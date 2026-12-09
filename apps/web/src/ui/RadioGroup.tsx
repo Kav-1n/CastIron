@@ -79,6 +79,25 @@ const RADIO_BUTTON_CLASS = [
   'data-[disabled]:bg-surface-sunken data-[disabled]:cursor-not-allowed',
 ].join(' ');
 
+function getStickyTopBottom(labelRect: DOMRect): number {
+  let topLimit = 0;
+  for (const el of document.querySelectorAll<HTMLElement>('.sticky')) {
+    if (getComputedStyle(el).position !== 'sticky') continue;
+    const r = el.getBoundingClientRect();
+    const coversX = r.left < labelRect.right && r.right > labelRect.left;
+    if (
+      coversX &&
+      r.height > 0 &&
+      r.height < window.innerHeight * 0.4 &&
+      r.top <= 4 &&
+      r.bottom > topLimit
+    ) {
+      topLimit = Math.ceil(r.bottom);
+    }
+  }
+  return topLimit;
+}
+
 function revealRadioCard(label: HTMLLabelElement): void {
   if (typeof label.scrollIntoView !== 'function') return;
   const tabBar = document.querySelector<HTMLElement>('nav[aria-label="Bottom navigation"]');
@@ -89,12 +108,34 @@ function revealRadioCard(label: HTMLLabelElement): void {
   // Focus ring extends 4 px past the border box (2 px outline + 2 px offset).
   const ringPx = 4;
   const rect = label.getBoundingClientRect();
-  const clipped = rect.bottom + ringPx > bottomLimit || rect.top < 0;
-  if (!clipped || rect.height + ringPx > bottomLimit) return;
+  const topLimit = getStickyTopBottom(rect);
+  const availableHeight = bottomLimit - topLimit;
 
+  // Tall card (RR-1): taller than the free band between top obstacle and tab bar.
+  // Align its top + focus ring just below topLimit so the radio control and name stay clear.
+  if (rect.height + ringPx * 2 > availableHeight) {
+    const ctrl = label.querySelector<HTMLElement>('[data-ui="control"]');
+    const ctrlBottom = ctrl ? ctrl.getBoundingClientRect().bottom : rect.top + 48;
+    const needsReveal = rect.top - ringPx < topLimit || ctrlBottom > bottomLimit;
+    if (!needsReveal) return;
+    const prevScrollMarginTop = label.style.scrollMarginTop;
+    label.style.scrollMarginTop = `${String(topLimit + ringPx + 4)}px`;
+    label.scrollIntoView({ block: 'start', inline: 'nearest' });
+    label.style.scrollMarginTop = prevScrollMarginTop;
+    return;
+  }
+
+  const clipped = rect.bottom + ringPx > bottomLimit || rect.top - ringPx < topLimit;
+  if (!clipped) return;
+
+  const prevScrollMarginTop = label.style.scrollMarginTop;
   const prevScrollMarginBottom = label.style.scrollMarginBottom;
+  if (topLimit > 0) {
+    label.style.scrollMarginTop = `${String(topLimit + ringPx + 4)}px`;
+  }
   label.style.scrollMarginBottom = `${String(tabBarInset + ringPx + 4)}px`;
   label.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  label.style.scrollMarginTop = prevScrollMarginTop;
   label.style.scrollMarginBottom = prevScrollMarginBottom;
 }
 
