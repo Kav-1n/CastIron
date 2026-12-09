@@ -1,7 +1,7 @@
 import type { EquationSex, LifeStage } from './energy.ts';
 import { KCAL_PER_GRAM } from './macros.ts';
 
-/** Verified per-meal guidance. https://cdn.realfood.gov/DGA.pdf#page=5 */
+/** Verified per-meal guidance (DGA 2025–2030, pp. 4–5; accessed 2026-12-08): https://www.realfood.gov/documents/DGA.pdf */
 export const DGA_2025_ADDED_SUGAR_MAX_PER_MEAL_G = 10;
 /** Daily population reference fractions (science.md §5). */
 export const DAILY_REFERENCE_FRACTION = { addedSugars: 0.1, saturatedFat: 0.1 } as const;

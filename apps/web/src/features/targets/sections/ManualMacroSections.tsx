@@ -107,11 +107,17 @@ export function ManualSection({
   );
 }
 
-const PRESETS = [
+export const ONBOARDING_MACRO_PRESETS = [
   { id: 'balanced', label: 'Balanced', note: 'A moderate split of carbs and fat.' },
   { id: 'highProtein', label: 'High protein', note: 'More protein, often chosen for lifting.' },
   { id: 'lowCarb', label: 'Low carb', note: 'Fewer carbs, more fat.' },
   { id: 'keto', label: 'Keto', note: 'Very few carbs, mostly fat.' },
+] as const;
+
+export type OnboardingMacroPreset = (typeof ONBOARDING_MACRO_PRESETS)[number]['id'];
+
+const PRESETS = [
+  ...ONBOARDING_MACRO_PRESETS,
   { id: 'custom', label: 'Custom', note: 'Set protein and fat yourself.' },
 ] as const;
 

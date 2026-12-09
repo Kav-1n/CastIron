@@ -144,51 +144,93 @@ export function ProposedCard({ proposal, energyUnit, today, top, children }: Pro
   if (proposal.belowBmr) warnings.push(BELOW_BMR_NOTICE);
   return (
     <Card title="Proposed targets">
-      {top}
-      <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
-        Effective from today ({effectiveDayText(today)}). {PAST_DAYS_COPY}
-      </p>
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-[length:var(--text-sm)] tabular-nums">
-          <caption className="sr-only">Current and proposed daily targets</caption>
-          <thead>
-            <tr className="border-b border-line-subtle text-fg-muted">
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Metric
-              </th>
-              <th scope="col" className="py-2 pr-3 text-right font-medium">
-                Current
-              </th>
-              <th scope="col" className="py-2 pr-3 text-right font-medium">
-                Proposed
-              </th>
-              <th scope="col" className="py-2 text-right font-medium">
-                Change
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.metric} className="border-b border-line-subtle last:border-b-0">
-                <th scope="row" className="py-2 pr-3 font-medium text-fg">
-                  {row.metric}
-                </th>
-                <td className="py-2 pr-3 text-right text-fg-muted">{row.current}</td>
-                <td className="py-2 pr-3 text-right font-semibold text-fg">{row.proposed}</td>
-                <td className="py-2 text-right text-fg">{row.change}</td>
-              </tr>
+      <div className="flex flex-col gap-4">
+        {top}
+        <p className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+          Effective from today ({effectiveDayText(today)}). {PAST_DAYS_COPY}
+        </p>
+        <div className="w-full min-w-0 @container">
+          <div className="relative w-full max-w-full min-w-0 overflow-x-auto">
+            <table
+              role="table"
+              className="block w-full border-collapse text-left text-[length:var(--text-sm)] tabular-nums @[19rem]:table"
+            >
+              <caption className="sr-only">Current and proposed daily targets</caption>
+              <thead
+                role="rowgroup"
+                className="sr-only @[19rem]:not-sr-only @[19rem]:table-header-group"
+              >
+                <tr
+                  role="row"
+                  className="border-b border-line-subtle text-fg-muted @[19rem]:table-row"
+                >
+                  <th role="columnheader" scope="col" className="py-2 pr-3 font-medium">
+                    Metric
+                  </th>
+                  <th role="columnheader" scope="col" className="py-2 pr-3 text-right font-medium">
+                    Current
+                  </th>
+                  <th role="columnheader" scope="col" className="py-2 pr-3 text-right font-medium">
+                    Proposed
+                  </th>
+                  <th role="columnheader" scope="col" className="py-2 text-right font-medium">
+                    Change
+                  </th>
+                </tr>
+              </thead>
+              <tbody
+                role="rowgroup"
+                className="flex flex-col divide-y divide-line-subtle @[19rem]:table-row-group @[19rem]:divide-y-0"
+              >
+                {rows.map((row) => (
+                  <tr
+                    key={row.metric}
+                    role="row"
+                    className="grid grid-cols-1 gap-1 py-2.5 first:pt-0 last:pb-0 @[19rem]:table-row @[19rem]:border-b @[19rem]:border-line-subtle @[19rem]:last:border-b-0"
+                  >
+                    <th
+                      role="rowheader"
+                      scope="row"
+                      className="font-semibold text-fg @[19rem]:table-cell @[19rem]:py-2 @[19rem]:pr-3 @[19rem]:font-medium"
+                    >
+                      {row.metric}
+                    </th>
+                    <td
+                      role="cell"
+                      data-label="Current"
+                      className="flex flex-col gap-0.5 text-fg-muted before:text-fg-muted before:content-[attr(data-label)] @[10rem]:flex-row @[10rem]:flex-wrap @[10rem]:items-baseline @[10rem]:justify-between @[10rem]:gap-x-2 @[19rem]:table-cell @[19rem]:py-2 @[19rem]:pr-3 @[19rem]:text-right @[19rem]:before:content-none"
+                    >
+                      {row.current}
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Proposed"
+                      className="flex flex-col gap-0.5 font-semibold text-fg before:font-normal before:text-fg-muted before:content-[attr(data-label)] @[10rem]:flex-row @[10rem]:flex-wrap @[10rem]:items-baseline @[10rem]:justify-between @[10rem]:gap-x-2 @[19rem]:table-cell @[19rem]:py-2 @[19rem]:pr-3 @[19rem]:text-right @[19rem]:before:content-none"
+                    >
+                      {row.proposed}
+                    </td>
+                    <td
+                      role="cell"
+                      data-label="Change"
+                      className="flex flex-col gap-0.5 text-fg before:text-fg-muted before:content-[attr(data-label)] @[10rem]:flex-row @[10rem]:flex-wrap @[10rem]:items-baseline @[10rem]:justify-between @[10rem]:gap-x-2 @[19rem]:table-cell @[19rem]:py-2 @[19rem]:text-right @[19rem]:before:content-none"
+                    >
+                      {row.change}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {warnings.length > 0 ? (
+          <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[length:var(--text-sm)] text-fg-muted">
+            {warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
             ))}
-          </tbody>
-        </table>
+          </ul>
+        ) : null}
+        {children}
       </div>
-      {warnings.length > 0 ? (
-        <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[length:var(--text-sm)] text-fg-muted">
-          {warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
-          ))}
-        </ul>
-      ) : null}
-      {children}
     </Card>
   );
 }

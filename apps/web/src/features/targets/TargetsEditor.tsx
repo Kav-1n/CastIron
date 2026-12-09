@@ -2,7 +2,7 @@
  * The targets editor (TG-1, TG-4, TG-5, TG-6, WB-3, WB-4, WB-6): every control of the Targets screen over one draft,
  * a live preview from `proposeCheckIn`, the safety guards that come from its statuses and ONE Save.
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { bmi } from '@castiron/core/body';
 import { waterTargetMl, type CheckInInput } from '@castiron/core/nutrition';
 import type { SettingsFields, TargetsFields } from '@castiron/core/schema';
@@ -11,8 +11,8 @@ import { formatEnergy, formatMacro } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
-import { Checkbox } from '@/ui/Switch';
 import { SplitPane } from '@/ui/SplitPane';
+import { Checkbox } from '@/ui/Switch';
 import { announcePolite, pushToast } from '@/ui/Toast';
 import { buildCheckInInput } from './checkInInput';
 import {
@@ -48,7 +48,8 @@ import {
 } from './sections/ManualMacroSections';
 import { GoalSection, INCOMPLETE_PROFILE_NOTICE, ModeSection } from './sections/ModeGoalSections';
 import { ScheduleSection, WaterSection } from './sections/ScheduleSections';
-import { TargetsPreview } from './TargetsPreview';
+import { lifeStageIncrementKcal } from './fields/lifeStage';
+import { TargetsPreview, type TargetsPreviewMath } from './TargetsPreview';
 import { userFloorKcal } from './wellbeing/floor';
 import { useNumbersLight } from './wellbeing/useNumbersLight';
 
@@ -121,6 +122,11 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
   const [base, setBase] = useState(loaded.base);
   const { units } = useSettings();
   const numbersLight = useNumbersLight();
+  const detailsSectionRef = useRef<HTMLDivElement>(null);
+  const previewSectionRef = useRef<HTMLDivElement>(null);
+  const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileSummaryRef = useRef<HTMLDivElement>(null);
+  const [mobileSummarySticky, setMobileSummarySticky] = useState(true);
 
   const [initial] = useState(() => ({
     draft: targetsDraftFrom(targets),
@@ -178,6 +184,116 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
   const isDisabled = readOnly || saving;
   const directionalMode = finalDraft.mode === 'adaptive' || finalDraft.mode === 'static';
   const profileComplete = assessment.valid;
+
+  const previewMath: TargetsPreviewMath | null =
+    directionalMode && proposal.status === 'ok'
+      ? {
+          source: proposal.tdee.source,
+          equation: proposal.inputs.basal.equation,
+          bmrKcal: proposal.inputs.basal.kcal,
+          tdeeKcal: proposal.tdee.estimateKcal,
+          sdKcal: proposal.tdee.sdKcal,
+          goal: proposal.inputs.goal.goal,
+          ratePctPerWeek: proposal.inputs.goalResult.ratePctPerWeek,
+          goalDeltaKcal: proposal.inputs.goalResult.deltaKcal,
+          lifeStageIncrementKcal: lifeStageIncrementKcal(profile.lifeStage),
+          macroPreset: proposal.inputs.macroInput?.preset ?? finalDraft.macros.preset,
+        }
+      : null;
+
+  const focusDetails = useCallback(() => {
+    const container = detailsSectionRef.current;
+    if (!container) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (typeof container.scrollIntoView === 'function') {
+      container.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+    const target =
+      document.getElementById('targets-birth-year') ??
+      document.getElementById('targets-height') ??
+      document.getElementById('targets-height-ft') ??
+      container.querySelector<HTMLElement>('input, button, select');
+    target?.focus();
+  }, []);
+
+  useEffect(() => {
+    const el = mobileSummaryRef.current;
+    if (!el || typeof window === 'undefined') return undefined;
+    const root = document.documentElement;
+    const previousScrollPaddingTop = root.style.scrollPaddingTop;
+
+    const updateSticky = () => {
+      const height = el.getBoundingClientRect().height;
+      // Drop sticky when the bar would take more than 20% of a short/zoomed viewport (WCAG 2.4.11).
+      const maxStickyHeight = Math.floor(window.innerHeight * 0.2);
+      const shouldStick = height > 0 && height <= maxStickyHeight;
+      setMobileSummarySticky((current) => (current === shouldStick ? current : shouldStick));
+      // Keep focused fields (Tab, Shift+Tab, programmatic focus, scrollIntoView) clear of the sticky bar (WCAG 2.4.11).
+      root.style.scrollPaddingTop = shouldStick
+        ? `${String(Math.ceil(height) + 16)}px`
+        : previousScrollPaddingTop;
+    };
+
+    updateSticky();
+    const observer =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateSticky);
+    observer?.observe(el);
+    window.addEventListener('resize', updateSticky);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateSticky);
+      root.style.scrollPaddingTop = previousScrollPaddingTop;
+    };
+  }, []);
+
+  const ensureFocusedVisible = useCallback((event: FocusEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (!target || typeof window === 'undefined') return;
+    const adjust = () => {
+      if (document.activeElement !== target) return;
+      const bar = mobileSummaryRef.current;
+      const isSticky = bar !== null && getComputedStyle(bar).position === 'sticky';
+      const visible =
+        target instanceof HTMLInputElement &&
+        (target.type === 'radio' || target.type === 'checkbox')
+          ? (target.closest('label') ?? target)
+          : target;
+      const rect = visible.getBoundingClientRect();
+      const clearance = isSticky ? bar.getBoundingClientRect().bottom + 12 : 0;
+      if (rect.top < clearance) {
+        window.scrollBy({ top: rect.top - (isSticky ? clearance : 12), behavior: 'auto' });
+      }
+    };
+    adjust();
+    window.requestAnimationFrame(adjust);
+  }, []);
+
+  const focusPreview = useCallback(() => {
+    const saveButton = saveButtonRef.current;
+    const container = previewSectionRef.current;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (saveButton && !saveButton.disabled) {
+      saveButton.focus({ preventScroll: true });
+      if (typeof saveButton.scrollIntoView === 'function') {
+        saveButton.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+      }
+      return;
+    }
+    if (!container) return;
+    if (typeof container.scrollIntoView === 'function') {
+      container.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+    const target = container.querySelector<HTMLElement>(
+      'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+    );
+    target?.focus({ preventScroll: true });
+  }, []);
 
   // ---- messages ----
   const blockers: string[] = [];
@@ -394,7 +510,7 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
       : 'Targets appear here once your details are complete.';
 
   const form = (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" onFocusCapture={ensureFocusedVisible}>
       {readOnly ? <Banner variant="readonly">{READ_ONLY_NOTICE}</Banner> : null}
       {numbersLight ? <Banner variant="info">{NUMBERS_LIGHT_TARGETS_NOTICE}</Banner> : null}
       <Card title="Target mode">
@@ -404,9 +520,6 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
           profileComplete={profileComplete}
           onMode={onMode}
         />
-        {directionalMode && !profileComplete ? (
-          <Banner variant="info">{INCOMPLETE_PROFILE_NOTICE}</Banner>
-        ) : null}
       </Card>
       {showGoal ? (
         <Card title="Goal">
@@ -516,99 +629,171 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
           }}
         />
       </Card>
-      <Card title="Your details">
-        <ProfileFields
-          value={profile}
-          onChange={onProfile}
-          units={{ mass: units.mass, length: units.length, energy: units.energy }}
-          today={today}
-          numbersLight={numbersLight}
-          showWeight={!hasTrendWeight}
-          showLifeStage={false}
-          isDisabled={isDisabled}
-          idPrefix="targets"
-        />
-      </Card>
+      <div ref={detailsSectionRef}>
+        <Card title="Your details">
+          <ProfileFields
+            value={profile}
+            onChange={onProfile}
+            units={{ mass: units.mass, length: units.length, energy: units.energy }}
+            today={today}
+            numbersLight={numbersLight}
+            showWeight={!hasTrendWeight}
+            showLifeStage={false}
+            isDisabled={isDisabled}
+            idPrefix="targets"
+          />
+        </Card>
+      </div>
     </div>
   );
 
   const preview = (
-    <Card title="Your targets">
-      {fellBackToBalanced ? (
-        <Banner
-          variant="info"
-          actions={
-            <Button
-              variant="secondary"
-              onPress={() => {
-                document.getElementById('targets-custom-protein')?.focus();
-              }}
+    <div ref={previewSectionRef}>
+      <Card title="Your targets">
+        <div className="flex flex-col gap-3">
+          {fellBackToBalanced ? (
+            <Banner
+              variant="info"
+              actions={
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    document.getElementById('targets-custom-protein')?.focus();
+                  }}
+                >
+                  Edit split
+                </Button>
+              }
             >
-              Edit split
-            </Button>
-          }
-        >
-          {K22_NOTICE}
-        </Banner>
-      ) : null}
-      <TargetsPreview
-        targets={previewTargets}
-        energyUnit={units.energy}
-        numbersLight={numbersLight}
-        emptyText={emptyPreview}
-      />
-      {blockers.map((text) => (
-        <Banner key={text} variant="warning">
-          {text}
-        </Banner>
-      ))}
-      {warnings.map((text) => (
-        <p key={text} className="text-[length:var(--text-sm)] text-warning-text">
-          {text}
-        </p>
-      ))}
-      {unsafeReasons.length > 0 ? (
-        <Banner variant="danger">
-          <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {unsafeReasons.map((reason) => (
-              <li key={reason}>{UNSAFE_COPY[reason]}</li>
-            ))}
-          </ul>
-        </Banner>
-      ) : null}
-      {saveFailed ? (
-        <Banner
-          variant="danger"
-          actions={
-            <Button
-              variant="secondary"
-              onPress={() => {
-                void onSave();
-              }}
+              {K22_NOTICE}
+            </Banner>
+          ) : null}
+          <TargetsPreview
+            targets={previewTargets}
+            energyUnit={units.energy}
+            numbersLight={numbersLight}
+            emptyText={emptyPreview}
+            math={previewMath}
+          />
+          {blockers.map((text) => (
+            <Banner
+              key={text}
+              variant="warning"
+              {...(text === INCOMPLETE_PROFILE_NOTICE
+                ? {
+                    actions: (
+                      <Button variant="secondary" size="sm" onPress={focusDetails}>
+                        Complete details
+                      </Button>
+                    ),
+                  }
+                : {})}
             >
-              Try again
-            </Button>
-          }
+              {text}
+            </Banner>
+          ))}
+          {warnings.map((text) => (
+            <p key={text} className="m-0 text-[length:var(--text-sm)] text-warning-text">
+              {text}
+            </p>
+          ))}
+          {unsafeReasons.length > 0 ? (
+            <Banner variant="danger">
+              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                {unsafeReasons.map((reason) => (
+                  <li key={reason}>{UNSAFE_COPY[reason]}</li>
+                ))}
+              </ul>
+            </Banner>
+          ) : null}
+          {saveFailed ? (
+            <Banner
+              variant="danger"
+              actions={
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    void onSave();
+                  }}
+                >
+                  Try again
+                </Button>
+              }
+            >
+              {SAVE_FAILED_NOTICE}
+            </Banner>
+          ) : null}
+          <Button
+            ref={saveButtonRef}
+            variant="primary"
+            size="lg"
+            isDisabled={isDisabled || blockers.length > 0}
+            onPress={() => {
+              void onSave();
+            }}
+          >
+            {saving ? 'Saving…' : 'Save targets'}
+          </Button>
+          <p className="m-0 text-[length:var(--text-xs)] text-fg-muted">{WB6_DISCLAIMER}</p>
+        </div>
+      </Card>
+    </div>
+  );
+
+  const mobileSummary = (
+    <div
+      ref={mobileSummaryRef}
+      data-testid="targets-mobile-summary"
+      data-sticky={mobileSummarySticky ? 'true' : 'false'}
+      className={`${mobileSummarySticky ? 'sticky top-0 z-[var(--z-sticky)]' : 'static'} w-full @container rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised px-3 py-2 shadow-[var(--shadow-sm)] lg:hidden`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <div className="min-w-[min(8rem,100%)] flex-1" aria-hidden="true">
+          <p className="m-0 hidden text-[length:var(--text-xs)] font-semibold text-fg-muted @[18rem]:block">
+            Proposed targets
+          </p>
+          {previewTargets !== null ? (
+            <div className="flex min-w-0 flex-col gap-0.5 tabular-nums">
+              {numbersLight ? null : (
+                <span className="truncate whitespace-nowrap text-[length:var(--text-base)] font-semibold text-fg">
+                  {formatEnergy(previewTargets.energyKcal, units.energy)}
+                </span>
+              )}
+              <span
+                className={
+                  numbersLight
+                    ? 'truncate whitespace-nowrap text-[length:var(--text-sm)] font-medium text-fg'
+                    : 'hidden truncate whitespace-nowrap text-[length:var(--text-xs)] text-fg-muted @[18rem]:block'
+                }
+              >
+                P {formatMacro(previewTargets.proteinG)} · C {formatMacro(previewTargets.carbsG)} ·
+                F {formatMacro(previewTargets.fatG)}
+                {numbersLight ? ` · Fiber ${formatMacro(previewTargets.fiberG)}` : ''}
+              </span>
+            </div>
+          ) : (
+            <p className="m-0 truncate whitespace-nowrap text-[length:var(--text-sm)] font-medium text-fg">
+              {guards.under18 || finalDraft.mode === 'off'
+                ? 'Targets off'
+                : 'Complete details to calculate'}
+            </p>
+          )}
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={focusPreview}
+          className="shrink-0 whitespace-nowrap"
         >
-          {SAVE_FAILED_NOTICE}
-        </Banner>
-      ) : null}
-      <Button
-        variant="primary"
-        size="lg"
-        isDisabled={isDisabled || blockers.length > 0}
-        onPress={() => {
-          void onSave();
-        }}
-      >
-        {saving ? 'Saving…' : 'Save targets'}
-      </Button>
-      <p className="text-[length:var(--text-xs)] text-fg-muted">{WB6_DISCLAIMER}</p>
-    </Card>
+          Review &amp; save
+        </Button>
+      </div>
+    </div>
   );
 
   return (
     <div className="flex flex-col gap-4">
+      {mobileSummary}
       <SplitPane primary={form} secondary={preview} />
     </div>
   );

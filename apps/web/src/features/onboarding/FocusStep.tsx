@@ -3,10 +3,26 @@ import { Radio, RadioGroup } from '@/ui/RadioGroup';
 import type { Focus } from './draft';
 import type { StepProps } from './UnitsStep';
 
-const FOCUS_OPTIONS: readonly { readonly id: Focus; readonly label: string }[] = [
-  { id: 'both', label: 'Training & nutrition' },
-  { id: 'strength', label: 'Strength training' },
-  { id: 'nutrition', label: 'Nutrition tracking' },
+const FOCUS_OPTIONS: readonly {
+  readonly id: Focus;
+  readonly label: string;
+  readonly description: string;
+}[] = [
+  {
+    id: 'both',
+    label: 'Training & nutrition',
+    description: 'Full workout, food diary, and adaptive target setup.',
+  },
+  {
+    id: 'strength',
+    label: 'Strength training',
+    description: 'Focuses setup on your starter program; targets stay optional.',
+  },
+  {
+    id: 'nutrition',
+    label: 'Nutrition tracking',
+    description: 'Focuses setup on food logging and targets; skips the program step.',
+  },
 ];
 
 /** `focus`: what the user is here for, plus the Numbers-light checkbox (WB-2). */
@@ -21,7 +37,7 @@ export function FocusStep({ draft, update }: StepProps) {
         }}
       >
         {FOCUS_OPTIONS.map((option) => (
-          <Radio key={option.id} value={option.id}>
+          <Radio key={option.id} value={option.id} description={option.description}>
             {option.label}
           </Radio>
         ))}

@@ -244,7 +244,7 @@ export function ProgramOnboardingStep({ value, onChange, setValid }: OnboardingS
           }`}
         >
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="flex flex-col gap-0.5">
+            <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-0.5">
               <span className="text-[length:var(--text-base)] font-semibold text-fg">
                 {recommendedEval.spec.name}
               </span>
@@ -254,7 +254,7 @@ export function ProgramOnboardingStep({ value, onChange, setValid }: OnboardingS
               </span>
             </div>
             <Button
-              variant={activeTemplateId === recommendedId ? 'primary' : 'secondary'}
+              variant={activeTemplateId === recommendedId ? 'soft' : 'secondary'}
               size="sm"
               aria-pressed={activeTemplateId === recommendedId}
               onPress={() => {
@@ -327,14 +327,22 @@ export function ProgramOnboardingStep({ value, onChange, setValid }: OnboardingS
                     ? 'border-accent bg-surface-selected'
                     : ev.offered
                       ? 'border-line-subtle bg-surface-raised'
-                      : 'border-line-subtle bg-surface-sunken opacity-75'
+                      : 'border-line-subtle bg-surface-sunken'
                 }`}
               >
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-[length:var(--text-sm)] font-semibold text-fg">
+                <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-0.5">
+                  <span
+                    className={`text-[length:var(--text-sm)] font-semibold ${
+                      ev.offered ? 'text-fg' : 'text-fg-disabled'
+                    }`}
+                  >
                     {spec.name}
                   </span>
-                  <span className="text-[length:var(--text-xs)] text-fg-muted">
+                  <span
+                    className={`text-[length:var(--text-xs)] ${
+                      ev.offered ? 'text-fg-muted' : 'text-fg-disabled'
+                    }`}
+                  >
                     {spec.daysPerWeek} days/wk · {spec.progressionSummary}
                   </span>
                   <span
@@ -356,7 +364,7 @@ export function ProgramOnboardingStep({ value, onChange, setValid }: OnboardingS
                 </div>
 
                 <Button
-                  variant={selected ? 'primary' : 'secondary'}
+                  variant={selected ? 'soft' : 'secondary'}
                   size="sm"
                   isDisabled={!ev.offered}
                   aria-pressed={selected}

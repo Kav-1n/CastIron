@@ -374,3 +374,23 @@ for (const vp of VIEWPORTS) {
     });
   });
 }
+
+test('[BD-3] (Q3-4-16) Progress photos uses PageHeader without truncating the title at 320 px with 200% text', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', '200%-text reflow guard runs on desktop-chromium');
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/body/photos', { waitUntil: 'networkidle' });
+  const heading = page.getByRole('heading', { level: 1, name: 'Progress photos' });
+  await expect(heading).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  const fits = await heading.evaluate((node) => ({
+    clipped: node.scrollWidth > node.clientWidth + 1,
+    ellipsis: getComputedStyle(node).textOverflow === 'ellipsis',
+    overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  }));
+  expect(fits).toEqual({ clipped: false, ellipsis: false, overflowX: false });
+});

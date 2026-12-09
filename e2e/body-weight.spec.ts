@@ -337,3 +337,64 @@ test('[R-3] /body has no document horizontal overflow at 200% root text at 390 a
     );
   }
 });
+
+test('[BD-1] (Q3-4-5) Recent weigh-ins keeps Actions and all columns visible without clipping at 320 px (100% and 200% text) and 390 px (200% text)', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Q3-4-5 reflow guard runs on desktop-chromium');
+  test.setTimeout(90_000);
+  await seedRecords(page, { bodyMetrics: flatSeries() });
+
+  for (const scenario of [
+    { width: 320, textScale: '100%' },
+    { width: 320, textScale: '200%' },
+    { width: 390, textScale: '200%' },
+  ]) {
+    await page.setViewportSize({ width: scenario.width, height: 844 });
+    await page.goto('/body', { waitUntil: 'networkidle' });
+    await expect(historyTable(page)).toBeVisible({ timeout: 15_000 });
+    if (scenario.textScale === '200%') {
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+    }
+    const metrics = await page.evaluate(() => {
+      const table = document.querySelector('table');
+      const card = table?.closest('[data-ui="card"]');
+      if (!table || !card) return null;
+      const cardRect = card.getBoundingClientRect();
+      const firstRow = table.querySelector('tbody tr');
+      const actionBtn = firstRow?.querySelector('button[aria-label^="Actions for weigh-in"]');
+      const actionRect = actionBtn?.getBoundingClientRect();
+      const cells = Array.from(firstRow?.querySelectorAll('td, th') ?? []).map((cell) => {
+        const rect = cell.getBoundingClientRect();
+        return {
+          text: cell.textContent.trim(),
+          right: Math.round(rect.right),
+          clipped: cell.scrollWidth > cell.clientWidth + 1,
+        };
+      });
+      return {
+        clientWidth: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        cardRight: Math.round(cardRect.right),
+        actionRight: Math.round(actionRect?.right ?? 9999),
+        actionWidth: Math.round(actionRect?.width ?? 0),
+        clippedCells: cells.filter((c) => c.right > Math.round(cardRect.right) + 1),
+      };
+    });
+    expect(metrics).not.toBeNull();
+    if (!metrics) throw new Error('Expected weigh-in table metrics');
+    expect(
+      metrics.actionRight,
+      `Actions button clipped at ${String(scenario.width)}px (${scenario.textScale}): ${JSON.stringify(metrics)}`,
+    ).toBeLessThanOrEqual(metrics.cardRight + 1);
+    expect(metrics.actionWidth).toBeGreaterThanOrEqual(44);
+    expect(
+      metrics.clippedCells,
+      `Weigh-in cells overflowed card at ${String(scenario.width)}px (${scenario.textScale}): ${JSON.stringify(metrics)}`,
+    ).toEqual([]);
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
+  }
+});

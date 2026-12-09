@@ -1,8 +1,8 @@
 /**
  * US Navy circumference body-fat estimate (Hodgdon & Beckett, 1984), metric form with centimetres.
  *
- * Primary-source constant check pending (KNOWN_ISSUES K6): the coefficients below are the widely
- * published ones and are used as written until the primary report has been read and compared.
+ * Coefficients verified 2026-12-08 against Hodgdon & Beckett (1984), Naval Health Research Center
+ * Reports No. 84-11 (men, DTIC ADA143173) and No. 84-29 (women, DTIC ADA143174) and DoD Instruction 1308.3.
  *
  * This is a rough population estimate, not a measurement. The UI shows it to 0.1 % and always asks the
  * user to confirm before saving.

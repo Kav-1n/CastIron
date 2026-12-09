@@ -230,4 +230,63 @@ test.describe('weekly check-in flow (TG-2, TG-3, TG-7)', () => {
     await expect(page.getByRole('heading', { name: 'Maintenance break' })).toBeHidden();
     expect((await liveRows(page, 'checkIns')).length).toBe(before);
   });
+
+  test('[TG-2] (Q3-4-1) proposed targets columns stay readable inside the card at 320 and 390 px with 200% text', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', '200%-text reflow guard runs on desktop-chromium');
+    test.slow();
+    await seedRecords(page, readyUser());
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await openCheckIn(page);
+      const table = page.getByRole('table');
+      await expect(table).toBeVisible();
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      const metrics = await page.evaluate(() => {
+        const tbl = document.querySelector('table');
+        const card = tbl?.closest('[data-ui="card"]');
+        if (!tbl || !card) return null;
+        const cardRect = card.getBoundingClientRect();
+        const cells = Array.from(tbl.querySelectorAll('tbody td')).map((cell) => {
+          const rect = cell.getBoundingClientRect();
+          return {
+            text: cell.textContent.trim(),
+            right: Math.round(rect.right),
+            width: Math.round(rect.width),
+            clipped: cell.scrollWidth > cell.clientWidth + 1,
+          };
+        });
+        return {
+          clientWidth: document.documentElement.clientWidth,
+          scrollWidth: document.documentElement.scrollWidth,
+          cardRight: Math.round(cardRect.right),
+          maxCellRight: Math.max(...cells.map((c) => c.right)),
+          clippedCells: cells.filter((c) => c.clipped || c.right > Math.round(cardRect.right) + 1),
+        };
+      });
+      expect(metrics).not.toBeNull();
+      expect(
+        metrics?.clippedCells,
+        `Proposed targets clipped at ${String(width)}px 200% text: ${JSON.stringify(metrics)}`,
+      ).toEqual([]);
+      expect(metrics?.scrollWidth).toBeLessThanOrEqual(metrics?.clientWidth ?? width);
+    }
+  });
+
+  test('[TG-2] (Q3-4-16) mobile check-in has a 44x44 Back link to Today', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedRecords(page, readyUser());
+    await openCheckIn(page);
+    const back = page.locator('main header').getByRole('link', { name: /Back to Today/i });
+    await expect(back).toBeVisible();
+    const box = await back.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await back.click();
+    await expect(page).toHaveURL(/\/today$/);
+  });
 });

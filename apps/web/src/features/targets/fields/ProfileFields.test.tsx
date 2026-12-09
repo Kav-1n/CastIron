@@ -173,4 +173,12 @@ describe('ProfileFields', () => {
     expect(screen.getByRole('radio', { name: 'Female' })).toBeDisabled();
     expect(screen.queryByRole('textbox', { name: /^Weight/ })).toBeNull();
   });
+
+  it('(Q3-4-8) describes activity level as including normal daily movement and planned workouts', () => {
+    render(<Harness />);
+    expect(screen.queryByText(/Outside of planned workouts/i)).toBeNull();
+    expect(
+      screen.getByText(/Includes your normal daily movement and planned workouts/i),
+    ).toBeInTheDocument();
+  });
 });

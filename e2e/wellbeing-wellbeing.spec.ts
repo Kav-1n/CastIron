@@ -225,3 +225,58 @@ test.describe('wellbeing (WB-2 to WB-6)', () => {
     await expectNoAxeViolations(page);
   });
 });
+
+test.describe('wellbeing settings chunk loading and error boundary (Q3-4-7)', () => {
+  test.use({
+    serviceWorkers: 'block',
+    allowedConsoleErrors: [
+      /Failed to load resource|Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module/i,
+    ],
+  });
+
+  test('[WB-2] (Q3-4-7) /settings/wellbeing shows a sized aria-busy loading skeleton while its chunk loads and a retryable section error card when it fails', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'chunk loading/failure proof runs on desktop-chromium');
+    test.slow();
+    await seedRecords(page, returningUser());
+
+    // 1. Hold chunk to verify sized aria-busy loading skeleton
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/assets\/WellbeingSettings-[^/]+\.js/, async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    await page.goto('/settings/wellbeing');
+    const busy = page.locator('[aria-busy="true"]').first();
+    await expect(busy).toBeVisible({ timeout: 15_000 });
+    const box = await busy.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(200);
+    release();
+    await expect(page.getByRole('group', { name: 'Wellbeing' })).toBeVisible({ timeout: 15_000 });
+    await page.unroute(/\/assets\/WellbeingSettings-[^/]+\.js/);
+
+    // 2. Fail chunk on fresh page load to verify section error card and working Try again
+    let failChunk = true;
+    await page.route(/\/assets\/WellbeingSettings-[^/]+\.js/, async (route) => {
+      if (failChunk) {
+        await route.abort('failed');
+      } else {
+        await route.continue();
+      }
+    });
+    await page.goto('/settings/wellbeing');
+    const retry = page.getByRole('button', { name: 'Try again' });
+    await expect(retry).toBeVisible({ timeout: 20_000 });
+    // Settings nav stays usable alongside the section error card
+    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    failChunk = false;
+    await retry.click();
+    await expect(page.getByRole('group', { name: 'Wellbeing' })).toBeVisible({ timeout: 20_000 });
+  });
+});

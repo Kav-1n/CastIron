@@ -10,9 +10,11 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteDatabase, getSettings, getTargets, listAll, openDb, ensureMeta } from '@/db';
+import { deleteDatabase, ensureMeta, getSettings, getTargets, listAll, openDb, put } from '@/db';
+import { addDays, todayDay } from '@/lib/dates';
+import { formatEnergy } from '@/lib/format';
 import { clearDraft, emptyDraft, readDraft, writeDraft } from './draft';
-import { finishOnboarding } from './finish';
+import { finishOnboarding, planOnboarding } from './finish';
 import { onboardingSteps } from './slots';
 import { visibleSteps } from './stepList';
 
@@ -247,10 +249,10 @@ describe('OnboardingPage', () => {
   it('keeps the draft across a remount', async () => {
     const user = userEvent.setup();
     await renderAt('/onboarding/focus');
-    await user.click(await screen.findByRole('radio', { name: 'Strength training' }));
+    await user.click(await screen.findByRole('radio', { name: /^Strength training/ }));
     cleanup();
     await renderAt('/onboarding/focus');
-    expect(await screen.findByRole('radio', { name: 'Strength training' })).toBeChecked();
+    expect(await screen.findByRole('radio', { name: /^Strength training/ })).toBeChecked();
   });
 
   it('the Numbers-light checkbox is part of the focus step', async () => {
@@ -452,5 +454,151 @@ describe('OnboardingPage', () => {
     expect(tms?.['bench']).toEqual({ value: 135, unit: 'lb' });
     expect(tms?.['deadlift']).toEqual({ value: 225, unit: 'lb' });
     expect(tms?.['ohp']).toEqual({ value: 95, unit: 'lb' });
+  });
+
+  it('(Q3-4-9) shows TARGETS_OFF_NOTICE rather than "Check your details above" when /onboarding/summary opens with an empty profile', async () => {
+    await renderAt('/onboarding/summary');
+    expect(
+      await screen.findByText('Targets are off for now — you can set them anytime in Targets.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Check your details above/i)).toBeNull();
+  });
+
+  it('(Q3-4-13) shows only one primary button on /onboarding/program', async () => {
+    await renderAt('/onboarding/program');
+    await screen.findByRole('heading', { level: 1, name: 'Pick a starter program' });
+    await screen.findByText('Full Body 3-day');
+    const primaryAction = screen.getByRole('button', { name: 'Use this program' });
+    const selectedTemplate = screen.getByRole('button', { name: 'Selected' });
+    expect(primaryAction.className.split(/\s+/)).toContain('bg-accent');
+    expect(selectedTemplate.className.split(/\s+/)).not.toContain('bg-accent');
+    for (const selectBtn of screen.getAllByRole('button', { name: 'Select' })) {
+      expect(selectBtn.className.split(/\s+/)).not.toContain('bg-accent');
+    }
+  });
+
+  it('(Q3-4-14) offers optional Goal weight (BMI >= 18.5), Macro preset, and live kcal preview on /onboarding/goal', async () => {
+    const user = userEvent.setup();
+    writeDraft({
+      ...emptyDraft('en-GB'),
+      profile: {
+        ...emptyDraft('en-GB').profile,
+        equationSex: 'female',
+        birthYear: 1994,
+        birthMonth: 3,
+        heightCm: 168,
+        weightKg: 70,
+        activityPal: 1.55,
+      },
+      goal: 'lose',
+      ratePctPerWeek: 0.5,
+    });
+    await renderAt('/onboarding/goal');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your goal' })).toBeInTheDocument();
+
+    // Live kg/wk and estimated daily kcal preview
+    expect(await screen.findByText(/About .* a week.*kcal/i)).toBeInTheDocument();
+
+    // Macro preset selector
+    const highProtein = screen.getByRole('radio', { name: /^High protein/ });
+    expect(highProtein).toBeInTheDocument();
+    await user.click(highProtein);
+    expect(highProtein).toBeChecked();
+
+    // Optional Goal weight with BMI >= 18.5 validation
+    const goalWeight = screen.getByLabelText(/Goal weight/i);
+    await user.type(goalWeight, '40');
+    expect(await screen.findByText(/BMI 18\.5/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+
+    await user.clear(goalWeight);
+    await user.type(goalWeight, '62');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+    });
+  });
+
+  it('(Q3-4-19) formats /onboarding/units example cleanly in Imperial (176.4 lb, 5 ft 10 in) and Metric (80.0 kg, 178 cm)', async () => {
+    const user = userEvent.setup();
+    writeDraft(emptyDraft('en-US'));
+    await renderAt('/onboarding/units');
+    expect(await screen.findByTestId('units-example')).toHaveTextContent(
+      /176\.4 lb · 5 ft 10 in · 2,200 kcal · 8 fl oz/,
+    );
+    await user.click(screen.getByRole('radio', { name: /^Metric/ }));
+    expect(screen.getByTestId('units-example')).toHaveTextContent(
+      /80\.0 kg · 178 cm · 2,200 kcal · 250 ml/,
+    );
+  });
+
+  it('(Q3-4-22) shows brief 1-line descriptions on /onboarding/focus options', async () => {
+    await renderAt('/onboarding/focus');
+    await screen.findByRole('heading', { level: 1, name: 'Your focus' });
+    expect(screen.getByText(/starter program/i)).toBeInTheDocument();
+    expect(screen.getByText(/skips the program step/i)).toBeInTheDocument();
+  });
+
+  it('(m1) GoalStep kcal preview uses seeded weigh-in and intake history to match planOnboarding', async () => {
+    const today = todayDay();
+    const draft = {
+      ...emptyDraft('en-GB'),
+      profile: {
+        ...emptyDraft('en-GB').profile,
+        equationSex: 'male' as const,
+        birthYear: 1990,
+        birthMonth: 6,
+        heightCm: 180,
+        weightKg: 82,
+        activityPal: 1.55,
+      },
+      goal: 'lose' as const,
+      ratePctPerWeek: 0.5,
+    };
+    await finishOnboarding(draft);
+
+    // Seed 21 days of flat weight at 1,800 kcal/day intake so adaptive TDEE (~1,800) diverges sharply from formula (~2,700).
+    for (let offset = -20; offset <= 0; offset += 1) {
+      const day = addDays(today, offset);
+      await put('bodyMetrics', {
+        id: crypto.randomUUID(),
+        kind: 'weight',
+        day,
+        loggedAt: Date.parse(`${day}T07:00:00Z`),
+        measure: { value: 82, unit: 'kg' },
+        note: '',
+        excludeFromTrend: false,
+      } as never);
+      await put('diaryEntries', {
+        id: crypto.randomUUID(),
+        foodKey: null,
+        source: 'quick',
+        name: 'Quick add',
+        brand: null,
+        qty: 1,
+        unit: 'serving',
+        portionLabel: null,
+        per: null,
+        resolvedQty: null,
+        portions: [],
+        totals: { energyKcal: 1800 },
+        day,
+        loggedAt: Date.parse(`${day}T12:00:00Z`),
+        meal: 'lunch',
+      } as never);
+    }
+
+    const expectedPlan = await planOnboarding(draft, today);
+    expect(expectedPlan.proposal?.status).toBe('ok');
+    if (expectedPlan.proposal?.status !== 'ok') throw new Error('expected ok proposal');
+    const expectedText = `about ${formatEnergy(expectedPlan.proposal.targets.energyKcal, 'kcal')}/day`;
+
+    writeDraft(draft);
+    await renderAt('/onboarding/goal');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your goal' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.getByText(new RegExp(expectedText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))),
+      ).toBeInTheDocument();
+    });
   });
 });

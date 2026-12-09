@@ -64,7 +64,7 @@ export function MeasurementsPanel({ rows, units, onAdd, onEdit }: MeasurementsPa
           No measurements yet. Add body fat, waist, chest and more to see how they change over time.
         </p>
       ) : (
-        <ul className="m-0 flex list-none flex-col p-0">
+        <ul className="m-0 flex list-none flex-col p-0 @container">
           {withData.map((kind) => (
             <MeasurementRow
               key={kind}
@@ -110,22 +110,28 @@ function MeasurementRow({ kind, entries, units, locale, onEdit }: MeasurementRow
         onClick={() => {
           setOpen((current) => !current);
         }}
-        className="flex min-h-[44px] w-full cursor-pointer items-center gap-3 py-2 text-left text-fg outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="flex min-h-[44px] w-full cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-left text-fg outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
-        {open ? (
-          <ChevronDown className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />
-        ) : (
-          <ChevronRight className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="block text-[length:var(--text-base)] font-medium">{label}</span>
-          <span className="block text-[length:var(--text-sm)] text-fg-muted">
-            {shortDate(latest.day, locale)}
+        <span className="flex min-w-[min(8rem,100%)] flex-1 items-center gap-3">
+          {open ? (
+            <ChevronDown className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block text-[length:var(--text-base)] font-medium">{label}</span>
+            <span className="block text-[length:var(--text-sm)] text-fg-muted">
+              {shortDate(latest.day, locale)}
+            </span>
           </span>
         </span>
-        <Sparkline values={values} label={`${label} over ${values.length} entries`} />
-        <span className="tabular-nums text-[length:var(--text-base)] text-fg">
-          {metricValueText(latest, units, locale)}
+        <span className="flex shrink-0 items-center gap-3">
+          <span className="hidden @[18rem]:inline-flex">
+            <Sparkline values={values} label={`${label} over ${values.length} entries`} />
+          </span>
+          <span className="tabular-nums text-[length:var(--text-base)] text-fg">
+            {metricValueText(latest, units, locale)}
+          </span>
         </span>
       </button>
       {open ? (

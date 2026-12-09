@@ -1,4 +1,4 @@
-import { cleanup, configure, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SINGLETON_IDS } from '@castiron/core/schema';
@@ -24,7 +24,8 @@ vi.mock('./save', async (importOriginal) => {
 });
 
 const { TargetsPage } = await import('./TargetsPage');
-const { SAVE_FAILED_NOTICE, BELOW_FLOOR_ACK_LABEL } = await import('./TargetsEditor');
+const { SAVE_FAILED_NOTICE, BELOW_FLOOR_ACK_LABEL, NUMBERS_LIGHT_TARGETS_NOTICE } =
+  await import('./TargetsEditor');
 const { NUMBERS_LIGHT_GOAL_NOTICE } = await import('./copy');
 
 async function seed(birthYearMonth = '1990-06'): Promise<void> {
@@ -417,5 +418,57 @@ describe('TargetsEditor', () => {
       await expectBlocked(user, input, /Enter a whole number between 250 and 10[,.\s\u00a0]?000\./);
       expect((await getTargets()).waterMl).toBe(2000);
     });
+  });
+
+  it('(Q3-4-10 / B1 / m2) keeps form before Your targets in DOM order, renders mobile summary, and shows Estimate + Why these numbers math (hidden in Numbers-light)', async () => {
+    await seed();
+    const user = await renderEditor();
+    const modeHeading = screen.getByRole('heading', { name: 'Target mode' });
+    const previewHeading = screen.getByRole('heading', { name: 'Your targets' });
+    // Form comes before Your targets in DOM/focus order (m2, WCAG 1.3.2 & 2.4.3).
+    expect(
+      Boolean(
+        modeHeading.compareDocumentPosition(previewHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    const mobileSummary = screen.getByTestId('targets-mobile-summary');
+    expect(mobileSummary).toBeInTheDocument();
+    expect(
+      Boolean(
+        mobileSummary.compareDocumentPosition(modeHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+
+    const previewCard = previewHeading.closest('[data-ui="card"]') as HTMLElement;
+    expect(previewCard).not.toBeNull();
+    expect(within(previewCard).getByTestId('targets-preview-energy')).toBeInTheDocument();
+    expect(
+      within(previewCard).getByText(/Formula estimate \(±15%\)|Estimate \(±/i),
+    ).toBeInTheDocument();
+    const whyTrigger = within(previewCard).getByRole('button', { name: /Why these numbers\?/i });
+    await user.click(whyTrigger);
+    expect(within(previewCard).getByText(/BMR|Resting energy/i)).toBeInTheDocument();
+    expect(within(previewCard).getByText('Macro preset', { selector: 'dt' })).toBeInTheDocument();
+
+    // Review & save focuses Save targets (MINOR-2), not Why these numbers?.
+    await user.click(within(mobileSummary).getByRole('button', { name: 'Review & save' }));
+    expect(screen.getByRole('button', { name: 'Save targets' })).toHaveFocus();
+
+    // Numbers-light hides the energy figure, uncertainty range, and math breakdown in both preview and mobile summary.
+    cleanup();
+    await seedNumbersLight();
+    renderPage();
+    await screen.findByText(NUMBERS_LIGHT_TARGETS_NOTICE);
+    await screen.findByRole('button', { name: 'Save targets' });
+    const nlPreviewCard = screen
+      .getByRole('heading', { name: 'Your targets' })
+      .closest('[data-ui="card"]') as HTMLElement;
+    expect(nlPreviewCard).not.toBeNull();
+    expect(
+      within(nlPreviewCard).queryByRole('button', { name: /Why these numbers\?/i }),
+    ).toBeNull();
+    expect(within(nlPreviewCard).queryByTestId('targets-preview-energy')).toBeNull();
+    expect(within(nlPreviewCard).queryByText(/Formula estimate|Estimate \(±|kcal|kJ/)).toBeNull();
+    expect(within(screen.getByTestId('targets-mobile-summary')).queryByText(/kcal|kJ/i)).toBeNull();
   });
 });

@@ -57,10 +57,13 @@ export function WelcomePage() {
           {FACTS.map((fact) => (
             <li
               key={fact}
-              className="flex items-center gap-2 text-[length:var(--text-base)] text-fg"
+              className="flex items-start gap-2 text-[length:var(--text-base)] text-fg"
             >
-              <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-              {fact}
+              <span
+                aria-hidden="true"
+                className="mt-[0.55em] h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+              />
+              <span>{fact}</span>
             </li>
           ))}
         </ul>

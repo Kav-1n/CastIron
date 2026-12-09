@@ -5,6 +5,7 @@ import { useSettings, useTargets } from '@/db';
 import { useWeightTrend } from '@/features/body';
 import { Button } from '@/ui/Button';
 import { ErrorState, LoadingSkeleton } from '@/ui/Feedback';
+import { PageHeader } from '@/ui/PageHeader';
 import { announcePolite } from '@/ui/Toast';
 import { LowIntakeCard } from '../wellbeing/LowIntakeCard';
 import { InputsCard, ProposedCard } from './ProposalCards';
@@ -47,8 +48,11 @@ export function CheckInPage() {
   const trend = useWeightTrend();
   const checkIns = useCheckIns();
   const actions = useDecisionActions(energyUnit);
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const focusHeading = useCallback(() => headingRef.current?.focus({ preventScroll: true }), []);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const focusHeading = useCallback(
+    () => containerRef.current?.querySelector('h1')?.focus({ preventScroll: true }),
+    [],
+  );
 
   const view: CheckInView | null = numbersLight
     ? { kind: 'paused' }
@@ -273,14 +277,12 @@ export function CheckInPage() {
     isMaintenanceBreakDue(checkIns, today);
 
   return (
-    <div className="mx-auto flex w-full max-w-[920px] flex-col gap-4 p-4 lg:p-6">
-      <h1
-        ref={headingRef}
-        tabIndex={-1}
-        className="m-0 text-[length:var(--text-xl)] font-semibold tracking-tight text-fg outline-none lg:text-[length:var(--text-2xl)] lg:font-bold"
-      >
-        {CHECK_IN_TITLE}
-      </h1>
+    <div ref={containerRef} className="mx-auto flex w-full max-w-[920px] flex-col gap-4 p-4 lg:p-6">
+      <PageHeader
+        title={CHECK_IN_TITLE}
+        backLink={{ to: '/today', label: 'Today', ariaLabel: 'Back to Today', hideOnDesktop: true }}
+        headingProps={{ tabIndex: -1 }}
+      />
       <LowIntakeCard />
       {showBreak ? <MaintenanceBreakCard input={state.input} onSwitched={focusHeading} /> : null}
       {body}
