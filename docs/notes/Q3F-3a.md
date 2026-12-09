@@ -249,3 +249,92 @@ check it with a viewport-only shot after the page settles before treating it as 
   tests needed a rerun). The axe check on WebKit is the slow step.
 - Follow-up task: "Resume workout" from the summary (status rollback, program advance undo).
 - Follow-up task: `MiniBarChart` value labels (ui owner).
+
+## Fix round (review FAIL at `f7d57ef`: 1 blocking, 2 minor, 3 nit)
+
+Commits on top of `7b31e64`: `382e708` fix(training) (F3, F4, F6) and `5edc7ae` test(e2e) (F1, F2). Same worktree,
+port 4963, production build after each code change.
+
+### F1 (blocking): TR-15 volume locator, `e2e/charts.spec.ts:217`
+
+- **Change:** `sheet.getByRole('definition').filter({ hasText: /^600\skg$/ })`, the core metrics Volume `<dd>`,
+  instead of `getByText('600 kg', { exact: true })`, which also matched the PR badge's `whitespace-nowrap` value span.
+- **Grep:** no other exact-text or anchored-regex locator in `e2e/` matches a mass value (`getByText('…kg', { exact`
+  and `getByText(/^…kg$/)` searches came back empty). Non-exact `getByText` already matched the badge's innermost
+  text element before the split, so its match count did not change.
+- **Proof (desktop-chromium, `--grep "hides session comparison"`, load 58.2):** with the old locator put back
+  temporarily: **2 failed**, both "strict mode violation … resolved to 2 elements" (the review's failure). With the
+  fix: the whole `charts.spec.ts` **19 passed** (3.1 min, load 51.4 → 55.2).
+
+### F2 (minor): one-tap Finish has its own E2E test
+
+- **Change:** new test `[TR-9] Q3-3-4 Finish stays one tap once every working set is logged` in the Q3F-3a describe of
+  `e2e/training-logger.spec.ts`. It seeds a freeform workout with three working sets (so the slot shows no empty
+  default row), completes each set through its checkbox, checks no "Complete Set" checkbox is left, clicks Finish
+  once, sees "Workout complete", and asserts `alertdialog` count 0. It does not use `finishWorkout()`.
+- The first version seeded two sets; the slot then added an empty default third row, which the guard rightly counts.
+  Three seeded sets keep the test about one tap, not about the default rows.
+- **Break-and-revert (desktop-chromium, `--grep "one tap"`):**
+  - Branch: 1 passed (29.4 s, load 62.4).
+  - Break build (`requestFinish` guard condition `done <= total`, so the guard always opens): **1 failed**;
+    the page snapshot shows `alertdialog "Finish with 0 sets undone?"` and no summary (load 61.5).
+  - Reverted (file restored from a copy, rebuilt): 1 passed (16.7 s, load 51.3).
+
+### F3 (minor): Stage 2 Previous wraps
+
+- **Change:** `setRow.css`, Stage 2 block (`@container set-list (max-width: 16.75rem)`):
+  `.set-row-prev-text { white-space: normal; }`.
+- **Measurement** (temporary spec, desktop-chromium, long profile, 200% text; the "before" state reapplies Stage 1's
+  `nowrap` through CSSOM inline styles, because the app's CSP blocks an injected style tag):
+  - Stage 2 runs from a 540 px to a 600 px viewport here (set list 458 to 518 px, 14.3 to 16.2 rem; Previous gets
+    225 to 255 px). The seeded values (68.75×10 and the like) fit at every width, before and after: 0 clipped.
+  - With longer real formats written into the Seated Cable Row's Previous cells at 530 px (list 448 px, 14 rem,
+    Previous 220 px): before **1 clipped** (`10.25km · 1:05:30`, a distance-and-time previous that can only break
+    at its spaces), after **0 clipped**. `BW +122.5×12` fits either way.
+- **Images:** `.shots/Q3F-3a-fix/f3-before__530-200.png`, `f3-after__530-200.png`, montage
+  `pair__f3-stage2__530-200.jpg` (before left: "1:05:3" cut off; after right: wraps to two lines).
+- The temporary spec was deleted after the capture.
+
+### F4 (nit): explicit opener for the finish guard
+
+- **Change:** the Finish button's `onPress` passes `e.target` to `requestFinish(opener)`; the guard state keeps it and
+  `<AlertDialog opener={…}>` receives it, as the Q3-3-5 history sheet does. `useRestoreFocus` captures it at open.
+- **Proof:** the existing Q3-3-4 guard test asserts `Finish` is focused after Keep training: passed on
+  desktop-chromium (training-logger run, below) and iphone-webkit. Focus returned before this change too (React
+  Aria focuses the button on press), so no break-and-revert can separate the two; the change removes the
+  dependence on `document.activeElement` at render time (K24).
+
+### F6 (nit): forced-colors ellipsis
+
+- **Change:** `workoutNameField.css`: `@media (forced-colors: active)` gives the clamp `::after` `background: Canvas`
+  and `padding-left: 0.25em`, so the "…" no longer paints over the second line when the gradient is dropped.
+- Not captured in this round (time): CSS-only, checked by prettier and the build. A check would use the "long"
+  profile at 390 px with `page.emulateMedia({ forcedColors: 'active' })`.
+
+### F5 (nit): follow-up, not changed
+
+- The finish summary's skeleton keeps `min-h-[100dvh]` inside the sheet's `max-h-[90dvh]` body. A short workout
+  (empty or one set, no PRs or comparison) on a tall desktop screen opens the sheet at 90 dvh and shrinks once the
+  summary computes. Seeded workouts measure CLS 0.0000 at 1440 and 390. Suggested follow-up: a modest shared
+  `min-h` for skeleton and content on desktop, measured with a one-set workout at 1440×900.
+
+### Commands and results (fix round)
+
+| Command | Load | Result |
+|---|---|---|
+| `npx prettier --check` (5 changed files) | — | clean |
+| `npm run typecheck`; `npx tsc -p e2e/tsconfig.json --noEmit` | 51 | pass (exit 0, both) |
+| `LINT_BASE=7b31e64… npm run lint:changed` | 53 | clean, 3 files (exit 0) |
+| `npx vitest run --maxWorkers=2` training-logger, training-fixround, SessionComparison tests | 53.7 → 59.0 | 3 files, 30 passed |
+| `npm run build` (fix, break, revert) | ~50–61 | ok, 3 times |
+| `npm run check:bundle` | — | PASS, 185.67 KB (unchanged), 14.33 KB headroom |
+| `charts.spec.ts`, desktop-chromium | 51.4 → 55.2 | 19 passed |
+| `training-logger.spec.ts`, desktop-chromium | 53.4 → 61.4 | 14 passed, 1 skipped (pad), 1 failed: the new F2 test's first version (see F2), fixed and passed alone |
+| F1 old locator put back, chromium | 58.2 | 2 failed (strict mode), as intended |
+| F2 break build, chromium | 61.5 | 1 failed, as intended; reverted: 1 passed |
+| `charts.spec.ts`, iphone-webkit | 49.9 → 61.4 | 6 passed, 12 skipped (desktop-only), 1 failed: `[PR-8] progress overview … 4 themes (390x844)`, a 90 s test timeout inside `applyThemeVariant` (a `/progress` test, untouched by Q3F-3a) |
+| Rerun of that PR-8 test alone, iphone-webkit | 50.0 | 1 passed (1.5 min), 1 skipped (its 1440 twin) |
+| `training-logger.spec.ts`, iphone-webkit (includes the final F2 test) | 61.4 → 51.0 | 13 passed, 3 skipped (desktop-only and K40 on WebKit) |
+| `heavy.sh timeout 2400 npx playwright test` the 12 touched `*.spec.ts` files `--project=desktop-chromium --retries=0 --trace=off`, after the last code commit `5edc7ae` | 52.2 queued → 70.0 at the end | **101 passed, 1 skipped, 0 failed** (12.8 min; waited 38 min in the queue, ran 02:36–02:49 UTC) |
+
+All `test-results/q3f3a-fix-*` output and the `/tmp/q3f3a-*` copies were deleted at the end.
