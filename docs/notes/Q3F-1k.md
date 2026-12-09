@@ -340,7 +340,7 @@ Addressed both new majors (`R-M1`, `R-M2`), all three owned minors (`R-m1`, `R-m
 
 | Item | Test & Engine | On `0ea7fa9` | On `48ca0eb` |
 |---|---|---|---|
-| `R-M1` | `e2e/settings-general.spec.ts --grep R-M1` (`iphone-webkit`) | Runs 1–3 passed (`10.6s`, `12.4s`, `12.7s`, loads `55.6`–`58.1`; non-deterministic race previously hit in re-check) | Passed in full spec (`6/6`, load `27.42`); **3× repeat via `heavy.sh` pending (ticket 9)** |
+| `R-M1` | `e2e/settings-general.spec.ts --grep R-M1` (`iphone-webkit`) | Runs 1–3 passed (`10.6s`, `12.4s`, `12.7s`, loads `55.6`–`58.1`; non-deterministic race previously hit in re-check) | **PASS** in full spec (`6/6`, load `27.42`) + **3/3 PASS** via `heavy.sh` (`4.3s`, `4.5s`, `5.1s`) |
 | `R-M2` | `vitest src/ui/components.test.tsx` (jsdom) | **FAIL** (expected `data-layout="two-col"`, received `"stack"`) | **PASS** (`24/24`) |
 | `R-M2` | `e2e/nutrition-add.spec.ts --grep Q3-2-21` (`desktop-chromium`) | **FAIL** (`Mine filter rows at 1440px: 4 <= 2`) | **PASS** (`5/5`) |
 | `R-m1` | `e2e/shell.spec.ts --grep Q3-1-5` (`iphone-webkit`) | **FAIL** (`11/11` chevrons wrapped at 390 px / 200%) | **PASS** (`21/21` on both engines) |
@@ -377,7 +377,7 @@ Addressed both new majors (`R-M1`, `R-M2`), all three owned minors (`R-m1`, `R-m
 | `e2e/nutrition-add.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — `5/5`** (`13.3s`) | `37.71, 36.78, 37.82` |
 | `e2e/onboarding-flow.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — `11/11`** (`26.7s`) | `35.94, 36.45, 37.69` |
 | `e2e/theme.spec.ts` (`desktop-chromium`, `--workers=1`) | **PASS — `20/20`** (`2.1m`) | `31.93, 35.42, 37.32` |
-| `3×` repeat of `[R-M1]` (`iphone-webkit`) via `/home/kav1nraavii/orca/shared/heavy.sh` | **PENDING (queued as ticket 9)** | — |
+| `3×` repeat of `[R-M1]` (`iphone-webkit`) via `/home/kav1nraavii/orca/shared/heavy.sh` (ticket 9) | **PASS — `3/3`** (`4.3s`, `4.5s`, `5.1s`) | `17.12` / `16.23` / `15.49` |
 | Before (`0ea7fa9`) & after (`48ca0eb`) captures into `.shots/Q3F-1k-fix2/` | **PASS — `18` PNGs (`9` before, `9` after) visually inspected** | `46.89` (before), `36.89` (after) |
 
 ### Fix-round-2 screenshots (`.shots/Q3F-1k-fix2/`, `.shots/Q3F-1k/` and `.shots/Q3F-1k-fix/` untouched)
