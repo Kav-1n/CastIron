@@ -280,4 +280,35 @@ describe('ui/ChartContainer theme and contrast redraw', () => {
     );
     expect(queryByRole('button', { name: /data table/i })).not.toBeNull();
   });
+
+  it('widens x-axis tick spacing to 96 px for 4-digit year labels and keeps 80 px otherwise (Q3F-3c r5)', async () => {
+    const { rerender, unmount } = render(
+      <ChartContainer
+        title="e1RM over time"
+        summary="Progressing across 3 sessions."
+        labels={['Nov 3', 'Nov 10', 'Nov 17']}
+        series={[{ id: 'e1rm', label: 'e1RM', unit: 'kg', values: [100, 102.5, 105] }]}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(plotCalls).toHaveLength(1);
+    });
+    expect(plotCalls[0]?.opts.axes?.[0]?.space).toBe(80);
+
+    rerender(
+      <ChartContainer
+        title="e1RM over time"
+        summary="Progressing across 3 sessions."
+        labels={['Oct 15, 2025', 'Nov 19, 2025', 'Dec 24, 2025']}
+        series={[{ id: 'e1rm', label: 'e1RM', unit: 'kg', values: [100, 102.5, 105] }]}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(plotCalls).toHaveLength(2);
+    });
+    expect(plotCalls[1]?.opts.axes?.[0]?.space).toBe(96);
+    unmount();
+  });
 });

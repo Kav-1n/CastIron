@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Tab, TabList, TabPanel, Tabs } from './Tabs';
 
 function mockHorizontalOverflow(
@@ -153,6 +153,64 @@ describe('ui/Tabs overflow cues and active-tab scrolling (Q3-2-12)', () => {
       }
     } finally {
       document.documentElement.style.fontSize = origFontSize;
+    }
+  });
+
+  it('re-scrolls the selected tab on animation frames if focus resets scrollLeft after selection (R-m4)', () => {
+    const queued: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      queued.push(cb);
+      return queued.length;
+    });
+    const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+
+    function ControlledTabs({ selected }: { readonly selected: string }) {
+      return (
+        <Tabs selectedKey={selected} onSelectionChange={() => undefined}>
+          <TabList aria-label="Ways to add food">
+            <Tab id="search">Search</Tab>
+            <Tab id="recent">Recent</Tab>
+            <Tab id="frequent">Frequent</Tab>
+            <Tab id="mine">Mine</Tab>
+            <Tab id="quick">Quick</Tab>
+          </TabList>
+          <TabPanel id="search">Search</TabPanel>
+          <TabPanel id="recent">Recent</TabPanel>
+          <TabPanel id="frequent">Frequent</TabPanel>
+          <TabPanel id="mine">Mine</TabPanel>
+          <TabPanel id="quick">Quick</TabPanel>
+        </Tabs>
+      );
+    }
+
+    try {
+      const { rerender, unmount } = render(<ControlledTabs selected="search" />);
+      const list = screen.getByRole('tablist', { name: 'Ways to add food' });
+      const tabs = screen.getAllByRole('tab');
+      mockHorizontalOverflow(list, tabs, { clientWidth: 280, tabWidth: 100 });
+
+      rerender(<ControlledTabs selected="quick" />);
+      fireEvent(window, new Event('resize'));
+      expect(list.scrollLeft).toBeGreaterThanOrEqual(220);
+
+      // Simulate Quick panel autofocus resetting horizontal scroll back to 0 before the frame settles.
+      list.scrollLeft = 0;
+      const firstFrame = queued.pop();
+      expect(firstFrame).toBeTypeOf('function');
+      firstFrame?.(16);
+      expect(list.scrollLeft).toBeGreaterThanOrEqual(220);
+
+      list.scrollLeft = 0;
+      const secondFrame = queued.pop();
+      expect(secondFrame).toBeTypeOf('function');
+      secondFrame?.(32);
+      expect(list.scrollLeft).toBeGreaterThanOrEqual(220);
+
+      unmount();
+      expect(cancelSpy).toHaveBeenCalled();
+    } finally {
+      rafSpy.mockRestore();
+      cancelSpy.mockRestore();
     }
   });
 });

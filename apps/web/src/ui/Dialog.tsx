@@ -16,6 +16,15 @@ export {
   type UseRestoreFocusOptions,
 };
 
+const OVERLAY_SAFE_CLASS = [
+  'fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-[var(--backdrop-scrim)]',
+  'pt-[max(1rem,var(--safe-top))] pr-[max(1rem,var(--safe-right))]',
+  'pb-[max(1rem,var(--safe-bottom))] pl-[max(1rem,var(--safe-left))]',
+].join(' ');
+
+const MODAL_SAFE_MAX_H =
+  'max-h-[min(90dvh,calc(100dvh-max(1rem,var(--safe-top))-max(1rem,var(--safe-bottom))))]';
+
 export interface ModalDialogProps {
   readonly isOpen: boolean;
   readonly onOpenChange: (isOpen: boolean) => void;
@@ -54,16 +63,23 @@ export function ModalDialog({
       onOpenChange={onOpenChange}
       isDismissable={isDismissable}
       isKeyboardDismissDisabled={!isDismissable}
-      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-[var(--backdrop-scrim)] p-4"
+      className={OVERLAY_SAFE_CLASS}
     >
       <Modal
         data-ui="dialog"
-        className={`flex max-h-[90dvh] w-full max-w-[520px] flex-col overflow-hidden rounded-[var(--radius-lg)] border border-line bg-surface-overlay shadow-[var(--shadow-lg)] outline-none ${className}`.trim()}
+        className={[
+          'flex w-full max-w-[520px] flex-col overflow-hidden rounded-[var(--radius-lg)]',
+          'border border-line bg-surface-overlay shadow-[var(--shadow-lg)] outline-none',
+          MODAL_SAFE_MAX_H,
+          className,
+        ]
+          .filter(Boolean)
+          .join(' ')}
       >
         <Dialog
           aria-modal="true"
           {...dialogDataAttr}
-          className="flex min-h-0 max-h-[90dvh] flex-1 flex-col outline-none"
+          className="flex min-h-0 max-h-full flex-1 flex-col outline-none"
         >
           {({ close }) => (
             <>
@@ -147,11 +163,15 @@ export function AlertDialog({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       isDismissable={false}
-      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-[var(--backdrop-scrim)] p-4"
+      className={OVERLAY_SAFE_CLASS}
     >
       <Modal
         data-ui="dialog"
-        className="flex max-h-[90dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-[var(--radius-lg)] border border-line bg-surface-overlay shadow-[var(--shadow-lg)] outline-none"
+        className={[
+          'flex w-full max-w-[440px] flex-col overflow-hidden rounded-[var(--radius-lg)]',
+          'border border-line bg-surface-overlay shadow-[var(--shadow-lg)] outline-none',
+          MODAL_SAFE_MAX_H,
+        ].join(' ')}
       >
         {/* Q3-1s-3: the title and body scroll above a fixed footer, so the actions stay on screen at 320 px with
             200 % text (a long title alone can take a third of that screen, so only the footer stays put). The

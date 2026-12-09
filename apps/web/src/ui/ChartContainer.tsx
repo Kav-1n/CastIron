@@ -70,6 +70,13 @@ function defaultFormat(value: number | null | undefined, unit?: string): string 
   return unit ? `${formatted} ${unit}` : formatted;
 }
 
+const YEAR_LABEL_RE = /\b\d{4}\b/;
+
+/** Minimum CSS-px distance between x-axis ticks; widens when labels carry a 4-digit year (Q3F-3c r5). */
+function xAxisTickSpace(labels: readonly string[]): number {
+  return labels.some((label) => YEAR_LABEL_RE.test(label)) ? 96 : 80;
+}
+
 /**
  * Accessible time-series chart container powered by dynamically imported `uPlot` 1.6 (ADR-0002).
  * Always exposes a plain-English summary, non-colour legend encodings, interactive crosshair
@@ -195,7 +202,7 @@ export function ChartContainer<R extends string = string>({
           axes: [
             {
               stroke: axisColor,
-              space: 80,
+              space: xAxisTickSpace(labels),
               grid: { stroke: gridColor, width: 1 },
               values: (_u, splits) =>
                 splits.map((v) => {

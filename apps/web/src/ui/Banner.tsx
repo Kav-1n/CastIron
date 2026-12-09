@@ -44,24 +44,43 @@ export function Banner({
   className = '',
 }: BannerProps) {
   const role = variant === 'danger' ? 'alert' : 'status';
-  return (
-    <div
-      role={role}
-      data-ui="banner"
-      className={`flex items-start gap-3 rounded-[var(--radius-md)] border border-line-subtle border-l-[3px] px-4 py-3 ${VARIANT_STYLES[variant]} ${className}`.trim()}
+  const baseClass = [
+    'flex flex-col items-start gap-2 rounded-[var(--radius-md)] border border-line-subtle',
+    'border-l-[3px] px-4 py-3 min-[360px]:flex-row min-[360px]:gap-3',
+    VARIANT_STYLES[variant],
+    className,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const dismissButton = onDismiss ? (
+    <IconButton
+      aria-label="Dismiss notice"
+      onPress={onDismiss}
+      className="-my-1 -mr-2 min-[360px]:order-3"
     >
-      <BannerIcon variant={variant} />
-      {/* Q3-1s-15: a word wider than the column at 320 px / 200 % text breaks instead of running into the padding. */}
-      <div className="flex min-w-0 flex-1 flex-col gap-2 break-words">
+      <X className="h-4 w-4" aria-hidden="true" />
+    </IconButton>
+  ) : null;
+
+  return (
+    <div role={role} data-ui="banner" className={baseClass}>
+      {dismissButton ? (
+        <div className="flex w-full items-center justify-between min-[360px]:contents">
+          <BannerIcon variant={variant} />
+          {dismissButton}
+        </div>
+      ) : (
+        <BannerIcon variant={variant} />
+      )}
+      {/* Q3-1s-15 & Q3F-1s nit 5: stack icon below 360 px to recover width so common words wrap at spaces. */}
+      <div
+        data-ui="banner-body"
+        className="flex w-full min-w-0 flex-1 flex-col gap-2 break-words min-[360px]:order-2 min-[360px]:w-auto"
+      >
         {title ? <p className="m-0 text-[length:var(--text-base)] font-semibold">{title}</p> : null}
         <div className="text-[length:var(--text-sm)] leading-relaxed">{children}</div>
         {actions ? <div className="flex flex-wrap items-center gap-2 pt-0.5">{actions}</div> : null}
       </div>
-      {onDismiss ? (
-        <IconButton aria-label="Dismiss notice" onPress={onDismiss} className="-my-1 -mr-2">
-          <X className="h-4 w-4" aria-hidden="true" />
-        </IconButton>
-      ) : null}
     </div>
   );
 }
