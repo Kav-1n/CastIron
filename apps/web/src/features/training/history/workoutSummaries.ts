@@ -25,6 +25,7 @@ import {
   listAll,
   listByIndex,
   listCatalogExercises,
+  useCatalogStatus,
   useDerived,
   type CastironDb,
   type DerivedState,
@@ -220,6 +221,10 @@ export async function readWorkoutSummaries(db: CastironDb = getDb()): Promise<Wo
  * K68), so a write elsewhere (a synced set, a weigh-in) never makes History or the hub re-read every set. The one
  * exception: when a workout on screen has no summary yet (one synced in during the visit), it recomputes once for
  * that set of workouts. An edit to an older workout during the visit shows on the next visit.
+ *
+ * It also recomputes once when the exercise catalog's release changes during the visit. On a first visit the hub
+ * can compute before the catalog has loaded; a bodyweight exercise it doesn't know yet counts only its added load, so
+ * without this the hub kept a lower volume than History for the same workout.
  */
 export function useWorkoutSummaries(shownIds: readonly string[]): DerivedState<WorkoutSummaryMap> {
   const state = useDerived(
@@ -233,6 +238,21 @@ export function useWorkoutSummaries(shownIds: readonly string[]): DerivedState<W
   const missing =
     value === undefined ? '' : shownIds.filter((id) => !Object.hasOwn(value, id)).join(',');
   const tried = useRef<string | null>(null);
+  const { release } = useCatalogStatus();
+  const seenRelease = useRef(release);
+  useEffect(() => {
+    if (seenRelease.current === release) return;
+    seenRelease.current = release;
+    // A fresh value comes back from the cache; a stale one (catalog versions changed) is computed once.
+    getDerived(
+      WORKOUT_SUMMARIES_KEY,
+      WORKOUT_SUMMARIES_INPUTS,
+      WORKOUT_SUMMARIES_CALC_VERSION,
+      (db) => readWorkoutSummaries(db),
+    ).catch(() => {
+      // The rows keep their last value; `useDerived` logs compute failures of its own.
+    });
+  }, [release]);
   useEffect(() => {
     if (missing === '' || tried.current === missing) return;
     tried.current = missing;
