@@ -667,7 +667,7 @@ test.describe('phone settings section header (Q3-1-3)', () => {
       await page.goto('/settings/general');
       await setTextSize(page, '200%');
       const tag = `/settings/general @ ${String(width)}/200%`;
-      const m = await measureFlowHeader(page, /^Settings$/);
+      const m = await measureFlowHeader(page, /^Back to Settings$/);
       expect.soft(m.h1Text, `${tag}: title`).toBe('Units & Display');
       expect.soft(m.h1Clipped, `${tag}: title not clipped`).toBe(false);
       expect.soft(m.overflow, `${tag}: header inside the screen`).toBeLessThanOrEqual(0);

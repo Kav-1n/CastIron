@@ -475,7 +475,13 @@ export function DiagnosticsPage() {
       <PageHeader
         sticky
         title="Diagnostics"
-        backLink={{ to: '/more', label: 'Back to More', hideOnDesktop: true }}
+        backLink={{
+          to: '/more',
+          label: 'More',
+          ariaLabel: 'Back to More',
+          showLabel: true,
+          hideOnDesktop: true,
+        }}
         actions={
           <Button
             variant="primary"

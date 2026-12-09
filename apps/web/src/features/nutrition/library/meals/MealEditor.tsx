@@ -8,7 +8,6 @@ import { SAVED_MEAL_ITEMS_MAX, type SavedMeal, type SnapshotItem } from '@castir
 import { isReadOnlyRecord, useSettings, type PutInput } from '@/db';
 import { Banner, ReadOnlyGuard } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
-import { LoadingSkeleton } from '@/ui/Feedback';
 import { Select } from '@/ui/Select';
 import { TextField } from '@/ui/TextField';
 import { pushToast } from '@/ui/Toast';
@@ -18,7 +17,7 @@ import { foodCount, summarize } from '../../format';
 import { useCurrentDay } from '../../useCurrentDay';
 import { LIBRARY_COPY } from '../copy';
 import { archiveItem, logMealNow, saveItem, unarchiveItem } from '../data';
-import { EditorShell, NotFoundPanel } from '../EditorShell';
+import { EditorLoading, EditorShell, NotFoundPanel, type EditorHeaderConfig } from '../EditorShell';
 import { ItemsSection } from '../ItemsSection';
 import { fitsRecord } from '../size';
 import { useLibraryRecord } from '../useLibrary';
@@ -35,28 +34,34 @@ const FORM_ID = 'saved-meal-form';
 
 export interface MealEditorProps {
   readonly id: string;
+  readonly header?: EditorHeaderConfig;
   readonly onClose: (to?: string) => void;
 }
 
-export function MealEditor({ id, onClose }: MealEditorProps) {
+const DEFAULT_MEAL_HEADER: EditorHeaderConfig = {
+  headingLevel: 1,
+  backHref: '/food/library/meals',
+  backLabel: LIBRARY_COPY.backLabel.meals,
+  backAriaLabel: LIBRARY_COPY.backAria.meals,
+};
+
+export function MealEditor({ id, header = DEFAULT_MEAL_HEADER, onClose }: MealEditorProps) {
   const isNew = id === 'new';
   const stored = useLibraryRecord('savedMeals', isNew ? null : id);
   if (!isNew && stored === undefined) {
-    return (
-      <div className="px-4 lg:px-0">
-        <LoadingSkeleton lines={6} />
-      </div>
-    );
+    return <EditorLoading {...header} />;
   }
-  if (!isNew && stored === null) return <NotFoundPanel onBack={onClose} />;
-  return <MealForm stored={isNew ? null : (stored ?? null)} onClose={onClose} />;
+  if (!isNew && stored === null) return <NotFoundPanel {...header} onBack={onClose} />;
+  return <MealForm stored={isNew ? null : (stored ?? null)} header={header} onClose={onClose} />;
 }
 
 function MealForm({
   stored,
+  header,
   onClose,
 }: {
   readonly stored: SavedMeal | null;
+  readonly header: EditorHeaderConfig;
   readonly onClose: (to?: string) => void;
 }) {
   const settings = useSettings();
@@ -136,10 +141,13 @@ function MealForm({
   };
 
   const errors = showErrors ? result.errors : {};
-  const title = stored ? LIBRARY_COPY.mealEdit : LIBRARY_COPY.mealNew;
+  const title = stored ? stored.name : LIBRARY_COPY.mealNew;
+  const sectionHeadingLevel: 2 | 3 = header.headingLevel === 1 ? 2 : 3;
+  const SectionHeading = sectionHeadingLevel === 2 ? 'h2' : 'h3';
 
   return (
     <EditorShell
+      {...header}
       title={title}
       formId={FORM_ID}
       isSaveDisabled={blocked}
@@ -179,6 +187,7 @@ function MealForm({
             )}
             <ItemsSection
               heading={LIBRARY_COPY.itemsHeading}
+              headingLevel={sectionHeadingLevel}
               items={draft.items}
               onChange={(change) => {
                 setDraft((current) => ({ ...current, items: change(current.items) }));
@@ -202,9 +211,9 @@ function MealForm({
             data-testid="meal-preview"
             className="flex flex-col gap-1 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised p-4"
           >
-            <h3 className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
+            <SectionHeading className="m-0 text-[length:var(--text-base)] font-semibold text-fg">
               {LIBRARY_COPY.previewHeading}
-            </h3>
+            </SectionHeading>
             <p className="m-0 text-[length:var(--text-sm)] text-fg">
               {foodCount(draft.items.length)} · {totalsLine(totals, energyUnit, numbersLight)}
             </p>

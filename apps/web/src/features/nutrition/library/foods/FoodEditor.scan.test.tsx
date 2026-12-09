@@ -134,7 +134,7 @@ describe('[Scan] on a new food', () => {
     await userEvent.type(nameBox(), 'Oat bar');
     await userEvent.click(scanButton());
     expect(recallDraft('/food/library/foods/new')).toBeDefined();
-    await userEvent.click(screen.getByRole('button', { name: LIBRARY_COPY.back }));
+    await userEvent.click(screen.getByRole('link', { name: LIBRARY_COPY.backAria.foods }));
     expect(recallDraft('/food/library/foods/new')).toBeUndefined();
   });
 
@@ -208,7 +208,7 @@ describe('[Scan] on an existing food', () => {
     await userEvent.type(nameBox(), ' 2');
     await userEvent.click(scanButton());
     expect(recallDraft(key)).toBeDefined();
-    await userEvent.click(screen.getByRole('button', { name: LIBRARY_COPY.back }));
+    await userEvent.click(screen.getByRole('link', { name: LIBRARY_COPY.backAria.foods }));
     expect(recallDraft(key)).toBeUndefined();
     first.unmount();
 

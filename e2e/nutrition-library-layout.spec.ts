@@ -106,7 +106,7 @@ for (const phone of [false, true]) {
     }, info) => {
       await seedAll(page);
       await page.goto('/food/library/recipes/new');
-      await waitForLibrary(page);
+      await expect(page.getByTestId('library-editor')).toBeVisible({ timeout: 15_000 });
       await page.getByRole('button', { name: 'Add ingredient' }).click();
       const picker = page.getByRole('dialog', { name: 'Add ingredient' });
       await picker.getByRole('searchbox', { name: 'Search foods' }).fill('zorblat');
@@ -207,7 +207,10 @@ for (const phone of [false, true]) {
         await expect(page.getByRole('textbox', { name: /^(Calories|Energy)$/ })).toHaveCount(0);
       }
       await page.goto('/food/library/foods/new');
-      await expect(page.getByRole('heading', { level: 2, name: 'New custom food' })).toBeVisible();
+      const editorHeadingLevel = (page.viewportSize()?.width ?? 1280) < 1024 ? 1 : 2;
+      await expect(
+        page.getByRole('heading', { level: editorHeadingLevel, name: 'New custom food' }),
+      ).toBeVisible();
       await expect(page.getByRole('textbox', { name: /^(Calories|Energy)/ })).toHaveCount(0);
       await expectAxeClean(page);
       await shot(page, info, 'numbers-light-food-editor');
@@ -261,12 +264,22 @@ test.describe('Food library at 320 px', () => {
         tab: 'foods',
         title: 'New custom food',
         stored: 'Zorblat granola',
-        edit: 'Edit custom food',
+        backAria: 'Back to Custom foods',
       },
-      { tab: 'recipes', title: 'New recipe', stored: 'Zorblat loaf', edit: 'Edit recipe' },
-      { tab: 'meals', title: 'New saved meal', stored: 'Zorblat lunch', edit: 'Edit saved meal' },
+      {
+        tab: 'recipes',
+        title: 'New recipe',
+        stored: 'Zorblat loaf',
+        backAria: 'Back to Recipes',
+      },
+      {
+        tab: 'meals',
+        title: 'New saved meal',
+        stored: 'Zorblat lunch',
+        backAria: 'Back to Saved meals',
+      },
     ] as const;
-    const WIDE = 416; // 26rem: from here Back, title and Save share one row.
+    const WIDE = 480; // 30rem: from here the labelled back link, title and Save share one row.
 
     for (const editor of editors) {
       for (const stored of [false, true]) {
@@ -281,13 +294,13 @@ test.describe('Food library at 320 px', () => {
         } else {
           await page.goto(`/food/library/${editor.tab}/new`);
         }
-        const title = stored ? editor.edit : editor.title;
-        await expect(page.getByRole('heading', { level: 2, name: title })).toBeVisible({
+        const title = stored ? editor.stored : editor.title;
+        await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible({
           timeout: 15_000,
         });
-        for (const width of [320, 360, 390, 415, 416, 480, 768]) {
+        for (const width of [320, 360, 390, 415, 479, 480, 768]) {
           await page.setViewportSize({ width, height: 640 });
-          const head = await readHeader(page);
+          const head = await readHeader(page, editor.backAria);
           const where = `${title} at ${String(width)} px`;
           expect(head.wholeWords, `${where}: no word is broken across lines`).toBe(true);
           expect(head.clamp, `${where}: the title clamps at two lines`).toBe('2');
@@ -342,11 +355,11 @@ interface Box {
 }
 
 /** The sticky editor header as geometry: Back, the title, Save, whether each word of the title is on one line. */
-async function readHeader(page: Page) {
-  return page.evaluate(() => {
+async function readHeader(page: Page, backAriaLabel: string) {
+  return page.evaluate((aria) => {
     const header = document.querySelector('[data-testid="library-editor"] header');
-    const title = header?.querySelector('h2');
-    const back = header?.querySelector('button[aria-label="Back to list"]');
+    const title = header?.querySelector('h1');
+    const back = header?.querySelector(`a[aria-label="${aria}"]`);
     const save = header?.querySelector('button[type="submit"]');
     if (!header || !title || !back || !save) throw new Error('editor header not found');
     const box = (element: Element): Box => {
@@ -393,5 +406,5 @@ async function readHeader(page: Page) {
       save: box(save),
       title: { ...box(title), lines: tops.size },
     };
-  });
+  }, backAriaLabel);
 }

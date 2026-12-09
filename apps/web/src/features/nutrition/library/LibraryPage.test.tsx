@@ -44,6 +44,19 @@ function lastHref(): string {
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
+  Link: ({
+    to,
+    children,
+    ...rest
+  }: {
+    readonly to: string;
+    readonly children?: React.ReactNode;
+    readonly [key: string]: unknown;
+  }) => (
+    <a href={to} {...rest}>
+      {children}
+    </a>
+  ),
   useNavigate: () => navigateMock,
   useParams: () => routerState.params,
   useSearch: () => routerState.search,
@@ -268,13 +281,39 @@ describe('lists', () => {
 });
 
 describe('custom food editor', () => {
-  it('starts empty for new and shows the creator title as h2', () => {
+  it('starts empty for new and shows the creator title as h1 on phone and h2 on desktop', () => {
     routerState.params = { id: 'new' };
+    const { unmount } = render(<FoodsRoute />);
+    expect(
+      screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.foodNew }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('link', { name: LIBRARY_COPY.backAria.foods })).toHaveTextContent(
+      LIBRARY_COPY.backLabel.foods,
+    );
+    expect(screen.getByRole('textbox', { name: /^Name/u })).toHaveValue('');
+    unmount();
+
+    vi.mocked(useMediaQuery).mockReturnValue(true);
     render(<FoodsRoute />);
+    expect(screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.title })).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { level: 2, name: LIBRARY_COPY.foodNew }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /^Name/u })).toHaveValue('');
+  });
+
+  it('uses the stored item name as h1 on phone and h2 on desktop', () => {
+    data.customFoods = [food()];
+    routerState.params = { id: ID };
+    const { unmount } = render(<FoodsRoute />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Granola' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    unmount();
+
+    vi.mocked(useMediaQuery).mockReturnValue(true);
+    render(<FoodsRoute />);
+    expect(screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.title })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Granola' })).toBeInTheDocument();
   });
 
   it('prefills from the router state, scaled to per 100', () => {
@@ -435,5 +474,66 @@ describe('LibraryPage UX audit fixes (Q3-2-15)', () => {
     render(<FoodsRoute />);
     expect(screen.getByText(/couldn't find/i)).toBeInTheDocument();
     expect(screen.queryByText(/could not find/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('NAV-C fix round (F1 returnTo label & F2 loading h1)', () => {
+  it('derives the new-food back link label and aria-label from returnTo', () => {
+    routerState.params = { id: 'new' };
+    routerState.search = {
+      name: 'Custom granola',
+      returnTo: '/food/2026-12-06/add?meal=breakfast',
+    };
+    const { unmount } = render(<FoodsRoute />);
+    const link = screen.getByRole('link', { name: 'Back to Add food' });
+    expect(link).toHaveTextContent('Add food');
+    expect(link).toHaveAttribute('href', '/food/2026-12-06/add?meal=breakfast');
+    unmount();
+
+    routerState.search = { returnTo: '/food/2026-12-06' };
+    const second = render(<FoodsRoute />);
+    expect(screen.getByRole('link', { name: 'Back to Food diary' })).toHaveTextContent(
+      'Food diary',
+    );
+    second.unmount();
+
+    routerState.search = {};
+    render(<FoodsRoute />);
+    expect(screen.getByRole('link', { name: LIBRARY_COPY.backAria.foods })).toHaveTextContent(
+      LIBRARY_COPY.backLabel.foods,
+    );
+  });
+
+  it('keeps one h1 while an existing library item load is pending on phone and desktop', () => {
+    data.customFoods = undefined;
+    data.recipes = undefined;
+    data.savedMeals = undefined;
+    routerState.params = { id: ID };
+
+    const phoneFood = render(<FoodsRoute />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.backLabel.foods }),
+    ).toBeInTheDocument();
+    phoneFood.unmount();
+
+    const phoneRecipe = render(<RecipesRoute />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.backLabel.recipes }),
+    ).toBeInTheDocument();
+    phoneRecipe.unmount();
+
+    const phoneMeal = render(<MealsRoute />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(
+      screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.backLabel.meals }),
+    ).toBeInTheDocument();
+    phoneMeal.unmount();
+
+    vi.mocked(useMediaQuery).mockReturnValue(true);
+    render(<FoodsRoute />);
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: LIBRARY_COPY.title })).toBeInTheDocument();
   });
 });

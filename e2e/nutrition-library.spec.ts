@@ -43,9 +43,15 @@ async function openLibrary(
   path = '',
 ): Promise<void> {
   await page.goto(`/food/library/${tab}${path}`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Food library' })).toBeVisible({
-    timeout: 15_000,
-  });
+  const isPhoneEditor = path !== '' && (page.viewportSize()?.width ?? 1280) < 1024;
+  if (isPhoneEditor) {
+    await expect(page.getByTestId('library-editor')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
+  } else {
+    await expect(page.getByRole('heading', { level: 1, name: 'Food library' })).toBeVisible({
+      timeout: 15_000,
+    });
+  }
 }
 
 function entryButton(page: Page, name: string) {
@@ -94,7 +100,10 @@ for (const phone of [false, true]) {
 
       // The creator opens prefilled with the entry's food; fixEntryId names the entry to re-point.
       await expect(page).toHaveURL(/\/food\/library\/foods\/new\?.*fixEntryId=/);
-      await expect(page.getByRole('heading', { level: 2, name: 'New custom food' })).toBeVisible();
+      const editorHeadingLevel = (page.viewportSize()?.width ?? 1280) < 1024 ? 1 : 2;
+      await expect(
+        page.getByRole('heading', { level: editorHeadingLevel, name: 'New custom food' }),
+      ).toBeVisible();
       const name = page.getByRole('textbox', { name: 'Name', exact: true });
       await expect(name).toHaveValue(OATS.name);
       await expectAxeClean(page);
@@ -382,7 +391,10 @@ test.describe('Food library: links, URLs and search', () => {
 
     // A returnTo outside the app is dropped: Cancel lands in the library, not on the other site.
     await page.goto('/food/library/foods/new?returnTo=https%3A%2F%2Fevil.example%2F');
-    await expect(page.getByRole('heading', { level: 2, name: 'New custom food' })).toBeVisible();
+    const editorHeadingLevel = (page.viewportSize()?.width ?? 1280) < 1024 ? 1 : 2;
+    await expect(
+      page.getByRole('heading', { level: editorHeadingLevel, name: 'New custom food' }),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(page).toHaveURL(/\/food\/library\/foods$/);
     expect(new URL(page.url()).hostname).toBe('localhost');

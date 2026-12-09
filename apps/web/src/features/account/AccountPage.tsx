@@ -198,7 +198,13 @@ export function AccountPage() {
       <PageHeader
         title="Account & Sync"
         sticky
-        backLink={{ to: '/more', label: 'Back to More', hideOnDesktop: true }}
+        backLink={{
+          to: '/more',
+          label: 'More',
+          ariaLabel: 'Back to More',
+          showLabel: true,
+          hideOnDesktop: true,
+        }}
         // The page's one sync badge (Q3-1s-10): on phones in the header's status slot (Q3-1-6); on desktop the
         // sidebar shows it, and the status card's text carries the detail.
         status={

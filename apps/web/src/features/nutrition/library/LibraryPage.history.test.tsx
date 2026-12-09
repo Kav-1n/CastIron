@@ -17,6 +17,19 @@ const routerState = vi.hoisted(
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
+  Link: ({
+    to,
+    children,
+    ...rest
+  }: {
+    readonly to: string;
+    readonly children?: React.ReactNode;
+    readonly [key: string]: unknown;
+  }) => (
+    <a href={to} {...rest}>
+      {children}
+    </a>
+  ),
   useNavigate: () => navigateMock,
   useParams: () => routerState.params,
   useSearch: () => routerState.search,

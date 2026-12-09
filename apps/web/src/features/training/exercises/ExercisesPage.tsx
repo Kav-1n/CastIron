@@ -314,6 +314,7 @@ export function ExercisesPage() {
           to: '/train',
           label: EXERCISE_LIBRARY_COPY.trainLabel,
           ariaLabel: EXERCISE_LIBRARY_COPY.backToTrain,
+          showLabel: true,
         }}
         actions={
           <Button
