@@ -38,7 +38,7 @@ import { HISTORY_NO_PROGRAM, parseHistorySearch, type HistorySearch } from '../r
 import { HISTORY_COPY } from './copy';
 import { repeatWorkout } from './repeat';
 import { WorkoutRowStats } from './WorkoutRowStats';
-import { useWorkoutSummaries } from './workoutSummaries';
+import { refreshWorkoutSummaries, useWorkoutSummaries } from './workoutSummaries';
 
 const PAGE_SIZE = 40;
 const ALL = 'all';
@@ -67,6 +67,7 @@ export function HistoryPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [startingEmpty, setStartingEmpty] = useState(false);
   const repeatingRef = useRef(false);
+  const searchFieldRef = useRef<HTMLDivElement>(null);
   const [repeating, setRepeating] = useState(false);
   const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
     isBusy: startingEmpty || repeating,
@@ -87,6 +88,9 @@ export function HistoryPage() {
   const clearFilters = () => {
     setVisibleLimit(PAGE_SIZE);
     updateSearch({ q: undefined, program: undefined, month: undefined });
+    // Both Clear filters buttons go away with the filters, so focus moves to the search field, where a new
+    // search starts (Q3F-3d m-2), instead of falling back to the page.
+    searchFieldRef.current?.querySelector('input')?.focus();
   };
 
   // Only programs and months that hold at least one completed workout are offered.
@@ -117,6 +121,37 @@ export function HistoryPage() {
       ...[...months].sort(([a], [b]) => b.localeCompare(a)).map(([id, label]) => ({ id, label })),
     ];
   }, [completed]);
+
+  // A program or month from the URL that the lists don't offer (a shared link, a deleted program, a month with no
+  // workouts) still shows a real label instead of the select's placeholder.
+  const programSelectOptions = useMemo((): readonly SelectOption[] => {
+    if (programFilter === null || programOptions.some((o) => o.id === programFilter)) {
+      return programOptions;
+    }
+    const program = (programs ?? []).find((p) => p.id === programFilter);
+    const label =
+      programFilter === HISTORY_NO_PROGRAM
+        ? HISTORY_COPY.noProgram
+        : program
+          ? program.name || HISTORY_COPY.untitledProgram
+          : HISTORY_COPY.unknownProgram;
+    const base =
+      programOptions.length > 0 ? programOptions : [{ id: ALL, label: HISTORY_COPY.allPrograms }];
+    return [...base, { id: programFilter, label }];
+  }, [programFilter, programOptions, programs]);
+
+  const monthSelectOptions = useMemo((): readonly SelectOption[] => {
+    if (monthFilter === null || monthOptions.some((o) => o.id === monthFilter)) return monthOptions;
+    const base =
+      monthOptions.length > 0 ? monthOptions : [{ id: ALL, label: HISTORY_COPY.allMonths }];
+    const unknown = { id: monthFilter, label: monthHeadingFor(`${monthFilter}-01`) };
+    // Months run newest first; the URL's month goes where it belongs.
+    const rest = base.slice(1);
+    const at = rest.findIndex((o) => o.id < monthFilter);
+    const months =
+      at === -1 ? [...rest, unknown] : [...rest.slice(0, at), unknown, ...rest.slice(at)];
+    return [base[0] ?? { id: ALL, label: HISTORY_COPY.allMonths }, ...months];
+  }, [monthFilter, monthOptions]);
 
   const filtered = useMemo(() => {
     const list = completed ?? [];
@@ -173,6 +208,9 @@ export function HistoryPage() {
     const idToDelete = confirmDeleteWorkout.id;
     setConfirmDeleteId(null);
     const { undo } = await deleteWorkoutAndSets(idToDelete);
+    // The PR counts of the other rows depend on this workout's sets, and the summaries don't revalidate on
+    // writes (K68), so recompute them now, and again after Undo (Q3F-3d m-4).
+    void refreshWorkoutSummaries();
     pushToast({
       variant: 'undo',
       message: `Deleted ${deletedName}`,
@@ -180,33 +218,38 @@ export function HistoryPage() {
         label: 'Undo',
         onAction: async () => {
           await undo();
+          await refreshWorkoutSummaries();
         },
       },
     });
   };
 
   const loading = completed === undefined;
+  const showMatchRow = hasFilters && !loading && filtered.length > 0;
+  const matchStatus = hasFilters && !loading ? HISTORY_COPY.matchCount(filtered.length) : '';
 
   const listPane = (
     <div className="flex flex-col gap-4">
-      <SearchInput
-        label="Search workouts"
-        placeholder="Search by workout or exercise name"
-        value={query}
-        onChange={(val) => {
-          setVisibleLimit(PAGE_SIZE);
-          updateSearch({ q: val });
-        }}
-      />
+      <div ref={searchFieldRef}>
+        <SearchInput
+          label="Search workouts"
+          placeholder="Search by workout or exercise name"
+          value={query}
+          onChange={(val) => {
+            setVisibleLimit(PAGE_SIZE);
+            updateSearch({ q: val });
+          }}
+        />
+      </div>
 
-      {programOptions.length > 0 || monthOptions.length > 0 ? (
+      {programSelectOptions.length > 0 || monthSelectOptions.length > 0 ? (
         // Two columns while both selects fit (rem-based, so 200 % text drops to one column at 320 px), as in the
         // exercise library.
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(9.5rem,100%),1fr))] gap-2">
-          {programOptions.length > 0 ? (
+          {programSelectOptions.length > 0 ? (
             <Select
               label={HISTORY_COPY.programFilter}
-              options={programOptions}
+              options={programSelectOptions}
               selectedKey={programFilter ?? ALL}
               onSelectionChange={(key) => {
                 setVisibleLimit(PAGE_SIZE);
@@ -214,10 +257,10 @@ export function HistoryPage() {
               }}
             />
           ) : null}
-          {monthOptions.length > 0 ? (
+          {monthSelectOptions.length > 0 ? (
             <Select
               label={HISTORY_COPY.monthFilter}
-              options={monthOptions}
+              options={monthSelectOptions}
               selectedKey={monthFilter ?? ALL}
               onSelectionChange={(key) => {
                 setVisibleLimit(PAGE_SIZE);
@@ -228,10 +271,14 @@ export function HistoryPage() {
         </div>
       ) : null}
 
-      {hasFilters && !loading && filtered.length > 0 ? (
+      {showMatchRow ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="m-0 text-[length:var(--text-xs)] font-medium text-fg-muted tabular-nums">
-            {HISTORY_COPY.matchCount(filtered.length)}
+          {/* Screen readers get this count from the page's live region below the header. */}
+          <p
+            aria-hidden="true"
+            className="m-0 text-[length:var(--text-xs)] font-medium text-fg-muted tabular-nums"
+          >
+            {matchStatus}
           </p>
           <Button variant="ghost" size="sm" onPress={clearFilters}>
             {HISTORY_COPY.clearFilters}
@@ -247,7 +294,7 @@ export function HistoryPage() {
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
-          title={hasFilters ? 'No matching workouts' : 'Your completed workouts will appear here.'}
+          title={hasFilters ? HISTORY_COPY.noMatches : 'Your completed workouts will appear here.'}
           description={
             hasFilters
               ? HISTORY_COPY.noMatchesHint
@@ -537,13 +584,21 @@ export function HistoryPage() {
         title="History"
         backLink={{ to: '/train', label: 'Train', ariaLabel: 'Back to Train' }}
       />
+      {/* The match count's live region (Q3F-3d m-2). It lives outside the list, which remounts when the preview
+          pane comes and goes, so it is always the same element and screen readers hear every new count ("0
+          workouts" when nothing matches); without filters it is empty. */}
+      <p role="status" className="sr-only">
+        {matchStatus}
+      </p>
 
       <div className="p-4 lg:p-6">
-        {previewPane ? (
+        {/* The split stays while there is any workout, even when a search matches none, so the list (and the search
+            field being typed in) never remounts as the preview comes and goes. */}
+        {(completed?.length ?? 0) > 0 ? (
           <SplitPane
             variant="main-inspector"
             primary={listPane}
-            secondary={<div className="hidden lg:block">{previewPane}</div>}
+            secondary={previewPane ? <div className="hidden lg:block">{previewPane}</div> : null}
           />
         ) : (
           listPane

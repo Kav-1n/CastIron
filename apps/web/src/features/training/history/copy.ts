@@ -46,8 +46,10 @@ export const HISTORY_COPY = {
   allPrograms: 'All programs',
   noProgram: 'No program',
   untitledProgram: 'Untitled program',
+  unknownProgram: 'Unknown program',
   allMonths: 'All months',
   clearFilters: 'Clear filters',
+  noMatches: 'No matching workouts',
   noMatchesHint: 'Try another search, program or month.',
   matchCount: (count: number): string =>
     `${count.toLocaleString()} ${count === 1 ? 'workout' : 'workouts'}`,

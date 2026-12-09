@@ -217,6 +217,24 @@ export async function readWorkoutSummaries(db: CastironDb = getDb()): Promise<Wo
 }
 
 /**
+ * Recomputes the summaries now when their inputs changed (a fresh cache comes back as is), for a write made on the
+ * screen that shows them: deleting a workout, or its Undo, changes the PR counts of the workouts around it (Q3F-3d
+ * m-4). Failures are left to `useDerived`'s own logging; the rows keep their last value.
+ */
+export async function refreshWorkoutSummaries(): Promise<void> {
+  try {
+    await getDerived(
+      WORKOUT_SUMMARIES_KEY,
+      WORKOUT_SUMMARIES_INPUTS,
+      WORKOUT_SUMMARIES_CALC_VERSION,
+      (db) => readWorkoutSummaries(db),
+    );
+  } catch {
+    // See above.
+  }
+}
+
+/**
  * The cached summaries, stale-while-revalidate. It recomputes at most once per mount (`revalidateOnWrite: false`,
  * K68), so a write elsewhere (a synced set, a weigh-in) never makes History or the hub re-read every set. The one
  * exception: when a workout on screen has no summary yet (one synced in during the visit), it recomputes once for
