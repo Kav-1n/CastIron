@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FoodUsage, FoodUsageMap } from '@castiron/core/nutrition';
 import type { CatalogFood, TableRecord } from '@castiron/core/schema';
 import {
+  CATALOG_SYNC_WAIT_MS,
   FoodSearchEngine,
   createSearchApi,
   type SearchHit,
@@ -188,6 +189,9 @@ function usageOf(
 }
 
 describe('FoodSearchEngine', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   it('indexes every kind and returns typed hits', async () => {
     const data = emptyData();
     data.catalog.push(catalog('Banana, raw', 'sr', { category: 'Fruits' }));
@@ -493,11 +497,200 @@ describe('FoodSearchEngine', () => {
     const api = createSearchApi(engine);
     expect(await api.init()).toBe(1);
     expect(api.size()).toBe(1);
-    expect(api.search('pear').hits).toHaveLength(1);
-    expect(api.matchLines(['pear'])[0]?.food.name).toBe('Pear, raw');
+    expect((await api.search('pear')).hits).toHaveLength(1);
+    expect((await api.matchLines(['pear']))[0]?.food.name).toBe('Pear, raw');
     const spy = vi.spyOn(engine, 'refresh');
     await api.refresh(['catalogFoods']);
     expect(spy).toHaveBeenCalledWith(['catalogFoods']);
     await api.setUsage({});
+  });
+
+  it('waits for an in-flight worker catalog refresh before answering exposed search and matchLines (K65 n-5)', async () => {
+    const data = emptyData();
+    const baseSource = fakeSource(data);
+    let releaseCatalog: (() => void) | null = null;
+    let holdNextCatalog = false;
+    const source: SearchSource = {
+      ...baseSource,
+      listCatalogFoods: () => {
+        if (!holdNextCatalog) return baseSource.listCatalogFoods();
+        return new Promise((resolve) => {
+          releaseCatalog = () => {
+            resolve([...data.catalog]);
+          };
+        });
+      },
+    };
+    const engine = new FoodSearchEngine(source);
+    const api = createSearchApi(engine);
+    expect(await api.init()).toBe(0);
+
+    // Simulate `castiron-data` triggering an asynchronous worker-side catalog re-read after commit.
+    data.catalog.push(catalog('Olive oil, extra virgin'));
+    holdNextCatalog = true;
+    const backgroundRefresh = engine.refresh(['catalogFoods']);
+
+    let searchResolved = false;
+    let matchResolved = false;
+    const searchPromise = api.search('olive oil').then((res) => {
+      searchResolved = true;
+      return res;
+    });
+    const matchPromise = api.matchLines(['olive oil']).then((res) => {
+      matchResolved = true;
+      return res;
+    });
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    expect(searchResolved).toBe(false);
+    expect(matchResolved).toBe(false);
+
+    (releaseCatalog as (() => void) | null)?.();
+    await backgroundRefresh;
+    expect((await searchPromise).hits[0]?.kind).toBe('catalog');
+    expect((await matchPromise)[0]?.food.name).toBe('Olive oil, extra virgin');
+  });
+
+  it('does not reject exposed queries when an in-flight catalog refresh fails (K65 n-5)', async () => {
+    const data = emptyData();
+    data.custom.push(customFood(1, 'Home oats'));
+    const baseSource = fakeSource(data);
+    let failCatalog = false;
+    const source: SearchSource = {
+      ...baseSource,
+      listCatalogFoods: () =>
+        failCatalog
+          ? Promise.reject(new Error('DatabaseClosedError'))
+          : baseSource.listCatalogFoods(),
+    };
+    const engine = new FoodSearchEngine(source);
+    const api = createSearchApi(engine);
+    await api.init();
+
+    failCatalog = true;
+    const failedRefresh = engine.refresh(['catalogFoods']).catch(() => undefined);
+    const matched = await api.matchLines(['home oats']);
+    await failedRefresh;
+    expect(matched[0]?.food.name).toBe('Home oats');
+  });
+
+  it('bounds the catalog refresh wait so a hung IndexedDB read falls back to memory after the limit (R2F minor-1)', async () => {
+    vi.useFakeTimers();
+    try {
+      const data = emptyData();
+      data.custom.push(customFood(1, 'Home oats'));
+      const baseSource = fakeSource(data);
+      let hangCatalog = false;
+      const source: SearchSource = {
+        ...baseSource,
+        listCatalogFoods: () =>
+          hangCatalog ? new Promise<never>(() => undefined) : baseSource.listCatalogFoods(),
+      };
+      const engine = new FoodSearchEngine(source);
+      const api = createSearchApi(engine);
+      await api.init();
+
+      // Simulate a catalog re-read whose IndexedDB request hangs forever (e.g. after an iOS background resume).
+      hangCatalog = true;
+      void engine.refresh(['catalogFoods']);
+
+      let searchDone = false;
+      let matchDone = false;
+      const searchPromise = api.search('home oats').then((res) => {
+        searchDone = true;
+        return res;
+      });
+      const matchPromise = api.matchLines(['home oats']).then((res) => {
+        matchDone = true;
+        return res;
+      });
+
+      await vi.advanceTimersByTimeAsync(CATALOG_SYNC_WAIT_MS - 1);
+      expect(searchDone).toBe(false);
+      expect(matchDone).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(searchDone).toBe(true);
+      expect(matchDone).toBe(true);
+      expect((await searchPromise).hits[0]?.kind).toBe('custom');
+      expect((await matchPromise)[0]?.food.name).toBe('Home oats');
+
+      // The hung sync was evicted on timeout, so the next query answers immediately without another 4 s stall.
+      const immediate = await api.search('home oats');
+      expect(immediate.total).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('bounds exposed api.refresh for catalogFoods and evicts the hung sync so the next query answers at once (R2F2 minor-1)', async () => {
+    vi.useFakeTimers();
+    try {
+      const data = emptyData();
+      data.custom.push(customFood(1, 'Home oats'));
+      const baseSource = fakeSource(data);
+      let hangCatalog = false;
+      const source: SearchSource = {
+        ...baseSource,
+        listCatalogFoods: () =>
+          hangCatalog ? new Promise<never>(() => undefined) : baseSource.listCatalogFoods(),
+      };
+      const engine = new FoodSearchEngine(source);
+      const api = createSearchApi(engine);
+      await api.init();
+
+      hangCatalog = true;
+      let rejected: unknown = null;
+      const refreshPromise = api.refresh(['catalogFoods']).catch((err: unknown) => {
+        rejected = err;
+      });
+      await vi.advanceTimersByTimeAsync(CATALOG_SYNC_WAIT_MS - 1);
+      expect(rejected).toBeNull();
+
+      await vi.advanceTimersByTimeAsync(1);
+      await refreshPromise;
+      expect(rejected).toBeInstanceOf(Error);
+      // Evicted on timeout: an immediate query answers without waiting another 4 s.
+      expect((await api.search('home oats')).total).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops a late older catalog snapshot if a newer catalog sync already applied (R2F2 nit-1 probe P1)', async () => {
+    const data = emptyData();
+    const baseSource = fakeSource(data);
+    let resolveStale: ((rows: readonly CatalogFood[]) => void) | null = null;
+    let holdFirst = false;
+    const source: SearchSource = {
+      ...baseSource,
+      listCatalogFoods: () => {
+        if (holdFirst) {
+          holdFirst = false;
+          return new Promise<readonly CatalogFood[]>((resolve) => {
+            resolveStale = resolve;
+          });
+        }
+        return baseSource.listCatalogFoods();
+      },
+    };
+    const engine = new FoodSearchEngine(source);
+    await engine.init();
+
+    // Start refresh #1 while catalog is still empty; it hangs holding the older snapshot.
+    holdFirst = true;
+    const staleRefresh = engine.refresh(['catalogFoods']);
+    await engine.waitForCatalogSync(10);
+
+    // Newer release commits and refresh #2 applies it.
+    data.catalog.push(catalog('Banana, raw'));
+    await engine.refresh(['catalogFoods']);
+    expect(engine.search('banana').total).toBe(1);
+
+    // Refresh #1 finally settles late with the older empty snapshot: it must not overwrite the newer index.
+    (resolveStale as ((rows: readonly CatalogFood[]) => void) | null)?.([]);
+    await staleRefresh;
+    expect(engine.search('banana').total).toBe(1);
   });
 });

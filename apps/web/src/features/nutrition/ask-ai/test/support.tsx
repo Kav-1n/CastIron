@@ -74,7 +74,7 @@ export function installFakeSearch(): MatchLinesMock {
     search: (query: string) => Promise.resolve({ query, hits: [], total: 0 }),
     matchLines: matchLines as unknown as SearchClient['matchLines'],
     setUsage: () => Promise.resolve(),
-    refresh: () => Promise.resolve(),
+    refresh: () => Promise.resolve(true),
     failed: false,
     dispose: () => undefined,
   };

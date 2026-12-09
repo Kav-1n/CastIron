@@ -55,7 +55,7 @@ import {
 import { SCAN_TRIGGER, SCAN_TRIGGER_LABEL } from '../scan/copy';
 import { markScanOpener, takeScanFocusBack } from '../scan/focusBack';
 import { getSearchClient, type SearchHit } from '../search/client';
-import { useCatalogSearchGate } from '../search/useCatalogSearchGate';
+import { useCatalogSearchGateFor } from '../search/useCatalogSearchGate';
 import { useFoodUsage, useResolvedUsage, type ResolvedUsage } from '../usage';
 import { CheckLabelBanner } from '../library/CheckLabelFix';
 import { LIBRARY_COPY } from '../library/copy';
@@ -245,7 +245,7 @@ function SearchTab({
 }) {
   const catalog = useCatalogStatus();
   // A query that was answered while the catalog loaded runs again when the catalog is ready (K65).
-  const { prepare } = useCatalogSearchGate();
+  const { prepare } = useCatalogSearchGateFor(catalog);
   // The box text, the URL `q` it was typed over (`base`) and the `q` last written from it (`written`). While the URL
   // still shows one of those, the box keeps what was typed; a `q` from elsewhere (back/forward, a link) replaces it.
   const [draft, setDraft] = useState({ text: urlQuery, base: urlQuery, written: urlQuery });

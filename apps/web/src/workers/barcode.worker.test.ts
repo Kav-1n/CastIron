@@ -1,11 +1,56 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { availableParallelism, loadavg } from 'node:os';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { gtinFromScan } from '@castiron/core/nutrition';
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import { writeBarcode, type WriteInputBarcodeFormat } from 'zxing-wasm/writer';
 import { BarcodeDecoder, createBarcodeApi, type BarcodeReader } from './barcode.worker.ts';
+
+const BLANK_FRAME_BUDGET_MS = 50;
+const AUTO_STRICT_MAX_LOAD_PER_CORE = 1.5;
+const RELAXED_SANITY_FACTOR = 5;
+
+type PerfMode = 'strict' | 'relaxed' | 'auto';
+
+function parsePerfMode(raw: string | undefined = process.env.E2E_PERF_MODE): PerfMode {
+  const value = (raw ?? '').trim().toLowerCase();
+  if (value === '') return 'auto';
+  if (value === 'strict' || value === 'relaxed' || value === 'auto') return value;
+  throw new Error(
+    `Invalid E2E_PERF_MODE "${raw ?? ''}": expected strict | relaxed | auto (default auto).`,
+  );
+}
+
+function hostLoadPerCore(): number {
+  return (loadavg()[0] ?? 0) / Math.max(1, availableParallelism());
+}
+
+/** Strict 50 ms on a quiet host (<= 1.5 load/core), or 5x sanity bound under heavy server load (mirrors perf-budget.ts). */
+function blankFrameLimitMs(
+  loadBefore: number,
+  loadAfter: number,
+): {
+  readonly limitMs: number;
+  readonly mode: 'strict' | 'relaxed';
+  readonly loadPerCore: number;
+} {
+  const loadPerCore = Math.max(loadBefore, loadAfter);
+  const requested = parsePerfMode();
+  const mode =
+    requested === 'auto'
+      ? loadPerCore <= AUTO_STRICT_MAX_LOAD_PER_CORE
+        ? 'strict'
+        : 'relaxed'
+      : requested;
+  return {
+    limitMs:
+      mode === 'strict' ? BLANK_FRAME_BUDGET_MS : BLANK_FRAME_BUDGET_MS * RELAXED_SANITY_FACTOR,
+    mode,
+    loadPerCore,
+  };
+}
 
 /** The reader the app uses, but with the wasm bytes read from disk (a worker has fetch; this test has fs). */
 function nodeReader(): BarcodeReader {
@@ -77,9 +122,15 @@ describe('BarcodeDecoder', () => {
       height: 224,
       colorSpace: 'srgb',
     } as unknown as ImageData;
+    const loadBefore = hostLoadPerCore();
     const started = performance.now();
     await expect(decoder.decode(blank)).resolves.toBeNull();
-    expect(performance.now() - started).toBeLessThan(50);
+    const elapsedMs = performance.now() - started;
+    const { limitMs, mode, loadPerCore } = blankFrameLimitMs(loadBefore, hostLoadPerCore());
+    expect(
+      elapsedMs,
+      `blank frame decode took ${elapsedMs.toFixed(1)} ms (limit ${String(limitMs)} ms, mode ${mode}, load/core ${loadPerCore.toFixed(2)})`,
+    ).toBeLessThan(limitMs);
   });
 
   it('exposes init and decode through the Comlink surface', async () => {
