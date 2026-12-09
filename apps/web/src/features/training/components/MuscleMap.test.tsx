@@ -234,4 +234,49 @@ describe('MuscleMap body art and component', () => {
     if (chestGroup) fireEvent.click(chestGroup);
     expect(onSelect).toHaveBeenCalledWith('chest');
   });
+
+  it('renders a 5-step heat colour key by default in heat mode and hides it when showLegend is false', async () => {
+    const { container, rerender } = render(
+      <MuscleMap mode="heat" heat={{ chest: 0.9, lats: 0.5, calves: 0.2 }} />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelectorAll('svg').length).toBe(2);
+    });
+
+    const heatLegend = container.querySelector('[data-muscle-legend="heat"]');
+    expect(heatLegend).not.toBeNull();
+    expect(heatLegend).toHaveAttribute('aria-hidden', 'true');
+    expect(heatLegend).toHaveTextContent('No sets');
+    expect(heatLegend).toHaveTextContent('More sets');
+
+    const swatches = Array.from(
+      heatLegend?.querySelectorAll<HTMLElement>('[data-muscle-heat-swatch]') ?? [],
+    );
+    expect(swatches).toHaveLength(5);
+    expect(swatches.map((el) => el.getAttribute('data-muscle-heat-swatch'))).toEqual([
+      '0',
+      '1',
+      '2',
+      '3',
+      '4',
+    ]);
+    expect(swatches.map((el) => el.style.backgroundColor)).toEqual([
+      'var(--muscle-0)',
+      'var(--muscle-1)',
+      'var(--muscle-2)',
+      'var(--muscle-3)',
+      'var(--muscle-4)',
+    ]);
+
+    rerender(
+      <MuscleMap mode="heat" heat={{ chest: 0.9, lats: 0.5, calves: 0.2 }} showLegend={false} />,
+    );
+    expect(container.querySelector('[data-muscle-legend="heat"]')).toBeNull();
+
+    rerender(
+      <MuscleMap mode="roles" primary={['chest']} secondary={['triceps']} showLegend={false} />,
+    );
+    expect(container.querySelector('[data-muscle-legend]')).toBeNull();
+  });
 });

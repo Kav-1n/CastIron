@@ -238,6 +238,13 @@ const CONTRAST_PAIRS: readonly ContrastPair[] = [
   { fg: '--chart-5', bg: '--surface-raised', min: 3.0, hcMin: 4.5 },
   { fg: '--chart-6', bg: '--surface-raised', min: 3.0, hcMin: 4.5 },
   { fg: '--chart-axis', bg: '--surface-raised', min: 4.5, hcMin: 7.0 },
+  // Muscle-map roles (warm red primary, lighter orange/yellow secondary, neutral grey body)
+  { fg: '--muscle-body', bg: '--surface-raised', min: 1.5, hcMin: 1.5 },
+  { fg: '--muscle-primary', bg: '--muscle-body', min: 3.0, hcMin: 4.5 },
+  { fg: '--muscle-secondary', bg: '--muscle-body', min: 2.0, hcMin: 3.0 },
+  { fg: '--muscle-primary', bg: '--muscle-secondary', min: 1.5, hcMin: 1.5 },
+
+  // Muscle-map heat ramp
   { fg: '--muscle-0', bg: '--surface-raised', min: 1.5, hcMin: 1.5 },
   { fg: '--muscle-1', bg: '--muscle-0', min: 1.5, hcMin: 1.5 },
   { fg: '--muscle-2', bg: '--muscle-1', min: 1.5, hcMin: 1.5 },
@@ -256,6 +263,11 @@ const CVD_GROUPS = [
   {
     name: 'Core macros',
     tokens: ['--macro-energy', '--macro-protein', '--macro-carbs', '--macro-fat'] as const,
+    minDeltaE: 10,
+  },
+  {
+    name: 'Muscle roles',
+    tokens: ['--muscle-primary', '--muscle-secondary', '--muscle-body'] as const,
     minDeltaE: 10,
   },
 ] as const;
@@ -379,7 +391,7 @@ describe('ui/tokens.css contrast, parity, CVD, and sync with docs/design/tokens.
     expect(failures).toEqual([]);
   });
 
-  it('keeps chart series 1–6 and core macros separated (Machado 2009 protan & deutan ΔE76 >= 10) in all four states', () => {
+  it('keeps chart series 1–6, core macros, and muscle roles separated (Machado 2009 protan & deutan ΔE76 >= 10) in all four states', () => {
     const palettes = parseFourPalettes(css);
     const failures: string[] = [];
 
@@ -409,5 +421,26 @@ describe('ui/tokens.css contrast, parity, CVD, and sync with docs/design/tokens.
     }
 
     expect(failures).toEqual([]);
+  });
+
+  it('orders the muscle heat ramp monotonically by contrast against --surface-raised in all four states', () => {
+    const palettes = parseFourPalettes(css);
+    const steps = ['--muscle-0', '--muscle-1', '--muscle-2', '--muscle-3', '--muscle-4'] as const;
+
+    for (const [themeName, palette] of Object.entries(palettes)) {
+      const raised = palette['--surface-raised'];
+      expect(raised, `${themeName} --surface-raised`).toBeDefined();
+      const ratios = steps.map((step) => {
+        const hex = palette[step];
+        expect(hex, `${themeName} ${step}`).toBeDefined();
+        return contrastRatio(hex as string, raised as string);
+      });
+      for (let i = 1; i < ratios.length; i += 1) {
+        expect(
+          ratios[i],
+          `${themeName} ${String(steps[i])} vs --surface-raised should exceed ${String(steps[i - 1])}`,
+        ).toBeGreaterThan(ratios[i - 1] as number);
+      }
+    }
   });
 });
