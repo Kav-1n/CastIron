@@ -76,6 +76,8 @@ export const resetAccount: typeof Account.resetAccount = async (...args) =>
   (await account()).resetAccount(...args);
 export const deleteAccount: typeof Account.deleteAccount = async (...args) =>
   (await account()).deleteAccount(...args);
+export const checkAccountPassphrase: typeof Account.checkAccountPassphrase = async (...args) =>
+  (await account()).checkAccountPassphrase(...args);
 export const listSessions: typeof Account.listSessions = async (...args) =>
   (await account()).listSessions(...args);
 export const revokeSession: typeof Account.revokeSession = async (...args) =>

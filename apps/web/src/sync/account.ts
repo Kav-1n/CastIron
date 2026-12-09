@@ -655,6 +655,23 @@ export function resetAccount(
 }
 
 /**
+ * Checks that `passphrase` opens the account's wrapped key without changing anything, so a destructive flow can
+ * confirm the passphrase before it asks "are you sure?" (Q3-1s-2). The kit the check builds is discarded.
+ */
+export function checkAccountPassphrase(passphrase: string): Promise<AccountResult> {
+  return exclusive(async () => {
+    const { db, transport, crypto } = deps();
+    const identity = await requireSignedIn(db());
+    if (isFailure(identity)) return identity;
+    const keys = await transport.accountKeys();
+    if (!keys.ok) return fromSessionRoute(keys);
+    const proven = await crypto().prepareKitRotation(passphrase, keys.value);
+    if (!proven.ok) return fromCrypto(proven, 'credentials');
+    return { ok: true };
+  });
+}
+
+/**
  * Account deletion (§9.5): proves the passphrase, deletes the account and every cloud record. `keepLocalCopy` keeps
  * this device's data as a local-only app (identity, keys, seqs and outbox removed); otherwise the whole database
  * and every device key are deleted and the app should reload. The passphrase is checked locally (it must open the

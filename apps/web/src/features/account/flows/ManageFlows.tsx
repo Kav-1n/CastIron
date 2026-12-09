@@ -3,11 +3,12 @@
  * §3.4–§3.9, `msg_9f62dcab0060`): `passphrase`, `kit`, `sessions`, `reset`, `delete`, `signout`.
  */
 import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { resetConfirmation } from '@castiron/core/sync';
-import { CheckCircle2, Laptop } from 'lucide-react';
+import { CheckCircle2, Laptop, Monitor, Smartphone, Tablet, type LucideIcon } from 'lucide-react';
 import {
   changePassphrase,
+  checkAccountPassphrase,
   deleteAccount,
   listSessions,
   normalizeRecoveryKey,
@@ -15,6 +16,8 @@ import {
   revokeSession,
   rotateRecoveryKit,
   signOut,
+  syncNow,
+  useSyncStatus,
   verifyRecoveryKit,
   type AccountSession,
 } from '@/sync';
@@ -39,13 +42,19 @@ export function ChangePassphraseFlow({ isOnline }: { readonly isOnline: boolean 
   const [newPassphrase, setNewPassphrase] = useState('');
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  // Q3-1s-12: errors about one field go on that field; the banner keeps the rest (session, network, rate limit).
+  const [currentError, setCurrentError] = useState<string | null>(null);
+  const [newError, setNewError] = useState<string | null>(null);
 
   const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError(null);
+    setCurrentError(null);
+    setNewError(null);
     if (!isOnline) return;
     if (!currentPassphrase || !newPassphrase) {
-      setFormError('Enter your current passphrase and a new passphrase.');
+      if (!currentPassphrase) setCurrentError('Enter your current passphrase.');
+      if (!newPassphrase) setNewError('Enter a new passphrase.');
       return;
     }
 
@@ -53,7 +62,10 @@ export function ChangePassphraseFlow({ isOnline }: { readonly isOnline: boolean 
     try {
       const res = await changePassphrase(currentPassphrase, newPassphrase);
       if (!res.ok) {
-        setFormError(accountFailureCopy(res, 'reauth'));
+        const copy = accountFailureCopy(res, 'reauth');
+        if (res.error === 'credentials') setCurrentError(copy);
+        else if (res.error === 'weakPassphrase') setNewError(copy);
+        else setFormError(copy);
         return;
       }
       pushToast({ message: 'Passphrase updated', variant: 'success' });
@@ -84,17 +96,25 @@ export function ChangePassphraseFlow({ isOnline }: { readonly isOnline: boolean 
             type="password"
             label="Current passphrase"
             value={currentPassphrase}
-            onChange={setCurrentPassphrase}
+            onChange={(value) => {
+              setCurrentPassphrase(value);
+              setCurrentError(null);
+            }}
             isDisabled={busy}
             autoComplete="current-password"
+            {...(currentError !== null ? { errorMessage: currentError } : {})}
           />
 
           <PassphraseField
             label="New passphrase"
             value={newPassphrase}
-            onChange={setNewPassphrase}
+            onChange={(value) => {
+              setNewPassphrase(value);
+              setNewError(null);
+            }}
             username={identity?.username ?? null}
             isDisabled={busy}
+            {...(newError !== null ? { errorMessage: newError } : {})}
           />
 
           <Button type="submit" variant="primary" fullWidth isDisabled={busy || !isOnline}>
@@ -283,7 +303,19 @@ function formatSessionDate(ms: number): string {
   }).format(new Date(ms));
 }
 
+/**
+ * Q3-1s-13: an icon that fits the device. The server only knows the device name this app sent at sign-in (by
+ * default the browser and platform, or one the user typed), so the name is all there is to go on.
+ */
+function sessionIcon(deviceName: string): LucideIcon {
+  if (/\b(ipad|tablet)/i.test(deviceName)) return Tablet;
+  if (/(iphone|android|phone|pixel|galaxy|mobile)/i.test(deviceName)) return Smartphone;
+  if (/(imac|desktop|\bpc\b|workstation)/i.test(deviceName)) return Monitor;
+  return Laptop;
+}
+
 export function SessionsFlow({ isOnline }: { readonly isOnline: boolean }) {
+  const navigate = useNavigate();
   const [sessions, setSessions] = useState<readonly AccountSession[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
@@ -367,54 +399,64 @@ export function SessionsFlow({ isOnline }: { readonly isOnline: boolean }) {
             </p>
           ) : (
             <ul className="m-0 flex list-none flex-col divide-y divide-line-subtle p-0">
-              {sessions.map((session) => (
-                <li
-                  key={session.id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <Laptop className="mt-0.5 h-5 w-5 shrink-0 text-fg-muted" aria-hidden="true" />
-                    <div className="flex min-w-0 flex-col gap-0.5">
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span className="min-w-0 max-w-full font-semibold [overflow-wrap:anywhere] text-fg">
-                          {session.deviceName}
-                        </span>
-                        {session.current ? (
-                          <span className="rounded-[var(--radius-full)] bg-surface-selected px-2 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
-                            This device
+              {[...sessions]
+                .sort((a, b) => Number(b.current) - Number(a.current))
+                .map((session) => {
+                  const DeviceIcon = sessionIcon(session.deviceName);
+                  return (
+                    <li
+                      key={session.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="flex min-w-0 items-start gap-3">
+                        <DeviceIcon
+                          className="mt-0.5 h-5 w-5 shrink-0 text-fg-muted"
+                          aria-hidden="true"
+                        />
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <span className="min-w-0 max-w-full font-semibold [overflow-wrap:anywhere] text-fg">
+                              {session.deviceName}
+                            </span>
+                            {session.current ? (
+                              <span className="rounded-[var(--radius-full)] bg-surface-selected px-2 py-0.5 text-[length:var(--text-xs)] font-semibold text-accent-text">
+                                This device
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="text-[length:var(--text-xs)] text-fg-muted">
+                            Signed in {formatSessionDate(session.createdAt)} · Last active{' '}
+                            {formatSessionDate(session.lastUsedAt)}
                           </span>
-                        ) : null}
+                        </div>
                       </div>
-                      <span className="text-[length:var(--text-xs)] text-fg-muted">
-                        Signed in {formatSessionDate(session.createdAt)} · Last active{' '}
-                        {formatSessionDate(session.lastUsedAt)}
-                      </span>
-                    </div>
-                  </div>
 
-                  {session.current ? (
-                    <Link
-                      to="/account/$flow"
-                      params={{ flow: 'signout' }}
-                      className="inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] px-3 text-[length:var(--text-sm)] font-semibold text-accent-text underline"
-                    >
-                      Sign out
-                    </Link>
-                  ) : (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      isDisabled={!isOnline || revokingId === session.id}
-                      onPress={(e) => {
-                        setOpener(e.target instanceof HTMLElement ? e.target : null);
-                        setConfirmSession(session);
-                      }}
-                    >
-                      Revoke
-                    </Button>
-                  )}
-                </li>
-              ))}
+                      {session.current ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onPress={() => {
+                            void navigate({ to: '/account/$flow', params: { flow: 'signout' } });
+                          }}
+                        >
+                          Sign out
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          isDisabled={!isOnline || revokingId === session.id}
+                          onPress={(e) => {
+                            setOpener(e.target instanceof HTMLElement ? e.target : null);
+                            setConfirmSession(session);
+                          }}
+                        >
+                          Revoke
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
             </ul>
           )}
         </div>
@@ -461,6 +503,7 @@ export function ResetAccountFlow({ isOnline }: { readonly isOnline: boolean }) {
 
   const [newPassphrase, setNewPassphrase] = useState('');
   const [confirmText, setConfirmText] = useState('');
+  const [phraseError, setPhraseError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [resetKit, setResetKit] = useState<{
@@ -489,14 +532,23 @@ export function ResetAccountFlow({ isOnline }: { readonly isOnline: boolean }) {
 
   const username = identity?.username ?? '';
   const expectedPhrase = username ? resetConfirmation(username) : '';
-  const phraseMatches = expectedPhrase.length > 0 && confirmText.trim() === expectedPhrase;
+  // Q3-1s-7: the phrase proves intent, not typing precision, so case and extra spaces don't matter (a phone
+  // keyboard capitalises "Reset" on its own). The server still gets the exact phrase.
+  const phraseMatches =
+    expectedPhrase.length > 0 &&
+    confirmText.trim().replace(/\s+/g, ' ').toUpperCase() === expectedPhrase.toUpperCase();
 
   const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError(null);
+    setPhraseError(null);
     if (!isOnline || !username) return;
     if (!phraseMatches) {
-      setFormError(`Type "${expectedPhrase}" exactly to confirm.`);
+      setPhraseError(
+        confirmText.trim()
+          ? "That doesn't match. Type RESET, a space and your username exactly as shown."
+          : 'Type the phrase shown above to confirm.',
+      );
       return;
     }
     if (!newPassphrase) {
@@ -506,7 +558,7 @@ export function ResetAccountFlow({ isOnline }: { readonly isOnline: boolean }) {
 
     setBusy(true);
     try {
-      const res = await resetAccount(confirmText.trim(), newPassphrase);
+      const res = await resetAccount(expectedPhrase, newPassphrase);
       if (!res.ok) {
         setFormError(accountFailureCopy(res, 'session'));
         return;
@@ -543,21 +595,31 @@ export function ResetAccountFlow({ isOnline }: { readonly isOnline: boolean }) {
             isDisabled={busy}
           />
 
-          <TextField
-            label={`Type "${expectedPhrase}" to confirm`}
-            placeholder={expectedPhrase}
-            value={confirmText}
-            onChange={setConfirmText}
-            isDisabled={busy}
-            autoComplete="off"
-          />
+          <div className="flex flex-col gap-2">
+            {/* Q3-1s-8: the phrase holds the username, one long token; on its own line it can wrap at 320 px
+                with 200 % text instead of pushing the page sideways. */}
+            <p id="reset-phrase" className="m-0 text-[length:var(--text-sm)] text-fg-muted">
+              To confirm, type this phrase:{' '}
+              <code className="block rounded-[var(--radius-sm)] bg-surface-sunken px-2 py-1 font-mono text-fg [overflow-wrap:anywhere]">
+                {expectedPhrase}
+              </code>
+            </p>
+            <TextField
+              label="Confirmation phrase"
+              aria-describedby="reset-phrase"
+              value={confirmText}
+              onChange={(value) => {
+                setConfirmText(value);
+                setPhraseError(null);
+              }}
+              isDisabled={busy}
+              isInvalid={phraseError !== null}
+              {...(phraseError !== null ? { errorMessage: phraseError } : {})}
+              autoComplete="off"
+            />
+          </div>
 
-          <Button
-            type="submit"
-            variant="danger"
-            fullWidth
-            isDisabled={busy || !isOnline || !phraseMatches}
-          >
+          <Button type="submit" variant="danger" fullWidth isDisabled={busy || !isOnline}>
             {busy ? 'Deriving encryption key…' : 'Reset encrypted account'}
           </Button>
         </div>
@@ -568,24 +630,47 @@ export function ResetAccountFlow({ isOnline }: { readonly isOnline: boolean }) {
 
 export function DeleteAccountFlow({ isOnline }: { readonly isOnline: boolean }) {
   const navigate = useNavigate();
+  const identity = useAccountIdentity();
+  const { pending } = useSyncStatus();
   const [passphrase, setPassphrase] = useState('');
   const [keepLocalCopy, setKeepLocalCopy] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<'checking' | 'deleting' | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  const busy = phase !== null;
 
+  // Q3-1s-2: the button (or Enter in the field) only checks the passphrase; the deletion waits for the dialog.
   const handleSubmit = async (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError(null);
-    if (!isOnline) return;
+    if (!isOnline || busy) return;
     if (!passphrase) {
       setFormError('Enter your current passphrase to confirm account deletion.');
       return;
     }
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    setPhase('checking');
+    try {
+      const res = await checkAccountPassphrase(passphrase);
+      if (!res.ok) {
+        setFormError(accountFailureCopy(res, 'reauth'));
+        return;
+      }
+      setOpener(submitter instanceof HTMLElement ? submitter : null);
+      setConfirmOpen(true);
+    } finally {
+      setPhase(null);
+    }
+  };
 
-    setBusy(true);
+  const handleConfirm = async () => {
+    setPhase('deleting');
+    let left = false;
     try {
       const res = await deleteAccount(passphrase, { keepLocalCopy });
       if (!res.ok) {
+        setConfirmOpen(false);
         setFormError(accountFailureCopy(res, 'reauth'));
         return;
       }
@@ -593,11 +678,14 @@ export function DeleteAccountFlow({ isOnline }: { readonly isOnline: boolean }) 
         await clearDeviceAfterWipe();
       }
       pushToast({ message: 'Account deleted', variant: 'neutral' });
+      left = true;
       await navigate({ to: '/account' });
     } finally {
-      setBusy(false);
+      if (!left) setPhase(null);
     }
   };
+
+  const handle = identity ? `@${identity.username}` : 'your account';
 
   return (
     <form
@@ -620,14 +708,20 @@ export function DeleteAccountFlow({ isOnline }: { readonly isOnline: boolean }) 
             type="password"
             label="Current passphrase"
             value={passphrase}
-            onChange={setPassphrase}
+            onChange={(value) => {
+              setPassphrase(value);
+              setFormError(null);
+            }}
             isDisabled={busy}
             autoComplete="current-password"
           />
 
           <Switch
             isSelected={keepLocalCopy}
-            onChange={setKeepLocalCopy}
+            onChange={(value) => {
+              setKeepLocalCopy(value);
+              setFormError(null);
+            }}
             isDisabled={busy}
             description={
               keepLocalCopy
@@ -639,16 +733,70 @@ export function DeleteAccountFlow({ isOnline }: { readonly isOnline: boolean }) 
           </Switch>
 
           <Button type="submit" variant="danger" fullWidth isDisabled={busy || !isOnline}>
-            {busy ? 'Deriving encryption key…' : 'Delete account permanently'}
+            {phase === 'checking' ? 'Checking passphrase…' : 'Delete account permanently'}
           </Button>
         </div>
       </Card>
+
+      <AlertDialog
+        isOpen={confirmOpen}
+        onOpenChange={(open) => {
+          if (!open && phase !== 'deleting') setConfirmOpen(false);
+        }}
+        opener={opener}
+        title={`Delete ${handle} permanently?`}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              isDisabled={phase === 'deleting'}
+              onPress={() => {
+                setConfirmOpen(false);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              isDisabled={phase === 'deleting'}
+              onPress={() => {
+                void handleConfirm();
+              }}
+            >
+              {phase === 'deleting' ? 'Deleting account…' : 'Delete permanently'}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <p className="m-0">This can&apos;t be undone. It deletes:</p>
+          <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
+            <li>Your account, your username and every signed-in session</li>
+            <li>All your encrypted data in the cloud</li>
+            {keepLocalCopy ? null : (
+              <li>Everything on this device: workouts, food diary, progress photos and settings</li>
+            )}
+          </ul>
+          {keepLocalCopy ? (
+            <p className="m-0">Your data stays on this device in local-only mode.</p>
+          ) : pending > 0 ? (
+            <p className="m-0 font-semibold text-fg">
+              {pending === 1
+                ? "1 change on this device hasn't synced and will be lost too."
+                : `${pending.toLocaleString()} changes on this device haven't synced and will be lost too.`}
+            </p>
+          ) : null}
+        </div>
+      </AlertDialog>
     </form>
   );
 }
 
 export function SignOutFlow() {
   const navigate = useNavigate();
+  const syncStatus = useSyncStatus();
+  const { pending } = syncStatus;
+  const syncing = syncStatus.state === 'syncing';
   const [mode, setMode] = useState<'keep' | 'remove'>('keep');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -752,8 +900,36 @@ export function SignOutFlow() {
           </>
         }
       >
-        This deletes all workouts, food diary entries, settings, caches and on-device progress
-        photos from this browser. Unsynced local changes and progress photos cannot be recovered.
+        {/* Q3-1s-6: say whether anything would be lost, and offer to sync it first. */}
+        <div className="flex flex-col gap-3">
+          <p className="m-0">
+            This deletes your workouts, food diary, settings and caches from this device. Progress
+            photos are stored only on this device, so they can&apos;t be recovered.
+          </p>
+          {pending > 0 ? (
+            <div className="flex flex-col items-start gap-2">
+              <p className="m-0 font-semibold text-fg" data-testid="signout-pending">
+                {pending === 1
+                  ? "1 change hasn't synced yet and will be lost."
+                  : `${pending.toLocaleString()} changes haven't synced yet and will be lost.`}
+              </p>
+              <Button
+                variant="secondary"
+                size="sm"
+                isDisabled={busy || syncing || syncStatus.state === 'offline'}
+                onPress={() => {
+                  void syncNow();
+                }}
+              >
+                {syncing ? 'Syncing…' : 'Sync now'}
+              </Button>
+            </div>
+          ) : (
+            <p className="m-0" data-testid="signout-pending">
+              Everything else is backed up to your account.
+            </p>
+          )}
+        </div>
       </AlertDialog>
     </div>
   );

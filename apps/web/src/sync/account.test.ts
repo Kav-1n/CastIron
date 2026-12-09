@@ -12,6 +12,7 @@ import { resetDatabase, testId, water } from '../db/test/helpers.ts';
 import { put } from '../db/write.ts';
 import {
   changePassphrase,
+  checkAccountPassphrase,
   checkPassphrase,
   createAccount,
   deleteAccount,
@@ -1000,6 +1001,17 @@ describe('account reset', () => {
 });
 
 describe('account deletion', () => {
+  it('checks the passphrase without deleting anything (Q3-1s-2)', async () => {
+    const { device } = await created('a');
+    await put('waterLogs', water(), device.db);
+    expect(await checkAccountPassphrase(NEW_PASS)).toEqual({ ok: false, error: 'credentials' });
+    expect(await checkAccountPassphrase(PASS)).toEqual({ ok: true });
+    expect(server.user('lifter')).toBeDefined();
+    expect(await getIdentity(device.db)).not.toBeNull();
+    expect(await loadDek(device.db)).not.toBeNull();
+    expect(await recordCount(device.db)).toBe(1);
+  });
+
   it('refuses a wrong passphrase, then keeps a local-only copy', async () => {
     const { device } = await created('a');
     await put('waterLogs', water(), device.db);
