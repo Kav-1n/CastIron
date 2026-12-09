@@ -1,75 +1,146 @@
 # Castiron
 
-A free, private, offline-first strength-training and nutrition app for iPhone and desktop, with
-end-to-end-encrypted sync. See [`docs/PRD.md`](docs/PRD.md) and [`docs/adr/`](docs/adr/) for the product and
-architecture decisions, and [`AGENTS.md`](AGENTS.md) for the rules every contributor follows.
+Castiron is a fitness app for people who lift and eat with a plan. It puts a strength-training logger and a food
+diary in one place: log sets, follow a routine or program, track protein and calories, and see both on one
+Progress page.
 
-## Layout
+It runs as an installable web app (a PWA) on iPhone and on desktop (Windows and macOS), and it works offline.
+Android is not supported.
 
-| Path            | Package            | What                                                                   |
-| --------------- | ------------------ | ---------------------------------------------------------------------- |
-| `apps/web`      | `@castiron/web`    | React PWA (Vite, Tailwind 4, TanStack Router, Dexie)                   |
-| `apps/server`   | `@castiron/server` | Hono API: Cloudflare Worker (`src/worker.ts`) and Node (`src/node.ts`) |
-| `packages/core` | `@castiron/core`   | Pure TypeScript domain and sync logic shared by web and server         |
-| `tools/data`    | `@castiron/data`   | ETL for the food, UPC and exercise bundles (skeleton)                  |
-| `e2e`           | -                  | Playwright smoke tests against the production build                    |
+<p>
+  <img src="docs/design/screenshots/today-iphone.jpg" width="240" alt="Castiron's Today screen on an iPhone, dark theme: quick actions to log food, quick add, add water, scan a barcode, start a workout and log weight, the weekly check-in card, a tip to add Castiron to the Home Screen, and the Nutrition ring with 979 kcal left.">
+  <img src="docs/design/screenshots/food-diary-iphone.jpg" width="240" alt="The food diary on an iPhone, light theme: a ring with 979 kcal left, protein, carbs, fat and fiber bars against their targets, the last seven days as a bar chart, and the Sections and Timeline switch.">
+  <img src="docs/design/screenshots/workout-logger-iphone.jpg" width="240" alt="The workout logger on an iPhone, dark theme: Upper A with duration, volume and sets counters, three completed bench press sets of 87.5 kg for 5, and the bent-over row's sets ready to log.">
+</p>
 
-## Develop
+## Who it is for
 
-Prerequisites: Windows, macOS or Linux with **Node.js 26.14+** (npm 11). On the Windows dev machine Node is
-installed user-locally, so every new PowerShell session starts with:
+Castiron is for lifters who want one app for training and nutrition, and who would like their data to stay theirs.
+Picture someone running a push, pull, legs split who also wants to hit a protein target. You can use it with no
+account, and you can add an end-to-end encrypted account later to back up and sync between your iPhone and your
+computer. There are no ads and no tracking.
 
-```powershell
-. .\scripts\env.ps1
-```
+## What you can do
 
-On Linux or macOS (bash), `scripts/env.ps1` does not apply. Use Node 26.14 (the build server uses nvm, as
-`.node-version` says) and set the same npm environment in each shell:
+- **Train.** A fast set logger with a rest timer, supersets, warm-up sets and plate math. Routines, five program
+  templates and gym profiles. Progression suggestions, deload prompts, an optional readiness check-in and a pain flag
+  that pauses progression for an exercise. A summary card you can share.
+- **Eat.** A food diary with offline search over USDA foods, barcode scanning, Multi-Add, Quick add, water and
+  micronutrients. Custom foods, recipes and saved meals. "Ask your AI" turns a meal photo into a list of foods that
+  you check before adding.
+- **Follow your targets.** Calorie and macro targets, with an optional weekly check-in that suggests changes from your
+  logged weight and intake. Expenditure is an estimate, and the app says so.
+- **See progress.** Strength Score (an estimate, not a test), personal records, estimated one-rep max, volume per
+  muscle, nutrition trends, body weight trend, measurements and progress photos.
+- **Choose how much you see.** Numbers-light mode hides calories and body weight numbers and keeps the rest.
+- **Move your data.** Export Castiron JSON, CSV and photos. Import Castiron JSON, and Hevy or Strong workout CSV.
+
+<p>
+  <img src="docs/design/screenshots/strength-iphone.jpg" width="240" alt="Strength Score on an iPhone, light theme: 381, Intermediate, marked as heuristic estimates, above a 12-week line chart that rises from 308 to 381.">
+  <img src="docs/design/screenshots/today-desktop.jpg" width="480" alt="Today on desktop, light theme: the sidebar, a row of quick actions, the weekly check-in, Nutrition with macro bars, water, and the weight trend and progress cards in the right column.">
+</p>
+
+<img src="docs/design/screenshots/progress-desktop.jpg" width="720" alt="The Progress overview on desktop, dark theme: Strength Score 381, weekly volume of 117 hard sets, seven days of nutrition, and the body weight trend chart.">
+
+The screenshots show sample data.
+
+## Privacy in short
+
+- Your data lives on your device first. With no account, nothing you log leaves it.
+- With an account, Castiron encrypts your records on your device before they sync. The server stores ciphertext plus
+  a username, record sizes and timestamps. It cannot read your diary, workouts or weights.
+- If you lose both your passphrase and your recovery kit, nobody can recover the account, including whoever runs the
+  server.
+- A barcode or name lookup on Open Food Facts happens only after you agree, and it sends the barcode or search text and
+  your IP address to Open Food Facts. There are no analytics, no telemetry, no crash reporting, no third-party fonts
+  and no CDNs.
+- "Ask your AI" copies a prompt and a photo for you to paste into an assistant you choose. Castiron makes no network
+  request to it.
+
+The full statement is the [privacy page of the guide](docs/guide/privacy.md).
+
+## Install
+
+Castiron is a web app, so there is nothing to download from an app store. Open the address your host gave you.
+
+**iPhone.** Open it in Safari, tap Share (or tap ⋯, then Share), choose Add to Home Screen, then tap Add. Castiron
+suggests installing because an installed app is exempt from Safari's 7-day cleanup of site data. That behaviour is
+checked in an automated browser only, so treat it as unconfirmed on a real iPhone (K5 in
+[KNOWN_ISSUES](docs/KNOWN_ISSUES.md)).
+
+**Desktop.** In Chrome or Edge, use the install button in the address bar, or the browser menu's Install option. In
+Safari 18.4 or later on macOS, choose File, then Add to Dock. You can also keep using Castiron in a normal browser
+tab.
+
+**Android.** Not supported.
+
+The first load needs a connection. After that the app, the food database and the exercise library work offline, and
+account actions need a connection. See [getting started](docs/guide/getting-started.md) and
+[offline use](docs/guide/offline-and-data.md).
+
+## Guide and operator docs
+
+- [User guide](docs/guide/README.md): every feature, account and sync, privacy and troubleshooting.
+- [Self-hosting](docs/self-hosting.md): run Castiron on your own server with Node.
+- [Deploy to Cloudflare](docs/deploy-cloudflare.md): run it on Cloudflare Workers.
+- [Data sources and licences](docs/DATA_LICENSES.md): where every dataset comes from.
+- [Product requirements](docs/PRD.md) and [architecture](docs/ARCHITECTURE.md).
+- [AGENTS.md](AGENTS.md): the rules for people and agents working in this repository.
+
+## Development
+
+You need Node 26.14 or later (`.node-version` pins 26.14.0) and npm 11. The commands below are for bash.
 
 ```bash
-source ~/.nvm/nvm.sh && nvm use 26
-export CI=; export NPM_CONFIG_FUND=false; export NPM_CONFIG_AUDIT=false
+npm ci                 # install every workspace
+npm run data:ensure    # build the food, UPC, exercise and word-list bundles if missing
+npm run dev:secrets    # write apps/server/.dev.vars with fresh local secrets (gitignored)
+npm run dev            # web on http://localhost:5173, API on http://localhost:8787
 ```
 
-Then:
+Open http://localhost:5173. The web dev server proxies `/api` to the API on port 8787. `npm run dev:secrets -- --force`
+replaces an existing `.dev.vars`. Never reuse those values in production.
 
-```powershell
-npm install            # once, and after pulling dependency changes
-npm run dev            # web on http://localhost:5173, API on http://localhost:8787 (/api proxied)
-npm run ci             # the merge gate: format:check, lint, typecheck, test:coverage, build, e2e, audit
+Before you push, run the whole gate:
+
+```bash
+npx playwright install chromium webkit   # once; the end-to-end tests use both browsers
+npm run ci
 ```
 
-One-time browser install for the E2E suite (Chromium and WebKit):
+`npm run ci` runs the format check, lint, typecheck, unit tests with coverage, script tests, the production build, the
+bundle-size check, the end-to-end tests and `npm audit`. It is slow and uses every core, so while you work run only
+what you changed:
 
-```powershell
-npx playwright install chromium webkit
+```bash
+npm run lint:changed   # ESLint on files changed against the integration branch
+npm run typecheck
+npm test               # unit tests (Vitest)
+npm run build          # needed once before the end-to-end tests
+E2E_PORT=4310 npx playwright test e2e/data-portability.spec.ts --project=desktop-chromium
 ```
 
-### Ports
+End-to-end tests run against one production build, and Playwright starts the Node server on `E2E_PORT`. Without it,
+the port comes from a hash of the checkout path (4310 to 4809), so several checkouts can run side by side. The
+projects are `desktop-chromium`, `desktop-webkit` and `iphone-webkit`.
 
-| Port      | What                                                                     |
-| --------- | ------------------------------------------------------------------------ |
-| 5173      | Vite dev server (the app). Proxies `/api` to 8787                        |
-| 8787      | API: `npm run dev:server` (Node + `node:sqlite`) or `npm run dev:worker` |
-| 4310–4809 | E2E only: production build served by the Node entry (see below)          |
+### Repository layout
 
-`dev:server` and `dev:worker` both use 8787, so run one or the other. `dev:worker` (`wrangler dev --local`)
-needs no Cloudflare login but serves the built PWA, so run `npm run build` first.
+| Path            | What is there                                                                         |
+| --------------- | ------------------------------------------------------------------------------------- |
+| `apps/web`      | The PWA: React, Vite, Dexie (IndexedDB) and the service worker                        |
+| `apps/server`   | The sync API: a Hono app with a Node entry and a Cloudflare Workers entry             |
+| `packages/core` | Shared TypeScript with no UI: schema, nutrition, training, body, units and sync logic |
+| `tools/data`    | Build scripts for the food, UPC, exercise and word-list bundles                       |
+| `e2e`           | Playwright end-to-end tests                                                           |
+| `scripts`       | Repository scripts: bundle-size check, changed-file lint, shared run queue            |
+| `docs`          | Guide, product and architecture documents, decision records, research and notes       |
 
-E2E picks a port from 4310–4809 derived from the checkout's path, so parallel worktrees don't collide. To choose
-the port yourself, set it first: `$env:E2E_PORT = 4999; npm run e2e` (bash: `export E2E_PORT=4999; npm run e2e`).
+Decisions live in `docs/adr/`. Known limitations are in [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).
 
-### Useful scripts
+## Licence
 
-| Script                                  | What                                                                        |
-| --------------------------------------- | --------------------------------------------------------------------------- |
-| `npm run dev:web` / `dev:server`        | Run just the web app or just the Node API                                   |
-| `npm run build`                         | Production build of the PWA into `apps/web/dist`                            |
-| `npm test` / `npm run test:coverage`    | Vitest (core, server, web projects), with coverage gates                    |
-| `npm run e2e`                           | Playwright (desktop Chromium, iPhone WebKit, desktop WebKit); needs a build |
-| `npm run lint` / `typecheck` / `format` | ESLint, `tsc` per package, Prettier (`format:check` verifies)               |
-| `npm run audit`                         | `npm audit --audit-level=high`                                              |
-
-The Node API reads `PORT`, `HOST`, `DB_PATH` (default `apps/server/data/castiron.sqlite`) and `STATIC_DIR`
-(default `apps/web/dist`). Secrets for the Worker go in `apps/server/.dev.vars` (see
-`.dev.vars.example`); never commit them.
+Castiron's own code is licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). The
+full text is in [LICENSE](LICENSE). The datasets Castiron ships keep their own licences, listed in
+[DATA_LICENSES](docs/DATA_LICENSES.md): USDA FoodData Central is public domain (CC0), and Open Food Facts data is
+used under the Open Database License and is never bundled.
