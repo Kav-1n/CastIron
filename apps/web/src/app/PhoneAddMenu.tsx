@@ -6,19 +6,28 @@
  * - the phone Add sheet: the same quick actions in the same order, then {@link MORE_ADD_ACTIONS};
  * - the desktop "+ Add" palette (`commands.tsx`): the same quick actions, then {@link MORE_ADD_ACTIONS}.
  *
- * The shell and the command palette import this module, and both are in the initial bundle, so it stays small: icons,
- * the button and types only. The sheet itself loads on demand (`PhoneAddSheetBody.tsx`) and reads the registry
- * there. Features may not import `src/app`, so Train and Progress get the "+" from the shell through
- * `@/ui/PhoneAddSlot`; More, which is in `src/app`, renders it directly.
+ * The shell and the command palette import this module, and both are in the initial bundle, so it stays small: the
+ * button, the list's words and targets, and types. The sheet itself loads on demand (`PhoneAddSheetBody.tsx`) with
+ * the list's icons, and reads the registry there. Features may not import `src/app`, so Train and Progress get the
+ * "+" from the shell through `@/ui/PhoneAddSlot`; More, which is in `src/app`, renders it directly.
  */
 import { Component, Suspense, useState, type ReactNode } from 'react';
-import { Camera, ClipboardCheck, Plus, Ruler } from 'lucide-react';
-import type { QuickActionContribution } from './contributions';
-import { quietChunk, retryableLazy } from '@/lib/quietLazy';
+import { Plus } from 'lucide-react';
+import { retryableLazy } from '@/lib/quietLazy';
 import { IconButton } from '@/ui/Button';
+import { pushToast } from '@/ui/Toast';
 
-/** An add action listed after the quick actions: in the phone Add sheet and in the palette's Actions group. */
-export interface MoreAddAction extends QuickActionContribution {
+/** The IDs of the add actions after the quick actions; the lazy sheet picks each one's icon by it. */
+export type MoreAddActionId = 'checkin.open' | 'body.logMeasurement' | 'body.progressPhotos';
+
+/**
+ * An add action listed after the quick actions: in the phone Add sheet and in the palette's Actions group. It has no
+ * icon here, so the icons load with the sheet instead of the initial bundle (`PhoneAddSheetBody.tsx` maps them).
+ */
+export interface MoreAddAction {
+  readonly id: MoreAddActionId;
+  readonly label: string;
+  readonly to: string;
   /** `'checkInDue'`: the phone sheet lists it only while the weekly check-in is due, as Today shows its card. */
   readonly showWhen?: 'checkInDue';
 }
@@ -28,23 +37,32 @@ export interface MoreAddAction extends QuickActionContribution {
  * palette (`checkin.open`, `body.logMeasurement`, `body.progressPhotos`), so the palette lists each once.
  */
 export const MORE_ADD_ACTIONS: readonly MoreAddAction[] = [
-  {
-    id: 'checkin.open',
-    label: 'Weekly check-in',
-    icon: ClipboardCheck,
-    to: '/check-in',
-    showWhen: 'checkInDue',
-  },
-  { id: 'body.logMeasurement', label: 'Log measurement', icon: Ruler, to: '/body?sheet=measure' },
-  { id: 'body.progressPhotos', label: 'Add progress photo', icon: Camera, to: '/body/photos' },
+  { id: 'checkin.open', label: 'Weekly check-in', to: '/check-in', showWhen: 'checkInDue' },
+  { id: 'body.logMeasurement', label: 'Log measurement', to: '/body?sheet=measure' },
+  { id: 'body.progressPhotos', label: 'Add progress photo', to: '/body/photos' },
 ];
 
-const loadSheet = quietChunk(() => import('./PhoneAddSheetBody'));
-const LazyPhoneAddSheet = retryableLazy(loadSheet);
+// The plain import: `retryableLazy` wraps it in `quietChunk` itself (wrapping it twice doubled the wait on a failure).
+const importSheet = () => import('./PhoneAddSheetBody');
+const LazyPhoneAddSheet = retryableLazy(importSheet);
+
+/** False only when the browser says it is offline. */
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && !navigator.onLine;
+}
+
+// Short on purpose: at 320 px with 200 % text the toast shows about one word per line.
+export const PHONE_ADD_ERROR_COPY = {
+  offline: "You're offline, so Add can't open. Reconnect, then tap + again.",
+  failed: "Add didn't open. Tap + to try again, or reload the app.",
+} as const;
+
+/** The toast's ID, so a second failure replaces the first toast instead of stacking another. */
+const ERROR_TOAST_ID = 'phone-add-sheet-failed';
 
 /**
  * A sheet chunk that cannot load (offline with nothing cached) must not take the page down with it: the "+" stays,
- * and the next press tries again (`PhoneAddMenu` remounts this boundary with a new key).
+ * a toast says what happened, and the next press tries again (`PhoneAddMenu` remounts this boundary with a new key).
  */
 class SheetChunkBoundary extends Component<
   { readonly onError: () => void; readonly children: ReactNode },
@@ -74,8 +92,10 @@ export function PhoneAddMenu() {
   // Bumped after a failed load, so the next press mounts a fresh boundary and imports the chunk again.
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  // Warm the chunk on hover, focus and press. Offline it would only fail (and log a failed request), so it waits.
   const preload = () => {
-    loadSheet().catch(() => undefined);
+    if (isOffline()) return;
+    importSheet().catch(() => undefined);
   };
   return (
     <>
@@ -106,6 +126,11 @@ export function PhoneAddMenu() {
           onError={() => {
             setFailed(true);
             setOpen(false);
+            pushToast({
+              id: ERROR_TOAST_ID,
+              variant: 'error',
+              message: isOffline() ? PHONE_ADD_ERROR_COPY.offline : PHONE_ADD_ERROR_COPY.failed,
+            });
           }}
         >
           <Suspense fallback={null}>

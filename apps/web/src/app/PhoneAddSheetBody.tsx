@@ -6,18 +6,36 @@
  *
  * It reads the registry, which imports every feature; that is safe here because this module only loads lazily.
  */
-import { useId } from 'react';
+import { useId, type ComponentType } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import type { ActionContext, QuickActionContribution } from './contributions';
-import { MORE_ADD_ACTIONS, type MoreAddAction } from './PhoneAddMenu';
+import { Camera, ClipboardCheck, Ruler } from 'lucide-react';
+import type { ActionContext, QuickActionContribution, QuickActionIconProps } from './contributions';
+import { MORE_ADD_ACTIONS, type MoreAddAction, type MoreAddActionId } from './PhoneAddMenu';
 import { useAppRegistry } from './registry';
 import { useCheckInDue } from '@/features/targets';
 import { Button } from '@/ui/Button';
 import { Sheet, restoreFocusAfterModalClose } from '@/ui/Dialog';
 
+/**
+ * The icons of the add actions after the quick actions, by ID. They live in this lazy chunk, not in the eager
+ * {@link MORE_ADD_ACTIONS}, so they stay out of the initial bundle.
+ */
+export const MORE_ADD_ICONS: Readonly<
+  Record<MoreAddActionId, ComponentType<QuickActionIconProps>>
+> = {
+  'checkin.open': ClipboardCheck,
+  'body.logMeasurement': Ruler,
+  'body.progressPhotos': Camera,
+};
+
+/** A row of the sheet: one of Today's quick actions, or one of {@link MORE_ADD_ACTIONS}. */
+type AddAction = QuickActionContribution | MoreAddAction;
+
 /** Runs an add action: its own `run`, else a visit to its `to`. */
-export function runAddAction(action: QuickActionContribution, ctx: ActionContext): void {
-  if (action.run) void action.run(ctx);
+export function runAddAction(action: AddAction, ctx: ActionContext): void {
+  // Only quick actions can have a `run`; the other add actions always visit their `to`.
+  const run: QuickActionContribution['run'] = 'run' in action ? action.run : undefined;
+  if (run) void run(ctx);
   else if (action.to) void ctx.navigate(action.to);
 }
 
@@ -80,7 +98,7 @@ export default function PhoneAddSheet({ isOpen, onOpenChange, opener }: PhoneAdd
       restoreFocusAfterModalClose(null);
     },
   };
-  const pick = (action: QuickActionContribution) => {
+  const pick = (action: AddAction) => {
     onOpenChange(false);
     runAddAction(action, ctx);
   };
@@ -110,7 +128,7 @@ export default function PhoneAddSheet({ isOpen, onOpenChange, opener }: PhoneAdd
             {PHONE_ADD_SHEET_COPY.more}
           </p>
           {visibleMoreAddActions(checkInDue).map((action) => {
-            const Icon = action.icon;
+            const Icon = MORE_ADD_ICONS[action.id];
             return (
               <Button
                 key={action.id}
