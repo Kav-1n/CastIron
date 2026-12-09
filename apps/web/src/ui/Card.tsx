@@ -56,14 +56,14 @@ export function Card({
         <div
           className={
             banded
-              ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line-subtle bg-surface-sunken px-3 py-2.5 lg:px-5 lg:py-3'
-              : 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2'
+              ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line-subtle bg-surface-sunken px-3 py-2.5 [container-type:inline-size] lg:px-5 lg:py-3'
+              : 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 [container-type:inline-size]'
           }
         >
           {title ? (
             <HeadingTag
               id={titleId}
-              className="m-0 min-w-0 text-[length:var(--text-lg)] font-bold leading-snug tracking-[var(--tracking-tight)] text-fg [overflow-wrap:anywhere]"
+              className="m-0 min-w-0 text-[length:clamp(14px,13cqi,var(--text-lg))] font-bold leading-snug tracking-[var(--tracking-tight)] text-fg break-words"
             >
               {title}
             </HeadingTag>
@@ -142,33 +142,43 @@ export function ListRowContent({
 }: ListRowProps) {
   return (
     <div
-      className={`flex min-h-[52px] w-full items-center justify-between gap-3 px-3.5 py-2.5 lg:px-4 ${className}`.trim()}
+      className={`flex min-h-[52px] w-full items-center justify-between gap-[12px] px-[14px] py-[10px] [container-type:inline-size] lg:px-[16px] ${className}`.trim()}
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-[12px]">
         {leadingIcon ? (
-          <span className="inline-flex shrink-0 text-fg-muted" aria-hidden="true">
+          <span
+            className="inline-flex shrink-0 text-fg-muted [&>svg]:h-[20px] [&>svg]:w-[20px]"
+            aria-hidden="true"
+          >
             {leadingIcon}
           </span>
         ) : null}
-        <div className="flex min-w-0 flex-col">
-          <span className="text-[length:var(--text-base)] font-medium text-fg [overflow-wrap:anywhere]">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="text-[length:clamp(14px,10.5cqi,var(--text-base))] font-medium text-fg break-words">
             {title}
           </span>
           {subtitle ? (
-            <span className="text-[length:var(--text-sm)] text-fg-muted">{subtitle}</span>
+            <span className="text-[length:var(--text-sm)] text-fg-muted break-words">
+              {subtitle}
+            </span>
           ) : null}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {trailing ? (
-          <span className="text-[length:var(--text-sm)] tabular-nums text-fg-muted">
-            {trailing}
-          </span>
-        ) : null}
-        {showChevron ? (
-          <ChevronRight className="h-4 w-4 shrink-0 text-fg-tertiary" aria-hidden="true" />
-        ) : null}
-      </div>
+      {trailing || showChevron ? (
+        <div className="flex shrink-0 items-center gap-[8px]">
+          {trailing ? (
+            <span className="text-[length:var(--text-sm)] tabular-nums text-fg-muted">
+              {trailing}
+            </span>
+          ) : null}
+          {showChevron ? (
+            <ChevronRight
+              className="h-[16px] w-[16px] shrink-0 text-fg-tertiary"
+              aria-hidden="true"
+            />
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

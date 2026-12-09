@@ -849,4 +849,75 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
       }
     });
   });
+
+  test.describe('Q3F-1k ListRowContent wrapping (Q3-1-5)', () => {
+    test.use({ serviceWorkers: 'block' });
+
+    test('[Q3-1-5] /more list rows never break words mid-word at 320x568 and 390x844 with 200% text', async ({
+      page,
+    }) => {
+      await seedRecords(page, RETURNING_USER);
+
+      for (const vp of [
+        { width: 320, height: 568 },
+        { width: 390, height: 844 },
+      ] as const) {
+        await page.setViewportSize(vp);
+        await page.goto('/more');
+        await expect(page.getByRole('heading', { level: 1, name: 'More' })).toBeVisible({
+          timeout: 15_000,
+        });
+
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '200%';
+        });
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  resolve();
+                });
+              });
+            }),
+        );
+
+        const result = await page.evaluate(() => {
+          const broken: string[] = [];
+          const titles = Array.from(
+            document.querySelectorAll<HTMLElement>('main [data-ui="card"] a .font-medium'),
+          );
+          for (const el of titles) {
+            const textNode = el.firstChild;
+            if (!textNode || textNode.nodeType !== Node.TEXT_NODE) continue;
+            const text = textNode.textContent ?? '';
+            const wordRe = /\S+/g;
+            let match = wordRe.exec(text);
+            while (match !== null) {
+              const range = document.createRange();
+              range.setStart(textNode, match.index);
+              range.setEnd(textNode, match.index + match[0].length);
+              const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+              const distinctLines = new Set(rects.map((r) => Math.round(r.top))).size;
+              if (distinctLines > 1) {
+                broken.push(
+                  `"${match[0]}" in "${text}" split across ${String(distinctLines)} lines`,
+                );
+              }
+              match = wordRe.exec(text);
+            }
+          }
+          const overflow =
+            document.documentElement.scrollWidth - document.documentElement.clientWidth;
+          return { titleCount: titles.length, broken, overflow };
+        });
+
+        expect(result.titleCount, `at ${String(vp.width)}px`).toBeGreaterThanOrEqual(8);
+        expect(result.broken, `mid-word breaks at ${String(vp.width)}px (200% text)`).toEqual([]);
+        expect(result.overflow, `horizontal overflow at ${String(vp.width)}px`).toBeLessThanOrEqual(
+          1,
+        );
+      }
+    });
+  });
 });

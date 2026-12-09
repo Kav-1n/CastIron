@@ -182,3 +182,56 @@ for (const vp of VIEWPORTS) {
     });
   });
 }
+
+test.describe('Q3F-1k Card title wrapping (Q3-4-11, K56)', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('[Q3-4-11] /body Measurements card title does not break mid-word at 320x568 with 200% text', async ({
+    page,
+  }) => {
+    await seedRecords(page, {
+      settings: [settingsRow(ADULT_MALE)],
+      bodyMetrics: [metric('waist', -1, 87.8, 'cm')],
+    });
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/body');
+    const heading = page.getByRole('heading', { name: 'Measurements' });
+    await expect(heading).toBeVisible({ timeout: 15_000 });
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
+
+    const check = await heading.evaluate((el) => {
+      const textNode = el.firstChild;
+      if (!textNode || textNode.nodeType !== Node.TEXT_NODE) {
+        throw new Error('Expected text node in Measurements heading');
+      }
+      const range = document.createRange();
+      range.selectNodeContents(textNode);
+      const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0);
+      const distinctLines = new Set(rects.map((r) => Math.round(r.top))).size;
+      const card = el.closest<HTMLElement>('[data-ui="card"]');
+      const headingRect = el.getBoundingClientRect();
+      const cardRect = card?.getBoundingClientRect();
+      return {
+        distinctLines,
+        headingRight: headingRect.right,
+        cardRight: cardRect?.right ?? 320,
+      };
+    });
+
+    expect(check.distinctLines, '"Measurements" split across multiple lines at 320px/200%').toBe(1);
+    expect(check.headingRight).toBeLessThanOrEqual(check.cardRight + 1);
+  });
+});
