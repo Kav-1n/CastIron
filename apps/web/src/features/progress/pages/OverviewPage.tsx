@@ -8,6 +8,7 @@ import {
 } from '../overview';
 import { CardBoundary, PageShell } from '../chrome';
 import { COPY } from '../copy';
+import { usePhoneAddSlot } from '@/ui/PhoneAddSlot';
 
 /**
  * `/progress`: one card per area, each behind its own error boundary so one failure never blanks the page.
@@ -15,8 +16,14 @@ import { COPY } from '../copy';
  * trends, the tall chart card, runs full width, so no column is left with a gap under its last card.
  */
 export function OverviewPage() {
+  const phoneAdd = usePhoneAddSlot();
   return (
-    <PageShell title={COPY.pageTitle} active="overview" testId="progress-overview">
+    <PageShell
+      title={COPY.pageTitle}
+      active="overview"
+      testId="progress-overview"
+      status={phoneAdd}
+    >
       <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <CardBoundary name={COPY.overview.strengthCard}>
           <StrengthCard />

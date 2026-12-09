@@ -201,9 +201,18 @@ describe('nutrition/DiaryPage', () => {
     expect(screen.getByText('Nothing logged yet today')).toBeInTheDocument();
     await expectAccessible(container);
 
-    await user.click(screen.getByRole('button', { name: 'Add food' }));
+    // The empty state keeps its own actions; the phone header group (NAV-A P1) has the same names.
+    const header = screen.getByRole('group', { name: 'Log food' });
+    const outsideHeader = (name: string): HTMLElement => {
+      const button = screen
+        .getAllByRole('button', { name })
+        .find((candidate) => !header.contains(candidate));
+      if (!button) throw new Error(`No ${name} button outside the header`);
+      return button;
+    };
+    await user.click(outsideHeader('Add food'));
     expect(lastHref()).toMatch(new RegExp(`^/food/${DAY}/add\\?section=`));
-    await user.click(screen.getByRole('button', { name: 'Quick add' }));
+    await user.click(outsideHeader('Quick add'));
     expect(lastHref()).toContain('tab=quick');
 
     await user.click(screen.getByRole('button', { name: 'Copy all of yesterday' }));
@@ -613,5 +622,47 @@ describe('DiaryPage UX audit fixes (Q3-2-1, Q3-2-6, Q3-2-10, Q3-2-16, Q3-2-19)',
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe('DiaryPage phone header actions (NAV-A P1)', () => {
+  afterEach(() => {
+    vi.mocked(useMediaQuery).mockReturnValue(false);
+  });
+
+  it('puts Scan, Quick add and Add food in the phone header, each one tap to its flow', async () => {
+    entries = [entry('e1', 'Oats', 0, 300)];
+    const user = userEvent.setup();
+    const { container } = render(<DiaryPage day={DAY} />);
+    const header = screen.getByRole('group', { name: 'Log food' });
+    expect(container.querySelector('header')?.contains(header)).toBe(true);
+    const actions = within(header);
+    expect(actions.getAllByRole('button')).toEqual([
+      actions.getByRole('button', { name: 'Scan' }),
+      actions.getByRole('button', { name: 'Quick add' }),
+      actions.getByRole('button', { name: 'Add food' }),
+    ]);
+
+    await user.click(actions.getByRole('button', { name: 'Scan' }));
+    expect(lastHref()).toMatch(new RegExp(`^/food/${DAY}/scan\\?section=`));
+    await user.click(actions.getByRole('button', { name: 'Quick add' }));
+    expect(lastHref()).toMatch(new RegExp(`^/food/${DAY}/add\\?section=[^&]+&tab=quick$`));
+    await user.click(actions.getByRole('button', { name: 'Add food' }));
+    expect(lastHref()).toMatch(new RegExp(`^/food/${DAY}/add\\?section=[^&]+&tab=recent$`));
+
+    // Q3F-2's phone-only Scan and Quick buttons under the summary moved up into the header.
+    expect(screen.getAllByRole('button', { name: 'Scan' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /^Quick$/ })).not.toBeInTheDocument();
+    // The per-meal "+" buttons stay.
+    expect(screen.getAllByRole('button', { name: /^Add food to / }).length).toBeGreaterThan(0);
+    await expectAccessible(container);
+  });
+
+  it('leaves the desktop header without the phone actions', () => {
+    vi.mocked(useMediaQuery).mockReturnValue(true);
+    entries = [entry('e1', 'Oats', 0, 300)];
+    render(<DiaryPage day={DAY} />);
+    expect(screen.queryByRole('group', { name: 'Log food' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Scan' })).not.toBeInTheDocument();
   });
 });

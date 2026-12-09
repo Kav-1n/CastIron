@@ -235,7 +235,11 @@ export async function waitForSyncStatus(
   expected: RegExp | string,
   timeout = 30_000,
 ): Promise<void> {
-  const badge = page.getByRole('button', { name: /^Sync status:/ }).first();
+  // NAV-A P8: on the phone /more title row the badge is a link to Account & Sync, elsewhere a button.
+  const badge = page
+    .getByRole('button', { name: /^Sync status:/ })
+    .or(page.getByRole('link', { name: /^Sync status:/ }))
+    .first();
   await expect(badge).toBeVisible({ timeout });
   const pattern =
     typeof expected === 'string' ? new RegExp(`^Sync status: ${expected}`, 'i') : expected;

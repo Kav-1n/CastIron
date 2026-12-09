@@ -13,10 +13,12 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { useSyncStatus } from '@/sync/status';
+import { Link } from '@tanstack/react-router';
 import { ListGroup, ListRowContent } from '@/ui/Card';
 import { PageHeader } from '@/ui/PageHeader';
 import { SyncBadge, getSyncBadgeCopy } from '@/ui/SyncBadge';
 import type { MoreLinkContribution, MoreLinkGroup } from './contributions';
+import { PhoneAddMenu } from './PhoneAddMenu';
 import { useAppRegistry } from './registry';
 import { ShellLink } from './Shell';
 
@@ -197,11 +199,25 @@ export function MoreHub() {
         sticky
         statusHideOnDesktop
         status={
-          <SyncBadge
-            status={syncStatus}
-            compact
-            className="h-[44px] w-[44px] shrink-0 justify-center gap-0! px-0! [&>span]:hidden"
-          />
+          <div className="flex items-center gap-1">
+            <SyncBadge
+              status={syncStatus}
+              compact
+              linkTo="/account"
+              className="h-[44px] w-[44px] shrink-0 justify-center gap-0! px-0! [&>span]:hidden"
+            />
+            <Link
+              to="/settings"
+              aria-label="Settings"
+              className={[
+                'inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[8px] text-fg',
+                'hover:bg-surface-interactive-hover',
+              ].join(' ')}
+            >
+              <Settings className="h-5 w-5" aria-hidden="true" />
+            </Link>
+            <PhoneAddMenu />
+          </div>
         }
       />
 

@@ -26,6 +26,7 @@ import type {
   CommandScope,
   KeyedCommandContribution,
 } from './contributions';
+import { MORE_ADD_ACTIONS } from './PhoneAddMenu';
 import { normalizeKeyCombo, useAppRegistry } from './registry';
 
 const LazyCommandOverlays = retryableLazy(() =>
@@ -661,6 +662,22 @@ export function CommandProvider({ pathname, navigate, children }: CommandProvide
           } else if (action.to) {
             await trackedNavigate(action.to);
           }
+        },
+      });
+    }
+
+    // The other add actions follow the quick actions, in the phone Add sheet's words and order (NAV-A P9). Each
+    // stands in for the feature's command with the same ID, so it is listed only while that command is registered,
+    // and only once. The palette lists the weekly check-in whether or not it is due, as it always has.
+    for (const action of MORE_ADD_ACTIONS) {
+      if (seenIds.has(action.id) || !activeCommands.some((cmd) => cmd.id === action.id)) continue;
+      seenIds.add(action.id);
+      entries.push({
+        id: action.id,
+        label: action.label,
+        group: 'Actions',
+        run: async () => {
+          if (action.to) await trackedNavigate(action.to);
         },
       });
     }

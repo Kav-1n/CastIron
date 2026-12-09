@@ -32,11 +32,13 @@ const CASES: readonly HeaderCase[] = [
     expectStatus: true,
   },
   {
+    // NAV-A P9: the More title row holds the badge, the gear and the "+", so at 320 px with 200 % text the slot may
+    // take a second row under the title (NAV-A Part 3 allows a second row only at 200 %).
     label: 'More (200%)',
     path: '/more',
     zoom: '200%',
     expectSingleLine: true,
-    expectStatusOnRow1: true,
+    expectStatus: true,
   },
   {
     label: 'Body (100%)',

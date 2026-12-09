@@ -217,10 +217,21 @@ describe('app shell, Today, More, and SettingsHost', () => {
     expect(within(main).getByRole('link', { name: /Account & Sync/i })).toHaveTextContent(
       'Offline · 2 saved',
     );
-    expect(within(main).getByRole('link', { name: /Settings/i })).toHaveAttribute(
+    expect(
+      within(main).getByRole('link', { name: /^Settings\s*Units, diary and training$/ }),
+    ).toHaveAttribute('href', '/settings');
+    // NAV-A P8: the phone title row has a Settings gear and a sync badge that links to Account & Sync.
+    const header = within(main).getByRole('banner');
+    expect(within(header).getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
       '/settings',
     );
+    expect(
+      within(header).getByRole('link', {
+        name: 'Sync status: Offline · 2 saved, Account and Sync',
+      }),
+    ).toHaveAttribute('href', '/account');
+    expect(within(header).queryByRole('button', { name: /^Sync status/ })).toBeNull();
   });
 
   it('renders populated /settings on iPhone (list-to-section flow) and desktop (SplitPane + axe clean)', async () => {
@@ -462,7 +473,9 @@ describe('app shell, Today, More, and SettingsHost', () => {
     expect(bannerRegion?.textContent).toContain('Offline notice');
     expect(bannerRegion?.nextElementSibling?.tagName).toBe('MAIN');
     // More hub Settings subtitle no longer mentions theme.
-    const settingsLink = within(screen.getByRole('main')).getByRole('link', { name: /Settings/i });
+    const settingsLink = within(screen.getByRole('main')).getByRole('link', {
+      name: /^Settings\s*Units, diary and training$/,
+    });
     expect(settingsLink.textContent).not.toMatch(/theme/i);
     unmount();
 

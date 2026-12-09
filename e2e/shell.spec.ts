@@ -37,7 +37,7 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
 
     await page
       .getByRole('main')
-      .getByRole('link', { name: /Settings/i })
+      .getByRole('link', { name: 'Settings Units, diary and training' })
       .click();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
@@ -1074,32 +1074,37 @@ test.describe('shell fixes from the Q3-1 audit (Q3F-1)', () => {
         const tag = `${path} 390 px / ${zoom}`;
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto(path);
-        const badge = page.locator('main header').getByRole('button', { name: /Sync status/i });
+        // NAV-A P8: on /more the phone badge is a link to Account & Sync; on /today it stays the popover button.
+        const badgeRole = path === '/more' ? 'link' : 'button';
+        const badge = page.locator('main header').getByRole(badgeRole, { name: /Sync status/i });
         await expect(badge).toBeVisible();
         await page.evaluate((z) => {
           document.documentElement.style.fontSize = z === '100%' ? '' : z;
         }, zoom);
         await settle(page);
-        const m = await page.locator('main header').evaluate((header) => {
-          const slot = header.querySelector<HTMLElement>('[data-header-status]');
-          const h1 = header.querySelector('h1');
-          const sr = slot?.getBoundingClientRect();
-          const hr = h1?.getBoundingClientRect();
-          return {
-            hasSlot: slot !== null,
-            badgeInSlot: slot?.querySelector('button') !== null,
-            sameRow: sr && hr ? sr.top < hr.bottom && sr.bottom > hr.top : false,
-            rightOfTitle: sr && hr ? sr.left >= hr.right - 0.5 : false,
-            belowTitle: sr && hr ? sr.top >= hr.bottom - 0.5 : false,
-            rightAligned:
-              sr && slot?.parentElement
-                ? Math.abs(slot.parentElement.getBoundingClientRect().right - sr.right) <= 1
-                : false,
-            width: sr?.width ?? 0,
-            height: sr?.height ?? 0,
-            h1Clipped: h1 ? h1.scrollWidth > h1.clientWidth : true,
-          };
-        });
+        const m = await page.locator('main header').evaluate(
+          (header, badgeTag) => {
+            const slot = header.querySelector<HTMLElement>('[data-header-status]');
+            const h1 = header.querySelector('h1');
+            const sr = slot?.getBoundingClientRect();
+            const hr = h1?.getBoundingClientRect();
+            return {
+              hasSlot: slot !== null,
+              badgeInSlot: slot?.querySelector(badgeTag) !== null,
+              sameRow: sr && hr ? sr.top < hr.bottom && sr.bottom > hr.top : false,
+              rightOfTitle: sr && hr ? sr.left >= hr.right - 0.5 : false,
+              belowTitle: sr && hr ? sr.top >= hr.bottom - 0.5 : false,
+              rightAligned:
+                sr && slot?.parentElement
+                  ? Math.abs(slot.parentElement.getBoundingClientRect().right - sr.right) <= 1
+                  : false,
+              width: sr?.width ?? 0,
+              height: sr?.height ?? 0,
+              h1Clipped: h1 ? h1.scrollWidth > h1.clientWidth : true,
+            };
+          },
+          badgeRole === 'link' ? 'a' : 'button',
+        );
         expect.soft(m.hasSlot, `${tag}: status slot`).toBe(true);
         expect.soft(m.badgeInSlot, `${tag}: badge in the status slot`).toBe(true);
         if (zoom === '100%') {
