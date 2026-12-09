@@ -197,30 +197,44 @@ export async function navigateSpaAndWaitForHeading(
     window.dispatchEvent(new PopStateEvent('popstate'));
   }, url);
 
-  // Wait for any route-level loading skeleton (`aria-label="Loading ..."`) to clear and an h1 to be visible.
-  // Allow a brief (<= 300ms) settle window for lazy route components when pathname changes.
+  // Wait up to 15 s for the target pathname, no route-level loading skeleton (`aria-label="Loading ..."`),
+  // and a non-empty h1 that stays stable for 300 ms (past TanStack Router's 150 ms `defaultPendingMs`
+  // so transient pre-pending headings cannot beat `RoutePending`). Require a changed h1 only for the
+  // first 1.5 s so shared-heading hops (`/settings/*`, `/food/library/*`, `?mode=timeline`) settle quickly.
   const targetPathname = url.split('?')[0] ?? url;
-  const prevPathname = before.href.split('?')[0] ?? before.href;
-  const likelySameHeading =
-    targetPathname === prevPathname ||
-    (targetPathname.startsWith('/settings') && prevPathname.startsWith('/settings'));
   if (before.href !== url) {
     await page
       .waitForFunction(
-        ({ prevH1, wantPathname }) => {
+        ({ prevH1, wantPathname, start }) => {
+          type NavStable = { start: number; h1: string; since: number };
+          const win = window as unknown as Record<symbol, NavStable | undefined>;
+          const key = Symbol.for('castiron.a11y.navStable');
           const pathOk =
             window.location.pathname === wantPathname ||
             (wantPathname === '/settings' && window.location.pathname.startsWith('/settings/'));
-          if (!pathOk) return false;
-          if (document.querySelector('main [aria-label^="Loading "]')) return false;
+          const loading = Boolean(document.querySelector('main [aria-label^="Loading "]'));
           const h1Text = document.querySelector('h1')?.textContent.trim() ?? '';
-          return h1Text.length > 0 && h1Text !== prevH1;
+          const now = Date.now();
+          const ready =
+            pathOk && !loading && h1Text.length > 0 && (h1Text !== prevH1 || now - start > 1_500);
+          if (!ready) {
+            win[key] = undefined;
+            return false;
+          }
+          const prev = win[key];
+          if (!prev || prev.start !== start || prev.h1 !== h1Text) {
+            win[key] = { start, h1: h1Text, since: now };
+            return false;
+          }
+          if (now - prev.since < 300) return false;
+          win[key] = undefined;
+          return true;
         },
-        { prevH1: before.h1, wantPathname: targetPathname },
-        { timeout: likelySameHeading ? 1_500 : 15_000 },
+        { prevH1: before.h1, wantPathname: targetPathname, start: Date.now() },
+        { timeout: 15_000 },
       )
       .catch(() => {
-        // Routes sharing an h1 (e.g. /settings/* tabs or ?mode=timeline) settle below.
+        // Fallback: lines below still enforce skeleton clearance and a visible h1.
       });
   }
 
