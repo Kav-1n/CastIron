@@ -213,3 +213,93 @@ card so `Next` stays right below short desktop steps (`Units`, `Focus`, `Summary
   the card still grows from the short skeleton to the loaded step once the chunk arrives; because
   all footer actions are disabled during the skeleton, no press can straddle the resize or commit
   unseen content.
+
+---
+
+## Round 3
+
+Addresses `R2-F1` and `R2-N1–R2-N4` from `"Round 2 re-check"` in
+`docs/notes/FIX-ONBOARDING-FOOTER-review.md` (`f74ec49b`, verdict `PASS WITH NITS`) on top of
+pushed Round 2 tip `d02b198c` (without rewriting pushed history).
+
+### What changed and why
+1. **Bounded pending `Next` transition & immediate `Skip` while pending (`R2-F1`, `ad6e19a6`):**
+   - `apps/web/src/features/onboarding/OnboardingPage.tsx` adds named constant
+     `STEP_TRANSITION_TIMEOUT_MS = 4_000` and `transitionTimerRef` (cleaned up on unmount, on
+     `goImmediate`, on transition commit, and on external URL change such as browser Back).
+   - When `transitionTo(target)` starts a lazy-step transition, a `4_000 ms` timer falls through
+     to `goImmediate(target)` if still pending on `target`, committing the target route to its
+     skeleton with all footer buttons disabled while header `Back` and `Skip` stay usable (and
+     rendering the step as soon as the chunk arrives).
+   - In `skip()`, tapping header `Skip` while `isTransitionPending` now calls `goImmediate(after)`
+     instead of joining the pending transition, so a user on a slow network can skip immediately
+     without waiting for the 4 s timeout. `Back` continues to cancel a pending transition at once.
+2. **Restored Profile intro during reload skeleton (`R2-N1`, `ad6e19a6`):**
+   - Exported `PROFILE_STEP_INTRO` from `apps/web/src/features/onboarding/ProfileStep.tsx` (single
+     source of copy) and passed it to `StepSuspenseFallback` when `displayedStep === 'profile'`,
+     restoring `"Used only on your device to estimate starting energy targets."` above the 5-line
+     `"Loading questions"` skeleton while leaving loaded `ProfileStep` unchanged (`0 px` delta).
+3. **Expanded `e2e/onboarding-footer.spec.ts` (`8` tests, `R2-F1` & `R2-N2`, `81678bc1`):**
+   - Tightened `Loading` status locators to `{ name: 'Loading', exact: true }` (`R2-N2`).
+   - Added Test 6 (`Next from step 4 falls through to step 5 disabled skeleton after pending
+     timeout, and Skip moves on`) and Test 7 (`header Skip while Next is pending on step 4 moves
+     to step 5 at once without waiting for timeout`), keeping all 6 Round 2 tests intact.
+
+### Proofs & commands (Round 3)
+- **Before-fix proof on Round 2 tip `d02b198c` (2 new R2-F1 tests, all report only, load > 12):**
+  - `desktop-chromium` (load `19.11`), `iphone-webkit` (load `18.36`), `desktop-webkit` (load
+    `18.36`): **2/2 FAILED** on every engine — both timeout fall-through and immediate header
+    `Skip` while pending stayed stuck on `/onboarding/goal`.
+- **Static, unit & build checks on Round 3 tip (`81678bc1`):**
+  - `npx prettier --check` (3 changed files): rc `0` (load `22.12`).
+  - `npm run typecheck`: rc `0` (load `22.12`).
+  - `LINT_BASE=ffac5161 npm run lint:changed`: rc `0`, `3` files (load `22.10`).
+  - `npx vitest run apps/web/src/features/onboarding --maxWorkers=2`: rc `0`, `7/7` files, `70/70`
+    tests passed (load `28.70`).
+  - `npm run build`: rc `0` (fixture build, `"source": "fixtures"`).
+  - `npm run check:bundle`: rc `0`, `193.21 KB` gzip (`6.79 KB` headroom; `+0.01 KB` gzip).
+  - `npm run perf:chunks`: rc `0`, `50` initial / `274` lazy JS (`877.66 KB` gz), `1` WASM
+    (load `33.65`).
+  - Line-length check on changed/added lines & note: `0` lines `> 120` chars.
+- **Single-spec E2E on Round 3 tip (`dbus-run-session -- nice -n 10 --workers=1 --retries=0
+  --trace=off`, `E2E_PORT=4964`; all started above load 12 -> report only):**
+  - `e2e/onboarding-footer.spec.ts`: `desktop-chromium` `8/8` (load `38.10`), `iphone-webkit`
+    `8/8` (load `43.64`), `desktop-webkit` `8/8` (load `48.00`).
+  - `e2e/onboarding-flow.spec.ts`: `desktop-chromium` `15/15` (load `39.04`), `iphone-webkit`
+    `12` passed / `3` skipped (load `54.91`), `desktop-webkit` `12` passed / `3` skipped
+    (load `54.90`).
+  - `e2e/onboarding-install.spec.ts`: `desktop-chromium` `3/3` (load `40.88`), `iphone-webkit`
+    `3/3` (load `56.36`), `desktop-webkit` `3/3` (load `49.65`).
+  - `e2e/a11y/axe.spec.ts -g onboarding`: `desktop-chromium` `1/1` (load `41.12`), `iphone-webkit`
+    `1/1` (load `54.57`), `desktop-webkit` `1` skipped (load `42.86`).
+  - `e2e/a11y/keyboard.spec.ts -g onboarding`: `desktop-chromium` `1/1` (load `41.46`),
+    `iphone-webkit` `1/1` (load `48.23`), `desktop-webkit` `1/1` (load `42.86`).
+- **No `heavy.sh` run in this round** (Batch 18 CI v2 holds the queue).
+- **Merge-tree checks (`git merge-tree --write-tree` against Round 3 tip):**
+  - `refs/coord/batch18` (`587fd104`): CLEAN (rc `0`).
+  - `origin/Kav1n/test-as177` (`a70514de`): CLEAN (rc `0`).
+  - `origin/Kav1n/segctrl-ro` (`d6af4722`): CLEAN (rc `0`).
+
+### Sheet updates (`R2-N3`)
+- `.shots/B18-sheet/` left completely untouched (`54` images, final).
+- `.shots/ON2-sheet/` updated (uncommitted):
+  - Fixed both Row 1 and Alternative captions so they accurately state that mobile base footer did
+    not move and that the rejected full-height card puts `Next` ~261–299 px lower at 1440 (`Units`
+    `553 -> 838`, `Focus` `539 -> 838`, `Summary` `577 -> 838`).
+  - Cropped all `1440x900` desktop shots to the centered `560 px` card (`680x900`) so desktop UI
+    is sharp and legible at sheet scale.
+  - Added after-only Row 4 showing the 4 s pending-transition timeout fall-through to the disabled
+    step-5 skeleton at `390x844` light (`iphone-webkit`) and `1440x900` light (`desktop-chromium`),
+    then re-rendered `.shots/ON2-sheet/sheet.png` (`1584 px` wide, `28/28` images loaded, `0`
+    broken).
+  - Visually inspected `sheet.png`, `r4-timeout-after-390-light.png`,
+    `r4-timeout-after-1440-light.png`, and `r1-next-held-after-1440-light.png`: clean alignment,
+    legible cropped desktop cards, clear disabled footer and active header `Back`/`Skip`.
+
+### Open issues (Round 3)
+- The `heavy.sh` repeat loop remains intentionally deferred to the re-check/CI pass while Batch 18
+  CI v2 holds the queue.
+- On a direct reload or deep link (or 4 s stalled-chunk timeout) into `/onboarding/program` or
+  `/onboarding/profile` on desktop, the card still grows from the short skeleton to the loaded step
+  once the chunk arrives; all footer actions stay disabled while suspended so no press can straddle
+  the resize or commit unseen content.
