@@ -441,6 +441,34 @@ async function runSingleColdVisit(
   }
 }
 
+interface LcpRunFlag {
+  readonly run: number;
+  readonly lcpMs: number;
+  readonly size: number;
+  readonly lcpElement: string;
+}
+
+/**
+ * Splits runs whose LCP was not the h1 into two groups: runs with an LCP entry naming another
+ * element (`nonHeading`), and runs with no LCP entry at all (`noLcpEntry`, `lcpSource` is
+ * `fcp-fallback`), which say nothing about which element painted largest (PERF-HARNESS N3).
+ */
+function partitionLcpRuns(runs: readonly SingleColdRun[]): {
+  readonly nonHeading: readonly LcpRunFlag[];
+  readonly noLcpEntry: readonly LcpRunFlag[];
+} {
+  const toFlag = (r: SingleColdRun): LcpRunFlag => ({
+    run: r.run,
+    lcpMs: r.lcpMs,
+    size: r.lcpCandidates.at(-1)?.size ?? 0,
+    lcpElement: r.lcpElement,
+  });
+  return {
+    nonHeading: runs.filter((r) => r.lcpSource === 'lcp-entry' && !r.lcpIsHeading).map(toFlag),
+    noLcpEntry: runs.filter((r) => r.lcpSource === 'fcp-fallback').map(toFlag),
+  };
+}
+
 function summarizeCase(variant: 'A' | 'B', runs: readonly SingleColdRun[]) {
   const perCardMedian = {} as Record<CardId, number>;
   const perCardP95 = {} as Record<CardId, number>;
@@ -450,14 +478,7 @@ function summarizeCase(variant: 'A' | 'B', runs: readonly SingleColdRun[]) {
     perCardP95[spec.id] = percentile(vals, 95);
   }
   const mid = runs[Math.floor(runs.length / 2)] ?? runs[0];
-  const nonHeadingLcpRuns = runs
-    .filter((r) => !r.lcpIsHeading)
-    .map((r) => ({
-      run: r.run,
-      lcpMs: r.lcpMs,
-      size: r.lcpCandidates.at(-1)?.size ?? 0,
-      lcpElement: r.lcpElement,
-    }));
+  const { nonHeading: nonHeadingLcpRuns, noLcpEntry: noLcpEntryRuns } = partitionLcpRuns(runs);
   return {
     id: `${variant}-cold`,
     label:
@@ -491,6 +512,8 @@ function summarizeCase(variant: 'A' | 'B', runs: readonly SingleColdRun[]) {
     lcpElement: mid?.lcpElement ?? '(none)',
     nonHeadingLcpCount: nonHeadingLcpRuns.length,
     nonHeadingLcpRuns,
+    noLcpEntryCount: noLcpEntryRuns.length,
+    noLcpEntryRuns,
   };
 }
 
@@ -565,6 +588,13 @@ test.describe('K98 Cold /today cards paint (report-only)', () => {
         console.log(
           `    FLAG [${c.id}]: ${String(c.nonHeadingLcpCount)}/${String(c.runs.length)} ` +
             `run(s) had non-h1 LCP: ${desc}`,
+        );
+      }
+      if (c.noLcpEntryCount > 0) {
+        const runList = c.noLcpEntryRuns.map((r) => `run#${String(r.run)}`).join(', ');
+        console.log(
+          `    NOTE [${c.id}]: ${String(c.noLcpEntryCount)}/${String(c.runs.length)} ` +
+            `run(s) had no LCP entry (FCP fallback, not counted as non-h1): ${runList}`,
         );
       }
     }
