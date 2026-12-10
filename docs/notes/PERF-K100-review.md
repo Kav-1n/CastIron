@@ -174,3 +174,202 @@
 
 - Temporary break edits reverted (`git diff HEAD` empty); throwaway specs and `/tmp` worktrees removed; throwaway
   merge branch `k100-review-merge-k99` deleted, never pushed; fixture data restored in `ui-refresh-b`.
+
+## Re-check (fix round 2, `98a439b..9e0260f`)
+
+Reviewer: claude-opus, 2026-12-10 04:05–04:35 UTC, on Kav1n/perf-k100-review (merge of 9e0260f), fixture build.
+
+### Verdict
+
+- **PASS WITH NITS** — 0 blocking, 0 major, 1 minor (r1, new), 3 nits (r2, r3 new; n6 partly open).
+- All old findings are resolved: M1, m1–m5, n1, n3–n5. n2 was accepted as-is by the coordinator. n6 is partly
+  resolved (see r3).
+- r1 is a small regression from fix round 2 itself (the eager sheet import was removed). It has a one-line fix, and
+  I recommend landing it before the merge. It shows only when the sheet chunk is cold (the idle warm-up usually
+  prefetches it).
+- Scope is clean: 12 files, all allowed (app code and its tests, `route-chunks.ts` and its test, the author note).
+  No package.json, lockfile, vite.config, budget, timer or console-guard change, and no new E2E case.
+- Old tests changed only from `toBeDisabled()` to `aria-disabled="true"` plus `not.toBeDisabled()`. That is the
+  m3 change itself, not a looser test.
+
+### Old findings
+
+- **M1 — resolved.**
+  - `TrainingTodayCard.tsx:169-177` wraps the bridge in `<ChunkCardBoundary silent widget="readinessBridge">`.
+  - `:93-103` `handleReadinessBridgeError` marks the bridge failed and answers a pending request with
+    `onStart(null)`. Start then skips the check-in.
+  - Probe a (bridge chunk aborted, readiness on), both engines: 2 Start buttons, 0 card errors. Start Upper A
+    created a workout (48→49) and went to `/train/workout/<id>`.
+  - A unit test rejects the import and expects `startEmptyWorkout({ readiness: null })`.
+  - A real render error in the bridge is hidden the same way, but it is logged
+    (`training/lazy_render_failed` with widget and errorCode). See Q3.
+- **m1 — resolved.**
+  - Water: `WaterPanel.tsx:31-82` `WaterDialogBoundary` shows `role="status"` "Couldn't open custom amount." and
+    Try again. It is keyed per cold press.
+  - Probe b1 (dialog chunk aborted), both engines: heading 1, presets 1, card errors 0. A +250 ml preset logged
+    (waterLogs 338→339). Focus stays on Custom amount after the failed open. Try again opened the dialog once the
+    chunk was allowed. Focus returned to Custom amount on close, and the next open worked.
+  - Start sheet: `TrainingTodayCard.tsx:362-389` `ChunkCardBoundary key={startSheetErrorKey}` shows
+    "Couldn't open the start options." and Try again.
+  - Probe b2 (two-gym seed, sheet chunk aborted), both engines: heading 1, Start 1, Skip 1, focus on Start. Try
+    again opened the sheet.
+  - Unit tests: one each, in `WaterPanel.test.tsx` and `TrainingTodayCard.test.tsx`.
+- **m2 — resolved.**
+  - The regex is shared, not copied: `CHUNK_LOAD_ERROR_RE` and `isChunkLoadError` live in `lib/quietLazy.ts` and are
+    re-exported by `routeChunkGuard.ts`.
+  - `TrainingTodayCard.tsx:40-45` `workoutActionErrorMessage` is used at `:276`, `:315`, `:384` and `:415`.
+  - Probe c (`actions-*.js` aborted, Start empty): the toast says "Could not start workout." on both engines
+    (Chromium "Failed to fetch…" and WebKit "Importing a module script failed.").
+  - A unit test checks that a domain error keeps its own message.
+- **m3 — resolved.**
+  - `isDisabled` is gone from Start (`:338`), Skip day (`:349`), Start empty (`:440`) and Custom amount. `isPending`
+    and the ref guards remain (`:239`, `:402`).
+  - Probe d, cold double tap, both engines, 3 variants each (none, force-click, tap):
+    - Custom amount and Start Upper A both reopen `open,open,open`.
+    - Pending state: `aria-busy="true"`, `aria-disabled="true"`, `disabled=false`, focus kept, 1 dialog.
+    - On WebKit this was `NO,open,open` in review 1.
+  - Skip day double tap (actions held): 1 toast, 1 Undo. Start empty double tap: see probe e under Commands.
+- **m4 — resolved.**
+  - `route-chunks.ts` adds `findDynamicImports` and `buildDynamicImportGraph`. The check now fails on 0 initial
+    dynamic importers or on any lazy dynamic hop. A fixture test covers the hop.
+  - Break b3 (`TodayCardEntry` through `lazyPages.loadTodayCard`): rc 1, with
+    "FAIL: assets/today-cards-GBRvtht0.js is dynamically imported via lazy hop chunk(s): assets/lazyPages-DMBthr8Y.js".
+    In review 1 this break gave rc 0.
+- **m5 — resolved.**
+  - Caps against measured values:
+    - depth: cap 4, measured 3;
+    - lazy reachable: cap 6, measured 5;
+    - initial chunks: cap 13, measured 11;
+    - `ActiveWorkoutSlot`: cap 2.00 KB, measured 0.74;
+    - SyncBadge: cap 2.90, measured 2.50;
+    - Sidebar: cap 3.35, measured 2.90;
+    - Today: cap 3.40, measured 2.93 (badges about 16% above).
+  - Break `ActiveWorkoutSlot` → `useMeta`: rc 1 (115.49 KB / 2.00 KB, plus a forbidden-chunk FAIL).
+  - Break b5 (db-open group off): rc 1 ("Initial JS chunk count is 17 (budget: 13; K100)").
+  - The caps match the table in the author note. Its values are KiB, labelled "KB", the same as the script output.
+- **n1 — resolved.** The `WaterCustomDialog` effect still runs each render, but it is a no-op through
+  `readyCalledRef`.
+- **n2 — no change** (accepted by the coordinator).
+- **n3, n4, n5 — resolved.** The note lists all files and has no stale lines. 0 lines are over 120 chars, and its
+  runs above load 12 are marked report only.
+- **n6 — partly resolved.** 16 PNGs now exist; the busy states are good, but the evidence has gaps. See r3.
+
+### New findings
+
+- **r1 (minor) — no response to the Start tap while a cold `StartRoutineSheet` chunk loads.**
+  - Where: `TrainingTodayCard.tsx:252-263`. At 98a439b, `:223` awaited `import('../programs/StartRoutineSheet')`
+    before opening the sheet. The tip only bumps `startSheetErrorKey` and returns, so `finally` (`:279-280`) clears
+    `starting` at once.
+  - The sheet then waits in `<Suspense fallback={null}>` (`:367`), so the user sees nothing while the chunk loads.
+  - Evidence (probe b3, two-gym seed, sheet chunk held, Start Upper Bench tapped, sampled every ~170 ms):
+    `busy=null dlg=0` for the whole 3.2 s on Chromium and 4.2 s on WebKit. The sheet opened as soon as the chunk
+    was released.
+  - This breaks Kavin's rule that every tap shows a response at once. The idle warm-up usually hides it. It shows
+    on a slow first visit or after a failed warm-up.
+  - Fix: restore the await, but let it fail into the boundary instead of the toast:
+    `await import('../programs/StartRoutineSheet').catch(() => {});` before `setStartSheetErrorKey`. Start stays
+    busy until the chunk is in, and on a failure the remounted boundary still shows the inline message.
+    Alternative: give the Suspense a pending fallback.
+  - Add a unit case: hold the import, expect Start `aria-busy` until the sheet renders.
+- **r2 (nit) — `WaterDialogBoundary` duplicates `ChunkCardBoundary`.**
+  - Where: `WaterPanel.tsx:31-82` repeats the message, Try again and logging logic of
+    `training/components/ChunkCardBoundary.tsx`, with a different log event (`nutrition/widget.chunkFailed`).
+  - Fix (later): move `ChunkCardBoundary` to a shared place with a `logEvent` prop, and use it in both cards.
+- **r3 (nit) — screenshot gaps (n6).** Under `p2b-polish/.shots/perf-k100/`:
+  - The 390 "before" shots of water, start-empty and skip-day are byte-identical (md5 `30dffc46…`). They show
+    the page top. start-routine-before-390 also frames the page top.
+  - The Training controls are below the fold in all four, while the "pending" shots are scrolled to the card.
+    At 390 they are not a like-for-like pair (see Q5).
+  - The water pair is dated 01:39, before fix round 2 (03:47). It shows the old greyed `isDisabled` look, not
+    the shipped pending look. My probe f shows the shipped look: a full-contrast label with a spinner,
+    the same as Training.
+  - What the shots do show: each Training pending state appears at once (a spinner replaces the leading icon),
+    stays readable, keeps the button width, shifts nothing and loses no action, at 390 and 1440.
+  - Fix: retake the "before" shots scrolled to the same card, and retake the water pair on the tip. This is
+    evidence only and does not block the merge.
+
+### Coordinator questions
+
+- **Q1, Start busy gap: yes, there is a gap.** See r1: 3.2 s (Chromium) and 4.2 s (WebKit) with no busy state and
+  no dialog while the chunk was held.
+- **Q2, focus after a sheet remount: it returns.**
+  - Probe b3, both engines, 3 Escape/reopen cycles: each close put focus back on Start Upper Bench
+    (`startFocused true`), and each reopen opened the sheet.
+- **Q3, the bridge boundary: acceptable.**
+  - It stays failed only until the card remounts, which happens when the user leaves and comes back to `/today`.
+  - Start never goes dead: a failed bridge means starting without the check-in.
+  - Any render error is logged with widget and errorCode.
+  - Optional nit, not counted: reset the boundary on the next Start press, so a recovered network brings the
+    check-in back without leaving the page.
+- **Q4, WaterDialogBoundary, the effect and the noticeHints exemption.**
+  - The boundary is a maintainability nit (r2). The every-render effect is harmless (n1).
+  - The noticeHints exemption is a real parallel prewarm, not a hop:
+    - `boot.ts:205-209` imports `noticeHints` alongside `openDb` (300 ms timeout).
+    - `noticeHints.ts:246` only preloads `TodayCards`.
+    - `app-shell-*.js` imports `today-cards` directly, so the cards never wait on it.
+    - The exemption is by file name (`NOTICE_HINTS_CHUNK_RE`), so a rename would surface as a FAIL, not a silent
+      pass. That is acceptable.
+- **Q5, the 390 "before" shots: not enough as a pair.** The "before" shot should frame the same card as the
+  "pending" one (r3). The pending shots alone prove the busy state; the pairs do not prove "no layout shift" at 390.
+
+### Merge fit
+
+- `git merge-tree --write-tree 9e0260f` gives rc 0 (no conflicts) against:
+  - origin/Kav1n/perf-k99 7c5ece8d;
+  - origin/Kav1n/test-races 5c0a533b;
+  - origin/Kav1n/perf-harness 1f306c1c;
+  - origin/Kav1n/feat-fitness-nutrition-app cc7dbe99 (moved since be343c4, docs only).
+- Throwaway merge with perf-k99 (`/tmp/ph-k100r-merge`, b6b32083, deleted, never pushed):
+  - merge rc 0, build rc 0;
+  - check:bundle rc 0, "PASS … (15.77 KB headroom)" (the author reports 15.78);
+  - perf:chunks rc 0 with the same counts and caps.
+  - Exactly one `catalog.worker-Bv6MjlaB.js`, an IIFE with no `import`.
+
+### Commands and results (re-check)
+
+- Build: `npm run build` (fixtures, `"source": "fixtures"`), rc 0, at load 8 (04:05). The rebuild after the
+  breaks was also rc 0, at load 23.7 (04:14).
+- `npm run typecheck`: rc 0 (load 6.20→6.76). `npm run test:scripts`: rc 0, 46/46 pass.
+- `npm run perf:chunks`: rc 0. Initial 11/13; graph lazy 5/6, depth 3/4, static importers 0, initial dyn 1,
+  lazy dyn hops 0, cycles 0. Load 6.76.
+- `npm run check:bundle`: rc 0, "PASS: Within 200 KB gzip budget (15.85 KB headroom)" (98a439b: 15.86). Load 6.76.
+- Break checks, each with `npm run build` then `npm run perf:chunks` and reverted after (`git diff HEAD` empty
+  each time). Load 25.0 / 23.6 / 22.7; the outputs do not depend on load.
+  - b3 lazyPages hop: rc 1. FAIL "…dynamically imported via lazy hop chunk(s): assets/lazyPages-DMBthr8Y.js".
+  - `ActiveWorkoutSlot` → `useMeta`: rc 1. FAIL "pulls forbidden chunk(s)…" and "extra closure is 115.49 KB gzip
+    (cap: 2.00 KB…)".
+  - b5 db-open group off: rc 1. FAIL "Initial JS chunk count is 17 (budget: 13; K100)".
+- Throwaway probe `e2e/k100r-probe.spec.ts` (deleted), `--workers=1 --retries=0 --trace=off`:
+  - desktop-chromium: rc 0, 12 passed, load 5.29→6.15 (counted).
+  - iphone-webkit: rc 0, 12 passed, load 14.61→32.75 (report only; the results match Chromium).
+  - The results are under "Old findings", "New findings" and the coordinator questions.
+  - Probe e (Start empty, actions held, click + force-click + tap): busy and `aria-disabled` while pending, focus
+    kept. Workouts went 0→1 (one action), both engines.
+  - Probe f (shipped water pending look): `aria-busy="true"`, the spinner replaces the icon, the label stays at full
+    contrast, the button width does not change, on both engines.
+  - Chromium rc 0. WebKit rc 1 only from the known "CSP console errors detected" teardown guard, after the
+    output had been printed. Load 31.1→32.3, report only.
+- Single specs, `nice -n 10 dbus-run-session`, `--workers=1 --retries=0`. Every run started above load 12
+  (16.2–32.1, a CI in ci-batch-b held a heavy.sh slot), so all are **report only**:
+  - desktop-chromium:
+    - chunk-unload: 5 passed, 1 skipped (load 23.7);
+    - chunk-recover: 2 passed (29.1);
+    - ui-refresh-today: 10 passed (32.1);
+    - nutrition-today: 3 passed (23.8);
+    - shell `-g SyncBadge`: 3 passed (21.2).
+  - iphone-webkit:
+    - chunk-unload: 6 passed (19.8);
+    - chunk-recover: 1 passed, 1 skipped (16.2);
+    - ui-refresh-today: 7 passed, 3 skipped (16.6);
+    - nutrition-today: 3 passed (30.2);
+    - shell `-g SyncBadge`: 3 passed (29.5).
+  - All rc 0.
+- `npx vitest run --maxWorkers=2` on nutrition/diary, training/today, training/components, lib, app and progress:
+  rc 0, 71 files, 644 tests passed. Load 28.4→27.1.
+- `LINT_BASE=892636f npm run lint:changed`: rc 0, 17 files. Load 34.3→33.6.
+- `npx prettier --check` on the 12 changed files: rc 0.
+- Added lines over 120 chars in `98a439b..9e0260f`: 0.
+- `perf:today-cards` was not rerun, because `vite.config.ts` is unchanged.
+- Merge-tree checks and the throwaway perf-k99 merge are listed under "Merge fit".
+- Clean-up: the probe file, the throwaway worktree and branch, and the /tmp logs were deleted. The worktree is back
+  on Kav1n/perf-harness with the fixture build.
