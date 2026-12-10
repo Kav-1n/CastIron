@@ -239,3 +239,150 @@
 | `heavy.sh` full-catalog before `perf:today-cards -- --project=desktop-chromium` | 1 passed (started counted) | 8.22 |
 | `heavy.sh` fixture after `perf:interactions -- --project=desktop-chromium` | 2 passed (report only) | 23.74 |
 | `git merge-tree --write-tree e547482` vs `perf-k100`, `test-races`, `perf-harness` | all 3 clean | - |
+
+
+## Re-check
+
+- Fix tip: `Kav1n/perf-k99` at `7c5ece8` (diff `e547482..7c5ece8`, merged into `Kav1n/perf-k99-review`).
+- **Verdict: PASS** (`0 blocking / 0 major / 0 minor / 0 nit`).
+- Summary: all six review findings (`M1`, `m1`, `m2`, `n1`, `n2`, `n3`) are cleanly resolved with thorough unit tests
+  (+18 tests in `apps/web/src/db`), zero edits to `catalog.ts` or any shared/perf/config file, and live-browser proof
+  on both `desktop-chromium` and `iphone-webkit` covering normal worker execution, 30 s ready-timeout fallback, 60 s
+  watchdog termination freeing a held Web Lock for the fallback, and a 65 s Web Lock wait surviving the watchdog.
+
+### Scope (Step 1)
+
+- `git diff --stat e547482..7c5ece8` touches 8 files: `catalog.worker.ts`, `catalogWorker.ts`, `catalogStatus.ts`,
+  `catalog.test.ts`, `catalog.worker.test.ts`, `catalogWorker.test.ts`, `catalogStatus.worker.test.ts`, and
+  `docs/notes/PERF-K99.md` (+750/-61).
+- Zero files outside `apps/web/src/db` and `docs/notes/PERF-K99.md`; `catalog.ts` is unchanged (no perf rerun needed);
+  no existing test was loosened (`catalog.test.ts` adds only the new n3 test at lines 343-353).
+
+### Status of previous findings (Step 2)
+
+- **M1 — RESOLVED** (`catalog.worker.ts:46,102-117,122-138`; `catalogWorker.ts:37-51,130-200`):
+  - Worker scope guard uses `typeof WorkerGlobalScope !== 'undefined' && globalThis instanceof WorkerGlobalScope`
+    (matching `crypto.worker.ts`), attaches the `message` listener with `.catch()` posting `{ type: 'error', error }`,
+    and posts `{ type: 'ready' }` synchronously. `setInterval` posts `{ type: 'heartbeat' }` every `HEARTBEAT_MS`
+    (5,000 ms) during a load and clears it in `finally`.
+  - Client arms `READY_TIMEOUT_MS` (30,000 ms) before `postMessage({ type: 'load' })`, ignores pre-`ready` heartbeats
+    and log lines for the ready timer, switches to `WATCHDOG_MS` (60,000 ms) on `ready`, re-arms on every post-`ready`
+    `heartbeat` or `log`, and on timeout logs `catalog/worker.failed` (`reason: 'timeout'`, `phase: 'ready' | 'load'`),
+    calls `clearTimer()`, `worker.terminate()`, and resolves `null` for in-process fallback.
+- **m1 — RESOLVED** (`catalog.worker.ts:73-84,97-101`; `catalogWorker.ts:178-183`):
+  - `missingWorkerApis()` checks `indexedDB`, `crypto.subtle.digest`, and `navigator.locks.request` before any fetch or
+    write, posting `{ type: 'unavailable', missing }` (joined with `+`). Client logs `reason: 'unavailable'` and
+    resolves `null` (fallback); network/data errors still post `{ type: 'done', result: 'failed' }` and remain final.
+- **m2 — RESOLVED** (`catalogWorker.ts:105-107,119`):
+  - `workerPathAvailable()` checks both `typeof Worker === 'function'` and `typeof BroadcastChannel === 'function'`,
+    resolving `null` before creating a worker when either is absent.
+- **n1 — RESOLVED** (`catalogStatus.ts:98-101`):
+  - Failed dynamic `import('./catalogWorker.ts')` logs `catalog/worker.failed` with `{ reason: 'import', error }`.
+- **n2 — RESOLVED** (`catalogWorker.ts:69`):
+  - `isLogEntry` rejects arrays via `!Array.isArray(entry.data)`.
+- **n3 — RESOLVED** (`catalog.test.ts:343-353`; `catalog.worker.test.ts:75`; `catalogStatus.worker.test.ts:14`):
+  - Added valid-foods + invalid-exercises test asserting 0 foods written; added `resetLog()` in `afterEach`.
+
+### Edge-case audit (Step 2)
+
+- **Late `done`/`heartbeat`/`log` after timeout:** safe. `finish()` checks `if (settled) return; settled = true;
+  clearTimer(); worker.terminate(); resolve(result);` (`catalogWorker.ts:137-143`), and the `message` listener exits
+  immediately when `settled` is true (`catalogWorker.ts:160`). A dropped worker cannot resolve twice, re-arm the
+  timer, or log after timeout.
+- **Numbers on a slow phone over slow 4G (~8 MB raw JSON, ~1.2 MB gzip / ~625 KB Brotli):** fit well.
+  - `READY_TIMEOUT_MS = 30_000` covers fetching the 63.4 KB gzip worker chunk (~1 s on slow 4G, ~2.5 s on harsh 3G;
+    precached warm) plus top-level module eval before any IDB or bundle fetch. (Note: the ready timer has no
+    suspension check, so locking a phone for >30 s immediately on cold launch falls back to in-process on unlock —
+    safe, no data loss.)
+  - `HEARTBEAT_MS = 5_000` + `WATCHDOG_MS = 60_000`: async fetches, SHA-256 digests, and Web Lock waits keep heartbeats
+    flowing every 5 s; the longest synchronous worker step (JSON parse + Zod validation of 13,390 foods) is ~1.3 s at
+    4x CPU (~46x below 60 s), and `yieldToEventLoop` (`setTimeout(0)`) yields between 2,000-row `bulkPut` chunks.
+- **Does `terminate()` free the Web Lock before the fallback asks for it in both engines?** Yes. `worker.terminate()`
+  runs synchronously before `resolve(null)`, and the fallback then awaits `import('./catalog.ts')` before requesting
+  `navigator.locks.request('castiron-catalog', run)` (which queues behind any still-tearing-down lock until agent
+  termination releases it). Proven empirically in Break 3b on both `desktop-chromium` and `iphone-webkit`: a worker
+  holding `castiron-catalog` forever and silenced past 60 s was terminated, and the fallback immediately acquired the
+  lock and completed `catalog/updated` in 122 ms (Chromium) and 217 ms (WebKit).
+- **Second tab while the first loads:** Tab B's worker waits inside `navigator.locks.request('castiron-catalog', ...)`
+  while posting heartbeats every 5 s (never dropped by the watchdog); Tab B sees `status: 'loading'` (first install) or
+  old release (upgrade), receives Tab A's `x-storagemutated-1` broadcast when Tab A swaps `meta.catalog`, and once Tab
+  A releases the lock Tab B acquires it, sees matching hashes, logs `catalog/unchanged`, and terminates without
+  fetching bundles.
+- **Late-watchdog re-arm (`WATCHDOG_LATE_MS = 10_000`, `catalogWorker.ts:153`):**
+  - If a tab is suspended/frozen, the overdue timer wakes >10 s late and grants one fresh 60 s window instead of
+    killing a live paused worker.
+  - In a hidden, throttled tab: Chromium's 1-minute intensive timer alignment lands on-boundary on the second 60 s tick
+    (`Date.now() - due ≈ 0 <= 10_000`), dropping a dead worker; iOS WebKit suspends background tabs outright. Even on a
+    hypothetical engine throttling hidden timers to >70 s without suspending, returning to the tab lifts throttling so
+    the next 60 s tick fires on time and drops the dead worker within <=60 s — a dead worker cannot escape the drop
+    once the tab is visible again.
+
+### Break checks (Step 3; all reverted, `git diff HEAD` empty, clean hash `Bv6MjlaB` restored)
+
+- **3a — Worker never posts `ready`:**
+  - Unit break (disabled `READY_TIMEOUT_MS` in `catalogWorker.ts`): `catalogWorker.test.ts` failed 3/20 (exit 1):
+    `drops a worker that never posts ready, after READY_TIMEOUT_MS`, `does not let heartbeats or log lines before ready
+    stand in for ready`, and `never lets the fallback run beside a live worker` (20 s timeout).
+  - Real-browser check (forced worker scope guard false, real 30 s `READY_TIMEOUT_MS`):
+    - `desktop-chromium`: 31,051 ms, `catalog/worker.failed { reason: 'timeout', phase: 'ready' }`, requested
+      `catalog-BWkjgIP0.js`, then `catalog/updated` (200 foods, 142 exercises, 115 ms), 0 errors.
+    - `iphone-webkit`: 31,674 ms, `catalog/worker.failed { reason: 'timeout', phase: 'ready' }`, requested
+      `catalog-BWkjgIP0.js`, then `catalog/updated` (200 foods, 142 exercises, 294 ms), 0 errors.
+- **3b — Worker posts `ready`, then goes silent mid-load (holding `castiron-catalog` Web Lock):**
+  - Unit break (disabled `armWatchdog` timer in `catalogWorker.ts`): `catalogWorker.test.ts` failed 2/20 (exit 1):
+    `drops a worker that goes silent after ready, after WATCHDOG_MS` and `never lets the fallback run beside a live
+    worker` (20 s timeout).
+  - Real-browser check (worker posted `ready`, held `navigator.locks.request('castiron-catalog', ...)` forever with no
+    heartbeats, real 60 s `WATCHDOG_MS`):
+    - `desktop-chromium`: 61,473 ms, `catalog/worker.failed { reason: 'timeout', phase: 'load' }`, `terminate()` freed
+      the lock, requested `catalog-BWkjgIP0.js`, fallback completed `catalog/updated` (200 foods, 142 exercises, 122
+      ms), 0 errors.
+    - `iphone-webkit`: 61,980 ms, `catalog/worker.failed { reason: 'timeout', phase: 'load' }`, `terminate()` freed
+      the lock, requested `catalog-BWkjgIP0.js`, fallback completed `catalog/updated` (200 foods, 142 exercises, 217
+      ms), 0 errors.
+- **3c — Stop heartbeat messages:**
+  - Removed `post({ type: 'heartbeat' })` in `catalog.worker.ts`: `catalog.worker.test.ts` failed 1/11 (exit 1):
+    `posts heartbeats while a slow load runs, and none after its result` (`expected 0 to be greater than or equal to
+    2` at line 219).
+- **3d — Web Lock wait longer than `WATCHDOG_MS` is not killed (unmodified build, 65 s hold > 60 s watchdog):**
+  - Throwaway probe (in scratch dir, not committed): Page A held `navigator.locks.request('castiron-catalog', ...)` for
+    65,000 ms while Page B loaded `/today`.
+  - `desktop-chromium`: worker spawned at 455 ms, `logsBeforeRelease: []`, `foodsBeforeRelease: 0`, Page A released at
+    65,496 ms, Page B finished at 65,917 ms (+421 ms) with `catalog/updated` only, `loaderChunkRequested: false`, 0
+    `catalog/worker.failed`, 200 foods, 142 exercises.
+  - `iphone-webkit`: worker spawned at 672 ms, `logsBeforeRelease: []`, `foodsBeforeRelease: 0`, Page A released at
+    65,798 ms, Page B finished at 66,238 ms (+440 ms) with `catalog/updated` only, `loaderChunkRequested: false`, 0
+    `catalog/worker.failed`, 200 foods, 142 exercises.
+
+### Real-browser worker proof & merge fit (Steps 4, 7)
+
+- **Step 4 worker proof (unmodified fixture build):**
+  - `desktop-chromium`: 767 ms, `page.on('worker')` saw `/assets/catalog.worker-Bv6MjlaB.js`, `loaderChunkRequested:
+    false`, diagnostics had `catalog/updated` only (no `catalog/worker.failed`), 200 foods, 142 exercises, 0 errors.
+  - `iphone-webkit`: 1,237 ms, `page.on('worker')` saw `/assets/catalog.worker-Bv6MjlaB.js`, `loaderChunkRequested:
+    false`, diagnostics had `catalog/updated` only (no `catalog/worker.failed`), 200 foods, 142 exercises, 0 errors.
+- **Step 7 merge fit (`git merge-tree --write-tree 7c5ece8`):**
+  - `origin/Kav1n/perf-k100` (`ed0563ec`): **CLEAN** (`ed28cf35`).
+  - `origin/Kav1n/test-races` (`5c0a533b`): **CLEAN** (`22347078`).
+  - `origin/Kav1n/perf-harness` (`1f306c1c`): **CLEAN** (`5966dbfe`).
+
+### Re-check commands
+
+| Command | Result | Load at start |
+|---|---|---:|
+| `git diff --stat e547482..7c5ece8` + added lines > 120 chars check | 8 files, 0 lines > 120 | 6.92 |
+| `git merge-tree --write-tree 7c5ece8` vs `perf-k100`, `test-races`, `perf-harness` | all 3 clean | 6.92 |
+| `npx vitest run apps/web/src/db --maxWorkers=2` | 31 files, 487 passed | 6.92 |
+| `npm run typecheck` + `npx tsc -p e2e/tsconfig.json --noEmit` | exit 0 | 6.92 |
+| `LINT_BASE=892636f npm run lint:changed` | 7 files, exit 0 | 6.92 |
+| `npx prettier --check` on the 8 changed files | clean | 6.92 |
+| `npm run build` (fixtures) + `npm run check:bundle` | PASS (6.71 KB headroom) | 6.92 |
+| Step 4 worker proof (`desktop-chromium` + `iphone-webkit`, `dbus-run-session`) | worker ran, no fallback | 3.56 |
+| Step 3d 65 s Web Lock wait (`desktop-chromium` + `iphone-webkit`) | waited, finished, 0 fails | 3.56 |
+| `e2e/db-csp.spec.ts` (`desktop-chromium` / `iphone-webkit`, `--workers=1`) | 1 / 1 passed | 8.44 / 8.32 |
+| `e2e/db-sw.spec.ts` (`desktop-chromium` / `iphone-webkit`, `--workers=1`) | 2 / 2 passed | 8.89 / 8.42 |
+| `e2e/about-diagnostics.spec.ts` (`desktop-chromium` / `iphone-webkit`) | 5 / 5 passed | 8.23 / 8.28 |
+| `e2e/food-search-catalog-ready.spec.ts` (`desktop-chromium` / `iphone-webkit`) | 1 / 1 passed | 10.18 / 10.64 |
+| `e2e/db-liveupdate.spec.ts` (`desktop-chromium` / `iphone-webkit`) | 1 / 1 passed | 12.39 / 12.39 |
+| Unit break checks 3a, 3b, 3c (reverted; `git diff HEAD` empty) | exit 1 (3/20, 2/20, 1/11) | 13.93 |
+| Browser break 3a (no `ready`, 30 s) + 3b (held lock, 60 s), both engines | fallback ok, reverted | 19.95 / 17.52 |
