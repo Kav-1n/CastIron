@@ -224,8 +224,9 @@ const CATALOG_STORES: ReadonlySet<string> = new Set<LocalStoreName>([
  * commit once the rows are written, without waiting for them to be flushed to disk. On Chromium that flush made
  * every chunk of the catalog load cost about 20 ms more, so smaller chunks (shorter waits for a ticked set) would have
  * slowed the load. Only a power loss or OS crash can lose such a commit, and the rows are a copy of the bundles: the
- * `meta.catalog` swap that marks the catalog complete keeps the default durability and commits after them. Every
- * other transaction, so every user write, keeps the default.
+ * `meta.catalog` swap that marks the catalog complete keeps the default durability and commits after them, and a store
+ * whose row count no longer matches the manifest reloads on the next load (`catalog.ts`). Every other transaction, so
+ * every user write, keeps the default.
  */
 export const relaxedCatalogWrites: Middleware<DBCore> = {
   stack: 'dbcore',
