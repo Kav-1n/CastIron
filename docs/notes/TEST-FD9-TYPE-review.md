@@ -212,3 +212,99 @@ The timing spec's console guard tripped on the stubbed OFF 404, which the real s
 - Fix the comment at `nutrition-off.spec.ts:203` (nit 1).
 - Optionally add `pauseAt` to the throttle test (nit 3), in this branch or a later test task.
 - Correct the root-cause paragraph in `docs/notes/TEST-FD9-TYPE.md` if the note is edited again (nit 2).
+
+## Nits round re-check
+
+Reviewer: Antigravity. Task `task_6be1c14cf328`, dispatch `ctx_e82f3b442933`, 2026-12-10 from 12:50 UTC.
+Branch `Kav1n/test-fd9-type` at 51ce6acc (commits 611f6031, 0a88705d, 51ce6acc) compared with 5239d2be. Merged into
+this review branch as 695e81a5.
+
+**Verdict: PASS (0 blockers / 0 major / 0 minor / 0 nits).** All three nits are closed and there are no new findings.
+51ce6acc can replace 5239d2be in batch 20.
+
+### Scope
+
+`git diff --stat 5239d2be..51ce6acc` shows only two files: `e2e/nutrition-off.spec.ts` (+3/−1: the comment rewrite
+and the two `pauseAt` lines) and `docs/notes/TEST-FD9-TYPE.md` (+88/−28). No assertion was removed, and no timeout,
+retry or wait was added.
+
+### Nit status
+
+| Nit | Status | Evidence |
+|---|---|---|
+| 1, comment at `nutrition-off.spec.ts:203` | Closed | It now reads "Time flows after install() until pauseAt pins it after the scan; the 6 s window is then stepped with runFor." This matches the code: `install()` at the top of the test, `pauseAt` at `:222-223`, `runFor(6000)` after the press. |
+| 2, root-cause paragraph in `TEST-FD9-TYPE.md` | Closed | It now says only the 3-line LoadingSkeleton was up during the failed CI press, with no banner. This matches the CI frames from the first review. The banner wait is kept, with the reason given (the catalog-loading path). The refs `:68-75` (from `waitForLocalFoodSearch` to the button click), `:199-246` (the throttle test) and `:222-223` (`pauseAt`) point at the right lines. No prose line is over 120 characters. |
+| 3, throttle test pinned with `pauseAt` | Closed | `const now = await page.evaluate(() => Date.now()); await page.clock.pauseAt(now + 100);` comes right after the scan-card assertion at `:222-223`. The stall runs below show that it removes the race. |
+
+### Timers between `pauseAt` and the press
+
+Once the clock is paused, a step that waited on a faked timer would hang. From reading the code, none does:
+
+| Timer | Where | Effect while the clock is paused |
+|---|---|---|
+| search debounce, 120 ms | `AddFoodPage.tsx:89,802-829` | stepped by `runFor(1000)` before the button wait |
+| URL query commit, 300 ms | `AddFoodPage.tsx:91,840-843` | stepped by the same `runFor(1000)` |
+| focus `setTimeout(…, 0)` | `AddFoodPage.tsx:862`, `ScanPage.tsx:149` | nothing waits on it |
+| ask-ai rAF / 150 ms re-centre | `AddFoodPage.tsx:712-723` | runs only while ask-ai has focus |
+| `REFRESH_WAIT_MS` 4 s race | `search/client.ts:35,185-197` | runs only on a catalog refresh, and the catalog is ready before the scan |
+| limiter timer | `off/limiter.ts` | stepped by `runFor(6000)`, which is what the test asserts |
+
+The ScanPage timer at `:247` fires before the pause, and nothing waits on `idle.ts` requestIdleCallback. React's
+scheduler runs on MessageChannel, which Playwright's clock does not fake.
+
+### Stall runs
+
+These used scratch copies of the spec with a 5.5 s real-time wait (`setTimeout` in Node) inserted before
+`await button.click()`, run with `-g "waits its turn"`:
+
+| Copy | desktop-chromium | iphone-webkit |
+|---|---|---|
+| with `pauseAt` (51ce6acc) | 1 passed (8.0 s) | 1 passed (9.0 s) |
+| `pauseAt` lines removed (control) | failed at `:236` "Searching again in a moment" not found | same failure |
+
+So the pinned clock holds the limiter window however long the press takes, and the control still shows the original
+race. The scratch specs were deleted after the runs.
+
+### Single-spec runs on the merged tree
+
+`e2e/nutrition-off.spec.ts` passed on both projects: 7 passed on desktop-chromium and 7 passed on iphone-webkit.
+
+### Static checks
+
+- `npx prettier --check` on both changed files: clean.
+- `npm run typecheck`: rc 0.
+- `LINT_BASE=92bbf9c8 npm run lint:changed`: rc 0.
+
+### Merge fit
+
+I ran `git merge-tree --write-tree --name-only 51ce6acc <ref>` after `git fetch origin`, and listed shared files with
+`comm` of each side's diff from the merge base:
+
+| Ref | Tip | rc | Shared files |
+|---|---|---|---|
+| refs/coord/batch18 | 587fd104 | 0 | none |
+| refs/coord/batch19 | c665230f | 0 | none |
+| origin/Kav1n/clock-parse | df08b630 | 0 | none |
+| origin/Kav1n/pal-note | f2f850a0 | 0 | none |
+| origin/Kav1n/catalog-notice | 2a956c02 | 0 | none |
+| origin/Kav1n/perf-k96c | f5995e97 | 0 | none |
+| origin/Kav1n/wipe-xtab | a367fbbc | 0 | none |
+
+The author's note lists perf-k96c at 46e80652. Since then the branch has moved to f5995e97 (its fix round, 3 commits).
+Both tips merge cleanly (rc 0).
+
+### Commands (nits round)
+
+| Start (UTC) | Load | Command | Result |
+|---|---|---|---|
+| 12:50:28 | 21.12 | `npx prettier --check`, `npm run typecheck`, `LINT_BASE=92bbf9c8 npm run lint:changed` | clean, rc 0, rc 0 |
+| 12:51:26 | 24.91 | `nice -n 10 npm run build` | rc 0 |
+| 12:52:27 | 22.36 | stall copy with `pauseAt`, desktop-chromium | 1 passed |
+| 12:52:39 | 19.84 | stall control without `pauseAt`, desktop-chromium | failed at `:236` (expected) |
+| 12:53:01 | 22.43 | stall copy with `pauseAt`, iphone-webkit | 1 passed |
+| 12:53:14 | 22.11 | stall control without `pauseAt`, iphone-webkit | failed at `:236` (expected) |
+| 12:53:44 | 17.92 | `nutrition-off.spec.ts`, desktop-chromium | 7 passed |
+| 12:54:07 | 17.63 | `nutrition-off.spec.ts`, iphone-webkit | 7 passed |
+
+Every browser run used `nice -n 10 timeout 900 dbus-run-session -- npx playwright test … --workers=1 --retries=0`
+with `E2E_PORT=4971`. Logs are in `.shots/test-fd9-type-recheck/` (ignored by git).
