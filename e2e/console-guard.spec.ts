@@ -1,4 +1,10 @@
-import { expect, test, unexpectedErrors, WEBKIT_CANCELLED_DATA_FETCH } from './support/test';
+import {
+  expect,
+  test,
+  unexpectedErrors,
+  WEBKIT_CANCELLED_CATALOG_WORKER,
+  WEBKIT_CANCELLED_DATA_FETCH,
+} from './support/test';
 
 test.describe('console guard self-test', () => {
   test('fails on an unexpected console.error', async ({ page }) => {
@@ -129,6 +135,54 @@ test.describe('console guard self-test', () => {
         console.error(
           `Fetch API cannot load ${location.origin}/data/foods.0123abcd.json due to access control checks.`,
         );
+      }),
+    ]);
+  });
+
+  test('the built-in WebKit allowance for the catalog worker matches only its cancelled script load', () => {
+    const allowed = [WEBKIT_CANCELLED_CATALOG_WORKER];
+    // As Playwright reported it in batch 18 CI (`smoke.spec.ts:129`, iphone-webkit), and on 127.0.0.1.
+    const cancelled = [
+      'pageerror: Cannot load http: /localhost:4926/assets/catalog.worker-Bv6MjlaB.js due to access control checks.',
+      'pageerror: Cannot load http: //127.0.0.1:4945/assets/catalog.worker-A1b2_C3-.js due to access control checks.',
+    ];
+    expect(unexpectedErrors(cancelled, allowed)).toEqual([]);
+    const others = [
+      // Another asset, another worker, another origin.
+      'pageerror: Cannot load http: /localhost:4926/assets/search.worker-Bv6MjlaB.js due to access control checks.',
+      'pageerror: Cannot load http: /localhost:4926/assets/app.js due to access control checks.',
+      'pageerror: Cannot load http: /localhost:4926/assets/catalog-BWkjgIP0.js due to access control checks.',
+      'pageerror: Cannot load https: /example.com/assets/catalog.worker-Bv6MjlaB.js due to access control checks.',
+      // Other wording: a fetch, a real failure, anything appended.
+      'pageerror: Fetch API cannot load http: /localhost:4926/assets/catalog.worker-Bv6MjlaB.js due to access control checks.',
+      'pageerror: Cannot load http: /localhost:4926/assets/catalog.worker-Bv6MjlaB.js.',
+      'pageerror: Cannot load http: /localhost:4926/assets/catalog.worker-Bv6MjlaB.js due to access control checks. And more',
+      // The console form, which WebKit was not seen to emit for the worker script.
+      'console.error: Cannot load http://localhost:4926/assets/catalog.worker-Bv6MjlaB.js due to access control checks. (http://localhost:4926/today:0)',
+      // What a worker script that really fails logs (a 404).
+      'console.error: Failed to load resource: the server responded with a status of 404 (Not Found) (http://localhost:4945/assets/catalog.worker-Bv6MjlaB.js)',
+    ];
+    expect(unexpectedErrors(others, allowed)).toEqual(others);
+  });
+
+  test('allows a cancelled catalog worker script page error in WebKit only', async ({
+    page,
+    browserName,
+  }) => {
+    // In Chromium the same page error must still fail the test.
+    if (browserName !== 'webkit') test.fail();
+    await page.goto('/today');
+    await Promise.all([
+      page.waitForEvent('pageerror'),
+      page.evaluate(() => {
+        // Reported as `<name>: <message>`, the shape of WebKit's line once Playwright splits it at the first colon.
+        const error = new Error(
+          `//${location.host}/assets/catalog.worker-Bv6MjlaB.js due to access control checks.`,
+        );
+        error.name = 'Cannot load http';
+        setTimeout(() => {
+          throw error;
+        }, 0);
       }),
     ]);
   });
