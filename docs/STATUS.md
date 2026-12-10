@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-09 23:16 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-10 00:05 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Batch 17 merged (2026-12-09 22:00 UTC); the preview build stays `883c5d3`
@@ -46,8 +46,8 @@ every Playwright Chromium, which joins the user D-Bus session. Long Playwright a
    The batch 16 UI follow-ups (`docs/notes/B16-FOLLOWUPS.md`) wait for his findings, so that they go in one round.
 2. Batch 18 runs on its own branches (rows in TASKS). TEST-RACES (K101, K102; claude-opus) passed its review, and
    its note now says the desktop-webkit flake in `account-safety.spec.ts` stays open. PERF-HARNESS (the harness
-   follow-ups; claude-opus) is in review. PERF-K99 (the catalog ingestion off the main thread; claude-opus) and
-   PERF-K100 (a shallower chunk chain for the Today cards; gemini-4-neon) are being built. Then the CI and a gate.
+   follow-ups; claude-opus) and PERF-K99 (the catalog load in a worker; claude-opus) are in review. PERF-K100 (a
+   shallower chunk chain for the Today cards; gemini-4-neon) is being built. Then the CI and a gate.
    The other open items are in `docs/notes/B17-FOLLOWUPS.md`.
 3. The counted interaction rerun on batch 17's code when the server is quiet; then K96 and K97 get its numbers.
 
