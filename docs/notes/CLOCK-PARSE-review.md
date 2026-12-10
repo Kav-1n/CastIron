@@ -214,3 +214,177 @@ load under 20. No heavy.sh run.
    reload; then this branch can join batch 20.
 2. Correct the valid-case count in `docs/notes/CLOCK-PARSE.md:49` (39, not 40).
 3. Optional: drop the redundant guards at `lib/clock.ts:33` and `:61`.
+
+## Fix round re-check
+
+- Reviewer: Antigravity (Orca task `task_653fb26a9724`, dispatch `ctx_c463390035a1`), 2026-12-10 from 12:36 UTC.
+- Under review: `Kav1n/clock-parse` at df08b630 (fix 438d7d65, Vitest 2390360e, E2E d736f7f8, note df08b630),
+  compared with bfe62f82. Merged into this review branch (b5083337); the lockfile is unchanged.
+- Evidence: `.shots/clock-parse-recheck/` (not committed; kept in the worktree).
+
+**Verdict: PASS — 0 blocking, 0 major, 0 minor, 0 nits.** M1, Nit 1 and Nit 2 are closed; nothing new broke.
+
+### Scope
+
+`git diff --stat bfe62f82..df08b630`: 5 files, all allowed by the brief.
+
+| File | Change |
+| --- | --- |
+| `nutrition/settings/DiarySettingsSection.tsx:97` | `maxLength={5}` → `maxLength={12}`, nothing else |
+| `nutrition/widgets.test.tsx:259-273` | new Vitest case |
+| `e2e/nutrition-edit.spec.ts:161-181` | new E2E case |
+| `lib/clock.ts:33, :57` | the two `length >= 3` guards dropped |
+| `docs/notes/CLOCK-PARSE.md` | count fix and the "Fix round" section |
+
+Label, `w-28`, error text (`SECTION_TIME_ERROR`), placeholder and position are unchanged. No timeout, retry or
+worker cap was raised.
+
+### M1: closed
+
+Probe (scratch spec, deleted after the runs) on one build of df08b630, Lunch section, at 390 × 844 in both projects.
+"Type" is `pressSequentially`; "paste" is `keyboard.insertText` (one input event, like a paste). After the reload, the
+probe pins the page clock to one minute after the saved time and presses the diary's **Add food**: the section it
+picks is the one whose start is the latest at or before now (`nutrition/data.ts:188` `sectionAt`).
+
+| Input | Before blur | After blur | After reload | Diary "Add food" section |
+| --- | --- | --- | --- | --- |
+| "1:30 p.m." | "1:30 p.m." | 13:30 | 13:30 | Lunch at 13:31 |
+| "12:30 p.m." | "12:30 p.m." | 12:30 | 12:30 | Lunch at 12:31 |
+| "7:30 pm" | "7:30 pm" | 19:30 | 19:30 | Lunch at 19:31 |
+| "10:30 pm" | "10:30 pm" | 22:30 | 22:30 | Lunch at 22:31 |
+| "1130 pm" | "1130 pm" | 23:30 | 23:30 | Lunch at 23:31 |
+| "7:30\u202fPM" | "7:30\u202fPM" | 19:30 | 19:30 | Lunch at 19:31 |
+
+The table holds for both entry methods in desktop-chromium and iphone-webkit (24 of 24 cases; no `aria-invalid`).
+"13pm" still shows "Enter a start time as hours and minutes, for example 07:30." and nothing is saved (11:00 after
+the reload), in both projects. Files: `probe-fix-*.txt`.
+
+**Field at 390 × 844, "12:30 p.m." typed, before blur (screenshot pair):**
+
+| Build | Project | Field box (x, y, w × h) | Value shown | Overflow |
+| --- | --- | --- | --- | --- |
+| bfe62f82 | desktop-chromium | 249, 564, 112 × 44 | "12:30" (cut) | none |
+| df08b630 | desktop-chromium | 249, 564, 112 × 44 | "12:30 p.m." | none |
+| bfe62f82 | iphone-webkit | 249, 564, 112 × 44 | "12:30" (cut) | none |
+| df08b630 | iphone-webkit | 249, 564, 112 × 44 | "12:30 p.m." | none |
+
+Same size and place on both builds; the row screenshots have the same dimensions (358 × 149 and 1074 × 447).
+"12:30 p.m." is fully visible before blur, with `scrollWidth === clientWidth` and `scrollLeft === 0`. A hidden span
+with the input's font measures the text at about 77 px in the 86 px content box (the author reports 72 px; the
+difference is the measuring method, and the screenshots show no clipping either way). Files:
+`{base,fix}-{desktop-chromium,iphone-webkit}-1230pm-row.png`.
+
+Not a finding: the parser allows any amount of whitespace before the suffix, so text of 13+ characters (for example
+"1:30" followed by 8 spaces and "pm") would still be cut. Nobody types that; 12 leaves 2 characters spare over
+"12:30 p.m.".
+
+### Search of other clock inputs: nothing missed
+
+`grep -rn` for `parseClock`, `parseClockTime` and `normalizeClockText` in `apps/web/src` (non-test) finds these
+inputs:
+
+| Input | Limit or filter |
+| --- | --- |
+| diary section **Starts at** (`DiarySettingsSection.tsx:94-108`) | `maxLength={12}` (fixed) |
+| diary entry **Time** (`nutrition/diary/EntryEditSheet.tsx:88-102`) | none |
+| workout start and end times (`training/logger/WorkoutTimesDialog.tsx:253, 270, 304`) | `type="time"`, no limit |
+
+`ui/TextField.tsx` adds no `maxLength`, `pattern`, `inputMode` or `onChange` filter. The other parser callers
+(`workoutTimes.ts:139, 212, 223, 373`) take the dialog's values, not raw input. This matches the author's list.
+
+### The new tests are real
+
+| Case | limit 5 on df08b630 | bfe62f82 app code + new spec | df08b630 |
+| --- | --- | --- | --- |
+| Vitest `widgets.test.tsx:259` | fails at `:267`: expected "1:30 p.m.", received "1:30 " | not run (same field code) | passes |
+| E2E `nutrition-edit.spec.ts:161`, desktop-chromium | fails at `:173`: expected "13:30", received "01:30" | fails, same | passes |
+| E2E `nutrition-edit.spec.ts:161`, iphone-webkit | fails at `:173`: same | fails, same | passes |
+
+The limit-5 mutation was a scratch edit, restored before the next step (`git status` clean apart from the probe).
+
+### Nits
+
+- **Nit 1: closed.** `lib/clock.test.ts` has 39 valid cases (`:4-49`), 41 invalid cases (`:51-93`) and one format test:
+  81 tests. `docs/notes/CLOCK-PARSE.md:50-51` now says 39 valid, 41 invalid, 81 total; no other count remains.
+- **Nit 2: closed.** Both guards are gone (`lib/clock.ts:33`, `:57`); `lib/clock.test.ts` is unchanged and passes.
+  The round-1 corpus Vitest, rerun on df08b630, writes a `corpus.json` byte-identical to round 1: 2,413,404 inputs,
+  **0 regressions** against both old parsers, 0 wrapper mismatches, and the same 32,955 / 51,675 newly accepted inputs.
+  `lists.txt` and the Node round-trip lines are identical too.
+
+### Static checks and bundle
+
+| Check | Result |
+| --- | --- |
+| `npx prettier --check` (5 changed files) | clean |
+| `npm run typecheck` | rc 0 |
+| `LINT_BASE=869f8e0c npm run lint:changed` | rc 0 (8 files) |
+| Vitest `apps/web/src/lib` + `apps/web/src/features/nutrition`, `--maxWorkers=2` | 76 files, 886 tests passed |
+| `npm run build` | rc 0 |
+| `npm run check:bundle` | PASS, 193.20 KB gzip, **6.80 KB headroom** |
+| `check:bundle` on bfe62f82 app code | 193.21 KB, 6.79 KB headroom: delta −0.01 KB |
+
+### Single specs on df08b630
+
+| Spec | desktop-chromium | iphone-webkit |
+| --- | --- | --- |
+| `e2e/nutrition-edit.spec.ts` | 6 passed (22.1 s) | 4 passed, 2 skipped (22.1 s) |
+| `e2e/training-repeat-times.spec.ts` | 4 passed (24.0 s) | 4 passed (39.5 s) |
+
+The 2 skips on iphone-webkit are the desktop-only 390 × 844 copies; the new "1:30 p.m." case ran and passed there.
+
+### Merge fit
+
+`git merge-tree --write-tree` of df08b630 with each ref: rc 0, no conflicts.
+
+| Ref | Tip | Files changed on both sides | Result |
+| --- | --- | --- | --- |
+| `refs/coord/batch18` | 587fd104 | none | clean |
+| `refs/coord/batch19` | c665230f | `DiarySettingsSection.tsx` (separate hunks) | clean; merged file keeps `maxLength={12}` and `w-28` |
+| `origin/Kav1n/wipe-xtab` | a367fbbc | none | clean |
+| `origin/Kav1n/pal-note` | f2f850a0 | none | clean |
+| `origin/Kav1n/catalog-notice` | 2a956c02 | none | clean |
+| `origin/Kav1n/perf-k96c` | 46e80652 | none | clean |
+| `origin/Kav1n/test-fd9-type` | 5239d2be | none | clean |
+
+Batch 19 wraps the diary "View" control in `SegmentedControlRow` (lines 250-266); the Starts at field is untouched by
+it. wipe-xtab moved to a367fbbc since the author's check (612e39ac); it still merges clean.
+
+### Fix round commands
+
+| Start (UTC) | Load | Command | Result |
+| --- | --- | --- | --- |
+| 12:37:04 | 8.52 | prettier (5 files), `npm run typecheck`, `LINT_BASE=869f8e0c npm run lint:changed` | clean, rc 0, rc 0 |
+| 12:38:15 | 11.68 | Vitest lib + nutrition `--maxWorkers=2` | 886 passed |
+| 12:39:35 | 9.59 | `npm run build` (df08b630) | rc 0 |
+| 12:39:38 | 10.42 | `npm run check:bundle` | 6.80 KB headroom |
+| 12:39:53 | 10.86 | probe, desktop-chromium | 14 passed |
+| 12:40:19 | 10.96 | scratch corpus Vitest `--maxWorkers=1` | 0 regressions, identical to round 1 |
+| 12:40:27 | 10.73 | probe, iphone-webkit | 13 passed; screenshot test hit the CSP artefact |
+| 12:41:25 | 10.77 | probe `-g 390x844` (text width), desktop-chromium | 1 passed |
+| 12:41:29 | 10.55 | probe `-g 390x844` (text width), iphone-webkit | CSP artefact; metrics written |
+| 12:41:35 | 10.59 | nutrition-edit, desktop-chromium | 6 passed |
+| 12:41:53 | 14.11 | Vitest `widgets.test.tsx`, limit 5 | 1 failed (expected), 17 passed |
+| 12:41:59 | 15.06 | training-repeat-times, desktop-chromium | 4 passed |
+| 12:42:25 | 18.32 | nutrition-edit, iphone-webkit | 4 passed, 2 skipped |
+| 12:42:49 | 21.11 | training-repeat-times, iphone-webkit | 4 passed |
+| 12:43:50 | 27.78 | `npm run build`, limit 5 | rc 0 |
+| 12:44:25 | 28.43 | nutrition-edit `-g '1:30 p.m.'`, limit 5, desktop-chromium | 1 failed (expected) |
+| 12:45:45 | 28.70 | nutrition-edit `-g '1:30 p.m.'`, limit 5, iphone-webkit | 1 failed (expected) |
+| 12:46:02 | 31.37 | `npm run build`, bfe62f82 app code | rc 0 |
+| 12:46:08 | 32.38 | `npm run check:bundle`, bfe62f82 app code | 6.79 KB headroom |
+| 12:46:40 | 29.40 | nutrition-edit `-g '1:30 p.m.'`, bfe62f82, desktop-chromium | 1 failed (expected) |
+| 12:46:57 | 27.93 | nutrition-edit `-g '1:30 p.m.'`, bfe62f82, iphone-webkit | 1 failed (expected) |
+| 12:47:16 | 28.46 | probe `-g 390x844`, bfe62f82, desktop-chromium | 1 passed |
+| 12:47:23 | 29.00 | probe `-g 390x844`, bfe62f82, iphone-webkit | CSP artefact; metrics and screenshot written |
+| 12:47:49 | 25.06 | `npm run build` (df08b630 again, leaves `dist` on the tip) | rc 0 |
+| — | n/a | `git merge-tree --write-tree` × 7 | rc 0, clean |
+
+All Playwright runs used `--workers=1 --retries=0 --trace=off`, `nice -n 10`, `timeout 900` and
+`dbus-run-session`, against one production build per code state. Every browser run started at load under 30.
+No heavy.sh run. On iphone-webkit the screenshot test trips the repo's CSP console guard because `page.screenshot`
+injects a style tag. That is the same probe artefact as in round 1, not an app issue. The probe writes its metrics and
+screenshot before the guard runs at teardown.
+
+### Fix round follow-ups
+
+None. CLOCK-PARSE (df08b630) can join batch 20.
