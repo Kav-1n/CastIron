@@ -207,3 +207,197 @@ tests across desktop-webkit and iphone-webkit, no flake.
    suspended footer in F2 replaces the layout change.
 3. Disable "Use this program" until the program step has rendered (F3), and add summary and "Loading setup" cases to
    `e2e/onboarding-footer.spec.ts` (N2).
+
+---
+
+## Round 2 re-check
+
+Reviewer: claude-opus (Orca task `task_a754c0bfb1e3`), 2026-12-10, from 07:13 UTC. Re-checked
+`Kav1n/fix-onboarding-footer` at `d02b198c` (fix `5c219483`, tests `ba5e4f6a`, note `d02b198c`) against base
+`ffac5161`. Round 2 keeps the content-sized desktop card (the alternative named in F2). Next now moves to a lazy
+step inside a React transition: the current step stays on screen with Next pending until the chunk is ready. While a
+skeleton shows (on a reload or deep link), every footer action is disabled (`stepSuspended`), and a slot step starts
+invalid (`slotValid` defaults to false).
+
+**Verdict: PASS WITH NITS — 0 blocking, 0 major, 1 minor, 4 nits.**
+
+Round 1's F1, F2 and F3 are fixed. The 390 px form has no scroll at any inset, the desktop card is content-sized
+again, and "Use this program" can no longer commit a program the user has not seen. With the chunks loaded, every
+footer position is identical to the base and the screenshots differ by 0 pixels. A footer button now moves only while
+it is disabled. The new spec fails on the base (3 of its 6 tests) and passes on the fix in all three projects. The one
+minor finding (R2-F1) is that a chunk that never loads leaves Next pending on Goal with no timeout. Every browser run
+started above load 12, so all E2E results are report only.
+
+### Findings
+
+#### R2-F1 (minor): a stalled step chunk leaves Next pending with no way forward except Back
+
+`OnboardingPage.tsx:365–370` starts the transition and has no timeout. If the Program chunk neither resolves nor
+fails (a network that hangs rather than errors, which matters most on the first visit before the service worker has
+precached the chunk), Goal stays on screen with a spinner on Next indefinitely. The header Skip does not help: on a
+step that is not suspended, `skip()` calls `transitionTo(after)` again (`:453–454`), which joins the same pending
+transition (probe T3: Skip while pending keeps Next pending and sets `skippedGoal`). Only Back works (T2). On the base
+the user saw the skeleton at once and "Not now" moved on. An aborted chunk is fine: it shows the error card after
+about 100 ms with "Not now" and Try again (T5).
+
+Suggested fix: after about 4–5 s pending, commit with `goImmediate(pendingTarget)` so the disabled skeleton shows and
+the header Skip (which uses `goImmediate` while `stepSuspended`, `:453`) works; or let Skip call `goImmediate`
+while `isTransitionPending`. A test can hold the route and assert the skeleton appears after the timeout.
+
+#### Nits
+
+- R2-N1. `ProfileStep.tsx` now suspends as a whole, so during a Profile reload skeleton the intro paragraph ("Used
+  only on your device…") is hidden (probe T7: count 0; base 1). It is loading-only copy, but the base showed it.
+- R2-N2. `e2e/onboarding-footer.spec.ts:77` and `:120` use `getByRole('status', { name: 'Loading' })`, which is a
+  substring match and also matches "Loading setup" and "Loading questions". The tests stay valid (the later
+  `toBeDisabled` waits, and strict mode would fail on two matches), but `exact: true` says what is meant.
+- R2-N3. The ON2 sheet captions overclaim in two places. "No longer flashes a jumping skeleton on desktop or mobile":
+  on mobile the base footer did not move (Next 782 → 782 at 390). The trade-off caption "pushes Next roughly 284–443
+  px below the content": measured as Next top y, the full-height card put Next at 838 against 553 (Units), 539
+  (Focus) and 577 (Summary) at 1440, which is 261–299 px; I could not reproduce 443. The 1440 shots are full
+  viewport, not framed on the card as the round 2 brief asked.
+- R2-N4. The author's note "Open issues (Round 2)" does not list the stalled-chunk case (R2-F1).
+
+### Round 1 findings and nits
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| F1, 34 px scroll at 390 with inset | Fixed | Form classes as on `ffac5161` (`:477–481`); s34 form 810, no scroll |
+| F2, full-height desktop card | Fixed (content-sized card kept) | Loaded footer y identical to base, 0 px diff |
+| F3, "Use this program" in skeleton | Fixed | Disabled during skeleton (T6/T7, measure); base spec test 3 fails |
+| N1, spec titles vs assertions | Fixed | Titles describe pending, disabled and enabled states that the tests assert |
+| N2, summary and Loading setup cases | Fixed | Two new tests; iPhone still adds press coverage, not position checks |
+| N3, author's note wording | Fixed | "Goal is 965–971 px" (`:42`, `:125`); open issues list F1 and F3 |
+| N4, sheet caption | Fixed | "always register" is gone; see R2-N3 for the new captions |
+
+### Behaviour (checks 3–4)
+
+Throwaway probe (`zz-onb-behave`, deleted), fix build, desktop-chromium 9/9 and iphone-webkit 11/11 (T9 and T10 ran
+on WebKit only). The route for `ProgramOnboardingStep-*.js` (or `ProfileFields-*.js`) is held, then released.
+
+| Probe | Fix | Base |
+| --- | --- | --- |
+| T1 Next on Goal, chunk held | 50 ms: Next busy and focused; "Next — working"; URL still /goal | Skeleton, footer on |
+| T1 Enter / double click while pending | No effect; after release /program, h1 focused, "Step 5 of 6" | — |
+| T2 Back while pending | /profile, h1 focused, stays after release; Next then goes to Goal | — |
+| T3 header Skip while pending | Stays pending, `skippedGoal` true; lands on Program after release | — |
+| T4 browser back while pending | /profile, stays after release; focus stays on Next (also on base) | Same focus |
+| T5 chunk aborts after Next | About 100 ms pending, then error card; "Use this program" off | Error card |
+| T6/T7 reload, chunk held | Every footer action `disabled`; forced click and Enter do nothing | Click advanced |
+| T8 reload, back/forward, deep link | Right step each time | Same |
+| T9 Enter twice in "Goal weight" while pending | No effect; one step to Program after release | — |
+| T10 browser back, nothing pending | Focus on Next, not the h1: T4 is the general back behaviour | Same |
+
+### Footer table (check 7)
+
+Footer button top y in CSS px. "D" means `disabled`. Loaded rows are base = fix in every config; skeleton rows show
+base → fix. Program has two buttons ("Use this program" / "Not now"); where they share a row, one y is given.
+
+| Config | Loaded: units, focus, goal, profile, program, summary | Profile skel. | Program skel. | Summary skel. |
+| --- | --- | --- | --- | --- |
+| 390, light and dark | 782 each; program 724/782 | 782 → 782 D | 724/782 → 724/782 D | 782 D both |
+| 390, safe-bottom 34 | short steps 714, tall steps 748 | 714 → 714 D (then 748) | — | — |
+| 390, 200 % text | 764; program 653/764 | 764 → 764 D | 653/764 → 653/764 D | 725 D both |
+| 1280×720 | 553, 539, 658, 658, 658, 577 | 347 → 307 D (then 658) | 307 → 307 D (then 658) | 307 D both |
+| 1280×720, 200 % text | 640; program 601 | 640 → 576 D (then 640) | 601 → 601 D | 640 D both |
+| 1440×900 | 553, 539, 838, 838, 838, 577 | 347 → 307 D (then 838) | 307 → 307 D (then 838) | 307 D both |
+
+- Next pending on Goal keeps its y: 658 (1280), 838 (1440), 782 (390), 748 (s34). At 200 % text it moves 1 px
+  (764 → 763, 640 → 639) while `aria-disabled`, from sub-pixel rounding of the spinner row.
+- On the base, the enabled Profile Next (347 → 658/838) and the enabled Program buttons (307 → 658/838) moved when the
+  chunk arrived. On the fix the same moves happen only while every footer action is disabled, and the Next path never
+  shows the skeleton. At 390 with a 34 px inset the base Profile Next also moved while enabled (714 → 748).
+
+### Pixel diff (check 8)
+
+`fullPage` screenshots, base `ffac5161` vs fix `d02b198c`, compared pixel by pixel (throwaway script).
+
+| Viewport | Units | Goal | Profile | Program | Summary |
+| --- | --- | --- | --- | --- | --- |
+| 390×844 light | 0 | 0 | 0 | 0 | 0 |
+| 390×844 dark | 0 | 0 | 0 | 0 | 0 |
+| 1440×900 light | 0 | 0 | 0 | 0 | 0 |
+
+The pending state differs by design (base: Program skeleton; fix: Goal with a pending Next).
+
+### Kavin's UI rule (check 9)
+
+Passes. Copy, step order and tap counts are unchanged (except R2-N1, loading-only). Back and Skip stay in the header.
+Every loaded footer action sits where it sat on the base. Next answers a tap within about 50 ms with a spinner and the
+"working" announcement. The skeleton footer is visibly disabled, so it no longer invites a tap that moves. R2-F1 is
+the one place where a tap can wait without an end.
+
+### Accessibility (check 11)
+
+- Pending Next keeps focus: `usePendingButton` sets `aria-busy` and `aria-disabled` (not `disabled`), drops the press
+  handler and announces "Next — working". After the commit, focus moves to the step h1 and "Step N of 6: …" is
+  announced (`:324–334`, which waits for the URL to match).
+- The skeleton is `role="status"` with `motion-safe:animate-pulse`, so reduced motion is respected. Disabled
+  skeleton buttons drop out of the tab order; Back and Skip stay reachable.
+- Browser back leaves focus on Next instead of the h1, with or without a pending transition (T4, T10). The base does
+  the same, so it is not a regression.
+- `a11y/axe.spec.ts -g onboarding` passes on desktop-chromium and iphone-webkit (the spec skips desktop-webkit), and
+  `a11y/keyboard.spec.ts -g onboarding` passes in all three projects (Commands).
+
+### Bundle, scope, ON2 sheet and merge fit (checks 1, 10, 12, 15)
+
+- Scope: 4 files (`OnboardingPage.tsx`, `ProfileStep.tsx`, `e2e/onboarding-footer.spec.ts`, the author's note).
+  `onboarding-flow.spec.ts`, `playwright.config.ts` and `e2e/support` are unchanged. No added line is over 120
+  characters. The spec's `allowedConsoleErrors` (abort test only, `:242`) is the same pattern as
+  `onboarding-flow.spec.ts:534`, so the console guard is not loosened. The lazy `ProfileFields`
+  (`features/targets/index.ts:107`) is used only by onboarding; `TargetsEditor.tsx:26` imports the fields directly.
+- Bundle: `check:bundle` PASS, 193.20 KB, 6.80 KB headroom (unchanged); `perf:chunks` rc 0.
+- ON2 sheet: 26/26 PNGs present and valid (390 shots 1170×2532, 1440 shots 1440×900). The held-Next and
+  reload-skeleton shots match the builds; see R2-N3 for the captions.
+- Merge fit: `git merge-tree --write-tree d02b198c` is clean (rc 0, 0 conflicts) against origin/Kav1n/test-races
+  (`5c0a533b`), origin/Kav1n/perf-harness (`1f306c1c`), `171356e6` (perf-k99), `3e10e2ca` (perf-k100), `4695222b`
+  (fix-ro-loop) and refs/coord/batch18 (`587fd104`).
+
+### Spec determinism
+
+- Tests 1–3 (pending Next, Back while pending, reload on Program) hold the chunk route, so they are deterministic,
+  and they fail on the base. They check `aria-busy`, URL, the skeleton and the disabled state, not position; a press
+  that straddles a commit cannot happen by design.
+- The summary test holds `kit-*.js` and passes on the base too: coverage only, not a regression guard.
+- "Loading setup" uses an IndexedDB gate and passes on the base: coverage only.
+- The abort test aborts the route, so it is deterministic.
+
+### Commands (round 2)
+
+Load at start: 45.61 (07:15 UTC). Every Playwright run started above load 12, so all E2E results are report only. No
+heavy.sh run in this task; the repeat loop is still to do. Playwright: `nice -n 10 dbus-run-session -- npx playwright
+test … --workers=1 --retries=0 --trace=off`, fix build (review merge `1863c8bc`, app code = `d02b198c`) on port
+4959, base build `ffac5161` (separate worktree) on port 4961.
+
+| Command | Result (load at start) |
+| --- | --- |
+| `git merge origin/Kav1n/fix-onboarding-footer` into the review branch | `1863c8bc`, clean (45.61) |
+| `npm run build`, fix; `check:bundle`; `perf:chunks` | rc 0; PASS 193.20 KB, 6.80 KB; rc 0 (37.12) |
+| `npm run typecheck` | rc 0 (38.09) |
+| `LINT_BASE=ffac5161 npm run lint:changed` | rc 0 (38.09) |
+| `npx prettier --check`, 4 changed files | rc 0 (38.09) |
+| `npx vitest run apps/web/src/features/onboarding --maxWorkers=2` | 70/70 tests (38.09) |
+| `git merge-tree --write-tree d02b198c`, 6 refs | rc 0, 0 conflicts each (not recorded, git only) |
+| `onboarding-footer.spec.ts`, base: 3 projects | 3/6 each, expected failures (36.55–37.04) |
+| `onboarding-footer.spec.ts`, fix: desktop-chromium / iphone / desktop-webkit | 6/6 each (23.75/22.83/23.29) |
+| `onboarding-flow.spec.ts`, fix: desktop-chromium | 15/15 (27.21) |
+| `onboarding-flow.spec.ts`, fix: iphone-webkit / desktop-webkit | 12 + 3 skipped each (28.03/30.02) |
+| `onboarding-install.spec.ts`, fix: 3 projects | 3/3 each (29.40–31.16) |
+| `a11y/axe.spec.ts -g onboarding`, fix: chromium / iphone / desktop-webkit | 1/1 / 1/1 / skipped by spec (27.5–27.7) |
+| `a11y/keyboard.spec.ts -g onboarding`, fix: 3 projects | 1/1 each (28.84–33.04) |
+| Throwaway behaviour probe, fix: desktop-chromium / iphone-webkit | 9/9 / 11/11 (33.32 / 34.65) |
+| Throwaway behaviour probe, base: desktop-chromium | 7/9, failures expected (36.95) |
+| Throwaway footer measure, base and fix, 7 configs | all states recorded (29.33–39.36), see below |
+| Throwaway pixel diff, 3 viewports × 5 steps (shots from the measure runs) | 0 px each |
+
+The 390 light and dark measure runs end "2 failed, 1 passed" on both builds. The failures come from the console guard
+at teardown: `screenshot({ animations: 'disabled' })` injects a style that the CSP refuses. Every state was recorded
+before teardown.
+
+### Recommended follow-ups (round 2)
+
+1. Add a pending timeout (or let Skip commit at once while pending) so a stalled chunk cannot strand the user on Goal
+   (R2-F1).
+2. Use `exact: true` on the `Loading` status locators in the new spec (R2-N2).
+3. Fix the two sheet captions and frame the 1440 shots on the card (R2-N3).
+4. Run the heavy.sh repeat loop on the footer spec and `[ON-2]` across both WebKit projects before merge.
