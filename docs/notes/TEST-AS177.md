@@ -6,9 +6,10 @@ Fixed the intermittent `desktop-webkit` console-guard flake in `e2e/account-safe
 remove-data dialog counts unsynced changes and Sync now clears them`) and removed every post-sign-up full document
 reload (`page.goto`) across all four tests in `e2e/account-safety.spec.ts`.
 
-- **Files changed:** `e2e/account-safety.spec.ts`, `docs/notes/TEST-AS177.md`.
-- **Untouched:** `allowedConsoleErrors`, `e2e/support/*`, `playwright.config.ts`, app source (`apps/web/src/*`), and
-  every assertion in `e2e/account-safety.spec.ts`.
+- **Files changed:** `e2e/support/account-nav.ts`, `e2e/account-safety.spec.ts`, `e2e/account-flows.spec.ts`,
+  `docs/notes/TEST-AS177.md`.
+- **Untouched:** `allowedConsoleErrors`, existing `e2e/support/*` files, `playwright.config.ts`, app source
+  (`apps/web/src/*`), and every assertion in both specs (AC-4's pending count assertion is strengthened to exact `1`).
 
 ## Step 1 — Cut-off loads found (CI17 trace + live WebKit probe)
 
@@ -70,12 +71,14 @@ timer while Playwright hovered it.
 
 - `e2e/journeys/progress-body.spec.ts`, `e2e/journeys/account-sync.spec.ts`, `e2e/journeys/data-portability.spec.ts`:
   already navigate in-app after sign-up/sign-in; no cutoff risk.
-- `e2e/account-flows.spec.ts`: lines 388 and 471 navigate in-app via links. Line 273 calls `page.goto('/today')` right
-  after `createAccountViaUi`. Lower risk because `createAccountViaUi` already awaited `of 50 MB used`, `outbox === 0`,
-  and `Synced` (so `account-*.js`, `engine`, and `crypto.worker` already finished loading) and does not reboot
-  `/account` into `seedRecords`. Left untouched per scope.
-- `e2e/ui-kit.spec.ts:238`: calls `page.goto('/account/delete')` right after `createAccountViaUi`. Same lower-risk
-  profile as `account-flows.spec.ts:273`; left untouched per scope.
+- `e2e/account-flows.spec.ts`: lines 388 and 471 navigate in-app via links. However, `[AC-2] [AC-3]` defines its own
+  local `createAccountViaUi` (`:123-138`), which ends in `confirmRecoveryKitStep` (`:115-120`: waits for Account
+  heading, `of 50 MB used`, and `networkidle`, but waits for neither `outbox === 0` nor `Synced`), and then made two
+  post-sign-up full navigations: `page.goto('/today')` at `:273` (at 1440x900) and `page.goto('/account/sessions')`
+  at `:346` (at 390x844). Both were replaced with in-app navigation in the fix round below.
+- `e2e/ui-kit.spec.ts:238`: calls `page.goto('/account/delete')` right after the support `createAccountViaUi` helper
+  (which waits for `outbox === 0`, `Synced`, and `networkidle`), with no navigation afterward; low risk and left
+  untouched per scope.
 
 ## Step 3 — App-code rejection-handler gaps (report only; no app edits)
 
@@ -133,6 +136,76 @@ time (no repeat loops, no `heavy.sh`):
 
 ## Recommended follow-ups
 
-- Add `.catch()` guards to the four fire-and-forget `@/sync` calls listed in Step 3 (`AccountPage.tsx:164-169`,
-  `ManageFlows.tsx:348-355`, `PassphraseField.tsx:42-45`, `ManageFlows.tsx:981`) in a small app-hardening task so
-  mid-navigation chunk cancellations never surface as unhandled rejections on WebKit.
+- Handle dynamic-import failures in `apps/web/src/sync/index.ts:49-92` (as recommended in
+  `docs/notes/TEST-AS177-review.md` section 5) as its own app-code task so mid-navigation or stale-deploy chunk
+  failures resolve cleanly across all account call sites.
+
+## Fix round
+
+Addressed all 3 minor findings and 3 nits from `docs/notes/TEST-AS177-review.md` (`bdf6727a`):
+
+### What changed and why
+
+- **Minor 1 (`e2e/account-safety.spec.ts`):** pinned the AC-4 pending-changes check to the exact string
+  `"1 change hasn't synced yet and will be lost."` instead of `/^\d+ changes? .../` so any stray pending write fails
+  the test.
+- **Minor 2 & Nits 1–3 (`e2e/support/account-nav.ts` + `e2e/account-safety.spec.ts`):** moved the in-app navigation
+  helpers (`dismissToasts`, `openAccount`, `openAccountFlow`, `openToday`) into a new shared support file
+  `e2e/support/account-nav.ts` (no existing `e2e/support/*` files modified).
+  - `openAccount` now awaits `heading.or(back).or(bottomNav).or(sidebar).first()` to be visible before branching so a
+    mid-transition frame cannot take the wrong branch.
+  - Dropped the `.catch()` on the click in `dismissToasts` (Nit 1) so a stuck toast fails directly.
+  - Dropped the redundant `scrollIntoView` call (Nit 2); Playwright's `click()` scrolls the link into view, and toast
+    dismissal alone resolved the 320x568 click interception.
+  - Kept the sidebar branch (Nit 3) because the helper is shared in `e2e/support/` and exercised at 1440x900 by
+    `e2e/account-flows.spec.ts`.
+- **Minor 3 (`e2e/account-flows.spec.ts` + audit correction above):** replaced the two post-sign-up full reloads in
+  `[AC-2] [AC-3]` — `page.goto('/today')` at `:273` (1440x900 sidebar) and `page.goto('/account/sessions')` at `:346`
+  (390x844 bottom nav) — with `openToday(page)` and `openAccountFlow(page, 'sessions', 'Active Sessions')` (+5/−5
+  lines), keeping every assertion and the local lowercase Crockford recovery-kit check intact.
+
+### Forced-delay proof for `e2e/account-flows.spec.ts` (`desktop-webkit`)
+
+Ran throwaway specs (deleted on exit) on `desktop-webkit` against the fixture build:
+
+- **2 s lazy-chunk delay after sign-up** (`account-*.js`, `crypto.worker-*.js`, `lifecycle-*.js`, `engine-*.js`,
+  `today-cards-*.js`; start `07:43:06Z`, load `21.72`): both OLD (`a70514de`) and NEW passed (`38.1s`). The old test
+  could not be made to fail under a 2 s post-sign-up delay because `confirmRecoveryKitStep` awaits `networkidle`,
+  Device B's ~10 s flow outlasts 2 s between `:273` and `:346`, and nothing navigates away after `:346`. However, OLD
+  re-requested 7 extra sync/account chunks across its two full reloads (`3× lifecycle`, `2× engine`,
+  `1× crypto.worker`, `1× account`, plus `8× today-cards` = 15 delayed requests), whereas NEW requested **0**
+  sync/account chunks (`7× today-cards` only, 0 full reloads).
+- **2 s `/api/sync/push` delay** (start `07:44:10Z`, load `34.94`): both OLD and NEW passed (`13.8s`).
+- Kept the change because it is equal/simpler (+5/−5 lines via the shared helper) and removes both full document
+  reloads and their 7 re-fetched sync/account chunks.
+
+### Fix-round build, single-spec runs, static checks, and merge fit
+
+Single build: `nice -n 10 npm run build` (`07:40:03Z`, load `28.37`, fixture build, exit 0).
+
+All six single-spec runs used `nice -n 10 dbus-run-session -- npx playwright test <spec> --project=<p> --workers=1
+--reporter=line` with `E2E_PORT=4945`, one at a time (no `heavy.sh`, no repeat loops):
+
+| Spec | Project | Start UTC | Start 1-min load | Result | Wall time |
+|---|---|---|---|---|---|
+| `e2e/account-safety.spec.ts` | `desktop-chromium` | `07:45:23Z` | `40.45` | 4/4 passed | `45.4s` |
+| `e2e/account-safety.spec.ts` | `iphone-webkit` | `07:46:16Z` | `41.46` | 4/4 passed | `1.3m` |
+| `e2e/account-safety.spec.ts` | `desktop-webkit` | `07:47:42Z` | `64.15` | 4/4 passed | `1.0m` |
+| `e2e/account-flows.spec.ts` | `desktop-chromium` | `07:48:53Z` | `51.82` | 7/7 passed | `1.4m` |
+| `e2e/account-flows.spec.ts` | `iphone-webkit` | `07:50:23Z` | `57.91` | 7/7 passed | `1.5m` |
+| `e2e/account-flows.spec.ts` | `desktop-webkit` | `07:51:58Z` | `31.53` | 7/7 passed | `1.4m` |
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Passed (all workspaces + root + `e2e/tsconfig.json`) |
+| `LINT_BASE=587fd104 npm run lint:changed` | Passed (3 changed files) |
+| `npx prettier --check e2e/support/account-nav.ts e2e/account-safety.spec.ts e2e/account-flows.spec.ts docs/notes/TEST-AS177.md` | Passed |
+| `git merge-tree --write-tree HEAD origin/Kav1n/fix-onboarding-footer` (`d02b198c`) | Clean (exit 0) |
+| `git merge-tree --write-tree HEAD origin/Kav1n/segctrl-ro` (`d6af4722`) | Clean (exit 0) |
+
+### Open issues
+
+- App-code dynamic-import error handling in `apps/web/src/sync/index.ts` (review section 5) remains intentionally out
+  of scope here and is tracked for its own task.
+- `e2e/ui-kit.spec.ts:238` still uses `page.goto('/account/delete')` after the support `createAccountViaUi` helper;
+  low risk, optional future cleanup.
