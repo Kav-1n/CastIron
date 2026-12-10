@@ -5,11 +5,10 @@ import { quietChunk } from '@/lib/quietLazy';
 import { ErrorState, LoadingSkeleton } from '@/ui/Feedback';
 import { NAV_COPY } from './copy.nav';
 
-// One suspension from skeleton to card: the loader resolves only once the card's own module has loaded, so the
-// reserved skeleton stays up through both chunk levels (lazyPages, then TodayCard) instead of collapsing to nothing
-// in between. This is the load's only `quietChunk`: `loadTodayCard` is a bare import, so a failure waits one grace
-// period before Retry shows.
-const load = quietChunk(() => import('./lazyPages').then((mod) => mod.loadTodayCard()));
+// Direct lazy import of TodayCard (K100): skips the redundant `lazyPages` hop while keeping one
+// `quietChunk` + `Suspense` so the height-matched skeleton covers the whole load without a blank
+// frame and a failed chunk waits one grace period before Retry shows (Q3F-1 m-2).
+const load = quietChunk(() => import('./TodayCard'));
 
 // React caches a rejected `lazy()` forever, so the module keeps one `lazy()` and swaps in a new one only after a
 // failure. A remount (back to Today) reuses the loaded one and paints the card without a skeleton frame.

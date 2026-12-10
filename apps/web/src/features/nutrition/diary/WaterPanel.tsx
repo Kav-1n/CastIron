@@ -2,19 +2,20 @@
  * Water (NU-5): presets log in one tap with Undo, a custom amount takes two, and progress shows against the water
  * target when one is set. The diary shows the full panel; the Today card shows the compact one.
  */
-import { useState, type SyntheticEvent } from 'react';
+import { Suspense, useState, type SyntheticEvent } from 'react';
 import { GlassWater, X } from 'lucide-react';
 import { flOzToMl, mlToFlOz } from '@castiron/core/units';
 import type { VolumeUnit, WaterLog } from '@castiron/core/schema';
 import type { SettingsValue } from '@/db';
 import { formatTimeOfDay } from '@/lib/dates';
 import { formatVolume } from '@/lib/format';
+import { retryableLazy } from '@/lib/quietLazy';
 import { Button, IconButton } from '@/ui/Button';
-import { ModalDialog } from '@/ui/Dialog';
 import { MeterBar } from '@/ui/Progress';
-import { TextField } from '@/ui/TextField';
 import { logWater, removeWater } from '../data';
 import { readDecimal } from '../numbers';
+
+const LazyWaterCustomDialog = retryableLazy(() => import('./WaterCustomDialog'));
 
 export type WaterLogRecord = WaterLog;
 
@@ -169,48 +170,23 @@ export function WaterPanel({
             })}
         </ul>
       ) : null}
-      <ModalDialog
-        isOpen={customOpen}
-        onOpenChange={setCustomOpen}
-        title="Add water"
-        opener={opener}
-        footer={
-          <>
-            <Button
-              variant="ghost"
-              onPress={() => {
-                setCustomOpen(false);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onPress={() => {
-                void addCustom();
-              }}
-            >
-              Add water
-            </Button>
-          </>
-        }
-      >
-        <form onSubmit={(event) => void addCustom(event)}>
-          <TextField
-            label={`Amount (${unitLabel})`}
-            inputMode="decimal"
-            autoFocus
-            value={text}
-            onChange={setText}
-            isInvalid={showError && !read.ok}
-            {...(showError && !read.ok
-              ? {
-                  errorMessage: `Enter an amount greater than 0 and up to ${formatVolume(WATER_ML_MAX, display)}.`,
-                }
-              : {})}
+      {customOpen ? (
+        <Suspense fallback={null}>
+          <LazyWaterCustomDialog
+            isOpen={customOpen}
+            onOpenChange={setCustomOpen}
+            opener={opener}
+            display={display}
+            unitLabel={unitLabel}
+            maxMl={WATER_ML_MAX}
+            text={text}
+            onTextChange={setText}
+            showError={showError}
+            isValid={read.ok}
+            onSubmit={addCustom}
           />
-        </form>
-      </ModalDialog>
+        </Suspense>
+      ) : null}
     </section>
   );
 }

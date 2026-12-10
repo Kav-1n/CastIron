@@ -8,43 +8,48 @@
  * - Otherwise → `"Ready to train..."` + `"Start empty workout"` + last completed workout summary.
  * - Unchanged in Numbers-light mode (WB-2).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Play, Plus, SkipForward } from 'lucide-react';
 import type { TableRecord } from '@castiron/core/schema';
-import { isReadOnlyRecord } from '@/db';
+import { isReadOnlyRecord, useSettings } from '@/db';
 import { formatDayHeading, todayDay } from '@/lib/dates';
 import { formatDuration } from '@/lib/format';
+import { retryableLazy } from '@/lib/quietLazy';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { announcePolite, pushToast } from '@/ui/Toast';
-import { startEmptyWorkout } from '../actions';
-import { GymSwitcher } from '../components/GymSwitcher';
 import { useActiveWorkout, useCompletedWorkouts } from '../data';
-import { useGyms, useSubstitutionLookup } from '../gyms';
-import { skipProgramDay, startWorkoutFromRoutine } from '../programs/actions';
-import { findUnfittingRoutineSlots } from '../programs/adapt';
+import { GymSwitcher } from '../hosts';
 import { resolveUpNext } from '../programs/schedule';
-import { StartRoutineSheet } from '../programs/StartRoutineSheet';
-import { PROGRAM_COPY, type ReadinessScore } from '../progression/copy';
-import { useReadinessStart } from '../progression/useReadinessStart';
+import type { ReadinessScore } from '../progression/copy';
+import type { ReadinessStartRequest } from '../progression/useReadinessStart';
 import { useActiveProgram, useRoutines } from '../routines/data';
+
+const SKIP_DAY_LABEL = 'Skip day';
+
+const LazyStartRoutineSheet = retryableLazy(() =>
+  import('../programs/StartRoutineSheet').then((mod) => ({ default: mod.StartRoutineSheet })),
+);
+const LazyReadinessBridge = retryableLazy(() => import('./ReadinessBridge'));
 
 export function TrainingTodayCard() {
   const navigate = useNavigate();
+  const settings = useSettings();
   const activeWorkout = useActiveWorkout();
   const completedWorkouts = useCompletedWorkouts();
   const activeProgram = useActiveProgram();
   const routines = useRoutines();
-  const { active: activeGym } = useGyms();
-  const lookup = useSubstitutionLookup();
+  const hasMultipleGyms = settings.gyms.list.length >= 2;
+  const readinessEnabled = settings.training.readinessPrompt;
   const today = todayDay();
 
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [starting, setStarting] = useState(false);
   const [skipping, setSkipping] = useState(false);
+  const [pendingReadiness, setPendingReadiness] = useState<ReadinessStartRequest | null>(null);
   const [startSheet, setStartSheet] = useState<{
     readonly open: boolean;
     readonly routine: TableRecord<'routines'> | null;
@@ -60,9 +65,21 @@ export function TrainingTodayCard() {
     readiness: null,
     opener: null,
   });
-  const { startWithReadiness, promptElement: readinessPrompt } = useReadinessStart({
-    isBusy: starting,
-  });
+
+  const consumeReadiness = useCallback(() => {
+    setPendingReadiness(null);
+  }, []);
+
+  const requestStartWithReadiness = useCallback(
+    (request: ReadinessStartRequest) => {
+      if (!readinessEnabled) {
+        void request.onStart(null);
+        return;
+      }
+      setPendingReadiness(request);
+    },
+    [readinessEnabled],
+  );
 
   useEffect(() => {
     if (!activeWorkout) return;
@@ -80,6 +97,17 @@ export function TrainingTodayCard() {
     () => resolveUpNext(activeProgram, today, undefined, completedWorkouts),
     [activeProgram, completedWorkouts, today],
   );
+
+  const readinessBridge =
+    readinessEnabled || pendingReadiness !== null ? (
+      <Suspense fallback={null}>
+        <LazyReadinessBridge
+          isBusy={starting}
+          pending={pendingReadiness}
+          onConsumed={consumeReadiness}
+        />
+      </Suspense>
+    ) : null;
 
   if (
     activeWorkout === undefined ||
@@ -141,20 +169,29 @@ export function TrainingTodayCard() {
       opener: HTMLElement | null,
     ) => {
       if (starting) return;
-      const unfitting = findUnfittingRoutineSlots(nextRoutine.exercises, activeGym, lookup);
-      if (unfitting.length > 0) {
-        setStartSheet({
-          open: true,
-          routine: nextRoutine,
-          program: upNext.program,
-          programDayIndex: upNext.programDayIndex,
-          readiness,
-          opener,
-        });
-        return;
-      }
       setStarting(true);
       try {
+        const [{ activeGym }, { getSubstitutionLookup }, { findUnfittingRoutineSlots }] =
+          await Promise.all([
+            import('@castiron/core/training'),
+            import('../gyms'),
+            import('../programs/adapt'),
+          ]);
+        const currentGym = activeGym(settings.gyms);
+        const lookup = await getSubstitutionLookup();
+        const unfitting = findUnfittingRoutineSlots(nextRoutine.exercises, currentGym, lookup);
+        if (unfitting.length > 0) {
+          setStartSheet({
+            open: true,
+            routine: nextRoutine,
+            program: upNext.program,
+            programDayIndex: upNext.programDayIndex,
+            readiness,
+            opener,
+          });
+          return;
+        }
+        const { startWorkoutFromRoutine } = await import('../programs/actions');
         const created = await startWorkoutFromRoutine({
           routine: nextRoutine,
           program: upNext.program,
@@ -163,6 +200,7 @@ export function TrainingTodayCard() {
         });
         void navigate({ to: '/train/workout/$id', params: { id: created.id } });
       } catch (err) {
+        const { PROGRAM_COPY } = await import('../progression/copy');
         pushToast({
           variant: 'error',
           message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
@@ -174,7 +212,7 @@ export function TrainingTodayCard() {
 
     const handleStartScheduled = (opener: HTMLElement | null) => {
       if (starting) return;
-      startWithReadiness({
+      requestStartWithReadiness({
         workoutLabel: nextRoutine.name,
         opener,
         onStart: (readiness) => startScheduledNow(readiness, opener),
@@ -185,6 +223,10 @@ export function TrainingTodayCard() {
       if (skipping) return;
       setSkipping(true);
       try {
+        const [{ skipProgramDay }, { PROGRAM_COPY }] = await Promise.all([
+          import('../programs/actions'),
+          import('../progression/copy'),
+        ]);
         const { undo } = await skipProgramDay(upNext.program, upNext.scheduledDay, today);
         const msg = PROGRAM_COPY.skipDayToast(nextRoutine.name);
         announcePolite(msg);
@@ -199,6 +241,7 @@ export function TrainingTodayCard() {
           },
         });
       } catch (err) {
+        const { PROGRAM_COPY } = await import('../progression/copy');
         pushToast({
           variant: 'error',
           message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotSkipDay,
@@ -233,41 +276,47 @@ export function TrainingTodayCard() {
             </Button>
             <Button
               variant="secondary"
-              aria-label={PROGRAM_COPY.skipDayLabel}
+              aria-label={SKIP_DAY_LABEL}
               isDisabled={skipping}
               leadingIcon={<SkipForward className="h-4 w-4" />}
               onPress={() => {
                 void handleSkipDay();
               }}
             >
-              {PROGRAM_COPY.skipDayLabel}
+              {SKIP_DAY_LABEL}
             </Button>
-            <GymSwitcher />
+            {hasMultipleGyms ? <GymSwitcher /> : null}
           </div>
         </div>
 
-        <StartRoutineSheet
-          isOpen={startSheet.open}
-          onOpenChange={(open) => {
-            setStartSheet((prev) => ({ ...prev, open }));
-          }}
-          routine={startSheet.routine}
-          program={startSheet.program}
-          programDayIndex={startSheet.programDayIndex}
-          readiness={startSheet.readiness}
-          opener={startSheet.opener}
-          onStarted={(workout) => {
-            void navigate({ to: '/train/workout/$id', params: { id: workout.id } });
-          }}
-          onError={(err) => {
-            pushToast({
-              variant: 'error',
-              message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
-            });
-          }}
-        />
+        {startSheet.open ? (
+          <Suspense fallback={null}>
+            <LazyStartRoutineSheet
+              isOpen={startSheet.open}
+              onOpenChange={(open) => {
+                setStartSheet((prev) => ({ ...prev, open }));
+              }}
+              routine={startSheet.routine}
+              program={startSheet.program}
+              programDayIndex={startSheet.programDayIndex}
+              readiness={startSheet.readiness}
+              opener={startSheet.opener}
+              onStarted={(workout) => {
+                void navigate({ to: '/train/workout/$id', params: { id: workout.id } });
+              }}
+              onError={(err) => {
+                void import('../progression/copy').then(({ PROGRAM_COPY }) => {
+                  pushToast({
+                    variant: 'error',
+                    message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
+                  });
+                });
+              }}
+            />
+          </Suspense>
+        ) : null}
 
-        {readinessPrompt}
+        {readinessBridge}
       </Card>
     );
   }
@@ -279,12 +328,14 @@ export function TrainingTodayCard() {
   const startEmptyNow = async (readiness: ReadinessScore | null) => {
     setStarting(true);
     try {
+      const { startEmptyWorkout } = await import('../actions');
       const created = await startEmptyWorkout({ readiness });
       void navigate({
         to: '/train/workout/$id',
         params: { id: created.id },
       });
     } catch (err) {
+      const { PROGRAM_COPY } = await import('../progression/copy');
       pushToast({
         variant: 'error',
         message: err instanceof Error ? err.message : PROGRAM_COPY.couldNotStartWorkout,
@@ -314,7 +365,7 @@ export function TrainingTodayCard() {
             isDisabled={starting}
             leadingIcon={<Plus className="h-4 w-4" />}
             onPress={(e) => {
-              startWithReadiness({
+              requestStartWithReadiness({
                 workoutLabel: 'Empty workout',
                 opener: e.target instanceof HTMLElement ? e.target : null,
                 onStart: (readiness) => startEmptyNow(readiness),
@@ -323,11 +374,11 @@ export function TrainingTodayCard() {
           >
             Start empty workout
           </Button>
-          <GymSwitcher />
+          {hasMultipleGyms ? <GymSwitcher /> : null}
         </div>
       </div>
 
-      {readinessPrompt}
+      {readinessBridge}
     </Card>
   );
 }

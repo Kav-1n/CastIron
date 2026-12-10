@@ -104,14 +104,14 @@ describe('Today card', () => {
 describe('Today card entry when the chunk cannot load', () => {
   afterEach(() => {
     vi.resetModules();
-    vi.doUnmock('./lazyPages');
+    vi.doUnmock('./TodayCard');
   });
 
   it('shows Retry and a diagnostics link instead of a blank card, and Retry tries again', async () => {
     const user = userEvent.setup();
     vi.resetModules();
     let attempts = 0;
-    vi.doMock('./lazyPages', () => {
+    vi.doMock('./TodayCard', () => {
       attempts += 1;
       throw new Error('Failed to fetch dynamically imported module');
     });
