@@ -303,3 +303,95 @@ pushed Round 2 tip `d02b198c` (without rewriting pushed history).
   `/onboarding/profile` on desktop, the card still grows from the short skeleton to the loaded step
   once the chunk arrives; all footer actions stay disabled while suspended so no press can straddle
   the resize or commit unseen content.
+
+---
+
+## Round 4
+
+Addresses all three nits (`R3-N1`, `R3-N2`, `R3-N3`) from `"Round 3 re-check"` in
+`docs/notes/FIX-ONBOARDING-FOOTER-review.md` (`00611d82`, verdict `PASS WITH NITS`) on top of
+pushed Round 3 tip `9fad3199` (without rewriting pushed history).
+
+### What changed and why
+1. **Pending state on `Skip` instead of `Next` during slow `Skip` transitions (`R3-N3`, `371a2ac4`):**
+   - First tested the immediate-commit alternative (`goImmediate(after)` in `skip()`) under normal
+     unthrottled cold loading (no held chunks, `serviceWorkers: 'block'`):
+     - `desktop-chromium`: `focus -> profile` flashed the skeleton for `325 ms` (`18` frames, footer
+       jumped `334 -> 825`), `profile -> program` for `315 ms` (`19` frames, `294 -> 825`), and
+       `goal -> program` for `309 ms` (`19` frames, `294 -> 825`).
+     - `iphone-webkit`: `focus -> profile` flashed for `321 ms` (`12` frames), `profile -> program`
+       for `328 ms` (`15` frames), and `goal -> program` for `333 ms` (`13` frames).
+   - Because immediate commit flashed a visible skeleton for ~320 ms and re-introduced the 491–531 px
+     desktop jump on every cold `Skip`, kept the React transition for healthy `Skip` and added
+     `pendingTrigger: 'next' | 'skip' | null` in
+     `apps/web/src/features/onboarding/OnboardingPage.tsx`:
+     - When `Skip` initiates a transition (`skipPending`), header `Skip` shows `isPending={true}`
+       (spinner + `"Skip — working"`, no new copy), `Next` shows no spinner and stays disabled,
+       `Back` stays enabled, and the 4 s timeout still falls through to the disabled target skeleton
+       where `Skip` is enabled again.
+     - When `Next` initiates a transition (`nextPending`), `Next` shows `isPending={true}` and
+       header `Skip` remains enabled and commits immediately via `goImmediate(after)` as before.
+2. **Exact `page.clock` timing tests & new `Skip`-pending test (`R3-N1` & `R3-N3`, `d077b514`):**
+   - Updated Test 6 and Test 7 in `e2e/onboarding-footer.spec.ts` to use `page.clock.install()`
+     before `goto`: Test 6 steps `3_900 ms` (still on `/onboarding/goal`) then `200 ms` (commits to
+     step 5 disabled skeleton); Test 7 leaves the installed clock paused so the 4 s fallback timer
+     cannot fire and only header `Skip` can commit step 5 (removing the `Date.now()` timing check).
+   - Added Test 8 (`header Skip on Profile with Program chunk held shows pending state on Skip (not
+     Next) until timeout`), verifying `aria-busy="true"` on `Skip`, no `aria-busy` on disabled
+     `Next`, `Back` enabled, and 4 s timeout fall-through via `page.clock.runFor(4_100)`.
+
+### Proofs & commands (Round 4)
+- **Before-fix proof on Round 3 tip `9fad3199` (Tests 6–8, all report only, load > 12):**
+  - `desktop-chromium` (load `34.67`), `iphone-webkit` (load `32.62`), `desktop-webkit` (load
+    `29.00`): **Tests 6 & 7 PASSED** (confirming `page.clock` coverage of R2-F1), **Test 8 FAILED**
+    on every engine (`Skip` lacked `aria-busy="true"` while `Next` showed the spinner).
+- **Static, unit & build checks on Round 4 tip (`371a2ac4` / `d077b514`):**
+  - `npx prettier --check` (2 changed code files): rc `0` (load `26.87`).
+  - `npm run typecheck`: rc `0` (load `26.87`).
+  - `LINT_BASE=ffac5161 npm run lint:changed`: rc `0`, `3` files (load `30.88`).
+  - `npx vitest run apps/web/src/features/onboarding --maxWorkers=2`: rc `0`, `7/7` files, `70/70`
+    tests passed (load `37.68`).
+  - `npm run build`: rc `0` (fixture build, `"source": "fixtures"`).
+  - `npm run check:bundle`: rc `0`, `193.20 KB` gzip (`6.80 KB` headroom).
+  - `npm run perf:chunks`: rc `0`, `50` initial / `274` lazy JS (`877.71 KB` gz), `1` WASM.
+- **Single-spec E2E on Round 4 tip (`nice -n 10 dbus-run-session -- npx playwright test ...
+  --workers=1 --retries=0 --trace=off`, `E2E_PORT=4964`; all started above load 12 -> report only):**
+  - `e2e/onboarding-footer.spec.ts`: `desktop-chromium` `9/9` (load `32.09`, `18.5 s`),
+    `iphone-webkit` `9/9` (load `28.68`, `22.2 s`), `desktop-webkit` `9/9` (load `27.70`, `22.8 s`).
+  - `e2e/onboarding-flow.spec.ts`: `desktop-chromium` `15/15` (load `27.25`, `49.4 s`),
+    `iphone-webkit` `12` passed / `3` skipped (load `29.51`, `57.3 s`), `desktop-webkit` `12`
+    passed / `3` skipped (load `35.18`, `1.1 m`).
+  - `e2e/a11y/axe.spec.ts -g onboarding`: `desktop-chromium` `1/1` (load `39.48`, `21.5 s`),
+    `iphone-webkit` `1/1` (load `38.41`, `27.1 s`).
+  - `e2e/a11y/keyboard.spec.ts -g onboarding`: `desktop-chromium` `1/1` (load `42.28`, `8.9 s`),
+    `iphone-webkit` `1/1` (load `45.26`, `9.7 s`).
+- **No `heavy.sh` run in this round** (deferred to re-check).
+- **Merge-tree checks (`git merge-tree --write-tree` against Round 4 tip):**
+  - `refs/coord/batch18` (`587fd104`): CLEAN (rc `0`).
+  - `origin/Kav1n/test-as177` (`cd1d2ba1`): CLEAN (rc `0`).
+  - `origin/Kav1n/segctrl-ro` (`2fa3e1b2`): CLEAN (rc `0`).
+  - `origin/Kav1n/sync-import-fail` (`3a14d96d`): CLEAN (rc `0`).
+  - `origin/Kav1n/fix-askai-shift` (`803d3e99`): CLEAN (rc `0`).
+
+### Sheet updates (`R3-N2`)
+- `.shots/B18-sheet/`, `.shots/ASKAI-sheet/`, and `.shots/perf-k100/` left completely untouched.
+- `.shots/ON2-sheet/` updated (uncommitted; header names `371a2ac4`, `32/32` images loaded, `0`
+  broken):
+  - Retook **every** `after` shot on final code commit `371a2ac4` with hover cleared and transitions
+    settled (`animations: 'disabled'`).
+  - Row 3a (`Program loaded`): settled footer matches `ffac5161` before (`rgb(96, 75, 197)` on both
+    before and after at `1440`). Row 3b (`Units`): default Imperial radio matches before and after.
+  - Row 4 (`4 s timeout`): retaken after `StepProgress` finished animating to exact `5/6` (`83.3%`),
+    and laid out in `.cols-390-1440` so the `390` shot has the exact same width as Rows 1–3.
+  - Added Row 5 (`R3-N3`: header `Skip` on Profile with Program chunk held, before `9fad3199` vs
+    after `371a2ac4`) at `390x844` light (`iphone-webkit`) and `1440x900` light (`desktop-chromium`).
+  - Visually inspected `sheet.png`, Row 3b, Row 4, and Row 5 frames: exact alignment, zero clipping,
+    progress bar at `5/6`, spinner cleanly on `Skip` with `Next` idle.
+
+### Open issues (Round 4)
+- All browser runs started above host load `12` (report only) and the `heavy.sh` repeat loop
+  remains for the re-check pass.
+- On a direct reload, deep link, or 4 s stalled-chunk timeout into `/onboarding/program` or
+  `/onboarding/profile` on desktop, the card still grows from the short skeleton to the loaded step
+  once the chunk arrives; all footer actions stay disabled while suspended so no press can straddle
+  the resize or commit unseen content.
