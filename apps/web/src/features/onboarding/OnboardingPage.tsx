@@ -78,7 +78,12 @@ export function OnboardingPage() {
 
   if (load.status === 'loading') {
     return (
-      <div className="mx-auto w-full max-w-[560px] p-4">
+      <div
+        className={[
+          'mx-auto min-h-dvh w-full max-w-[560px] p-4',
+          'lg:rounded-[var(--radius-lg)] lg:border lg:border-line-subtle lg:bg-surface-raised',
+        ].join(' ')}
+      >
         <LoadingSkeleton lines={5} label="Loading setup" />
       </div>
     );
@@ -411,7 +416,10 @@ function OnboardingFlow({ step, initial }: FlowProps) {
     <form
       onSubmit={onSubmit}
       noValidate
-      className="mx-auto flex min-h-full w-full max-w-[560px] flex-col lg:my-auto lg:min-h-0 lg:rounded-[var(--radius-lg)] lg:border lg:border-line-subtle lg:bg-surface-raised"
+      className={[
+        'mx-auto flex min-h-dvh w-full max-w-[560px] flex-col',
+        'lg:rounded-[var(--radius-lg)] lg:border lg:border-line-subtle lg:bg-surface-raised',
+      ].join(' ')}
     >
       <header className="flex flex-col gap-2 px-4 pt-[calc(var(--space-2)+var(--safe-top))] pb-3 lg:pt-3">
         <div className="flex items-center justify-between gap-2">
