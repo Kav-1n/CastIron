@@ -145,9 +145,7 @@ describe('TrainingTodayCard cold first-tap pending, chunk resilience, and errors
     vi.doUnmock('../actions');
   });
 
-  it('isolates StartRoutineSheet chunk failure with inline Retry while keeping card intact (m1)', async () => {
-    vi.resetModules();
-    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  async function seedUnfittingScheduledRoutine() {
     const bench = makeCatalogExercise('fx:Bench_Press', {
       equipment: 'barbell',
       needs: ['bench', 'rack'],
@@ -187,6 +185,47 @@ describe('TrainingTodayCard cold first-tap pending, chunk resilience, and errors
       endedDay: null,
       schemeState: {},
     });
+  }
+
+  it('keeps Start aria-busy while StartRoutineSheet chunk is held until sheet renders (r1)', async () => {
+    vi.resetModules();
+    await seedUnfittingScheduledRoutine();
+
+    const deferred = Promise.withResolvers<{
+      StartRoutineSheet: ComponentType<{ readonly isOpen: boolean }>;
+    }>();
+    vi.doMock('../programs/StartRoutineSheet', () => deferred.promise);
+
+    const { TrainingTodayCard } = await import('./TrainingTodayCard');
+    renderWithRouter(<TrainingTodayCard />);
+
+    const startBtn = await screen.findByRole('button', { name: 'Start Upper A' });
+    fireEvent.click(startBtn);
+
+    await waitFor(() => {
+      expect(startBtn).toHaveAttribute('aria-busy', 'true');
+      expect(startBtn).toHaveAttribute('aria-disabled', 'true');
+      expect(startBtn).not.toBeDisabled();
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(startBtn).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    deferred.resolve({
+      StartRoutineSheet: ({ isOpen }) => (isOpen ? <div role="dialog">Start options</div> : null),
+    });
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Start options');
+    await waitFor(() => {
+      expect(startBtn).not.toHaveAttribute('aria-busy', 'true');
+    });
+    vi.doUnmock('../programs/StartRoutineSheet');
+  });
+
+  it('isolates StartRoutineSheet chunk failure with inline Retry and no toast (m1, r1)', async () => {
+    vi.resetModules();
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await seedUnfittingScheduledRoutine();
 
     vi.doMock('../programs/StartRoutineSheet', () =>
       Promise.reject(
@@ -194,8 +233,11 @@ describe('TrainingTodayCard cold first-tap pending, chunk resilience, and errors
       ),
     );
 
-    const { TrainingTodayCard } = await import('./TrainingTodayCard');
-    renderWithRouter(<TrainingTodayCard />);
+    const [{ TrainingTodayCard }, { ToastRegion }] = await Promise.all([
+      import('./TrainingTodayCard'),
+      import('@/ui/Toast'),
+    ]);
+    renderWithRouter(<TrainingTodayCard />, ToastRegion);
 
     const startBtn = await screen.findByRole('button', { name: 'Start Upper A' });
     fireEvent.click(startBtn);
@@ -204,6 +246,9 @@ describe('TrainingTodayCard cold first-tap pending, chunk resilience, and errors
     expect(errBox).toHaveTextContent("Couldn't open the start options.");
     expect(screen.getByRole('button', { name: PROGRAM_COPY.skipDayLabel })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText(PROGRAM_COPY.couldNotStartWorkout)).not.toBeInTheDocument();
+    expect(document.querySelector('[data-ui="toast"]')).toBeNull();
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
 
     errSpy.mockRestore();
     vi.doUnmock('../programs/StartRoutineSheet');
