@@ -178,12 +178,14 @@ function PhotosContent() {
       />
       <div className="flex flex-col gap-4 p-4 lg:p-6">
         <Banner variant="info">{COPY.photosPrivacy}</Banner>
-        <SegmentedControl
-          aria-label="Pose"
-          options={FILTER_OPTIONS}
-          value={filter}
-          onChange={setFilter}
-        />
+        <div className="flex flex-col">
+          <SegmentedControl
+            aria-label="Pose"
+            options={FILTER_OPTIONS}
+            value={filter}
+            onChange={setFilter}
+          />
+        </div>
         {showCompare ? (
           <ComparePanel
             photos={visible}

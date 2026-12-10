@@ -92,15 +92,17 @@ export function ComparePanel({ photos, points, numbersLight, unit, locale }: Com
           onSelectionChange={setRightId}
         />
       </div>
-      <SegmentedControl<CompareMode>
-        aria-label="Compare layout"
-        options={[
-          { value: 'side', label: 'Side by side' },
-          { value: 'slider', label: 'Slider' },
-        ]}
-        value={mode}
-        onChange={setMode}
-      />
+      <div className="flex flex-col">
+        <SegmentedControl<CompareMode>
+          aria-label="Compare layout"
+          options={[
+            { value: 'side', label: 'Side by side' },
+            { value: 'slider', label: 'Slider' },
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
+      </div>
       {mode === 'side' ? (
         <div className="grid grid-cols-2 gap-3">
           <ComparePhoto url={urls.get(left.id)} label={leftLabel} />

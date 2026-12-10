@@ -156,12 +156,14 @@ export function FoodFields({
       </div>
 
       <div className="flex flex-col gap-3">
-        <SegmentedControl
-          aria-label={LIBRARY_COPY.entryMode}
-          options={MODE_OPTIONS}
-          value={draft.mode}
-          onChange={onModeChange}
-        />
+        <div className="flex flex-col">
+          <SegmentedControl
+            aria-label={LIBRARY_COPY.entryMode}
+            options={MODE_OPTIONS}
+            value={draft.mode}
+            onChange={onModeChange}
+          />
+        </div>
         <div className="grid grid-cols-1 gap-3 min-[560px]:grid-cols-2">
           {per100 ? null : (
             <TextField

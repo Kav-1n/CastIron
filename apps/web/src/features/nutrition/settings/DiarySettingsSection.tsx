@@ -250,17 +250,19 @@ export function DiarySettingsSection() {
         <Heading id="diary-view" className="text-[length:var(--text-base)] font-semibold text-fg">
           View
         </Heading>
-        <SegmentedControl<DiarySettings['mode']>
-          aria-label="Diary view"
-          options={[
-            { value: 'sections', label: 'Sections' },
-            { value: 'timeline', label: 'Timeline' },
-          ]}
-          value={diary.mode}
-          onChange={(mode) => {
-            save({ mode });
-          }}
-        />
+        <div className="flex flex-col">
+          <SegmentedControl<DiarySettings['mode']>
+            aria-label="Diary view"
+            options={[
+              { value: 'sections', label: 'Sections' },
+              { value: 'timeline', label: 'Timeline' },
+            ]}
+            value={diary.mode}
+            onChange={(mode) => {
+              save({ mode });
+            }}
+          />
+        </div>
         <Switch
           isSelected={diary.showRemaining}
           onChange={(showRemaining) => {

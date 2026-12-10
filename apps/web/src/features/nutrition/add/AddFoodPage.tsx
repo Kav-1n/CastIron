@@ -510,17 +510,19 @@ function MineTab({ context }: { readonly context: ListContext }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <SegmentedControl<MineFilter>
-        aria-label="Show"
-        options={[
-          { value: 'all', label: 'All' },
-          { value: 'custom', label: 'Foods' },
-          { value: 'recipes', label: 'Recipes' },
-          { value: 'meals', label: 'Meals' },
-        ]}
-        value={filter}
-        onChange={setFilter}
-      />
+      <div className="flex flex-col">
+        <SegmentedControl<MineFilter>
+          aria-label="Show"
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'custom', label: 'Foods' },
+            { value: 'recipes', label: 'Recipes' },
+            { value: 'meals', label: 'Meals' },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"

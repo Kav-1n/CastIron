@@ -100,14 +100,16 @@ export function TrainingSettingsSection() {
             Choose whether each set row tracks Reps in Reserve (RIR), RPE, or hides the effort
             column.
           </p>
-          <SegmentedControl
-            aria-label="Effort tracking mode"
-            options={EFFORT_OPTIONS}
-            value={settings.training.effort}
-            onChange={(effort) => {
-              void patchTraining({ effort });
-            }}
-          />
+          <div className="flex flex-col">
+            <SegmentedControl
+              aria-label="Effort tracking mode"
+              options={EFFORT_OPTIONS}
+              value={settings.training.effort}
+              onChange={(effort) => {
+                void patchTraining({ effort });
+              }}
+            />
+          </div>
         </div>
       </Card>
 

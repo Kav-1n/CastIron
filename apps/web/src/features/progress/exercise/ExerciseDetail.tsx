@@ -349,12 +349,14 @@ function MetricChart({
   return (
     <div className="flex flex-col gap-3">
       {timed ? null : (
-        <SegmentedControl<ExerciseMetric>
-          aria-label={COPY.exercise.metricLabel}
-          options={METRIC_OPTIONS}
-          value={metric}
-          onChange={onMetricChange}
-        />
+        <div className="flex flex-col">
+          <SegmentedControl<ExerciseMetric>
+            aria-label={COPY.exercise.metricLabel}
+            options={METRIC_OPTIONS}
+            value={metric}
+            onChange={onMetricChange}
+          />
+        </div>
       )}
       <ChartContainer<StrengthRange>
         title={COPY.exercise.chartTitle(metricName)}
