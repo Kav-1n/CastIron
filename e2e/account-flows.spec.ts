@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import type { BrowserContext, Page, Request } from '@playwright/test';
 import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
 import { initialClock, stamp } from '@castiron/core/sync';
+import { openAccountFlow, openToday } from './support/account-nav';
 import { clientIpHeaders } from './support/client-ip';
 import { seedRecords } from './support/seed';
 import {
@@ -269,8 +270,8 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     await seedRecords(page, { ...RETURNING_SETTINGS, waterLogs: [aWater] });
     await createAccountViaUi(page, username, PASSPHRASE_A, 'Desktop Mac');
 
-    // Wait until Device A pushes its water log
-    await page.goto('/today');
+    // Wait until Device A pushes its water log (in-app navigation avoids cutting off lazy loads on WebKit, TEST-AS177)
+    await openToday(page);
     await expect
       .poll(async () => (await readStoreIds(page, 'outbox')).length, { timeout: 60_000 })
       .toBe(0);
@@ -341,10 +342,9 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
         .poll(() => readStoreIds(pageB, 'waterLogs'), { timeout: 60_000 })
         .toEqual([String(aWater['id']), String(bWater['id'])].sort());
 
-      // Device A opens /account/sessions, inspects both sessions, runs axe at 390x844, and revokes Pocket iPhone
+      // Device A opens /account/sessions in-app, inspects both sessions, runs axe at 390x844, and revokes Pocket iPhone
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto('/account/sessions');
-      await expect(page.getByRole('heading', { level: 1, name: 'Active Sessions' })).toBeVisible();
+      await openAccountFlow(page, 'sessions', 'Active Sessions');
       await expect(page.getByText('Desktop Mac')).toBeVisible();
       await expect(page.getByText('Pocket iPhone')).toBeVisible();
       await expectNoAxeViolations(page);
