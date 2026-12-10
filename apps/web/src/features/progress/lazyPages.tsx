@@ -45,10 +45,3 @@ export const VolumePage = lazyPage(
 export const NutritionPage = lazyPage(
   quietChunk(() => import('./pages/NutritionPage').then((mod) => ({ default: mod.NutritionPage }))),
 );
-/**
- * The Today card's module, for `TodayCardEntry`: it awaits this inside its own `lazy()`, so its height-matched skeleton
- * covers the whole load. A `lazyPage` here would suspend a second time with a `null` fallback and collapse the card's
- * reserved height for a frame. Left unwrapped on purpose: `TodayCardEntry` wraps the whole two-level load in one
- * `quietChunk`, so a failed card chunk waits one grace period, not two (Q3F-1 m-2).
- */
-export const loadTodayCard = () => import('./TodayCard');

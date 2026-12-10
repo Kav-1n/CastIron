@@ -36,7 +36,7 @@ two compounding request waterfalls:
 ### Static graph & live Case A CDP probe (full catalog, `562.5 ms` RTT, 4x CPU)
 | Metric | Before (`892636f`) | After (`Kav1n/perf-k100`) |
 |---|---|---|
-| Initial JS chunks (`perf:chunks`) | `50` | `11` (budget `<= 16`) |
+| Initial JS chunks (`perf:chunks`) | `50` | `11` (budget `<= 13` after fix r2) |
 | Lazy JS chunks total (`perf:chunks`) | `274` (`877.32 KB` gz) | `190` (`846.46 KB` gz) |
 | Reachable lazy chunks from Today cards | `110` (`576.0 KB` raw) | `5` (`today-cards`, `today-shared`, etc.) |
 | Deepest static lazy chain | `9` (see chains below) | `3` (`today-cards -> today-shared -> schema-zod`) |
@@ -51,7 +51,8 @@ Deepest chains:
   `TrainingTodayCard -> StartRoutineSheet -> GymSwitcher -> gymWrite -> gyms -> hooks -> records -> schema -> common`
 - Live CDP before (depth 7):
   `/today -> PhoneAddMenu -> lazyPages -> TodayCard -> derived -> strengthHistory -> strength`
-- Static after (depth 3): `today-cards -> today-shared -> schema-zod` (plus parallel leaves `Form`, `ShadowTreeWalker`)
+- Static after (depth 3):
+  `today-cards -> today-shared -> schema-zod` (plus parallel leaves `Form`, `ShadowTreeWalker`)
 - Live CDP after (depth 4): `/today -> app-shell -> today-shared -> Form`
 
 ## Design & why
@@ -81,10 +82,11 @@ Deepest chains:
        (`e2e/nutrition-today.spec.ts`, `e2e/chunk-recover.spec.ts`, `e2e/shell.spec.ts`). They fetch
        in parallel with `today-cards` in the same HTTP/1.1 round (`0` extra RTTs).
 3. **Regression guard (`scripts/perf/route-chunks.ts` + `scripts/perf/route-chunks.test.ts`):**
-   - `npm run perf:chunks` now checks `today-cards` presence, isolation (`0` static importers, not
-     in initial route), acyclicity (`0` cycles), static depth (`<= 4`, currently `3`), reachable lazy
-     chunks (`<= 8`, currently `5`), and initial JS chunk count (`<= 16`, currently `11`), and writes
-     the graph summary into `test-results/q4/chunks.json`.
+   - `npm run perf:chunks` checks `today-cards` presence, isolation (`0` static importers, not in
+     initial route, directly dynamically imported from initial chunks with `0` lazy-barrel hops),
+     acyclicity (`0` cycles), static depth (`<= 4`, currently `3`), reachable lazy chunks (`<= 6`,
+     currently `5`), initial JS chunk count (`<= 13`, currently `11`), E2E-referenced assets,
+     `noticeHints` isolation, and shell widget closures, and writes `test-results/q4/chunks.json`.
 
 ## Performance measurements (full catalog)
 
@@ -124,14 +126,23 @@ After: `Kav1n/perf-k100`, load `6.76 -> 4.15` (counted, all 4 `[PASS]`).
 | `B-warm` after | `173.03` (`181.53`) ms | `18.01 ms` | `0.00 ms` | `0.00` | `0.0 KB` |
 
 ## Files changed
-- **Shared config touched:**
+- **Shared config & scripts touched:**
   - `apps/web/vite.config.ts` (`build.rolldownOptions.output.codeSplitting.groups`)
+  - `package.json` (`test:scripts` glob + `perf:chunks` in `ci`)
 - **App & unit tests:**
+  - `apps/web/src/app/routeChunkGuard.ts`
+  - `apps/web/src/lib/quietLazy.ts`
   - `apps/web/src/features/progress/TodayCardEntry.tsx`
   - `apps/web/src/features/progress/TodayCard.test.tsx`
+  - `apps/web/src/features/progress/lazyPages.tsx`
   - `apps/web/src/features/nutrition/diary/WaterPanel.tsx`
+  - `apps/web/src/features/nutrition/diary/WaterPanel.test.tsx`
   - `apps/web/src/features/nutrition/diary/WaterCustomDialog.tsx` (new)
+  - `apps/web/src/features/training/components/ActiveWorkoutSlot.tsx`
+  - `apps/web/src/features/training/components/ChunkCardBoundary.tsx`
+  - `apps/web/src/features/training/gyms.test.tsx` (new)
   - `apps/web/src/features/training/today/TrainingTodayCard.tsx`
+  - `apps/web/src/features/training/today/TrainingTodayCard.test.tsx`
   - `apps/web/src/features/training/today/ReadinessBridge.tsx` (new)
 - **Perf guard & tests:**
   - `scripts/perf/route-chunks.ts`
@@ -151,7 +162,8 @@ After: `Kav1n/perf-k100`, load `6.76 -> 4.15` (counted, all 4 `[PASS]`).
 - `npm run check:bundle`: rc `0` (`184.13 KB` gzip, `15.87 KB` headroom, acyclic `shell-shared`).
 - `npm run perf:chunks`: rc `0` (`11/16` initial, `5/8` lazy reachable, depth `3/4`, `0` importers,
   `0` cycles).
-- `node --test scripts/perf/route-chunks.test.ts`: rc `0` (`9/9` passed).
+- `node --test scripts/perf/route-chunks.test.ts`: rc `0` (`9/9` at round 1; `14/14` and `46/46` via
+  `npm run test:scripts` after fix round 2).
 - `npm run typecheck`: rc `0`.
 - `LINT_BASE=892636f npm run lint:changed`: rc `0` (`9` files).
 - `npx prettier --check` on all changed files + `> 120` char diff check: rc `0` (`0` lines `> 120`).
@@ -168,10 +180,7 @@ After: `Kav1n/perf-k100`, load `6.76 -> 4.15` (counted, all 4 `[PASS]`).
   - `e2e/shell.spec.ts -g "SyncBadge|TodaySyncBadge"` (`desktop-chromium`): rc `0` (`3/3` passed).
 
 ## Open issues & follow-ups
-- `scripts/perf/route-chunks.test.ts` runs via `node --test scripts/perf/route-chunks.test.ts`;
-  `npm run test:scripts` currently globs only `scripts/*.test.ts`. Expanding `test:scripts` to
-  `scripts/**/*.test.ts` (outside this task's allowed files) would include it in CI automatically.
-- `today-shared` (`78.44 KB` gz) and `schema-zod` (`37.05 KB` gz) still transfer Zod + all table
+- `today-shared` (`76.54 KB` gz) and `schema-zod` (`37.05 KB` gz) still transfer Zod + all table
   schemas on cold `/today` reads because `db/read/records.ts` uses `TABLES`/`applyDefaults`. A
   future read-only fast path without Zod could cut another ~37 KB gzip off cold Today transfer.
 
@@ -239,7 +248,7 @@ Measured in one `scripts/heavy.sh` ticket (load `30.72 -> 15.50`, loaded/report-
 fixture data on both sides, gzip-enabled local server, slow 4G `562.5 ms` RTT / `1,474.56 Kbps`
 down, 4x CPU, SW blocked, 3 runs/route):
 
-| Route | JS reqs (Before -> After) | JS xfer gzip (Before -> After) | Depth | `h1` median (Before -> After) | Delta |
+| Route | JS reqs (Before->After) | JS xfer gz (Before->After) | Depth | `h1` med (Before->After) | Delta |
 |---|---:|---:|---:|---:|---:|
 | `/food` | `130 -> 53` | `414.7 -> 420.8 KB` | `6 -> 6` | `15,298 -> 8,135 ms` | `-46.8%` |
 | `/train` | `113 -> 43` | `373.9 -> 389.5 KB` | `6 -> 6` | `13,375 -> 7,055 ms` | `-47.3%` |
@@ -325,6 +334,135 @@ down, 4x CPU, SW blocked, 3 runs/route):
     WebKit rc `0` (`1` passed, `1` skipped, load `5.58`).
   - `e2e/nutrition-today.spec.ts`: Chromium rc `0` (`3/3`, load `6.33`); WebKit rc `0` (`3/3`, load `6.89`).
   - `e2e/db-sw.spec.ts`: Chromium rc `0` (`2/2`, load `10.35`); WebKit rc `0` (`2/2`, load `11.12`).
-  - `e2e/shell.spec.ts -g "SyncBadge"`: Chromium rc `0` (`3/3`, load `12.06`); WebKit rc `0` (`3/3`, load `11.50`).
-  - `e2e/ui-refresh-today.spec.ts`: Chromium rc `0` (`10/10`, strict CLS `<= 0.0202`, `0` fallbacks, load `14.79`);
-    WebKit rc `0` (`7` passed, `3` skipped, load `23.92`).
+  - `e2e/shell.spec.ts -g "SyncBadge"`: Chromium rc `0` (`3/3`, load `12.06`, report only);
+    WebKit rc `0` (`3/3`, load `11.50`).
+  - `e2e/ui-refresh-today.spec.ts`: Chromium rc `0` (`10/10`, strict CLS `<= 0.0202`, `0` fallbacks,
+    load `14.79`, report only); WebKit rc `0` (`7` passed, `3` skipped, load `23.92`, report only).
+
+---
+
+## Fix round 2
+
+Addresses every item from `docs/notes/PERF-K100-review.md` (`14e3dc20`: `M1`, `m1–m5`, `n1`,
+`n3–n6`; `n2` needed no change). `apps/web/vite.config.ts` chunk groups did not change, so
+`perf:today-cards` was not re-run.
+
+### 1. M1 — `ReadinessBridge` failure resilience
+- Added optional `onError?: (error: unknown) => void` to `ChunkCardBoundary`
+  (`apps/web/src/features/training/components/ChunkCardBoundary.tsx`), invoked in `componentDidCatch`.
+- Wrapped `<LazyReadinessBridge>` in `TrainingTodayCard.tsx` inside
+  `<ChunkCardBoundary silent widget="readinessBridge" onError={handleReadinessBridgeError}>`.
+- Added `readinessBridgeFailedRef` and `pendingReadinessRef`: whether `ReadinessBridge` fails at
+  mount or while a tap is pending, the Training card and Start buttons stay intact and Start falls
+  back immediately to starting without check-in (`request.onStart(null)`).
+- Unit test in `apps/web/src/features/training/today/TrainingTodayCard.test.tsx` verifies card
+  survival and fallback start on `ReadinessBridge` chunk failure.
+
+### 2. m1 — Boundaries on `WaterCustomDialog` & `StartRoutineSheet`
+- Added local `WaterDialogBoundary` in `apps/web/src/features/nutrition/diary/WaterPanel.tsx`
+  catching `LazyWaterCustomDialog` chunk failures with inline `"Couldn't open custom amount."` +
+  `"Try again"` while keeping the Water heading and preset buttons intact and usable.
+- Wrapped `<LazyStartRoutineSheet>` in `TrainingTodayCard.tsx` inside
+  `<ChunkCardBoundary widget="startRoutineSheet" message="Couldn't open the start options.">` and
+  removed the eager `await import('../programs/StartRoutineSheet')` inside `startScheduledNow` so
+  chunk failures hit the inline Retry boundary instead of a toast.
+- Unit tests in `WaterPanel.test.tsx` and `TrainingTodayCard.test.tsx` verify inline error +
+  Retry recovery while surrounding controls remain usable.
+
+### 3. m2 — Friendly chunk-load error toast copy
+- Moved `CHUNK_LOAD_ERROR_RE` and `isChunkLoadError(error: unknown)` into
+  `apps/web/src/lib/quietLazy.ts` and re-exported `isChunkLoadError` from
+  `apps/web/src/app/routeChunkGuard.ts` (single source of truth, zero duplicate regex, zero extra
+  initial-route cost).
+- Added `workoutActionErrorMessage(err, fallback)` in `TrainingTodayCard.tsx`: chunk-load errors
+  toast `PROGRAM_COPY.couldNotStartWorkout` / `PROGRAM_COPY.couldNotSkipDay`, while domain errors
+  keep `err.message`.
+- Unit test in `TrainingTodayCard.test.tsx` verifies both chunk-load fallback copy and domain error
+  preservation.
+
+### 4. m3 — WebKit cold double-tap fix
+- Removed `isDisabled={...}` while pending on `Custom amount` (`WaterPanel.tsx`) and `Start
+  <routine>`, `Skip day`, and `Start empty workout` (`TrainingTodayCard.tsx`), keeping `isPending`
+  (`aria-busy="true"`, `aria-disabled="true"`, spinner, press stripping) plus synchronous ref
+  guards. Avoids toggling native `disabled` mid-tap (which broke WebKit's touch state machine).
+- Re-ran the exact cold double-tap probe (hold lazy chunk, fire second tap `none` / `force-click` /
+  `tap`, release chunk, press Escape, then tap 3 more times):
+
+| Browser | Button | `none` | `force-click` | `tap` |
+|---|---|---|---|---|
+| `desktop-chromium` | `Custom amount` | `open,open,open` | `open,open,open` | `open,open,open` |
+| `desktop-chromium` | `Start Upper A` | `open,open,open` | `open,open,open` | `open,open,open` |
+| `iphone-webkit` | `Custom amount` | `open,open,open` | `open,open,open` | `open,open,open` |
+| `iphone-webkit` | `Start Upper A` | `open,open,open` | `open,open,open` | `open,open,open` |
+
+### 5. m4 — Dynamic-hop guard before `today-cards`
+- Removed dead `export const loadTodayCard = () => import('./TodayCard');` from
+  `apps/web/src/features/progress/lazyPages.tsx`.
+- Added `findDynamicImports` and `buildDynamicImportGraph` to `scripts/perf/route-chunks.ts`;
+  `checkTodayCardChunkGraph` now asserts `initialDynamicImporters.length > 0` and
+  `lazyDynamicImporters.length === 0` (excluding `noticeHints-*.js`, which only prewarms hinted
+  notices).
+- Added unit test in `scripts/perf/route-chunks.test.ts` covering direct initial import,
+  `noticeHints` prewarm, lazy-barrel hop (`lazyPages -> today-cards`), and unreferenced
+  `today-cards`.
+- Throwaway break `b3` proof (`TodayCardEntry` routed back through `lazyPages`): `npm run
+  perf:chunks` exited `1` with:
+  `FAIL: assets/today-cards-D_n4tzi9.js is dynamically imported via lazy hop chunk(s):
+  assets/lazyPages-DGEL2yId.js (Today cards must be imported directly from the initial route;
+  K100).`
+  Reverted cleanly (`REVERTED_OK=0`).
+
+### 6. m5 — Tightened guard caps & `perf-k99` merge check
+Tightened caps in `scripts/perf/route-chunks.ts` and verified both standalone (`Kav1n/perf-k100`)
+and merged with `origin/Kav1n/perf-k99` (`7c5ece8d`) on throwaway branch `k100-merge-k99-r2`
+(0 conflicts, deleted afterwards, never pushed; emitted `catalog.worker-Bv6MjlaB.js`, `208.93 KB`
+raw / `61.96 KB` gz):
+
+| Guard | Old cap | New cap | `Kav1n/perf-k100` | Merged w/ `perf-k99` |
+|---|---:|---:|---:|---:|
+| Initial JS chunks | `16` | `13` | `11` | `11` |
+| `today-cards` lazy reachable | `8` | `6` | `5` | `5` |
+| `today-cards` static depth | `4` | `4` | `3` | `3` |
+| `ActiveWorkoutSlot` extra gz | `45.00 KB` | `2.00 KB` | `0.74 KB` | `0.74 KB` |
+| `SyncBadge` extra gz | `3.00 KB` | `2.90 KB` | `2.50 KB` | `2.49 KB` |
+| `SidebarSyncBadge` extra gz | `3.50 KB` | `3.35 KB` | `2.90 KB` | `2.90 KB` |
+| `TodaySyncBadge` extra gz | `3.50 KB` | `3.40 KB` | `2.93 KB` | `2.93 KB` |
+| Initial JS gz | `200.00 KB` | `200.00 KB` | `184.15 KB` (`15.85` left) | `184.22 KB` (`15.78` left) |
+
+### 7. Nits (`n1–n6`)
+- `n1`: Guarded `WaterCustomDialog.tsx` `onReady` effect with `readyCalledRef` so it runs once on
+  mount even when `onReady` changes identity.
+- `n2`: Kept as-is (no change requested).
+- `n3–n5`: Updated `## Files changed` to match all 19 branch files, removed the stale
+  `test:scripts` open issue, wrapped all lines to `<= 120` chars, and marked round-1 runs with
+  `load > 12` as `report only`.
+- `n6`: Saved 12 additional Training before/pending screenshots (uncommitted) alongside the 4
+  Water screenshots in `.shots/perf-k100/` (16 PNGs total):
+  - `water-{before,pending}-{390,1440}.png`
+  - `start-empty-{before,pending}-{390,1440}.png`
+  - `start-routine-{before,pending}-{390,1440}.png`
+  - `skip-day-{before,pending}-{390,1440}.png`
+
+### Fix-round-2 verification (fixture build, `"source": "fixtures"`)
+- `npm run typecheck`: rc `0`.
+- `LINT_BASE=892636f npm run lint:changed`: rc `0` (`17` files).
+- `npm run test:scripts`: rc `0` (`46/46` passed, including `14/14` in `route-chunks.test.ts`).
+- `npx prettier --check` + `> 120` char diff & note check: rc `0` (`0` lines `> 120`).
+- `npx vitest run --maxWorkers=2` on touched dirs (`31` files): rc `0` (`222/222` passed).
+- `npm run build && npm run check:bundle && npm run perf:chunks`: rc `0` (`184.15 KB` gz, `15.85 KB`
+  headroom; `11/13` initial, `5/6` lazy, depth `3/4`, `0` static importers, `1` initial dyn, `0`
+  lazy dyn hops, `0` cycles).
+- Throwaway `k100-merge-k99-r2` (`origin/Kav1n/perf-k99` `7c5ece8d`): `npm run build`,
+  `npm run check:bundle` (`184.22 KB` gz), `npm run perf:chunks`: rc `0`; branch deleted.
+- Single-spec E2E (`dbus-run-session -- nice -n 10 --workers=1 --retries=0 --trace=off`,
+  `E2E_PORT=4964`; all 10 runs started at load `0.98–4.85`, all **counted**):
+  - `e2e/chunk-unload.spec.ts`: Chromium rc `0` (`5` passed, `1` skipped, load `1.14`);
+    WebKit rc `0` (`6/6`, load `2.98`).
+  - `e2e/chunk-recover.spec.ts`: Chromium rc `0` (`2/2`, load `1.17`);
+    WebKit rc `0` (`1` passed, `1` skipped, load `4.84`).
+  - `e2e/nutrition-today.spec.ts`: Chromium rc `0` (`3/3`, load `1.07`);
+    WebKit rc `0` (`3/3`, load `4.85`).
+  - `e2e/shell.spec.ts -g "SyncBadge"`: Chromium rc `0` (`3/3`, load `0.98`);
+    WebKit rc `0` (`3/3`, load `4.70`).
+  - `e2e/ui-refresh-today.spec.ts`: Chromium rc `0` (`10/10`, strict CLS `<= 0.0202`, `0` fallbacks,
+    load `1.30`); WebKit rc `0` (`7` passed, `3` skipped, load `4.68`).

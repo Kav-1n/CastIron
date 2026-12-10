@@ -21,17 +21,19 @@ import {
  * raw JSON to `test-results/q4/chunks.json`.
  */
 
-/** Maximum static lazy import chain depth starting at `today-cards` (K100). */
+/** Maximum static lazy import chain depth starting at `today-cards` (K100; measured 3). */
 export const MAX_TODAY_CARDS_CHAIN_DEPTH = 4;
 
-/** Maximum unique lazy JS chunks statically reachable from `today-cards` (K100). */
-export const MAX_TODAY_CARDS_LAZY_CHUNKS = 8;
+/** Maximum unique lazy JS chunks statically reachable from `today-cards` (K100; measured 5). */
+export const MAX_TODAY_CARDS_LAZY_CHUNKS = 6;
 
-/** Maximum initial-route JS chunks loaded before FCP (K100). */
-export const MAX_INITIAL_JS_CHUNKS = 16;
+/** Maximum initial-route JS chunks loaded before FCP (K100; measured 11). */
+export const MAX_INITIAL_JS_CHUNKS = 13;
 
 const TODAY_CARDS_CHUNK_RE = /^assets\/today-cards-[^/]+\.js$/;
+const NOTICE_HINTS_CHUNK_RE = /^assets\/noticeHints-[\w-]+\.js$/;
 const FORBIDDEN_SHELL_WIDGET_DEP_RE = /^assets\/(?:today-shared|schema-zod)-[^/]+\.js$/;
+const DYNAMIC_IMPORT_RE = /\bimport\(\s*[`"'](\.[^`"']+\.js)[`"']\s*\)/g;
 
 export interface RequiredE2eAssetSpec {
   readonly name: string;
@@ -136,18 +138,26 @@ export const SHELL_WIDGET_SPECS: readonly ShellWidgetBudgetSpec[] = [
   {
     name: 'ActiveWorkoutSlot',
     pattern: /^assets\/ActiveWorkoutSlot-[\w-]+\.js$/,
-    maxExtraGzipBytes: 45 * 1024,
+    // Measured 752 B (0.74 KiB); cap at 2.00 KiB (K100 fix round 2, m5).
+    maxExtraGzipBytes: 2 * 1024,
   },
-  { name: 'SyncBadge', pattern: /^assets\/SyncBadge-[\w-]+\.js$/, maxExtraGzipBytes: 3 * 1024 },
+  {
+    name: 'SyncBadge',
+    pattern: /^assets\/SyncBadge-[\w-]+\.js$/,
+    // Measured 2,551 B (2.49 KiB); cap at ~16% above measured.
+    maxExtraGzipBytes: 2_970,
+  },
   {
     name: 'SidebarSyncBadge',
     pattern: /^assets\/SidebarSyncBadge-[\w-]+\.js$/,
-    maxExtraGzipBytes: 3_584,
+    // Measured 2,967 B (2.90 KiB); cap at ~16% above measured.
+    maxExtraGzipBytes: 3_430,
   },
   {
     name: 'TodaySyncBadge',
     pattern: /^assets\/TodaySyncBadge-[\w-]+\.js$/,
-    maxExtraGzipBytes: 3_584,
+    // Measured 2,998 B (2.93 KiB); cap at ~16% above measured.
+    maxExtraGzipBytes: 3_482,
   },
 ];
 
@@ -179,6 +189,9 @@ export interface TodayCardChunkGraph {
   readonly todayCardsChunk: string | null;
   readonly inInitialRoute: boolean;
   readonly staticImporters: readonly string[];
+  readonly initialDynamicImporters: readonly string[];
+  readonly lazyDynamicImporters: readonly string[];
+  readonly dynamicChecked: boolean;
   readonly lazyChunks: readonly string[];
   readonly deepestChain: readonly string[];
   readonly deepestChainDepth: number;
@@ -212,22 +225,58 @@ export function buildStaticImportGraph(
   return edges;
 }
 
+/** Extracts relative dynamic `import('./chunk.js')` specifiers from a built JS chunk. */
+export function findDynamicImports(code: string): readonly string[] {
+  const specs: string[] = [];
+  for (const match of code.matchAll(DYNAMIC_IMPORT_RE)) {
+    const spec = match[1];
+    if (spec) specs.push(spec);
+  }
+  return specs;
+}
+
+/** Resolves relative dynamic imports for each JS chunk path into a directed adjacency list. */
+export function buildDynamicImportGraph(
+  chunks: readonly { readonly file: string; readonly code: string }[],
+): ReadonlyMap<string, readonly string[]> {
+  const known = new Set(chunks.map((c) => c.file));
+  const edges = new Map<string, readonly string[]>();
+  for (const { file, code } of chunks) {
+    const dir = posix.dirname(file);
+    const deps: string[] = [];
+    const seen = new Set<string>();
+    for (const specifier of findDynamicImports(code)) {
+      const target = posix.normalize(posix.join(dir, specifier));
+      if (!known.has(target) || seen.has(target)) continue;
+      seen.add(target);
+      deps.push(target);
+    }
+    edges.set(file, deps);
+  }
+  return edges;
+}
+
 /**
- * Analyzes the `today-cards` chunk in a static import graph: verifies whether it is isolated from
- * other routes, computes all lazy chunks statically reachable from it, finds the deepest lazy
- * static chain, and detects any static import cycle reachable from `today-cards`.
+ * Analyzes the `today-cards` chunk in the static (and optional dynamic) import graph: verifies
+ * isolation from other routes, direct dynamic import from an initial chunk with zero lazy-barrel
+ * dynamic hops (`m4`), reachable lazy chunks, deepest static chain, and acyclicity.
  */
 export function analyzeTodayCardChunkGraph(
   edges: ReadonlyMap<string, readonly string[]>,
   initialJs: ReadonlySet<string>,
+  dynamicEdges?: ReadonlyMap<string, readonly string[]>,
 ): TodayCardChunkGraph {
   const allChunks = [...edges.keys()].sort();
   const todayCardsChunk = allChunks.find((file) => TODAY_CARDS_CHUNK_RE.test(file)) ?? null;
+  const dynamicChecked = dynamicEdges !== undefined;
   if (todayCardsChunk === null) {
     return {
       todayCardsChunk: null,
       inInitialRoute: false,
       staticImporters: [],
+      initialDynamicImporters: [],
+      lazyDynamicImporters: [],
+      dynamicChecked,
       lazyChunks: [],
       deepestChain: [],
       deepestChainDepth: 0,
@@ -238,6 +287,16 @@ export function analyzeTodayCardChunkGraph(
   const inInitialRoute = initialJs.has(todayCardsChunk);
   const staticImporters = allChunks.filter((file) =>
     (edges.get(file) ?? []).includes(todayCardsChunk),
+  );
+  const dynamicImporters = dynamicChecked
+    ? [...dynamicEdges.keys()]
+        .sort()
+        .filter((file) => (dynamicEdges.get(file) ?? []).includes(todayCardsChunk))
+    : [];
+  const initialDynamicImporters = dynamicImporters.filter((file) => initialJs.has(file));
+  // `noticeHints-*.js` prewarms hinted notice cards in parallel; it is not a route-entry hop.
+  const lazyDynamicImporters = dynamicImporters.filter(
+    (file) => !initialJs.has(file) && !NOTICE_HINTS_CHUNK_RE.test(file),
   );
 
   const lazySet = new Set<string>();
@@ -275,6 +334,9 @@ export function analyzeTodayCardChunkGraph(
     todayCardsChunk,
     inInitialRoute,
     staticImporters,
+    initialDynamicImporters,
+    lazyDynamicImporters,
+    dynamicChecked,
     lazyChunks: [...lazySet].sort(),
     deepestChain,
     deepestChainDepth: deepestChain.length,
@@ -313,6 +375,19 @@ export function checkTodayCardChunkGraph(
     failures.push(
       `FAIL: ${graph.todayCardsChunk} is statically imported by other chunk(s): ` +
         `${graph.staticImporters.join(', ')} (Today cards must only be loaded by /today; K100).`,
+    );
+  }
+  if (graph.dynamicChecked && graph.initialDynamicImporters.length === 0) {
+    failures.push(
+      `FAIL: ${graph.todayCardsChunk} is not a direct dynamic import of any initial chunk ` +
+        '(dynamic hop before today-cards; K100).',
+    );
+  }
+  if (graph.dynamicChecked && graph.lazyDynamicImporters.length > 0) {
+    failures.push(
+      `FAIL: ${graph.todayCardsChunk} is dynamically imported via lazy hop chunk(s): ` +
+        `${graph.lazyDynamicImporters.join(', ')} ` +
+        '(Today cards must be imported directly from the initial route; K100).',
     );
   }
   if (graph.cycles.length > 0) {
@@ -597,7 +672,8 @@ function main(): void {
   }
 
   const staticGraph = buildStaticImportGraph(jsSources);
-  const todayCards = analyzeTodayCardChunkGraph(staticGraph, initialSet);
+  const dynamicGraph = buildDynamicImportGraph(jsSources);
+  const todayCards = analyzeTodayCardChunkGraph(staticGraph, initialSet, dynamicGraph);
   const shellWidgets = analyzeShellWidgetClosures(staticGraph, initialSet, gzipBytesByFile);
   const guardFailures = [
     ...checkTodayCardChunkGraph(todayCards, initialSet.size),
@@ -656,6 +732,8 @@ function main(): void {
       `lazy reachable ${String(todayCards.lazyChunks.length)}/${String(MAX_TODAY_CARDS_LAZY_CHUNKS)} | ` +
       `depth ${String(todayCards.deepestChainDepth)}/${String(MAX_TODAY_CARDS_CHAIN_DEPTH)} | ` +
       `static importers ${String(todayCards.staticImporters.length)} | ` +
+      `initial dyn ${String(todayCards.initialDynamicImporters.length)} | ` +
+      `lazy dyn hops ${String(todayCards.lazyDynamicImporters.length)} | ` +
       `cycles ${String(todayCards.cycles.length)}`,
   );
   if (todayCards.deepestChain.length > 0) {
