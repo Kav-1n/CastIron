@@ -6,8 +6,14 @@ import {
   MAX_INITIAL_JS_CHUNKS,
   MAX_TODAY_CARDS_CHAIN_DEPTH,
   MAX_TODAY_CARDS_LAZY_CHUNKS,
+  REQUIRED_E2E_ASSETS,
+  SHELL_WIDGET_SPECS,
+  analyzeShellWidgetClosures,
   analyzeTodayCardChunkGraph,
   buildStaticImportGraph,
+  checkNoticeHintsIsolation,
+  checkRequiredE2eAssets,
+  checkShellWidgetClosures,
   checkTodayCardChunkGraph,
 } from './route-chunks.ts';
 
@@ -167,5 +173,97 @@ void describe('analyzeTodayCardChunkGraph & checkTodayCardChunkGraph', () => {
     const failures = checkTodayCardChunkGraph(graph, MAX_INITIAL_JS_CHUNKS + 1);
     assert.equal(failures.length, 1);
     assert.match(failures[0] ?? '', /Initial JS chunk count is 17 \(budget: 16/);
+  });
+});
+
+void describe('checkRequiredE2eAssets', () => {
+  void it('passes when every E2E-referenced asset is present and fails when one is missing', () => {
+    const full = [
+      'assets/ActiveWorkoutSlot-a.js',
+      'assets/ActiveWorkoutBar-a.js',
+      'assets/SyncBadge-a.js',
+      'assets/SidebarSyncBadge-a.js',
+      'assets/TodaySyncBadge-a.js',
+      'assets/engine-a.js',
+      'assets/NutritionCard-a.js',
+      'assets/CheckInDueCard-a.js',
+      'assets/ProfileFields-a.js',
+      'assets/ProgramOnboardingStep-a.js',
+      'assets/WellbeingSettings-a.js',
+      'assets/MoreHub-a.js',
+      'assets/MuscleMapCanvas-a.js',
+      'assets/ReadinessPromptSheet-a.js',
+      'assets/DiaryPage-a.js',
+      'assets/noticeHints-a.js',
+      'assets/figtree-latin-wght-normal-a.woff2',
+      'assets/catalog-a.js',
+    ];
+    assert.deepEqual(checkRequiredE2eAssets(full, REQUIRED_E2E_ASSETS), []);
+
+    const withoutSlot = full.filter((f) => !f.includes('ActiveWorkoutSlot'));
+    const failures = checkRequiredE2eAssets(withoutSlot, REQUIRED_E2E_ASSETS);
+    assert.equal(failures.length, 1);
+    assert.match(failures[0] ?? '', /Missing E2E-referenced asset ActiveWorkoutSlot/);
+  });
+});
+
+void describe('analyzeShellWidgetClosures & checkShellWidgetClosures', () => {
+  void it('passes when all shell widgets stay light and free of today-shared/schema-zod', () => {
+    const edges = new Map<string, readonly string[]>([
+      ['assets/ActiveWorkoutSlot-1.js', ['assets/db-open-1.js']],
+      ['assets/SyncBadge-1.js', ['assets/refresh-cw-1.js', 'assets/shell-shared-1.js']],
+      ['assets/SidebarSyncBadge-1.js', ['assets/SyncBadge-1.js', 'assets/status-1.js']],
+      ['assets/TodaySyncBadge-1.js', ['assets/SyncBadge-1.js', 'assets/status-1.js']],
+      ['assets/refresh-cw-1.js', []],
+      ['assets/status-1.js', ['assets/shell-shared-1.js']],
+    ]);
+    const gzip = new Map<string, number>([
+      ['assets/ActiveWorkoutSlot-1.js', 800],
+      ['assets/SyncBadge-1.js', 2_200],
+      ['assets/SidebarSyncBadge-1.js', 200],
+      ['assets/TodaySyncBadge-1.js', 220],
+      ['assets/refresh-cw-1.js', 350],
+      ['assets/status-1.js', 210],
+    ]);
+    const reports = analyzeShellWidgetClosures(edges, INITIAL, gzip, SHELL_WIDGET_SPECS);
+    assert.deepEqual(checkShellWidgetClosures(reports), []);
+  });
+
+  void it('fails when a shell widget is missing, pulls today-shared/schema-zod, or exceeds cap', () => {
+    const edges = new Map<string, readonly string[]>([
+      ['assets/SyncBadge-1.js', ['assets/today-shared-1.js']],
+      ['assets/today-shared-1.js', ['assets/schema-zod-1.js']],
+      ['assets/schema-zod-1.js', []],
+      ['assets/SidebarSyncBadge-1.js', ['assets/SyncBadge-1.js']],
+      ['assets/TodaySyncBadge-1.js', ['assets/SyncBadge-1.js']],
+    ]);
+    const gzip = new Map<string, number>([
+      ['assets/SyncBadge-1.js', 2_000],
+      ['assets/today-shared-1.js', 78_000],
+      ['assets/schema-zod-1.js', 37_000],
+      ['assets/SidebarSyncBadge-1.js', 200],
+      ['assets/TodaySyncBadge-1.js', 220],
+    ]);
+    const reports = analyzeShellWidgetClosures(edges, INITIAL, gzip, SHELL_WIDGET_SPECS);
+    const failures = checkShellWidgetClosures(reports);
+    assert.ok(failures.some((f) => /ActiveWorkoutSlot has no dedicated chunk/.test(f)));
+    assert.ok(failures.some((f) => /SyncBadge.*pulls forbidden chunk\(s\)/.test(f)));
+    assert.ok(failures.some((f) => /SyncBadge extra closure is/.test(f)));
+  });
+});
+
+void describe('checkNoticeHintsIsolation', () => {
+  void it('fails if noticeHints statically imports any lazy chunk', () => {
+    const okEdges = new Map<string, readonly string[]>([
+      ['assets/noticeHints-1.js', ['assets/shell-shared-1.js']],
+    ]);
+    assert.deepEqual(checkNoticeHintsIsolation(okEdges, INITIAL), []);
+
+    const badEdges = new Map<string, readonly string[]>([
+      ['assets/noticeHints-1.js', ['assets/today-shared-1.js']],
+    ]);
+    const failures = checkNoticeHintsIsolation(badEdges, INITIAL);
+    assert.equal(failures.length, 1);
+    assert.match(failures[0] ?? '', /noticeHints-1\.js has lazy static import/);
   });
 });

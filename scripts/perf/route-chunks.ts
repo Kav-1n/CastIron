@@ -31,6 +31,134 @@ export const MAX_TODAY_CARDS_LAZY_CHUNKS = 8;
 export const MAX_INITIAL_JS_CHUNKS = 16;
 
 const TODAY_CARDS_CHUNK_RE = /^assets\/today-cards-[^/]+\.js$/;
+const FORBIDDEN_SHELL_WIDGET_DEP_RE = /^assets\/(?:today-shared|schema-zod)-[^/]+\.js$/;
+
+export interface RequiredE2eAssetSpec {
+  readonly name: string;
+  readonly pattern: RegExp;
+  readonly reason: string;
+}
+
+/** Built chunks and font assets that E2E specs explicitly route, abort, or wait for (K100). */
+export const REQUIRED_E2E_ASSETS: readonly RequiredE2eAssetSpec[] = [
+  {
+    name: 'ActiveWorkoutSlot',
+    pattern: /^assets\/ActiveWorkoutSlot-[\w-]+\.js$/,
+    reason: 'e2e/chunk-unload.spec.ts',
+  },
+  {
+    name: 'ActiveWorkoutBar',
+    pattern: /^assets\/ActiveWorkoutBar-[\w-]+\.js$/,
+    reason: 'e2e/visual/q3-1-extra.visual.ts',
+  },
+  { name: 'SyncBadge', pattern: /^assets\/SyncBadge-[\w-]+\.js$/, reason: 'e2e/shell.spec.ts' },
+  {
+    name: 'SidebarSyncBadge',
+    pattern: /^assets\/SidebarSyncBadge-[\w-]+\.js$/,
+    reason: 'e2e/shell.spec.ts',
+  },
+  {
+    name: 'TodaySyncBadge',
+    pattern: /^assets\/TodaySyncBadge-[\w-]+\.js$/,
+    reason: 'e2e/shell.spec.ts',
+  },
+  { name: 'engine', pattern: /^assets\/engine-[\w-]+\.js$/, reason: 'e2e/sync.spec.ts' },
+  {
+    name: 'NutritionCard',
+    pattern: /^assets\/NutritionCard-[\w-]+\.js$/,
+    reason: 'e2e/chunk-recover.spec.ts',
+  },
+  {
+    name: 'CheckInDueCard',
+    pattern: /^assets\/CheckInDueCard-[\w-]+\.js$/,
+    reason: 'e2e/visual/q3-1-extra.visual.ts',
+  },
+  {
+    name: 'ProfileFields',
+    pattern: /^assets\/ProfileFields-[\w-]+\.js$/,
+    reason: 'e2e/onboarding-flow.spec.ts',
+  },
+  {
+    name: 'ProgramOnboardingStep',
+    pattern: /^assets\/ProgramOnboardingStep-[\w-]+\.js$/,
+    reason: 'e2e/visual/body-states.visual.ts',
+  },
+  {
+    name: 'WellbeingSettings',
+    pattern: /^assets\/WellbeingSettings-[\w-]+\.js$/,
+    reason: 'e2e/wellbeing-wellbeing.spec.ts',
+  },
+  { name: 'MoreHub', pattern: /^assets\/MoreHub-[\w-]+\.js$/, reason: 'e2e/route-error.spec.ts' },
+  {
+    name: 'MuscleMapCanvas',
+    pattern: /^assets\/MuscleMapCanvas-[\w-]+\.js$/,
+    reason: 'e2e/chunk-unload.spec.ts',
+  },
+  {
+    name: 'ReadinessPromptSheet',
+    pattern: /^assets\/ReadinessPromptSheet-[\w-]+\.js$/,
+    reason: 'e2e/visual/train-states.visual.ts',
+  },
+  {
+    name: 'DiaryPage',
+    pattern: /^assets\/DiaryPage-[\w-]+\.js$/,
+    reason: 'e2e/visual/food-states.visual.ts',
+  },
+  {
+    name: 'noticeHints',
+    pattern: /^assets\/noticeHints-[\w-]+\.js$/,
+    reason: 'e2e/ui-refresh-today.spec.ts',
+  },
+  {
+    name: 'figtree',
+    pattern: /^assets\/figtree-[^/]+\.woff2$/,
+    reason: 'e2e/chunk-recover.spec.ts',
+  },
+  {
+    name: 'catalog',
+    pattern: /^assets\/catalog(?:\.worker)?-[\w-]+\.js$/,
+    reason: 'idle catalog loader',
+  },
+];
+
+export interface ShellWidgetBudgetSpec {
+  readonly name: string;
+  readonly pattern: RegExp;
+  /** Cap slightly above batch 17 extra-closure gzip size (bytes, gzip -9). */
+  readonly maxExtraGzipBytes: number;
+}
+
+/**
+ * Shell widgets mounted across routes: must stay light, never pull `today-shared` or `schema-zod`,
+ * and stay under batch-17-derived extra-closure gzip caps (K100 fix round).
+ */
+export const SHELL_WIDGET_SPECS: readonly ShellWidgetBudgetSpec[] = [
+  {
+    name: 'ActiveWorkoutSlot',
+    pattern: /^assets\/ActiveWorkoutSlot-[\w-]+\.js$/,
+    maxExtraGzipBytes: 45 * 1024,
+  },
+  { name: 'SyncBadge', pattern: /^assets\/SyncBadge-[\w-]+\.js$/, maxExtraGzipBytes: 3 * 1024 },
+  {
+    name: 'SidebarSyncBadge',
+    pattern: /^assets\/SidebarSyncBadge-[\w-]+\.js$/,
+    maxExtraGzipBytes: 3_584,
+  },
+  {
+    name: 'TodaySyncBadge',
+    pattern: /^assets\/TodaySyncBadge-[\w-]+\.js$/,
+    maxExtraGzipBytes: 3_584,
+  },
+];
+
+export interface ShellWidgetClosureReport {
+  readonly name: string;
+  readonly chunk: string | null;
+  readonly extraClosure: readonly string[];
+  readonly extraGzipBytes: number;
+  readonly maxExtraGzipBytes: number;
+  readonly forbiddenDeps: readonly string[];
+}
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const DIST_DIR = join(REPO_ROOT, 'apps', 'web', 'dist');
@@ -206,6 +334,110 @@ export function checkTodayCardChunkGraph(
   return failures;
 }
 
+/** Checks that every E2E-routed/waited chunk or font asset exists in `dist/assets/`. */
+export function checkRequiredE2eAssets(
+  distRelFiles: readonly string[],
+  specs: readonly RequiredE2eAssetSpec[] = REQUIRED_E2E_ASSETS,
+): readonly string[] {
+  const failures: string[] = [];
+  for (const spec of specs) {
+    if (!distRelFiles.some((file) => spec.pattern.test(file))) {
+      failures.push(`FAIL: Missing E2E-referenced asset ${spec.name} (${spec.reason}; K100).`);
+    }
+  }
+  return failures;
+}
+
+/** Computes the recursive static extra closure (minus initial JS) of each shell widget chunk. */
+export function analyzeShellWidgetClosures(
+  edges: ReadonlyMap<string, readonly string[]>,
+  initialJs: ReadonlySet<string>,
+  gzipBytesByFile: ReadonlyMap<string, number>,
+  specs: readonly ShellWidgetBudgetSpec[] = SHELL_WIDGET_SPECS,
+): readonly ShellWidgetClosureReport[] {
+  const allChunks = [...edges.keys()].sort();
+  return specs.map((spec) => {
+    const chunk = allChunks.find((file) => spec.pattern.test(file)) ?? null;
+    if (chunk === null) {
+      return {
+        name: spec.name,
+        chunk: null,
+        extraClosure: [],
+        extraGzipBytes: 0,
+        maxExtraGzipBytes: spec.maxExtraGzipBytes,
+        forbiddenDeps: [],
+      };
+    }
+    const visited = new Set<string>();
+    const queue: string[] = [chunk];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (!cur || visited.has(cur) || initialJs.has(cur)) continue;
+      visited.add(cur);
+      for (const dep of edges.get(cur) ?? []) {
+        if (!visited.has(dep) && !initialJs.has(dep)) queue.push(dep);
+      }
+    }
+    const extraClosure = [...visited].sort();
+    const extraGzipBytes = extraClosure.reduce(
+      (sum, file) => sum + (gzipBytesByFile.get(file) ?? 0),
+      0,
+    );
+    const forbiddenDeps = extraClosure.filter((file) => FORBIDDEN_SHELL_WIDGET_DEP_RE.test(file));
+    return {
+      name: spec.name,
+      chunk,
+      extraClosure,
+      extraGzipBytes,
+      maxExtraGzipBytes: spec.maxExtraGzipBytes,
+      forbiddenDeps,
+    };
+  });
+}
+
+/** Fails if any shell widget chunk is missing, pulls `today-shared`/`schema-zod`, or exceeds cap. */
+export function checkShellWidgetClosures(
+  reports: readonly ShellWidgetClosureReport[],
+): readonly string[] {
+  const failures: string[] = [];
+  for (const r of reports) {
+    if (r.chunk === null) {
+      failures.push(
+        `FAIL: Shell widget ${r.name} has no dedicated chunk (was it merged into today-shared?; K100).`,
+      );
+      continue;
+    }
+    if (r.forbiddenDeps.length > 0) {
+      failures.push(
+        `FAIL: Shell widget ${r.name} (${r.chunk}) pulls forbidden chunk(s): ` +
+          `${r.forbiddenDeps.join(', ')} (K100).`,
+      );
+    }
+    if (r.extraGzipBytes > r.maxExtraGzipBytes) {
+      failures.push(
+        `FAIL: Shell widget ${r.name} extra closure is ${formatKb(r.extraGzipBytes)} gzip ` +
+          `(cap: ${formatKb(r.maxExtraGzipBytes)}; chunks: ${r.extraClosure.join(', ')}; K100).`,
+      );
+    }
+  }
+  return failures;
+}
+
+/** Fails if `noticeHints-*.js` has any lazy static dependency (breaks 300 ms boot CLS race). */
+export function checkNoticeHintsIsolation(
+  edges: ReadonlyMap<string, readonly string[]>,
+  initialJs: ReadonlySet<string>,
+): readonly string[] {
+  const chunk = [...edges.keys()].find((file) => /^assets\/noticeHints-[\w-]+\.js$/.test(file));
+  if (!chunk) return [];
+  const lazyDeps = (edges.get(chunk) ?? []).filter((dep) => !initialJs.has(dep));
+  if (lazyDeps.length === 0) return [];
+  return [
+    `FAIL: ${chunk} has lazy static import(s): ${lazyDeps.join(', ')} ` +
+      '(noticeHints must stay zero-lazy-dep for the 300 ms boot CLS race; K100).',
+  ];
+}
+
 function toDistPath(webPath: string): string {
   const clean = webPath.split(/[?#]/)[0] ?? webPath;
   const relative = clean.startsWith('/') ? clean.slice(1) : clean;
@@ -327,29 +559,32 @@ function main(): void {
     ? parseChunkModulesReport(JSON.parse(readFileSync(CHUNK_MODULES_JSON, 'utf8')))
     : null;
 
-  const allFiles = walkFiles(DIST_DIR)
+  const allDistRelFiles = walkFiles(DIST_DIR)
     .map((abs) => ({
       abs,
       rel: abs.slice(DIST_DIR.length + 1).replace(/\\/g, '/'),
     }))
-    .filter(
-      ({ rel }) =>
-        rel !== 'sw.js' &&
-        rel !== 'theme-init.js' &&
-        !rel.startsWith('data/') &&
-        (/\.(?:m?js)$/.test(rel) || rel.endsWith('.wasm')),
-    )
     .sort((a, b) => a.rel.localeCompare(b.rel));
+
+  const allFiles = allDistRelFiles.filter(
+    ({ rel }) =>
+      rel !== 'sw.js' &&
+      rel !== 'theme-init.js' &&
+      !rel.startsWith('data/') &&
+      (/\.(?:m?js)$/.test(rel) || rel.endsWith('.wasm')),
+  );
 
   const lazyEntries: ChunkEntry[] = [];
   const jsSources: { file: string; code: string }[] = [];
+  const gzipBytesByFile = new Map<string, number>();
   for (const { abs, rel } of allFiles) {
     const buf = readFileSync(abs);
+    const gzipBytes = gzipSync(buf, { level: 9 }).byteLength;
+    gzipBytesByFile.set(rel, gzipBytes);
     if (!rel.endsWith('.wasm')) {
       jsSources.push({ file: rel, code: buf.toString('utf8') });
     }
     if (initialSet.has(rel)) continue;
-    const gzipBytes = gzipSync(buf, { level: 9 }).byteLength;
     const modules = report?.chunks[rel];
     lazyEntries.push({
       file: rel,
@@ -363,7 +598,13 @@ function main(): void {
 
   const staticGraph = buildStaticImportGraph(jsSources);
   const todayCards = analyzeTodayCardChunkGraph(staticGraph, initialSet);
-  const todayCardFailures = checkTodayCardChunkGraph(todayCards, initialSet.size);
+  const shellWidgets = analyzeShellWidgetClosures(staticGraph, initialSet, gzipBytesByFile);
+  const guardFailures = [
+    ...checkTodayCardChunkGraph(todayCards, initialSet.size),
+    ...checkRequiredE2eAssets(allDistRelFiles.map((f) => f.rel)),
+    ...checkShellWidgetClosures(shellWidgets),
+    ...checkNoticeHintsIsolation(staticGraph, initialSet),
+  ];
 
   lazyEntries.sort((a, b) => b.gzipBytes - a.gzipBytes || a.file.localeCompare(b.file));
 
@@ -391,6 +632,7 @@ function main(): void {
     wasmTotalRawBytes: totalWasmRaw,
     wasmTotalGzipBytes: totalWasmGzip,
     todayCards,
+    shellWidgets,
     chunks: lazyEntries,
   };
   const outPath = join(OUT_DIR, 'chunks.json');
@@ -419,6 +661,13 @@ function main(): void {
   if (todayCards.deepestChain.length > 0) {
     console.log(`  Deepest lazy path: ${todayCards.deepestChain.join(' -> ')}`);
   }
+  console.log('  Shell widgets (extra-closure gzip):');
+  for (const w of shellWidgets) {
+    console.log(
+      `    ${w.name.padEnd(18)} ${formatKb(w.extraGzipBytes).padStart(8)} / ` +
+        `${formatKb(w.maxExtraGzipBytes)} (${String(w.extraClosure.length)} chunk(s))`,
+    );
+  }
   console.log('');
   console.log('Top 25 lazy JS chunks & all WASM assets by gzip size:');
   const shown = [...lazyEntries.filter((e) => e.kind === 'wasm'), ...lazyJs.slice(0, 25)].sort(
@@ -431,8 +680,8 @@ function main(): void {
   }
   console.log(`\nWrote full inventory (${String(lazyEntries.length)} entries) to ${outPath}`);
 
-  if (todayCardFailures.length > 0) {
-    for (const line of todayCardFailures) {
+  if (guardFailures.length > 0) {
+    for (const line of guardFailures) {
       console.error(line);
     }
     process.exit(1);
