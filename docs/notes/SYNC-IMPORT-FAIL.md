@@ -159,8 +159,8 @@ owner, not fixed here.
 ## Fix round
 
 Source: the Neon review, `docs/notes/SYNC-IMPORT-FAIL-review.md` on `origin/Kav1n/sync-import-fail-review` (05de482b),
-PASS WITH NITS. Commits: cc4bcaa1 `fix(sync)`, b6a26dff and c97ee435 `test(sync)`, and this note (`docs(notes)`). No copy other than
-the approved Generate message, no step order and no tap count changed.
+PASS WITH NITS. Commits: cc4bcaa1 `fix(sync)`, b6a26dff and c97ee435 `test(sync)`, and this note (`docs(notes)`). No
+copy other than the approved Generate message, no step order and no tap count changed.
 
 ### Findings and fixes
 
@@ -259,3 +259,42 @@ are updated). The base rerun is not needed: the change after the base runs only 
   would need a design decision and copy.
 - WebKit's behaviour for a real network failure (not an Inspector block) is still unverified, as in the first round.
 - VoiceOver output is read from the code and the accessibility tree, not checked on a device.
+
+## Nits round
+
+Source: "Fix round re-check" in `docs/notes/SYNC-IMPORT-FAIL-review.md` on `origin/Kav1n/sync-import-fail-review`
+(4f2a2aba). It passed 3a14d96d with two nits, and both are closed here. Worktree: `ch1-review`, port 4945. No copy,
+layout or style changed, and Kavin's sheet is unaffected.
+
+### Changes
+
+- **Nit 1** (`PassphraseField.tsx`, the field's `onChange`): typing cleared `generateError` but left the message in
+  the shared polite live region. After the sequence fail, type, clear the field, fail again, the region text never
+  changed, so the second failure was not announced. Now `if (generateError !== null) announcePolite('');` empties the
+  region when typing removes the message. Commit 68228c46 `fix(account)`.
+- New Vitest test in `PassphraseField.test.tsx`: "announces a failure again after the user typed and cleared the field
+  in between". It runs that exact sequence and records the region's text changes. Typing must empty the region, and
+  the second failure must produce `['', MESSAGE]`.
+- **Nit 2**: the 132-character prose line in the "Fix round" section is rewrapped. No prose line in this note is
+  longer than 120 characters (checked with Python; table rows excluded).
+
+### Fail before, pass after
+
+| Run (UTC, load) | `PassphraseField.tsx` | Result |
+|---|---|---|
+| 09:33:44, 37.7 | 3a14d96d (fix reverted, new test kept) | 1 failed, 3 passed: `expected [] to deeply equal [ '' ]` (typing left the region unchanged) |
+| 09:33:48, 36.5 | with the fix | 4 passed |
+
+### Checks (load is the 1-minute average at start; every run was above 12, so all are report only)
+
+| Time (UTC) | Load | Command | Result |
+|---|---|---|---|
+| 09:34 | — | `npx prettier --check` on the changed files | pass |
+| 09:34:11 | 33.6 | `npm run typecheck` | pass |
+| 09:34:56 | 31.8 | `LINT_BASE=587fd104 npm run lint:changed` | pass (9 files) |
+| 09:35:18 | 29.2 | `nice -n 10 npx vitest run apps/web/src/features/account --maxWorkers=2` | 6 files, 43/43 pass |
+| 09:35:43 | 29.4 | `npm run build` | pass |
+| 09:35:47 | 29.3 | `npx playwright test e2e/sync-import-fail.spec.ts --project=desktop-chromium --workers=1` | 2 passed |
+| 09:36:02 | 29.5 | `npx playwright test e2e/sync-import-fail.spec.ts --project=iphone-webkit --workers=1` | 2 passed |
+
+Both Playwright runs used `nice -n 10 dbus-run-session --` against the production build.
