@@ -2,7 +2,15 @@
  * Water (NU-5): presets log in one tap with Undo, a custom amount takes two, and progress shows against the water
  * target when one is set. The diary shows the full panel; the Today card shows the compact one.
  */
-import { Suspense, useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import {
+  Component,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
 import { GlassWater, X } from 'lucide-react';
 import { flOzToMl, mlToFlOz } from '@castiron/core/units';
 import type { VolumeUnit, WaterLog } from '@castiron/core/schema';
@@ -10,6 +18,7 @@ import type { SettingsValue } from '@/db';
 import { formatTimeOfDay } from '@/lib/dates';
 import { formatVolume } from '@/lib/format';
 import { runWhenIdle } from '@/lib/idle';
+import { errorCode, log } from '@/lib/log';
 import { retryableLazy } from '@/lib/quietLazy';
 import { Button, IconButton } from '@/ui/Button';
 import { MeterBar } from '@/ui/Progress';
@@ -17,6 +26,61 @@ import { logWater, removeWater } from '../data';
 import { readDecimal } from '../numbers';
 
 const LazyWaterCustomDialog = retryableLazy(() => import('./WaterCustomDialog'));
+const CHUNK_FAILED_CUSTOM_WATER = "Couldn't open custom amount.";
+
+interface WaterDialogBoundaryProps {
+  readonly onError: () => void;
+  readonly onRetry: () => void;
+  readonly children: ReactNode;
+}
+
+interface WaterDialogBoundaryState {
+  readonly failed: boolean;
+}
+
+class WaterDialogBoundary extends Component<WaterDialogBoundaryProps, WaterDialogBoundaryState> {
+  override state: WaterDialogBoundaryState = { failed: false };
+
+  static getDerivedStateFromError(): WaterDialogBoundaryState {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: unknown): void {
+    log('warn', 'nutrition', 'widget.chunkFailed', {
+      widget: 'waterCustomDialog',
+      error: errorCode(error),
+    });
+    this.props.onError();
+  }
+
+  override render(): ReactNode {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div
+        role="status"
+        data-testid="water-custom-chunk-error"
+        className={[
+          'flex flex-wrap items-center justify-between gap-2',
+          'rounded-md border border-line-subtle bg-surface-sunken p-3',
+        ].join(' ')}
+      >
+        <p className="m-0 min-w-0 text-[length:var(--text-sm)] text-fg-muted">
+          {CHUNK_FAILED_CUSTOM_WATER}
+        </p>
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={() => {
+            this.props.onRetry();
+            this.setState({ failed: false });
+          }}
+        >
+          Try again
+        </Button>
+      </div>
+    );
+  }
+}
 
 export type WaterLogRecord = WaterLog;
 
@@ -64,6 +128,7 @@ export function WaterPanel({
   const [customOpen, setCustomOpen] = useState(false);
   const [customMounted, setCustomMounted] = useState(false);
   const [customOpening, setCustomOpening] = useState(false);
+  const [customErrorKey, setCustomErrorKey] = useState(0);
   const customReadyRef = useRef(false);
   const customOpeningRef = useRef(false);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
@@ -83,6 +148,18 @@ export function WaterPanel({
     customReadyRef.current = true;
     customOpeningRef.current = false;
     setCustomOpening(false);
+  };
+  const handleCustomError = () => {
+    customOpeningRef.current = false;
+    setCustomOpening(false);
+    setCustomOpen(false);
+  };
+  const handleCustomRetry = () => {
+    if (!customReadyRef.current) {
+      customOpeningRef.current = true;
+      setCustomOpening(true);
+    }
+    setCustomOpen(true);
   };
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   const read = readDecimal(text, {
@@ -155,13 +232,13 @@ export function WaterPanel({
         <Button
           variant="secondary"
           isPending={customOpening}
-          isDisabled={customOpening}
           onPress={(event) => {
             if (customOpen || customOpeningRef.current) return;
             setOpener(event.target as HTMLElement);
             if (!customReadyRef.current) {
               customOpeningRef.current = true;
               setCustomOpening(true);
+              setCustomErrorKey((k) => k + 1);
             }
             setCustomMounted(true);
             setCustomOpen(true);
@@ -199,22 +276,28 @@ export function WaterPanel({
         </ul>
       ) : null}
       {customMounted ? (
-        <Suspense fallback={null}>
-          <LazyWaterCustomDialog
-            isOpen={customOpen}
-            onOpenChange={setCustomOpen}
-            opener={opener}
-            display={display}
-            unitLabel={unitLabel}
-            maxMl={WATER_ML_MAX}
-            text={text}
-            onTextChange={setText}
-            showError={showError}
-            isValid={read.ok}
-            onSubmit={addCustom}
-            onReady={handleCustomReady}
-          />
-        </Suspense>
+        <WaterDialogBoundary
+          key={customErrorKey}
+          onError={handleCustomError}
+          onRetry={handleCustomRetry}
+        >
+          <Suspense fallback={null}>
+            <LazyWaterCustomDialog
+              isOpen={customOpen}
+              onOpenChange={setCustomOpen}
+              opener={opener}
+              display={display}
+              unitLabel={unitLabel}
+              maxMl={WATER_ML_MAX}
+              text={text}
+              onTextChange={setText}
+              showError={showError}
+              isValid={read.ok}
+              onSubmit={addCustom}
+              onReady={handleCustomReady}
+            />
+          </Suspense>
+        </WaterDialogBoundary>
       ) : null}
     </section>
   );

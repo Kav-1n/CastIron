@@ -34,6 +34,20 @@ import {
 } from 'react';
 import { CHUNK_BOUNDARY_MARK } from './caughtErrors';
 
+const CHUNK_LOAD_ERROR_RE = new RegExp(
+  [
+    'Failed to fetch dynamically imported module',
+    'error loading dynamically imported module',
+    'Importing a module script failed',
+    'Unable to preload CSS',
+  ].join('|'),
+);
+
+/** Matches browser dynamic-import / Vite preload failures across Chromium, Firefox, and WebKit. */
+export function isChunkLoadError(error: unknown): boolean {
+  return error instanceof Error && CHUNK_LOAD_ERROR_RE.test(error.message);
+}
+
 /**
  * Optional callback provided by a reserved Today notice slot so a hinted card that settles on
  * rendering nothing releases its reserved height at once (N7). Chunk-load failures intentionally

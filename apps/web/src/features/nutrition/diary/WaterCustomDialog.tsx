@@ -1,4 +1,4 @@
-import { useEffect, type SyntheticEvent } from 'react';
+import { useEffect, useRef, type SyntheticEvent } from 'react';
 import type { VolumeUnit } from '@castiron/core/schema';
 import { formatVolume } from '@/lib/format';
 import { Button } from '@/ui/Button';
@@ -35,7 +35,10 @@ export default function WaterCustomDialog({
   onSubmit,
   onReady,
 }: WaterCustomDialogProps) {
+  const readyCalledRef = useRef(false);
   useEffect(() => {
+    if (readyCalledRef.current) return;
+    readyCalledRef.current = true;
     onReady?.();
   }, [onReady]);
 
