@@ -7,8 +7,11 @@ import { Copy, Sparkles } from 'lucide-react';
 import { checkPassphrase, generatePassphrase } from '@/sync';
 import { Button } from '@/ui/Button';
 import { TextField } from '@/ui/TextField';
-import { pushToast } from '@/ui/Toast';
+import { announcePolite, pushToast } from '@/ui/Toast';
 import { passphraseReasonCopy } from '../errors';
+
+/** Shown under the field when Generate fails (the passphrase code could not load). */
+const GENERATE_FAILED_COPY = "Couldn't generate a passphrase. Check your connection and try again.";
 
 export interface PassphraseFieldProps {
   readonly label: string;
@@ -32,6 +35,7 @@ export function PassphraseField({
 }: PassphraseFieldProps) {
   const [liveError, setLiveError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
 
   useEffect(() => {
     if (value.length === 0) {
@@ -52,12 +56,20 @@ export function PassphraseField({
 
   const handleGenerate = async () => {
     setGenerating(true);
+    if (generateError !== null) {
+      // Empties the shared polite region (the message stays on the field) so it is read again if this try fails too.
+      announcePolite('');
+    }
     try {
       const phrase = await generatePassphrase();
       onChange(phrase);
       setLiveError(null);
+      setGenerateError(null);
     } catch {
-      // `account.ts` could not load (logged by `@/sync`); the button comes back so another tap can try again.
+      // `account.ts` could not load (logged by `@/sync`). The message sits on the field, and focus stays on
+      // Generate, so it is also read through the shared polite live region; the button comes back for another try.
+      setGenerateError(GENERATE_FAILED_COPY);
+      announcePolite(GENERATE_FAILED_COPY);
     } finally {
       setGenerating(false);
     }
@@ -84,16 +96,19 @@ export function PassphraseField({
         value={value}
         onChange={(next) => {
           onChange(next);
+          setGenerateError(null);
           if (next.length === 0) setLiveError(null);
         }}
         isDisabled={isDisabled}
         autoComplete={autoComplete}
         description="15–128 characters, or generate a random 6-word passphrase below."
-        {...(value.length > 0 && liveError
-          ? { errorMessage: liveError }
-          : errorMessage !== undefined
-            ? { errorMessage }
-            : {})}
+        {...(generateError !== null
+          ? { errorMessage: generateError }
+          : value.length > 0 && liveError
+            ? { errorMessage: liveError }
+            : errorMessage !== undefined
+              ? { errorMessage }
+              : {})}
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button
