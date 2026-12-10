@@ -466,3 +466,73 @@ raw / `61.96 KB` gz):
     WebKit rc `0` (`3/3`, load `4.70`).
   - `e2e/ui-refresh-today.spec.ts`: Chromium rc `0` (`10/10`, strict CLS `<= 0.0202`, `0` fallbacks,
     load `1.30`); WebKit rc `0` (`7` passed, `3` skipped, load `4.68`).
+
+---
+
+## Fix round 3
+
+Addresses minor finding `r1` from the `claude-opus` re-check of `9e0260f` (`3e6c6ff4` on
+`origin/Kav1n/perf-k100-review`). `r2` and the optional Q3 nit are deferred to batch 18 follow-ups;
+`r3` is handled outside this round.
+
+### 1. r1 — Keep Start busy until `StartRoutineSheet` loads
+- In `apps/web/src/features/training/today/TrainingTodayCard.tsx`, added
+  `await import('../programs/StartRoutineSheet').catch(() => {});` right before
+  `setStartSheetErrorKey((k) => k + 1)` inside the `unfitting.length > 0` branch of
+  `startScheduledNow`.
+- While the lazy sheet chunk is downloading, `starting` stays `true` (`aria-busy="true"`,
+  `aria-disabled="true"`, spinner, no native `disabled`) and `startingRef` blocks double-taps.
+  When the chunk resolves, the sheet opens immediately with zero busy gap; when the chunk fails,
+  `.catch(() => {})` prevents a toast and lets the remounted `ChunkCardBoundary` render the inline
+  `"Couldn't open the start options."` message with `"Try again"`.
+- Ref guard, `isPending`, `startSheetErrorKey`, and Escape focus return are unchanged.
+- Unit tests in `apps/web/src/features/training/today/TrainingTodayCard.test.tsx`:
+  - Held `StartRoutineSheet` import: asserts `Start Upper A` stays `aria-busy="true"` and
+    `aria-disabled="true"` (not natively disabled) with no dialog until the import resolves, then
+    renders the dialog and clears `aria-busy`.
+  - Rejected `StartRoutineSheet` import: asserts inline `chunk-card-error` (`"Couldn't open the
+    start options."` + `"Try again"`), `"Skip day"` still present, `0` `[data-ui="toast"]` items,
+    and empty assertive `alert` region.
+
+### 2. Probe b3 evidence (two-gym seed, `StartRoutineSheet` held ~3 s & aborted)
+Throwaway `e2e/k100-r3-probe.spec.ts` (deleted after running; `serviceWorkers: 'block'`, sampled
+every ~170 ms after tapping `Start Upper Bench`):
+
+- **`desktop-chromium` (load `13.96`, report only):**
+  - Held (`intercepted=1`, `releaseAt=3281ms`, `openAt=3647ms`, `afterOpen={"busy":null,"dlg":1}`,
+    `focusCycles=[true,true,true]`):
+    - `t=91ms` through `t=3104ms` (18/18 samples: `91, 267, 443, 623, 798, 973, 1147, 1322, 1496,
+      1671, 1864, 2038, 2217, 2393, 2568, 2744, 2920, 3104 ms`): every sample reported
+      `busy=true ariaDis=true dis=false dlg=0`.
+  - Aborted: `errVisible=true` (`"Couldn't open the start options."` + `"Try again"` + `"Skip day"`
+    intact), `toasts=0`, `busyAfter=null`, `retryOpened=true` after unblocking and pressing
+    `"Try again"` (`2/2` passed).
+- **`iphone-webkit` (load `15.22`, report only):**
+  - Held (`intercepted=2`, `releaseAt=3683ms`, `openAt=4099ms`, `afterOpen={"busy":null,"dlg":1}`,
+    `focusCycles=[true,true,true]`):
+    - `t=494ms` through `t=3508ms` (18/18 samples: `494, 672, 850, 1028, 1209, 1387, 1568, 1748,
+      1924, 2103, 2280, 2457, 2634, 2809, 2984, 3159, 3334, 3508 ms`): every sample reported
+      `busy=true ariaDis=true dis=false dlg=0`.
+  - Aborted: `errVisible=true` (`"Couldn't open the start options."` + `"Try again"` + `"Skip day"`
+    intact), `toasts=0`, `busyAfter=null` (test assertions passed; teardown `cspGuard` saw only
+    WebKit's expected `TypeError: Importing a module script failed.` for the aborted chunk).
+
+### 3. Fix-round-3 verification (fixture build, `"source": "fixtures"`)
+- `npx prettier --check` on changed files: rc `0` (load `19.76`).
+- `npm run typecheck`: rc `0` (load `19.76`).
+- `LINT_BASE=892636f npm run lint:changed`: rc `0`, `17` files (load `17.85`).
+- `npx vitest run apps/web/src/features/training --maxWorkers=2`: rc `0`, `45/45` files, `390/390`
+  tests passed (load `15.86`).
+- `npm run build`: rc `0`, fixture data `"source": "fixtures"` (load `11.79`).
+- `npm run check:bundle`: rc `0`, `184.15 KB` gzip (`15.85 KB` headroom, load `11.41`).
+- `npm run perf:chunks`: rc `0`, `11/13` initial, `5/6` lazy, depth `3/4`, `0` static importers,
+  `1` initial dyn, `0` lazy dyn hops, `0` cycles, shell widgets `0.74/2.50/2.90/2.93 KB`
+  (load `11.41`).
+- Diff & note line-length check: `0` lines `> 120` chars.
+- Single-spec E2E (`dbus-run-session -- nice -n 10 --workers=1 --retries=0 --trace=off`,
+  `E2E_PORT=4964`):
+  - `e2e/chunk-recover.spec.ts`: Chromium rc `0` (`2/2`, load `19.59`, report only);
+    WebKit rc `0` (`1` passed, `1` skipped, load `9.88`, counted).
+  - `e2e/ui-refresh-today.spec.ts`: Chromium rc `0` (`10/10`, strict CLS `<= 0.0202`, `0`
+    fallbacks, load `17.11`, report only); WebKit rc `0` (`7` passed, `3` skipped, load `9.33`,
+    counted).
