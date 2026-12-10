@@ -3,7 +3,7 @@
  * imports (main thread, workers). A shipped version is never edited: a record-shape change goes through `v` and an
  * upcaster (§4.7); a new index goes through a new Dexie version.
  */
-import Dexie, { type Table } from 'dexie';
+import Dexie, { type DBCore, type Middleware, type Table } from 'dexie';
 import type {
   CatalogExercise,
   CatalogFood,
@@ -213,6 +213,34 @@ export const STORES: Readonly<Record<StoreName, string>> = Object.freeze({
   ...LOCAL_STORE_INDEXES,
 });
 
+/** The stores the catalog loader rewrites from the shipped bundles (`catalog.ts`). */
+const CATALOG_STORES: ReadonlySet<string> = new Set<LocalStoreName>([
+  'catalogFoods',
+  'catalogExercises',
+]);
+
+/**
+ * Gives write transactions that touch only catalog stores relaxed durability (PERF-K96c): the browser reports the
+ * commit once the rows are written, without waiting for them to be flushed to disk. On Chromium that flush made
+ * every chunk of the catalog load cost about 20 ms more, so smaller chunks (shorter waits for a ticked set) would have
+ * slowed the load. Only a power loss or OS crash can lose such a commit, and the rows are a copy of the bundles: the
+ * `meta.catalog` swap that marks the catalog complete keeps the default durability and commits after them. Every
+ * other transaction, so every user write, keeps the default.
+ */
+export const relaxedCatalogWrites: Middleware<DBCore> = {
+  stack: 'dbcore',
+  name: 'relaxedCatalogWrites',
+  create: (down) => ({
+    ...down,
+    transaction: (stores, mode, options) =>
+      mode === 'readwrite' &&
+      stores.length > 0 &&
+      stores.every((store) => CATALOG_STORES.has(store))
+        ? down.transaction(stores, mode, { ...options, durability: 'relaxed' })
+        : down.transaction(stores, mode, options),
+  }),
+};
+
 /**
  * Creates (does not open) a database handle with the version-1 schema. Every context uses this, through
  * `open.ts` on the main thread or directly in a worker that reads.
@@ -220,6 +248,7 @@ export const STORES: Readonly<Record<StoreName, string>> = Object.freeze({
 export function createDb(name: string = DB_NAME): CastironDb {
   const db = new Dexie(name);
   db.version(DB_VERSION).stores(STORES);
+  db.use(relaxedCatalogWrites);
   return db as CastironDb;
 }
 

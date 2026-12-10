@@ -76,8 +76,12 @@ function expiredTombstone(record: Envelope, cutoff: number): boolean {
   return at !== null && at < cutoff;
 }
 
-/** Rows {@link purgeTombstones} reads per read-only page; each page is one short transaction. */
-export const PURGE_PAGE_SIZE = 250;
+/**
+ * Rows {@link purgeTombstones} reads per read-only page; each page is one short transaction. IndexedDB runs one
+ * origin's requests one after another, and a ticked set's save makes several round trips, each of which can wait for
+ * one page (PERF-K96c): pages of 250 envelopes held a save for 60-100 ms on Chromium while the scan ran.
+ */
+export const PURGE_PAGE_SIZE = 50;
 
 /** Lets other work (a set the user just ticked) take IndexedDB between two pages. */
 function yieldToEventLoop(): Promise<void> {
