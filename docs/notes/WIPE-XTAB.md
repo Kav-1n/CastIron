@@ -68,9 +68,18 @@ does not create a privacy issue in the other tab:
     page immediately evicts it from bfcache (`BroadcastChannelMessage` not-restored reason). Returning to that tab
     performs a fresh document load rather than restoring JS memory, so in-memory state is discarded; however, Chromium
     preserves `sessionStorage` across eviction/reload, so the evicted tab's `castiron.navStack.v1` is not cleared.
-  - *WebKit (Safari / iOS Safari):* Open IndexedDB connections and `BroadcastChannel` listeners generally make a page
-    ineligible for page cache; if a page were suspended in page cache when the wipe ran, JS does not execute while
-    suspended and `BroadcastChannel` messages sent during suspension are not replayed on `pageshow`.
+  - *WebKit (Safari / iOS Safari):* Whether open IndexedDB connections or `BroadcastChannel` listeners prevent WebKit
+    page cache in current Safari/WebKit is unverified; if a page were suspended in page cache when the wipe ran, JS
+    does not execute while suspended and `BroadcastChannel` messages sent during suspension are not replayed on
+    `pageshow`.
+- **Tabs that left the app (or lost their app document another way):** This is the largest non-live group. Under the
+  HTML spec (`https://html.spec.whatwg.org/multipage/webstorage.html#the-sessionstorage-attribute`), `sessionStorage`
+  belongs to the top-level traversable (the tab), not to the document. When a user navigates a tab away from Castiron
+  to another site (or the app document is destroyed without closing the tab), `castiron.navStack.v1` stays in that
+  tab's `sessionStorage` (written on `pagehide`, `app/navStack.ts:456-458`), and no app document is alive to receive
+  `BroadcastChannel`. If the user later presses Back to return to Castiron, the app boots and `attachNavStack`
+  (`app/navStack.ts:439-443`) restores the pre-wipe stack from `sessionStorage`. This is the same residual and needs
+  the same follow-up (`F-1`) as a discarded tab.
 - **Frozen tabs (Page Lifecycle `freeze`/`resume` in Chromium; iOS background suspension in WebKit):**
   - *Chromium:* Tasks on `BroadcastChannel` are paused while frozen and queued messages deliver once the tab resumes
     (clearing memory and `sessionStorage` on thaw), unless the tab is discarded before resuming.
@@ -88,11 +97,11 @@ does not create a privacy issue in the other tab:
 
 ## Proposed `docs/ARCHITECTURE.md` wording (not edited here)
 
-In §3.5 ("Cross-tab signals") and §5.2 (channel list), add:
-
-> - `BroadcastChannel('castiron-device')` (`{type: 'sessionWipe', source?}`): sent by `lib/storage.ts`
->   (`removeDeviceSessionData`) after a local-data wipe so other open tabs clear their per-tab `sessionStorage` keys
->   and in-memory owners (`app/navStack.ts`).
+- **§3.5 "Cross-tab signals" bullet (`docs/ARCHITECTURE.md:332-333`):** append:
+  > and `BroadcastChannel('castiron-device')` (`sessionWipe`, sent by `lib/storage.ts` after a local-data wipe so other
+  > open tabs clear their `SESSION_KEYS` and in-memory owners).
+- **§5.3 "Sign out, remove data" row (`docs/ARCHITECTURE.md:750`):** change `"this tab's"` to:
+  > every open tab's (other tabs via `castiron-device`)
 
 ## Files changed
 
@@ -166,3 +175,57 @@ Checked with `git merge-tree --write-tree HEAD <ref>` after `git fetch origin`:
   or cookies.
 - **Bundle headroom:** Pulling `lib/broadcast.ts` into the initial route chunk graph via `lib/storage.ts` used
   `0.41 KB` gzip (`6.38 KB` headroom remaining under the `200 KB` gzip budget).
+
+## Fix round (review `25b2dd79`: m-1, m-2, m-3, n-1..n-4, F-2)
+
+No app code changed in this round (test and note updates only), so no rebuild or browser re-run was needed.
+
+### What changed
+
+- **m-1 (Requirement 4 section above):** Added tabs that left the app for another site (or lost their app document
+  another way): `sessionStorage` belongs to the tab, not the document, so on Back `attachNavStack`
+  (`app/navStack.ts:439-443`) restores the `pagehide`-persisted stack — the same residual and `F-1` follow-up as a
+  discarded tab.
+- **m-2 (`apps/web/src/lib/storage.test.ts`):** The cross-tab wipe test now seeds every entry in `DEVICE_KEYS` and
+  snapshots all of `localStorage` before posting `sessionWipe`, asserting every device key and `localStorage.length`
+  are unchanged afterwards.
+- **m-3 (Proposed `docs/ARCHITECTURE.md` wording above):** Replaced the §5.2 reference with the exact §3.5 bullet
+  (`:332-333`) and §5.3 "Sign out, remove data" row (`:750`) updates for the coordinator.
+- **n-1:** Left `e2e/security/wipe-xtab.spec.ts`'s 2 s poll as-is (no E2E change).
+- **n-2:** "Delete account" without keeping a local copy reaches the same `clearDeviceAfterWipe()`
+  (`ManageFlows.tsx:686`) as "Sign out, remove data" (`ManageFlows.tsx:851`), so the unit tests cover both wipe paths
+  by construction.
+- **n-3 (`apps/web/src/lib/storage.test.ts`):** Added a unit test that registers an owner, unregisters it (verifying a
+  cross-tab wipe while unregistered does not fire it), registers a new owner, and verifies it receives a subsequent
+  cross-tab wipe and clears `SESSION_KEYS`.
+- **n-4 (Requirement 4 section above):** Marked the WebKit IndexedDB/page-cache eligibility statement as unverified for
+  current WebKit.
+
+### F-2 analysis (reading only; no code change in this round)
+
+- **`castiron.onboarding.draft` (`features/onboarding/draft.ts`):** Stores onboarding answers including personal/health
+  profile fields (`equationSex`, `birthYear`, `birthMonth`, `heightCm`, `weightKg`, `activityPal`, `lifeStage`, `goal`,
+  `goalWeightKg`, `ratePctPerWeek`, `macroPreset`, `slots`). It **can** hold user data in a tab after a local-data wipe
+  if a user started onboarding in a tab without clicking Finish (which calls `clearDraft()`), then wiped device data
+  from another tab or after navigating away. **Recommendation:** add `castiron.onboarding.draft` to `SESSION_KEYS` in a
+  follow-up (clearing it across all open tabs on wipe).
+- **`castiron.signOutIntent` (`features/account/signOutIntent.ts`):** Stores only the boolean string `'1'` (no user
+  identity, health data, or personal content). It cannot leak user data, though a stale `'1'` flag can linger in
+  another tab's `sessionStorage` after a wipe until cleared. **Recommendation:** low priority, but adding it to
+  `SESSION_KEYS` alongside `castiron.onboarding.draft` is cheap and keeps `SESSION_KEYS` a complete inventory of all
+  `castiron.*` `sessionStorage` keys.
+
+### Fix-round checks and mutation (c1)
+
+- **Mutation (c1) (`apps/web/src/lib/storage.ts`, temporary, restored via `git checkout HEAD --`):** Adding
+  `removeStorage(DEVICE_KEYS[0])` inside the `subscribeDevice` receiver caused `storage.test.ts` to **FAIL** (`1 failed
+  | 9 passed` at `:159`, `castiron.today.cards: null` vs `'v-0'`). After restoring `storage.ts`, all tests passed.
+- `npx prettier --check` on all 5 changed code files: **PASS**.
+- `npm run typecheck`: **PASS**.
+- `LINT_BASE=869f8e0c npm run lint:changed`: **PASS** (5 files, 0 issues).
+- `npx vitest run apps/web/src/lib --maxWorkers=2`: **PASS** (`14` files, `93/93` tests; `storage.test.ts` `10/10`,
+  `broadcast.test.ts` `7/7`).
+- **Merge fit (`git merge-tree --write-tree HEAD <ref>`):** **CLEAN** (0 conflicts) against all 7 refs:
+  `refs/coord/batch18` (`587fd104`), `refs/coord/batch19` (`c665230f`), `origin/Kav1n/clock-parse` (`df08b630`),
+  `origin/Kav1n/pal-note` (`f2f850a0`), `origin/Kav1n/catalog-notice` (`2a956c02`), `origin/Kav1n/perf-k96c`
+  (`46e80652`), and `origin/Kav1n/test-fd9-type` (`5239d2be`).
