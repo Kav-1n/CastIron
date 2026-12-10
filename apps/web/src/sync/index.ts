@@ -12,7 +12,9 @@
  * entry chunk while no code uses them; a lazy route that imports them from here would pull them (and `db/keys.ts`)
  * into it, so import those through the wrappers only.
  */
+import { errorCode, log } from '../lib/log.ts';
 import type * as Account from './account.ts';
+import type { AccountResult } from './account.ts';
 import type * as Lifecycle from './lifecycle.ts';
 
 export type { ErrorCode } from '@castiron/core/sync';
@@ -46,46 +48,99 @@ export {
 // Engine start/stop and Sync now.
 export { startSync } from './start.ts';
 
-function lifecycle(): Promise<typeof Lifecycle> {
-  return import('./lifecycle.ts');
+/** Logs a lazy sync module that failed to load; the error's name only (`lib/log.ts`). */
+function logLoadFailure(code: 'account.loadFailed' | 'lifecycle.loadFailed', err: unknown): void {
+  log('error', 'sync', code, { error: errorCode(err) });
 }
 
+/*
+ * The lazy loaders call `import()` on every call and keep no promise, so a rejected load is never cached here: the
+ * next call asks the browser again (Chromium and WebKit both fetched the chunk again in E2E; a browser that keeps a
+ * failed module, whatwg/html#6768, needs a reload). A load failure is logged and rethrown; the account wrappers below
+ * turn it into a result, so no caller is left with a rejected promise it does not handle.
+ */
+function lifecycle(): Promise<typeof Lifecycle> {
+  return import('./lifecycle.ts').catch((err: unknown) => {
+    logLoadFailure('lifecycle.loadFailed', err);
+    throw err;
+  });
+}
+
+/**
+ * Rejects when `lifecycle.ts` cannot load, as before: Diagnostics shows its own message. Signed in, the boot step has
+ * already loaded the module, so a later call does not fetch it again.
+ */
 export const stopSync: typeof Lifecycle.stopSync = async () => (await lifecycle()).stopSync();
 export const syncNow: typeof Lifecycle.syncNow = async () => (await lifecycle()).syncNow();
 
 export { normalizeRecoveryKey } from '../db/keys.ts';
 
 function account(): Promise<typeof Account> {
-  return import('./account.ts');
+  return import('./account.ts').catch((err: unknown) => {
+    logLoadFailure('account.loadFailed', err);
+    throw err;
+  });
 }
 
-export const createAccount: typeof Account.createAccount = async (...args) =>
-  (await account()).createAccount(...args);
-export const signIn: typeof Account.signIn = async (...args) => (await account()).signIn(...args);
-export const signOut: typeof Account.signOut = async (...args) =>
-  (await account()).signOut(...args);
-export const recover: typeof Account.recover = async (...args) =>
-  (await account()).recover(...args);
-export const verifyRecoveryKit: typeof Account.verifyRecoveryKit = async (...args) =>
-  (await account()).verifyRecoveryKit(...args);
-export const changePassphrase: typeof Account.changePassphrase = async (...args) =>
-  (await account()).changePassphrase(...args);
-export const rotateRecoveryKit: typeof Account.rotateRecoveryKit = async (...args) =>
-  (await account()).rotateRecoveryKit(...args);
-export const resetAccount: typeof Account.resetAccount = async (...args) =>
-  (await account()).resetAccount(...args);
-export const deleteAccount: typeof Account.deleteAccount = async (...args) =>
-  (await account()).deleteAccount(...args);
-export const checkAccountPassphrase: typeof Account.checkAccountPassphrase = async (...args) =>
-  (await account()).checkAccountPassphrase(...args);
-export const listSessions: typeof Account.listSessions = async (...args) =>
-  (await account()).listSessions(...args);
-export const revokeSession: typeof Account.revokeSession = async (...args) =>
-  (await account()).revokeSession(...args);
-export const fetchAccountSummary: typeof Account.fetchAccountSummary = async (...args) =>
-  (await account()).fetchAccountSummary(...args);
-export const checkPassphrase: typeof Account.checkPassphrase = async (...args) =>
-  (await account()).checkPassphrase(...args);
+/**
+ * Runs an account operation, or resolves as a failure when `account.ts` cannot load: `offline` when the browser is
+ * offline, else `server` (the app could not reach what it needed). Only the load is caught; an error the operation
+ * itself throws still rejects, as before.
+ */
+async function withAccount<T extends object>(
+  run: (mod: typeof Account) => Promise<AccountResult<T>>,
+): Promise<AccountResult<T>> {
+  let mod: typeof Account;
+  try {
+    mod = await account();
+  } catch {
+    const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+    return { ok: false, error: offline ? 'offline' : 'server' };
+  }
+  return run(mod);
+}
+
+export const createAccount: typeof Account.createAccount = (...args) =>
+  withAccount((mod) => mod.createAccount(...args));
+export const signIn: typeof Account.signIn = (...args) => withAccount((mod) => mod.signIn(...args));
+export const signOut: typeof Account.signOut = (...args) =>
+  withAccount((mod) => mod.signOut(...args));
+export const recover: typeof Account.recover = (...args) =>
+  withAccount((mod) => mod.recover(...args));
+export const verifyRecoveryKit: typeof Account.verifyRecoveryKit = (...args) =>
+  withAccount((mod) => mod.verifyRecoveryKit(...args));
+export const changePassphrase: typeof Account.changePassphrase = (...args) =>
+  withAccount((mod) => mod.changePassphrase(...args));
+export const rotateRecoveryKit: typeof Account.rotateRecoveryKit = (...args) =>
+  withAccount((mod) => mod.rotateRecoveryKit(...args));
+export const resetAccount: typeof Account.resetAccount = (...args) =>
+  withAccount((mod) => mod.resetAccount(...args));
+export const deleteAccount: typeof Account.deleteAccount = (...args) =>
+  withAccount((mod) => mod.deleteAccount(...args));
+export const checkAccountPassphrase: typeof Account.checkAccountPassphrase = (...args) =>
+  withAccount((mod) => mod.checkAccountPassphrase(...args));
+export const listSessions: typeof Account.listSessions = (...args) =>
+  withAccount((mod) => mod.listSessions(...args));
+export const revokeSession: typeof Account.revokeSession = (...args) =>
+  withAccount((mod) => mod.revokeSession(...args));
+export const fetchAccountSummary: typeof Account.fetchAccountSummary = (...args) =>
+  withAccount((mod) => mod.fetchAccountSummary(...args));
+
+/**
+ * The live passphrase hint. When `account.ts` cannot load it shows no hint rather than a wrong one: the same rules run
+ * again inside every operation that takes a new passphrase, and those cannot run without the module either.
+ */
+export const checkPassphrase: typeof Account.checkPassphrase = async (...args) => {
+  let mod: typeof Account;
+  try {
+    mod = await account();
+  } catch {
+    return { ok: true };
+  }
+  return mod.checkPassphrase(...args);
+};
+
+/** These two reject when `account.ts` cannot load; their callers catch it. */
 export const generatePassphrase: typeof Account.generatePassphrase = async (...args) =>
   (await account()).generatePassphrase(...args);
 export const benchmarkKdf: typeof Account.benchmarkKdf = async (...args) =>

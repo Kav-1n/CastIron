@@ -56,6 +56,8 @@ export function PassphraseField({
       const phrase = await generatePassphrase();
       onChange(phrase);
       setLiveError(null);
+    } catch {
+      // `account.ts` could not load (logged by `@/sync`); the button comes back so another tap can try again.
     } finally {
       setGenerating(false);
     }
