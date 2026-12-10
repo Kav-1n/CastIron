@@ -6,6 +6,7 @@ import {
   findHtmlEntryScripts,
   findStaticImports,
   parseChunkModulesReport,
+  type ChunkGroupSpec,
   type ChunkModulesReport,
 } from '../check-bundle.ts';
 
@@ -27,13 +28,22 @@ export const MAX_TODAY_CARDS_CHAIN_DEPTH = 4;
 /** Maximum unique lazy JS chunks statically reachable from `today-cards` (K100; measured 5). */
 export const MAX_TODAY_CARDS_LAZY_CHUNKS = 6;
 
-/** Maximum initial-route JS chunks loaded before FCP (K100; measured 11). */
-export const MAX_INITIAL_JS_CHUNKS = 13;
+/** Maximum initial-route JS chunks loaded before FCP (K100 + PERF-CHUNKS; measured 10). */
+export const MAX_INITIAL_JS_CHUNKS = 12;
 
 const TODAY_CARDS_CHUNK_RE = /^assets\/today-cards-[^/]+\.js$/;
 const NOTICE_HINTS_CHUNK_RE = /^assets\/noticeHints-[\w-]+\.js$/;
-const FORBIDDEN_SHELL_WIDGET_DEP_RE = /^assets\/(?:today-shared|schema-zod)-[^/]+\.js$/;
+const FORBIDDEN_SHELL_WIDGET_DEP_RE =
+  /^assets\/(?:today-cards|today-shared|ui-surfaces|ui-controls|schema-zod)-[^/]+\.js$/;
+const FORBIDDEN_LIGHT_ROUTE_DEP_RE =
+  /^assets\/(?:today-cards|today-shared|ui-controls|schema-zod)-[^/]+\.js$/;
+const FORBIDDEN_DOMAIN_DEP_RE = /^assets\/(?:today-cards|today-shared)-[^/]+\.js$/;
+const FORBIDDEN_ENGINE_DEP_RE =
+  /^assets\/(?:today-cards|today-shared|ui-surfaces|ui-controls)-[^/]+\.js$/;
 const DYNAMIC_IMPORT_RE = /\bimport\(\s*[`"'](\.[^`"']+\.js)[`"']\s*\)/g;
+
+/** Lazy leaf chunks that must stay strictly below `today-shared` with zero lazy static deps. */
+export const LEAF_CHUNK_GROUPS: readonly string[] = ['ui-surfaces', 'ui-controls', 'schema-zod'];
 
 export interface RequiredE2eAssetSpec {
   readonly name: string;
@@ -162,6 +172,94 @@ export const SHELL_WIDGET_SPECS: readonly ShellWidgetBudgetSpec[] = [
 ];
 
 export interface ShellWidgetClosureReport {
+  readonly name: string;
+  readonly chunk: string | null;
+  readonly extraClosure: readonly string[];
+  readonly extraGzipBytes: number;
+  readonly maxExtraGzipBytes: number;
+  readonly forbiddenDeps: readonly string[];
+}
+
+export interface RouteClosureBudgetSpec {
+  readonly name: string;
+  readonly pattern: RegExp;
+  /** Lazy chunks this route/entry must never reach statically (minus initial JS). */
+  readonly forbiddenDepPattern: RegExp;
+  /** Cap on recursive static extra-closure gzip size (bytes, gzip -9, minus initial JS). */
+  readonly maxExtraGzipBytes: number;
+}
+
+/**
+ * Light routes and background entries guarded against pulling Today/feature domain chunks or
+ * unnecessary UI/Zod closures (PERF-CHUNKS).
+ */
+export const ROUTE_CLOSURE_SPECS: readonly RouteClosureBudgetSpec[] = [
+  {
+    name: 'MoreHub',
+    pattern: /^assets\/MoreHub-[\w-]+\.js$/,
+    forbiddenDepPattern: FORBIDDEN_LIGHT_ROUTE_DEP_RE,
+    // Measured 7.08 KB gzip (down from 118.89 KB on 587fd104); cap at 8.50 KB.
+    maxExtraGzipBytes: 8_704,
+  },
+  {
+    name: 'SettingsHost',
+    pattern: /^assets\/SettingsHost-[\w-]+\.js$/,
+    forbiddenDepPattern: FORBIDDEN_LIGHT_ROUTE_DEP_RE,
+    // Measured 3.78 KB gzip (down from 115.60 KB on 587fd104); cap at 4.80 KB.
+    maxExtraGzipBytes: 4_915,
+  },
+  {
+    name: 'AboutPage',
+    pattern: /^assets\/AboutPage-[\w-]+\.js$/,
+    forbiddenDepPattern: FORBIDDEN_LIGHT_ROUTE_DEP_RE,
+    // Measured 4.71 KB gzip (down from 116.54 KB on 587fd104); cap at 6.00 KB.
+    maxExtraGzipBytes: 6_144,
+  },
+  {
+    name: 'GeneralSettingsSection',
+    pattern: /^assets\/GeneralSettingsSection-[\w-]+\.js$/,
+    forbiddenDepPattern: FORBIDDEN_DOMAIN_DEP_RE,
+    // Measured 67.53 KB gzip (down from 121.01 KB on 587fd104); cap at 78.00 KB.
+    maxExtraGzipBytes: 79_872,
+  },
+  {
+    name: 'PrivacySettingsSection',
+    pattern: /^assets\/PrivacySettingsSection-[\w-]+\.js$/,
+    forbiddenDepPattern: FORBIDDEN_DOMAIN_DEP_RE,
+    // Measured 62.99 KB gzip (down from 116.42 KB on 587fd104); cap at 73.00 KB.
+    maxExtraGzipBytes: 74_752,
+  },
+  {
+    name: 'StorageSettingsSection',
+    pattern: /^assets\/StorageSettingsSection-[\w-]+\.js$/,
+    forbiddenDepPattern: FORBIDDEN_DOMAIN_DEP_RE,
+    // Measured 62.72 KB gzip (down from 116.15 KB on 587fd104); cap at 73.00 KB.
+    maxExtraGzipBytes: 74_752,
+  },
+  {
+    name: 'LicensesPage',
+    pattern: /^assets\/LicensesPage-[\w-]+\.js$/,
+    forbiddenDepPattern: FORBIDDEN_DOMAIN_DEP_RE,
+    // Measured 73.06 KB gzip (down from 126.46 KB on 587fd104); cap at 85.00 KB.
+    maxExtraGzipBytes: 87_040,
+  },
+  {
+    name: 'DiagnosticsPage',
+    pattern: /^assets\/DiagnosticsPage-[\w-]+\.js$/,
+    forbiddenDepPattern: FORBIDDEN_DOMAIN_DEP_RE,
+    // Measured 137.26 KB gzip (down from 191.01 KB on 587fd104); cap at 158.00 KB.
+    maxExtraGzipBytes: 161_792,
+  },
+  {
+    name: 'engine',
+    pattern: /^assets\/engine-[\w-]+\.js$/,
+    forbiddenDepPattern: FORBIDDEN_ENGINE_DEP_RE,
+    // Measured 60.25 KB gzip (down from ~115 KB on 587fd104); cap at 70.00 KB.
+    maxExtraGzipBytes: 71_680,
+  },
+];
+
+export interface RouteClosureReport {
   readonly name: string;
   readonly chunk: string | null;
   readonly extraClosure: readonly string[];
@@ -513,6 +611,306 @@ export function checkNoticeHintsIsolation(
   ];
 }
 
+/** Computes the recursive static extra closure (minus initial JS) of each guarded route/entry. */
+export function analyzeRouteClosures(
+  edges: ReadonlyMap<string, readonly string[]>,
+  initialJs: ReadonlySet<string>,
+  gzipBytesByFile: ReadonlyMap<string, number>,
+  specs: readonly RouteClosureBudgetSpec[] = ROUTE_CLOSURE_SPECS,
+): readonly RouteClosureReport[] {
+  const allChunks = [...edges.keys()].sort();
+  return specs.map((spec) => {
+    const chunk = allChunks.find((file) => spec.pattern.test(file)) ?? null;
+    if (chunk === null) {
+      return {
+        name: spec.name,
+        chunk: null,
+        extraClosure: [],
+        extraGzipBytes: 0,
+        maxExtraGzipBytes: spec.maxExtraGzipBytes,
+        forbiddenDeps: [],
+      };
+    }
+    const visited = new Set<string>();
+    const queue: string[] = [chunk];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (!cur || visited.has(cur) || initialJs.has(cur)) continue;
+      visited.add(cur);
+      for (const dep of edges.get(cur) ?? []) {
+        if (!visited.has(dep) && !initialJs.has(dep)) queue.push(dep);
+      }
+    }
+    const extraClosure = [...visited].sort();
+    const extraGzipBytes = extraClosure.reduce(
+      (sum, file) => sum + (gzipBytesByFile.get(file) ?? 0),
+      0,
+    );
+    const forbiddenDeps = extraClosure.filter((file) => spec.forbiddenDepPattern.test(file));
+    return {
+      name: spec.name,
+      chunk,
+      extraClosure,
+      extraGzipBytes,
+      maxExtraGzipBytes: spec.maxExtraGzipBytes,
+      forbiddenDeps,
+    };
+  });
+}
+
+/** Fails if any guarded route/entry is missing, pulls a forbidden chunk, or exceeds its cap. */
+export function checkRouteClosures(reports: readonly RouteClosureReport[]): readonly string[] {
+  const failures: string[] = [];
+  for (const r of reports) {
+    if (r.chunk === null) {
+      failures.push(
+        `FAIL: Guarded route chunk ${r.name} is missing from dist/assets/ (PERF-CHUNKS).`,
+      );
+      continue;
+    }
+    if (r.forbiddenDeps.length > 0) {
+      failures.push(
+        `FAIL: Route ${r.name} (${r.chunk}) pulls forbidden chunk(s): ` +
+          `${r.forbiddenDeps.join(', ')} (PERF-CHUNKS).`,
+      );
+    }
+    if (r.extraGzipBytes > r.maxExtraGzipBytes) {
+      failures.push(
+        `FAIL: Route ${r.name} lazy closure is ${formatKb(r.extraGzipBytes)} gzip ` +
+          `(cap: ${formatKb(r.maxExtraGzipBytes)}; chunks: ${r.extraClosure.join(', ')}; PERF-CHUNKS).`,
+      );
+    }
+  }
+  return failures;
+}
+
+function escapeRegexLiteral(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Fails if any declared lazy leaf chunk (`ui-surfaces`, `ui-controls`, `schema-zod`) is missing or
+ * has a static import on another lazy chunk (keeps the lazy chunk DAG strictly acyclic).
+ */
+export function checkLeafGroupIsolation(
+  edges: ReadonlyMap<string, readonly string[]>,
+  initialJs: ReadonlySet<string>,
+  leafNames: readonly string[] = LEAF_CHUNK_GROUPS,
+): readonly string[] {
+  const allChunks = [...edges.keys()].sort();
+  const failures: string[] = [];
+  for (const name of leafNames) {
+    const re = new RegExp(`^assets/${escapeRegexLiteral(name)}-[^/]+\\.m?js$`);
+    const chunk = allChunks.find((file) => re.test(file)) ?? null;
+    if (chunk === null) {
+      failures.push(`FAIL: Missing leaf chunk assets/${name}-*.js (PERF-CHUNKS).`);
+      continue;
+    }
+    if (initialJs.has(chunk)) {
+      failures.push(`FAIL: Leaf lazy chunk ${chunk} leaked into the initial route (PERF-CHUNKS).`);
+      continue;
+    }
+    const lazyDeps = (edges.get(chunk) ?? []).filter((dep) => !initialJs.has(dep));
+    if (lazyDeps.length > 0) {
+      failures.push(
+        `FAIL: Leaf chunk ${chunk} has lazy static import(s): ${lazyDeps.join(', ')} ` +
+          '(leaf groups must sit strictly at the bottom of the lazy DAG; PERF-CHUNKS).',
+      );
+    }
+  }
+  return failures;
+}
+
+/**
+ * Expands top-level `|` alternations and unquantified non-capturing `(?:a|b)` groups into concrete
+ * regex alternatives so every branch of a `codeSplitting.groups` pattern can be checked for dead
+ * paths after a file rename or delete (PERF-CHUNKS).
+ */
+export function expandRegexAlternatives(pattern: string): readonly string[] {
+  function readQuantifier(src: string, idx: number): [string, number] {
+    const ch = src[idx];
+    if (ch === '?' || ch === '*' || ch === '+') {
+      const next = src[idx + 1] === '?' ? 2 : 1;
+      return [src.slice(idx, idx + next), idx + next];
+    }
+    if (ch === '{') {
+      const match = /^\{[0-9]+(?:,[0-9]*)?\}\??/.exec(src.slice(idx));
+      if (match) return [match[0], idx + match[0].length];
+    }
+    return ['', idx];
+  }
+
+  function skipBalancedGroup(src: string, start: number): [string, number] {
+    let depth = 1;
+    let i = start + 1;
+    while (i < src.length && depth > 0) {
+      const c = src[i];
+      if (c === '\\') {
+        i += 2;
+        continue;
+      }
+      if (c === '[') {
+        i += 1;
+        if (src[i] === '^') i += 1;
+        if (src[i] === ']') i += 1;
+        while (i < src.length && src[i] !== ']') {
+          i += src[i] === '\\' ? 2 : 1;
+        }
+        if (i >= src.length) throw new Error(`Unclosed character class in pattern: ${pattern}`);
+        i += 1;
+        continue;
+      }
+      if (c === '(') depth += 1;
+      else if (c === ')') depth -= 1;
+      i += 1;
+    }
+    if (depth !== 0) throw new Error(`Unclosed group in pattern: ${pattern}`);
+    const [q, afterQ] = readQuantifier(src, i);
+    return [src.slice(start, i) + q, afterQ];
+  }
+
+  function parseExpr(src: string, start: number): [string[], number] {
+    const alts: string[] = [];
+    let [seq, i] = parseSeq(src, start);
+    alts.push(...seq);
+    while (i < src.length && src[i] === '|') {
+      [seq, i] = parseSeq(src, i + 1);
+      alts.push(...seq);
+    }
+    return [alts, i];
+  }
+
+  function parseSeq(src: string, start: number): [string[], number] {
+    let parts = [''];
+    let i = start;
+    while (i < src.length && src[i] !== '|' && src[i] !== ')') {
+      const c = src[i];
+      if (c === '\\') {
+        if (i + 1 >= src.length) throw new Error(`Trailing backslash in pattern: ${pattern}`);
+        const [q, afterQ] = readQuantifier(src, i + 2);
+        const tok = src.slice(i, i + 2) + q;
+        parts = parts.map((p) => p + tok);
+        i = afterQ;
+      } else if (c === '[') {
+        let j = i + 1;
+        if (src[j] === '^') j += 1;
+        if (src[j] === ']') j += 1;
+        while (j < src.length && src[j] !== ']') {
+          j += src[j] === '\\' ? 2 : 1;
+        }
+        if (j >= src.length) throw new Error(`Unclosed character class in pattern: ${pattern}`);
+        const [q, afterQ] = readQuantifier(src, j + 1);
+        const tok = src.slice(i, j + 1) + q;
+        parts = parts.map((p) => p + tok);
+        i = afterQ;
+      } else if (src.startsWith('(?:', i)) {
+        const [sub, endIdx] = parseExpr(src, i + 3);
+        if (src[endIdx] !== ')') throw new Error(`Unclosed (?:...) group in pattern: ${pattern}`);
+        const [q, afterQ] = readQuantifier(src, endIdx + 1);
+        if (q.length > 0) {
+          const wrapped = `(?:${sub.join('|')})${q}`;
+          parts = parts.map((p) => p + wrapped);
+        } else {
+          const next: string[] = [];
+          for (const p of parts) {
+            for (const s of sub) next.push(p + s);
+          }
+          parts = next;
+        }
+        i = afterQ;
+      } else if (c === '(') {
+        const [tok, nextIdx] = skipBalancedGroup(src, i);
+        parts = parts.map((p) => p + tok);
+        i = nextIdx;
+      } else {
+        const [q, afterQ] = readQuantifier(src, i + 1);
+        const tok = src.slice(i, i + 1) + q;
+        parts = parts.map((p) => p + tok);
+        i = afterQ;
+      }
+    }
+    return [parts, i];
+  }
+
+  const [alts, idx] = parseExpr(pattern, 0);
+  if (idx !== pattern.length) {
+    throw new Error(`Unexpected closing ")" at index ${String(idx)} in pattern: ${pattern}`);
+  }
+  return alts;
+}
+
+/**
+ * Verifies that every expanded regex alternative in `codeSplitting.groups` still matches at least
+ * one module inside its target `assets/<name>-*.js` chunk (catches silent file renames, deletes,
+ * wrong extensions, and patterns shadowed by an earlier group; PERF-CHUNKS).
+ */
+export function checkChunkGroupPatterns(
+  report: ChunkModulesReport | null,
+  groupsOverride?: readonly ChunkGroupSpec[],
+): readonly string[] {
+  if (report === null) {
+    return [
+      'FAIL: chunk-modules.json is missing; rebuild with "npm run build" so chunk-group ' +
+        'patterns can be verified (PERF-CHUNKS).',
+    ];
+  }
+  const groups = groupsOverride ?? report.groups;
+  if (!groups || groups.length === 0) {
+    return [
+      'FAIL: chunk-modules.json has no codeSplitting groups; rebuild with the updated ' +
+        'castiron:chunk-modules plugin (PERF-CHUNKS).',
+    ];
+  }
+  const chunkEntries = Object.entries(report.chunks);
+  const allModules = [...new Set(chunkEntries.flatMap(([, mods]) => Object.keys(mods)))];
+  const failures: string[] = [];
+
+  for (const group of groups) {
+    const chunkRe = new RegExp(`^assets/${escapeRegexLiteral(group.name)}-[^/]+\\.m?js$`);
+    const groupChunks = chunkEntries.filter(([file]) => chunkRe.test(file));
+    if (groupChunks.length === 0) {
+      failures.push(
+        `FAIL: Chunk group "${group.name}" emitted no assets/${group.name}-*.js chunk (PERF-CHUNKS).`,
+      );
+      continue;
+    }
+    const groupModules = [...new Set(groupChunks.flatMap(([, mods]) => Object.keys(mods)))];
+    for (const pattern of group.patterns) {
+      let alternatives: readonly string[];
+      try {
+        alternatives = expandRegexAlternatives(pattern);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        failures.push(`FAIL: Chunk group "${group.name}" has unparseable pattern: ${msg}`);
+        continue;
+      }
+      for (const alt of alternatives) {
+        let re: RegExp;
+        try {
+          re = new RegExp(alt);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          failures.push(`FAIL: Chunk group "${group.name}" invalid regex "${alt}": ${msg}`);
+          continue;
+        }
+        if (groupModules.some((id) => re.test(id))) continue;
+        if (allModules.some((id) => re.test(id))) {
+          failures.push(
+            `FAIL: Chunk group "${group.name}" alternative "${alt}" matched no module in ` +
+              `assets/${group.name}-*.js (matched in another chunk — shadowed or split; PERF-CHUNKS).`,
+          );
+        } else {
+          failures.push(
+            `FAIL: Chunk group "${group.name}" alternative "${alt}" matched no module in the ` +
+              'build (dead pattern after rename/delete?; PERF-CHUNKS).',
+          );
+        }
+      }
+    }
+  }
+  return failures;
+}
+
 function toDistPath(webPath: string): string {
   const clean = webPath.split(/[?#]/)[0] ?? webPath;
   const relative = clean.startsWith('/') ? clean.slice(1) : clean;
@@ -675,11 +1073,15 @@ function main(): void {
   const dynamicGraph = buildDynamicImportGraph(jsSources);
   const todayCards = analyzeTodayCardChunkGraph(staticGraph, initialSet, dynamicGraph);
   const shellWidgets = analyzeShellWidgetClosures(staticGraph, initialSet, gzipBytesByFile);
+  const routeClosures = analyzeRouteClosures(staticGraph, initialSet, gzipBytesByFile);
   const guardFailures = [
     ...checkTodayCardChunkGraph(todayCards, initialSet.size),
     ...checkRequiredE2eAssets(allDistRelFiles.map((f) => f.rel)),
     ...checkShellWidgetClosures(shellWidgets),
     ...checkNoticeHintsIsolation(staticGraph, initialSet),
+    ...checkRouteClosures(routeClosures),
+    ...checkLeafGroupIsolation(staticGraph, initialSet),
+    ...checkChunkGroupPatterns(report),
   ];
 
   lazyEntries.sort((a, b) => b.gzipBytes - a.gzipBytes || a.file.localeCompare(b.file));
@@ -709,6 +1111,7 @@ function main(): void {
     wasmTotalGzipBytes: totalWasmGzip,
     todayCards,
     shellWidgets,
+    routeClosures,
     chunks: lazyEntries,
   };
   const outPath = join(OUT_DIR, 'chunks.json');
@@ -744,6 +1147,13 @@ function main(): void {
     console.log(
       `    ${w.name.padEnd(18)} ${formatKb(w.extraGzipBytes).padStart(8)} / ` +
         `${formatKb(w.maxExtraGzipBytes)} (${String(w.extraClosure.length)} chunk(s))`,
+    );
+  }
+  console.log('  Guarded routes & entries (lazy-closure gzip):');
+  for (const r of routeClosures) {
+    console.log(
+      `    ${r.name.padEnd(24)} ${formatKb(r.extraGzipBytes).padStart(8)} / ` +
+        `${formatKb(r.maxExtraGzipBytes)} (${String(r.extraClosure.length)} chunk(s))`,
     );
   }
   console.log('');
