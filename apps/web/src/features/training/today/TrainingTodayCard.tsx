@@ -250,6 +250,7 @@ export function TrainingTodayCard() {
         const lookup = await getSubstitutionLookup();
         const unfitting = findUnfittingRoutineSlots(nextRoutine.exercises, currentGym, lookup);
         if (unfitting.length > 0) {
+          await import('../programs/StartRoutineSheet').catch(() => {});
           setStartSheetErrorKey((k) => k + 1);
           setStartSheetMounted(true);
           setStartSheet({
