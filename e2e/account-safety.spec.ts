@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { openAccount, openAccountFlow, openToday } from './support/account-nav';
 import {
   confirmRecoveryKit,
   createAccountViaUi,
@@ -39,76 +40,6 @@ async function signUp(page: Page, info: Parameters<typeof uniqueCredentials>[0],
   await seedRecords(page, RETURNING);
   await createAccountViaUi(page, creds, { testInfo: info, ipSlot: 0 });
   return creds;
-}
-
-const FLOW_LINK: Readonly<Record<string, RegExp>> = {
-  delete: /^Delete account/i,
-  reset: /^Reset encrypted account/i,
-  signout: /^Sign out/i,
-};
-
-async function dismissToasts(page: Page): Promise<void> {
-  const dismiss = page.getByRole('button', { name: 'Dismiss notification' });
-  for (let i = 0; i < 3; i += 1) {
-    if (
-      !(await dismiss
-        .first()
-        .isVisible()
-        .catch(() => false))
-    )
-      break;
-    await dismiss
-      .first()
-      .click({ timeout: 2_000 })
-      .catch(() => undefined);
-  }
-}
-
-/**
- * Navigates in-app to `/account` without a full document reload (TEST-AS177). Full `page.goto` calls after sign-up
- * reboot the app and can tear down an in-flight `account-*.js` import or `crypto.worker` load on WebKit.
- */
-async function openAccount(page: Page): Promise<void> {
-  await setTextScale(page, 1);
-  await dismissToasts(page);
-  const heading = page.getByRole('heading', { level: 1, name: /Account & Sync/i });
-  if (!(await heading.isVisible().catch(() => false))) {
-    const back = page.getByRole('link', { name: /Back to Account/i });
-    if (await back.isVisible().catch(() => false)) {
-      await back.click();
-    } else {
-      const bottomNav = page.getByRole('navigation', { name: 'Bottom navigation' });
-      if (await bottomNav.isVisible().catch(() => false)) {
-        await bottomNav.getByRole('link', { name: 'More', exact: true }).click();
-        await page
-          .getByRole('main')
-          .getByRole('link', { name: /Account & Sync/i })
-          .click();
-      } else {
-        await page
-          .getByRole('complementary', { name: 'Sidebar navigation' })
-          .getByRole('link', { name: 'Account & Sync', exact: true })
-          .click();
-      }
-    }
-    await expect(heading).toBeVisible({ timeout: 30_000 });
-  }
-}
-
-async function openFlow(page: Page, flow: string, heading: string): Promise<void> {
-  const linkName = FLOW_LINK[flow];
-  if (linkName === undefined) throw new Error(`Unknown account flow: ${flow}`);
-  await openAccount(page);
-  await dismissToasts(page);
-  const link = page.getByRole('main').getByRole('link', { name: linkName });
-  await expect(link).toBeVisible({ timeout: 30_000 });
-  await link.evaluate((el) => {
-    el.scrollIntoView({ block: 'center' });
-  });
-  await link.click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({
-    timeout: 30_000,
-  });
 }
 
 /**
@@ -191,7 +122,7 @@ async function deleteDialogOpen(
   creds: AccountCredentials,
   textScale = 1,
 ): Promise<void> {
-  await openFlow(page, 'delete', 'Delete Account');
+  await openAccountFlow(page, 'delete', 'Delete Account');
   // Q3F-1s fix round: scale the text before the dialog opens, as a user with large text would have it.
   if (textScale !== 1) await setTextScale(page, textScale);
   await page.getByLabel('Current passphrase', { exact: true }).fill(creds.passphrase);
@@ -208,7 +139,7 @@ test.describe('account safety (Q3F-1s)', () => {
     const creds = await signUp(page, info, 'del');
     await applyClientIp(page.context(), info, 1);
 
-    await openFlow(page, 'delete', 'Delete Account');
+    await openAccountFlow(page, 'delete', 'Delete Account');
     // A wrong passphrase is refused on the page; no dialog.
     await page.getByLabel('Current passphrase', { exact: true }).fill('not my passphrase at all');
     await page.getByLabel('Current passphrase', { exact: true }).press('Enter');
@@ -259,19 +190,13 @@ test.describe('account safety (Q3F-1s)', () => {
       (res) => res.url().includes('/api/sync/push') && res.status() === 400,
       { timeout: 30_000 },
     );
-    await page
-      .getByRole('navigation', { name: 'Bottom navigation' })
-      .getByRole('link', { name: 'Today', exact: true })
-      .click();
-    await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
-      timeout: 30_000,
-    });
+    await openToday(page);
     const addWater = page.getByRole('button', { name: /^Add .* water$/ }).first();
     await expect(addWater).toBeVisible({ timeout: 30_000 });
     await addWater.click();
     await pushRefused;
 
-    await openFlow(page, 'signout', 'Sign Out');
+    await openAccountFlow(page, 'signout', 'Sign Out');
     await page
       .locator('label')
       .filter({ has: page.getByRole('radio', { name: /Remove all data from this device/i }) })
@@ -280,7 +205,7 @@ test.describe('account safety (Q3F-1s)', () => {
     const dialog = page.getByRole('alertdialog', { name: 'Remove all data from this device?' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('signout-pending')).toHaveText(
-      /^\d+ changes? (hasn't|haven't) synced yet and will be lost\.$/,
+      "1 change hasn't synced yet and will be lost.",
       { timeout: 30_000 },
     );
     await expect(dialog.getByRole('status')).toHaveText(
@@ -338,7 +263,7 @@ test.describe('account safety (Q3F-1s)', () => {
     const creds = await signUp(page, info, 'rst');
     await applyClientIp(page.context(), info, 1);
 
-    await openFlow(page, 'reset', 'Reset Account');
+    await openAccountFlow(page, 'reset', 'Reset Account');
     await page
       .getByLabel('New passphrase', { exact: true })
       .fill('velvet cedar marrow copper orbit');
@@ -382,7 +307,7 @@ test.describe('account safety (Q3F-1s)', () => {
       await page.setViewportSize(size);
 
       // Q3-1s-8: the reset page has no sideways scroll.
-      await openFlow(page, 'reset', 'Reset Account');
+      await openAccountFlow(page, 'reset', 'Reset Account');
       await setTextScale(page, 2);
       await expect(page.getByText(`RESET ${creds.username}`, { exact: true })).toBeVisible();
       const overflow = await page.evaluate(
@@ -391,7 +316,7 @@ test.describe('account safety (Q3F-1s)', () => {
       expect(overflow, `reset page overflow at ${String(size.width)} px`).toBeLessThanOrEqual(0);
 
       // Q3-1s-3: the remove-data dialog's buttons are on screen and Cancel works.
-      await openFlow(page, 'signout', 'Sign Out');
+      await openAccountFlow(page, 'signout', 'Sign Out');
       await setTextScale(page, 2);
       await page
         .locator('label')
