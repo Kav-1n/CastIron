@@ -1,6 +1,6 @@
 /**
- * Preserves scroll position when a status banner above `anchorRef` unmounts or shrinks while
- * scrolled below it, whenever the browser's own layout pass did not already anchor the viewport.
+ * Preserves scroll position when a status banner above `anchorRef` unmounts while scrolled below
+ * it, whenever the browser's own layout pass did not already anchor the viewport.
  *
  * Chromium (and modern WebKit when `scrollY <= newMaxScrollY`) applies CSS Scroll Anchoring
  * synchronously during layout, so `anchor.getBoundingClientRect().top` is already unchanged in
@@ -22,6 +22,10 @@ export interface AnchorSnapshot {
   readonly scrollTop: number;
   readonly viewportTop: number;
   readonly docTop: number;
+}
+
+function hasContent(node: ReactNode): boolean {
+  return node !== null && node !== undefined && node !== false;
 }
 
 /** Nearest scrollable ancestor of `element`, or `null` when the document window scrolls. */
@@ -52,13 +56,13 @@ function measureAnchor(anchor: HTMLElement, container: HTMLElement | null): Anch
 }
 
 /**
- * Computes the compensated `scrollTop` after content above `anchor` shrinks.
+ * Computes the compensated `scrollTop` after a banner above `anchor` unmounts.
  *
  * Returns `null` when:
  * - already at the top (`before.scrollTop <= 0`),
  * - the browser already anchored the element synchronously (`before.viewportTop - after.viewportTop <= 0.5`),
- * - content above the anchor did not shrink (`before.docTop - after.docTop <= 0.5`), or
- * - the collapsed region started below the viewport top (`after.docTop >= before.scrollTop`).
+ * - content above the anchor did not collapse (`before.docTop - after.docTop <= 0.5`), or
+ * - the unmounted banner started below the viewport top (`after.docTop >= before.scrollTop`).
  */
 export function computeAnchoredScrollTop(
   before: Pick<AnchorSnapshot, 'scrollTop' | 'viewportTop' | 'docTop'>,
@@ -69,16 +73,17 @@ export function computeAnchoredScrollTop(
   if (viewportShift <= 0.5) return null;
   const docDelta = before.docTop - after.docTop;
   if (docDelta <= 0.5 || after.docTop >= before.scrollTop) return null;
-  return Math.max(0, before.scrollTop - docDelta);
+  return Math.max(0, Math.round(before.scrollTop - docDelta));
 }
 
 export class ScrollAnchor extends Component<ScrollAnchorProps> {
-  override getSnapshotBeforeUpdate(): AnchorSnapshot | null {
+  override getSnapshotBeforeUpdate(prevProps: ScrollAnchorProps): AnchorSnapshot | null {
+    if (!hasContent(prevProps.children) || hasContent(this.props.children)) return null;
     const anchor = this.props.anchorRef.current;
     if (!anchor?.isConnected) return null;
+    if (window.scrollY > 0) return measureAnchor(anchor, null);
     const container = findScrollContainer(anchor);
-    const scrollTop = container !== null ? container.scrollTop : window.scrollY;
-    if (scrollTop <= 0) return null;
+    if (container === null || container.scrollTop <= 0) return null;
     return measureAnchor(anchor, container);
   }
 
