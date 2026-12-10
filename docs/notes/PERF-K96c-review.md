@@ -117,9 +117,9 @@ Verified directly against `node_modules/dexie` (`4.4.7`):
   (`fsync`) flushes the active `.log` WAL sequentially, whereas `sync = false` relies on OS page cache; cross-file
   ordering across `.log` rotations and SSTable compactions under abrupt power loss is not formally guaranteed
   (unverified at power-cut level). Note: in our real-browser probe, Chromium reported `tx.durability === "default"` for
-  writes and `"relaxed"` for catalog writes; why the author's server observed a ~26 ms commit delta between `"default"`
-  and `"relaxed"` on Playwright Chromium is likely tied to Playwright Chromium's storage/bucket sync behavior (not
-  verified at Chromium source/kernel level).
+  non-catalog writes and `"relaxed"` for catalog writes; why the author's server observed a ~26 ms commit delta between
+  `"default"` and `"relaxed"` on Playwright Chromium is likely tied to Playwright Chromium's storage/bucket sync
+  behavior (not verified at Chromium source/kernel level).
 - **WebKit (Safari / iOS Safari):** Backed by SQLite (`SQLiteIDBBackingStore`). SQLite WAL appends sequentially, but
   WebKit's exact `PRAGMA synchronous` mapping for `"default"` vs `"relaxed"` under abrupt power loss is unverified at
   OS-crash level.
