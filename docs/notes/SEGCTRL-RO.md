@@ -236,3 +236,23 @@
 
 - None beyond the paused verification checks listed above and the pre-existing report-only `ChartContainer.tsx:238`
   / `Dialog.tsx:156` follow-ups.
+
+## Fix round 2
+
+Addressed Major 1 from the fix-round re-check (`docs/notes/SEGCTRL-RO-review.md`, `fa37058e`):
+
+- **Major 1 (`apps/web/src/ui/components.test.tsx`):** Deleted the unused `constructor(cb: ResizeObserverCallback) {
+  void cb; }` from `CaptureRO` (previously lines `1306-1308`), which failed
+  `@typescript-eslint/no-meaningless-void-operator`. `CaptureRO` still type-checks as `typeof ResizeObserver` and the
+  `SegmentedControlRow` unit test still passes.
+- **New Nit 1 (`e2e/support/segmentedRo.ts:163-167`):** Left unchanged (report only, per coordinator instruction).
+
+### Checks (Fix round 2)
+
+| Check | Start (UTC) | Load at start | Result |
+| --- | --- | --- | --- |
+| `npx eslint apps/web/src/ui/components.test.tsx` | `09:24:10Z` | `43.12` | Pass (exit 0) |
+| `LINT_BASE=587fd104 npm run lint:changed` | `09:24:29Z` | `41.09` | Pass (exit 0, 13 files) |
+| `npm run typecheck` | `09:24:48Z` | `45.97` | Pass (exit 0) |
+| `npx prettier --check apps/web/src/ui/components.test.tsx` | `09:25:12Z` | `45.70` | Pass (exit 0) |
+| `nice -n 10 npx vitest run apps/web/src/ui/components.test.tsx --maxWorkers=2` | `09:25:13Z` | `45.70` | 1 file, 28/28 passed |
