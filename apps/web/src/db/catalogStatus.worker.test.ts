@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resetLog, setLogSink, type LogEntry } from '../lib/log.ts';
 import { getCatalogLoadState, loadCatalog, resetCatalogLoadState } from './catalogStatus.ts';
 
 // Which path a load takes (PERF-K99): the catalog worker first, the in-process loader when the worker gives no result.
@@ -10,6 +11,7 @@ vi.mock('./catalog.ts', () => ({ runCatalogLoad: loader.run }));
 
 afterEach(() => {
   resetCatalogLoadState();
+  resetLog();
   worker.run.mockReset();
   loader.run.mockReset();
 });
@@ -41,6 +43,26 @@ describe('loadCatalog', () => {
     loader.run.mockResolvedValue('unchanged');
     expect(await loadCatalog()).toBe('unchanged');
     expect(loader.run).toHaveBeenCalledTimes(1);
+  });
+
+  // Review n1: the fallback after a failed client import leaves a diagnostics line, like every other worker failure.
+  it('logs worker.failed with reason import when the worker client fails to load', async () => {
+    const logs: LogEntry[] = [];
+    setLogSink((entry) => {
+      logs.push(entry);
+    });
+    const err = new TypeError('Failed to fetch dynamically imported module');
+    worker.run.mockRejectedValue(err);
+    loader.run.mockResolvedValue('updated');
+    expect(await loadCatalog()).toBe('updated');
+    expect(logs).toMatchObject([
+      {
+        level: 'warn',
+        area: 'catalog',
+        code: 'worker.failed',
+        data: { reason: 'import', error: 'TypeError' },
+      },
+    ]);
   });
 
   it('runs a load with options in-process, without the worker', async () => {

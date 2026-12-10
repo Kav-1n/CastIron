@@ -13,6 +13,10 @@ only): the cold first load (case A-cold) went from TBT medians of 10,847 and 5,9
 12 long tasks of 290 to 1,517 ms in `open-*.js` are gone. LCP did not get worse (1,116 and 998 ms before; 1,060 and
 989 ms after).
 
+Fix round (after the review): the worker now posts `ready`, sends heartbeats, and is dropped (terminated, then the
+in-process fallback) after 30 s without `ready` or 60 s of silence. A worker scope without IndexedDB, SubtleCrypto
+or Web Locks and a page without `BroadcastChannel` also fall back. See "Fix round" at the end.
+
 Branch `Kav1n/perf-k99` starts at 892636f. Origin later moved to be343c4; that change is docs only, so 892636f is
 both LINT_BASE and "before".
 
@@ -115,10 +119,11 @@ Checks of the platform pieces:
 - `apps/web/src/db/catalog.worker.test.ts` (new)
 - `apps/web/src/db/catalogWorker.test.ts` (new)
 - `apps/web/src/db/catalogStatus.worker.test.ts` (new)
+- `apps/web/src/db/catalog.test.ts` (fix round: one test, n3)
 - `docs/notes/PERF-K99.md` (this note)
 
 Shared files: none. `vite.config.ts`, the service worker, `scripts/check-bundle.ts`, the e2e specs and the existing
-catalog tests are untouched.
+catalog tests are untouched (the fix round adds one test to `catalog.test.ts`).
 
 ## Tests
 
@@ -236,3 +241,175 @@ configs and budgets are unchanged.
   outside this task. A follow-up could look at them separately.
 - The fixture-build `perf:interactions` numbers do not exercise the full catalog (fixtures are tiny), so they only
   show that nothing got worse; the two runs started at different loads (38.6 and 19.4).
+
+## Fix round (review of e547482: 1 major, 2 minor, 3 nits)
+
+Source: `docs/notes/PERF-K99-review.md` on `Kav1n/perf-k99-review` (b3262ee), verdict FAIL. Every finding is fixed
+below. `catalog.ts` is unchanged, so the load itself and the perf numbers above still hold; no perf reruns.
+
+### The protocol after the fix
+
+Worker to page: `ready` (once, right after the listener is attached), `heartbeat` (every 5 s while a load runs),
+`log`, `done` (the result), `unavailable` (with the missing APIs) and `error` (the handler threw). The page posts one
+`load`. The client handles them like this:
+
+| Event | Client action | `catalog/worker.failed` data |
+|---|---|---|
+| no `ready` within `READY_TIMEOUT_MS` (30 s) | terminate, null | `reason: timeout, phase: ready` |
+| `ready` | arm the watchdog | - |
+| `heartbeat` or `log` after `ready` | re-arm the watchdog (a `log` is also relayed) | - |
+| `heartbeat` or `log` before `ready` | no effect on the ready timeout | - |
+| watchdog fires: `WATCHDOG_MS` (60 s) of silence | terminate, null | `reason: timeout, phase: load` |
+| watchdog fires more than 10 s late (page suspended) | re-arm instead | - |
+| `done` | terminate, resolve the result | - |
+| `unavailable` | terminate, null | `reason: unavailable, missing: <APIs joined with +>` |
+| `error` reply | terminate, null | `reason: crashed, error: <errorCode>` |
+| `error` / `messageerror` event | terminate, null | `reason: error` / `reason: message` |
+| client chunk import fails | null (in `catalogStatus.ts`) | `reason: import, error: <errorCode>` |
+
+Every null comes after `terminate()` (the `finish()` order: clear the timer, terminate, resolve), so the in-process
+fallback never runs beside a live worker: terminating ends the worker's transactions and frees its Web Lock.
+`catalogStatus.ts` then runs the in-process load. A `done` with `failed` (a data or network failure) stays final.
+
+### M1: ready handshake and bounded waits
+
+Change:
+
+- `catalog.worker.ts`: the install guard checks the scope class (`globalThis instanceof WorkerGlobalScope`), like
+  `crypto.worker.ts`, not `importScripts` (a module worker may lack it). It attaches the listener, then posts
+  `ready`. The listener's `.catch` turns a handler rejection into `{ type: 'error', error }`. While a load runs, a
+  `setInterval` posts a heartbeat every `HEARTBEAT_MS` (5 s); it is cleared in `finally`.
+- `catalogWorker.ts`: the ready timeout, then the watchdog, as in the table, modelled on `sync/crypto-client.ts`
+  (K34).
+
+The numbers and why:
+
+- `READY_TIMEOUT_MS = 30_000`, the same as `crypto-client.ts`. Before `ready` the worker only has to fetch its chunk
+  (63 KB gzip, usually in the service worker's precache) and compile it; 30 s covers a cold start on a slow phone on a
+  slow network. In the browser proof below, `ready` came within about a second.
+- `HEARTBEAT_MS = 5_000`. The beat comes from a timer in the worker, so it keeps going while the load waits on the
+  network (a slow download of the 6.8 MB foods bundle) or on the `castiron-catalog` Web Lock (another tab's load).
+  Those waits, however long, never trip the watchdog.
+- `WATCHDOG_MS = 60_000`. Beats pause only during one synchronous step in the worker. The longest is parsing and
+  validating the foods bundle, about 1.3 s at 4x CPU (the step 1 profile above). 60 s is twelve missed beats, far
+  beyond that step on a slow phone. Only a worker that stopped answering (killed, wedged in a loop) is dropped.
+- `WATCHDOG_LATE_MS = 10_000`. A watchdog that fires more than 10 s after it was due means the page itself was
+  suspended (background tab, locked phone), and the worker with it. Dropping the worker then would kill a live load,
+  so the watchdog starts a fresh 60 s window instead.
+- Strict `ready`: heartbeats and log lines re-arm the watchdog only after `ready`. A worker cannot send them before
+  `ready` (the listener and the `ready` post run in the same task), so anything before it cannot prove the protocol
+  works.
+
+Evidence (unit tests, `catalogWorker.test.ts`, fake timers; each asserts `terminate` before the promise settles):
+
+- no `ready`: pending at 29,999 ms, null and terminated at 30,000 ms, `phase: ready`;
+- heartbeats and log lines every 5 s with no `ready`: still dropped at 30 s;
+- `ready` then silence: pending at 59,999 ms after `ready`, null at 60,000 ms, `phase: load`;
+- a slow load: `ready`, then heartbeats every 5 s for 10 minutes, never terminated, then `done` resolves `updated`
+  with no log line;
+- log lines every 59 s keep the worker alive too;
+- a late watchdog (clock moved 130 s while timers were frozen) re-arms instead of dropping;
+- the fallback never runs beside a live worker: for the ready timeout, the watchdog, an `error` event and an
+  `unavailable` reply, the order is `terminate` then settled, and a later `done` from the dropped worker changes
+  nothing;
+- `catalog.worker.test.ts`: heartbeats while a slow fetch is pending and none after `done`; a throw out of the load
+  (a getter that throws) becomes an `error` reply.
+
+The review's Break 3a (scope guard forced false) is exactly the "never posts ready" case. It cannot run in jsdom (no
+worker scope), so the browser proof below covers it.
+
+### m1: worker-scope failures are not final
+
+Change: `missingWorkerApis(scope)` lists the missing APIs among `indexedDB`, `crypto.subtle.digest` (reported as
+`crypto.subtle`) and `navigator.locks`, joined with `+` (the diagnostics sanitizer drops commas). The handler posts
+`{ type: 'unavailable', missing }` before any fetch or write, and the client logs `reason: unavailable` and resolves
+null, so the page runs the load in-process.
+
+Web Locks is required on purpose. `catalog.ts` runs unlocked where `navigator.locks` is missing, which is safe in a
+page that has no locks at all. A worker without locks next to a page with them could overlap another tab's locked
+load, so it hands the load back to the page instead.
+
+Evidence: `catalog.worker.test.ts` checks the missing list for each API and for all three; a scope missing each one
+posts `unavailable` and writes no catalog row; a network failure (fetch rejects) still posts `done` with `failed`.
+`catalogWorker.test.ts` checks the `unavailable` and `error` replies (log line, null, terminate first).
+
+### m2: no BroadcastChannel means in-process
+
+Change: the default path needs both `Worker` and `BroadcastChannel`; without the second it resolves null before
+creating a worker, because the page would never hear the worker's writes (Dexie's `x-storagemutated-1` signal and
+`castiron-data` both use it).
+
+Evidence: `catalogWorker.test.ts` stubs `Worker` with a spy constructor and `BroadcastChannel` as undefined: null,
+no worker created, nothing logged. A second test with both present creates exactly one worker with
+`{ type: 'module', name: 'castiron-catalog' }`.
+
+### Nits
+
+- n1: a failed `import('./catalogWorker.ts')` now logs `catalog/worker.failed` with `reason: import` and the error
+  code before the in-process fallback. Test: `catalogStatus.worker.test.ts`.
+- n2: `isLogEntry` rejects an array `data`. Test: `parseCatalogWorkerReply` cases in `catalogWorker.test.ts`.
+- n3: new `catalog.test.ts` test "writes no foods when the foods bundle is valid but the exercises bundle is not"
+  (one exercise with a numeric `name`): 0 food rows and no `meta.catalog`. Under the review's Break 2 (`writeBundle`
+  moved into the fetch loop of `catalog.ts`, emulated as a throwaway edit) `catalog.test.ts` plus
+  `catalog.worker.test.ts` gave 2 failed, 30 passed: the new test failed with "expected 3 to be +0", and "keeps the
+  previous catalog when a chunk write fails" failed because the emulation threw a different error code. `catalog.ts`
+  was restored with `git checkout` and is unchanged against 892636f. `resetLog()` now runs in `afterEach` in
+  `catalog.worker.test.ts` and `catalogStatus.worker.test.ts`.
+
+### Real-browser proof
+
+A throwaway probe (`e2e/k99fx/`, its own config and spec, service workers blocked, deleted before the commits) loaded
+`/today` on the fixture build, recorded `page.on('worker')` and every `/assets/catalog*` request, and polled the
+diagnostics store (the raw IndexedDB reader from `db-csp.spec.ts`) until `catalog/updated`. The in-process loader
+chunk was found by content (the `catalog-*.js` chunk holding the lock name), because the read helpers
+(`read/catalog.ts`) also build to a `catalog-*.js` chunk that the page loads on every path.
+
+| Mode | Project | Result | Time to `catalog/updated` | Catalog log lines | Loader chunk requested | Load |
+|---|---|---|---:|---|---|---:|
+| worker | desktop-chromium | passed | 808 ms | `updated` only | no | 3.1 |
+| worker | iphone-webkit | passed | 1,278 ms | `updated` only | no | 3.8 |
+| no `ready` | desktop-chromium | passed | 30,660 ms | `worker.failed {timeout, ready}`, `updated` | yes | 3.2 |
+| no `ready` | iphone-webkit | passed | 30,912 ms | `worker.failed {timeout, ready}`, `updated` | yes | 3.1 |
+
+- Worker mode: one worker, `/assets/catalog.worker-Bv6MjlaB.js`, on both projects; no `worker.failed`; the loader
+  chunk `catalog-BWkjgIP0.js` was never requested, so the load ran in the worker.
+- No-`ready` mode: a throwaway edit made the install guard always false (the worker loads but never installs or posts
+  `ready`, the review's Break 3a), then a rebuild. The client dropped the worker at 30 s, logged
+  `timeout`/`ready`, requested the loader chunk and the in-process load wrote the catalog (200 foods, 142
+  exercises), about 0.7 to 0.9 s after the timeout. The edit was reverted (`git diff` of `catalog.worker.ts` shows
+  only the fix), and the final build has the same worker chunk hash (`Bv6MjlaB`) as the worker-mode run.
+
+### Fix-round commands
+
+All from the repo root, Node 26.14.0, after the AGENTS.md environment line. Load is the 1-minute average at the start.
+
+| Command | Result | Load |
+|---|---|---:|
+| `npx vitest run apps/web/src/db --maxWorkers=2` | 31 files, 487 passed | 2.9 |
+| `npx vitest run` on the 6 catalog files (final code) | 6 files, 66 passed | 4.7 |
+| Break 2 emulation, `catalog.test.ts` + `catalog.worker.test.ts` | 2 failed, 30 passed (expected) | about 5.7 |
+| `npm run typecheck` | exit 0 | 4.7 |
+| `LINT_BASE=892636f npm run lint:changed` | 7 files, exit 0 | 4.7 |
+| `npx prettier --check` on the changed files | clean | - |
+| added lines over 120 characters (`git diff 892636f` + awk) | none | - |
+| `npm run build` (fixtures) then `npm run check:bundle` | PASS, 6.70 KB headroom | 2.5 |
+| browser proof, 4 probe runs (table above) | 4 passed | 3.1 to 3.8 |
+
+Each E2E spec ran alone: `nice -n 10 timeout 900 dbus-run-session -- npx playwright test e2e/<spec> --project=<p>
+--workers=1 --retries=0 --trace=off`.
+
+| Single E2E spec (final build) | desktop-chromium / iphone-webkit | Load |
+|---|---|---:|
+| `db-csp.spec.ts` | 1 passed / 1 passed | 2.5 / 5.1 |
+| `db-sw.spec.ts` | 2 passed / 2 passed | 3.5 / 6.4 |
+| `about-diagnostics.spec.ts` | 5 passed / 5 passed | 3.6 / 6.6 |
+| `food-search-catalog-ready.spec.ts` | 1 passed / 1 passed | 5.0 / 9.1 |
+| `db-liveupdate.spec.ts` | 1 passed / 1 passed | 5.1 / 8.7 |
+
+The first `lint:changed` failed on the m2 tests (`no-extraneous-class` and an unsafe constructor return in stubbed
+`Worker` classes); the stubs are now plain constructor functions.
+
+Bundle: 6.70 KB headroom, down from 6.72 KB at e547482; the initial `catalogStatus` chunk gained the `import` log
+line. The client and the worker stay lazy.
+
+Shared files: none. ARCHITECTURE §2.1 is still a proposal for the coordinator (above).

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resetLog } from '../lib/log.ts';
 import { getMeta, getTableVersions } from './meta.ts';
 import type { CastironDb } from './schema.ts';
 import {
@@ -9,7 +10,12 @@ import {
 } from './test/catalogFixtures.ts';
 import { freshDb, resetDatabase } from './test/helpers.ts';
 import { DATA_CHANNEL } from '../lib/broadcast.ts';
-import { handleCatalogWorkerMessage, type CatalogWorkerReply } from './catalog.worker.ts';
+import {
+  handleCatalogWorkerMessage,
+  missingWorkerApis,
+  type CatalogWorkerHandlerOptions,
+  type CatalogWorkerReply,
+} from './catalog.worker.ts';
 
 // Dexie relays every committed write on this BroadcastChannel; the page's live queries listen on it (PERF-K99).
 const DEXIE_CHANNEL = 'x-storagemutated-1';
@@ -37,9 +43,25 @@ function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 20));
 }
 
+/** A worker scope with every API the load needs (jsdom has no Web Lock API of its own). */
+function fullScope(): Record<string, unknown> {
+  return {
+    indexedDB: globalThis.indexedDB,
+    crypto: globalThis.crypto,
+    navigator: { locks: { request: () => Promise.resolve() } },
+  };
+}
+
 function run(served: ServedRelease, ...message: [unknown?]) {
   const data = message.length === 0 ? { type: 'load' } : message[0];
-  return handleCatalogWorkerMessage(data, post, { db, fetch: serveRelease(served).fetch });
+  return handleCatalogWorkerMessage(data, post, {
+    load: { db, fetch: serveRelease(served).fetch },
+    scope: fullScope(),
+  });
+}
+
+function runWith(options: CatalogWorkerHandlerOptions) {
+  return handleCatalogWorkerMessage({ type: 'load' }, post, { scope: fullScope(), ...options });
 }
 
 beforeEach(async () => {
@@ -50,6 +72,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const channel of channels) channel.close();
+  resetLog();
   await resetDatabase();
 });
 
@@ -126,5 +149,77 @@ describe('handleCatalogWorkerMessage', () => {
     await run(await makeRelease());
     await settle();
     expect(data).toContainEqual({ type: 'tables', tables: ['catalogFoods', 'catalogExercises'] });
+  });
+});
+
+describe('worker prerequisites and failures (review m1, M1)', () => {
+  it('lists the APIs a scope lacks', () => {
+    expect(missingWorkerApis(fullScope())).toBe('');
+    expect(missingWorkerApis({ ...fullScope(), indexedDB: undefined })).toBe('indexedDB');
+    expect(missingWorkerApis({ ...fullScope(), crypto: {} })).toBe('crypto.subtle');
+    expect(missingWorkerApis({ ...fullScope(), navigator: {} })).toBe('navigator.locks');
+    expect(missingWorkerApis({})).toBe('indexedDB+crypto.subtle+navigator.locks');
+    expect(missingWorkerApis(null)).toBe('indexedDB+crypto.subtle+navigator.locks');
+  });
+
+  it('posts unavailable, and loads nothing, when the scope lacks an API', async () => {
+    const served = await makeRelease();
+    const load = { db, fetch: serveRelease(served).fetch };
+    for (const scope of [
+      { ...fullScope(), indexedDB: undefined },
+      { ...fullScope(), crypto: { subtle: {} } },
+      { ...fullScope(), navigator: { locks: {} } },
+    ]) {
+      replies = [];
+      expect(await handleCatalogWorkerMessage({ type: 'load' }, post, { load, scope })).toBeNull();
+      expect(replies).toHaveLength(1);
+      expect(replies[0]?.type).toBe('unavailable');
+    }
+    expect(await db.catalogFoods.count()).toBe(0);
+    expect(await getMeta(db, 'catalog')).toBeUndefined();
+  });
+
+  it('keeps a network failure final: it posts done failed, not unavailable', async () => {
+    const result = await runWith({
+      load: { db, fetch: () => Promise.reject(new TypeError('Failed to fetch')) },
+    });
+    expect(result).toBe('failed');
+    expect(replies.at(-1)).toEqual({ type: 'done', result: 'failed' });
+    expect(replies.some((reply) => reply.type === 'unavailable' || reply.type === 'error')).toBe(
+      false,
+    );
+  });
+
+  it('turns a throw out of the load into an error reply', async () => {
+    const load = Object.defineProperty({}, 'db', {
+      enumerable: true,
+      get() {
+        throw new TypeError('boom');
+      },
+    });
+    expect(await runWith({ load })).toBeNull();
+    expect(replies).toEqual([{ type: 'error', error: 'TypeError' }]);
+  });
+
+  it('posts heartbeats while a slow load runs, and none after its result', async () => {
+    const served = await makeRelease();
+    const slow = serveRelease(served).fetch;
+    const result = await runWith({
+      heartbeatMs: 10,
+      load: {
+        db,
+        fetch: async (...args: Parameters<typeof slow>) => {
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          return slow(...args);
+        },
+      },
+    });
+    expect(result).toBe('updated');
+    const beats = replies.filter((reply) => reply.type === 'heartbeat').length;
+    expect(beats).toBeGreaterThanOrEqual(2);
+    const doneAt = replies.findIndex((reply) => reply.type === 'done');
+    expect(doneAt).toBe(replies.length - 1);
+    await settle();
+    expect(replies.filter((reply) => reply.type === 'heartbeat')).toHaveLength(beats);
   });
 });
