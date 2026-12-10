@@ -284,14 +284,14 @@ export default defineConfig(({ command }) => ({
             {
               // K100: group shared lazy UI, DB read hooks, derived stores, and domain helpers used
               // by Today cards and feature routes so they load in one round trip instead of dozens
-              // of tiny micro-chunks.
+              // of tiny micro-chunks. Keep shell widgets (`ActiveWorkoutSlot`, `SyncBadge`,
+              // `sync/status`, and SyncBadge icons) out so every route's shell stays light.
               name: 'today-shared',
               test: new RegExp(
                 [
-                  'apps/web/src/ui/(?:Card|Banner|Progress|MiniBarChart|RadioGroup|ToggleButton|' +
-                    'SyncBadge)\\.tsx$',
+                  'apps/web/src/ui/(?:Card|Banner|Progress|MiniBarChart|RadioGroup|' +
+                    'ToggleButton)\\.tsx$',
                   'apps/web/src/lib/(?:format|install)\\.ts$',
-                  'apps/web/src/sync/status\\.ts$',
                   'apps/web/src/db/(?:derived|hooks|photos|readOnly|targets|write|' +
                     'read/(?:catalog|records)|derived/.*)\\.ts$',
                   'apps/web/src/features/account/(?:data|kitCheck|' +
@@ -300,7 +300,7 @@ export default defineConfig(({ command }) => ({
                     'diary/WaterPanel|data|format|numbers|useCurrentDay)\\.[tj]sx?$',
                   'apps/web/src/features/training/(?:copy|data|sizeGuards|strength|' +
                     'programs/schedule|progression/(?:copy|readinessCopy)|' +
-                    'routines/(?:data|sizeGuard)|components/ActiveWorkoutSlot)\\.[tj]sx?$',
+                    'routines/(?:data|sizeGuard))\\.[tj]sx?$',
                   'apps/web/src/features/body/(?:Sparkline|chrome|data|entry|locale|text|' +
                     'trendCompute)\\.[tj]sx?$',
                   'apps/web/src/features/progress/(?:chrome|copy|dates|derived|' +
@@ -312,10 +312,9 @@ export default defineConfig(({ command }) => ({
                   'packages/core/src/(?:nutrition/(?:checkin|completeness|energy|exercise-energy|' +
                     'goals|macros|tdee|totals)|body/.*|sync/(?:canonical|merge|stamp|upcast)|' +
                     'text/decimal|training/.*)\\.ts$',
-                  'node_modules/lucide-react/dist/esm/icons/(?:chevron-right|circle-arrow-up|' +
-                    'circle-exclamation-point|cloud-check|cloud-off|external-link|hard-drive|' +
-                    'lock|log-in|play|refresh-cw|shield-exclamation-point|skip-forward|table|' +
-                    'triangle-alert|wifi-off)\\.mjs$',
+                  'node_modules/lucide-react/dist/esm/icons/(?:chevron-right|' +
+                    'circle-exclamation-point|external-link|lock|play|shield-exclamation-point|' +
+                    'skip-forward|table|wifi-off)\\.mjs$',
                   'node_modules/@internationalized/number/dist/private/NumberFormatter\\.mjs$',
                   'node_modules/react-aria/dist/private/(?:button/useToggleButton|' +
                     'focus/FocusScope|form/|i18n/(?:I18nProvider|useDefaultLocale|' +

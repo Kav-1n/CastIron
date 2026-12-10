@@ -1,4 +1,4 @@
-import type { SyntheticEvent } from 'react';
+import { useEffect, type SyntheticEvent } from 'react';
 import type { VolumeUnit } from '@castiron/core/schema';
 import { formatVolume } from '@/lib/format';
 import { Button } from '@/ui/Button';
@@ -17,6 +17,7 @@ export interface WaterCustomDialogProps {
   readonly showError: boolean;
   readonly isValid: boolean;
   readonly onSubmit: (event?: SyntheticEvent) => Promise<void>;
+  readonly onReady?: () => void;
 }
 
 /** Custom water amount modal loaded lazily only when the user opens "Custom amount" (K100). */
@@ -32,7 +33,12 @@ export default function WaterCustomDialog({
   showError,
   isValid,
   onSubmit,
+  onReady,
 }: WaterCustomDialogProps) {
+  useEffect(() => {
+    onReady?.();
+  }, [onReady]);
+
   return (
     <ModalDialog
       isOpen={isOpen}

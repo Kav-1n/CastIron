@@ -2,13 +2,14 @@
  * Water (NU-5): presets log in one tap with Undo, a custom amount takes two, and progress shows against the water
  * target when one is set. The diary shows the full panel; the Today card shows the compact one.
  */
-import { Suspense, useState, type SyntheticEvent } from 'react';
+import { Suspense, useEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { GlassWater, X } from 'lucide-react';
 import { flOzToMl, mlToFlOz } from '@castiron/core/units';
 import type { VolumeUnit, WaterLog } from '@castiron/core/schema';
 import type { SettingsValue } from '@/db';
 import { formatTimeOfDay } from '@/lib/dates';
 import { formatVolume } from '@/lib/format';
+import { runWhenIdle } from '@/lib/idle';
 import { retryableLazy } from '@/lib/quietLazy';
 import { Button, IconButton } from '@/ui/Button';
 import { MeterBar } from '@/ui/Progress';
@@ -61,9 +62,28 @@ export function WaterPanel({
   const display = settings.units.volume;
   const total = totalWaterMl(logs ?? []);
   const [customOpen, setCustomOpen] = useState(false);
+  const [customMounted, setCustomMounted] = useState(false);
+  const [customOpening, setCustomOpening] = useState(false);
+  const customReadyRef = useRef(false);
+  const customOpeningRef = useRef(false);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
   const [text, setText] = useState('');
   const [showError, setShowError] = useState(false);
+
+  // Warm the lazy dialog chunk at idle after the card has painted, off the cold critical path.
+  const logsReady = logs !== undefined;
+  useEffect(() => {
+    if (!logsReady || customReadyRef.current) return;
+    return runWhenIdle(() => {
+      void import('./WaterCustomDialog').catch(() => {});
+    });
+  }, [logsReady]);
+
+  const handleCustomReady = () => {
+    customReadyRef.current = true;
+    customOpeningRef.current = false;
+    setCustomOpening(false);
+  };
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   const read = readDecimal(text, {
     positive: true,
@@ -134,8 +154,16 @@ export function WaterPanel({
         ))}
         <Button
           variant="secondary"
+          isPending={customOpening}
+          isDisabled={customOpening}
           onPress={(event) => {
+            if (customOpen || customOpeningRef.current) return;
             setOpener(event.target as HTMLElement);
+            if (!customReadyRef.current) {
+              customOpeningRef.current = true;
+              setCustomOpening(true);
+            }
+            setCustomMounted(true);
             setCustomOpen(true);
           }}
         >
@@ -170,7 +198,7 @@ export function WaterPanel({
             })}
         </ul>
       ) : null}
-      {customOpen ? (
+      {customMounted ? (
         <Suspense fallback={null}>
           <LazyWaterCustomDialog
             isOpen={customOpen}
@@ -184,6 +212,7 @@ export function WaterPanel({
             showError={showError}
             isValid={read.ok}
             onSubmit={addCustom}
+            onReady={handleCustomReady}
           />
         </Suspense>
       ) : null}
