@@ -184,7 +184,8 @@
 
 ### Status of prior findings
 
-- **M1 — FIXED (`AddFoodPage.tsx:644`, `AddFoodPage.test.tsx:489-563`, `e2e/food-search-catalog-ready.spec.ts:200-245`):**
+- **M1 — FIXED (`AddFoodPage.tsx:644`, `AddFoodPage.test.tsx:489-563`,
+  `e2e/food-search-catalog-ready.spec.ts:200-245`):**
   Replaced `dropAnswerFromLoading()` and its three handler calls with the render-phase rule
   `if (trimmed === '' && searchResult?.whileLoading === true) setSearchResult(null);`. Verified across all three
   Playwright projects (`desktop-chromium`, `desktop-webkit`, `iphone-webkit`) on all four empty-box routes (clear,
