@@ -133,7 +133,7 @@
 | `npx prettier --check` on all 11 changed code/test files                                     | `29.16`           | Clean (`rc=0`)                       |
 | `nice -n 10 npm run typecheck`                                                               | `29.16`           | `rc=0`                               |
 | `LINT_BASE=587fd104 nice -n 10 npm run lint:changed`                                         | `25.35`           | `rc=0` (`11` changed files)          |
-| `nice -n 10 npx vitest run` (7 touched feature folders, `--maxWorkers=2`)                    | `30.75`           | `19` files, `229 passed` (`42.81 s`) |
+| `nice -n 10 npx vitest run` (`progress/nutrition`, `progress/exercise`, `body/photos`, `nutrition/library/foods`, `nutrition/settings`, `training/settings`, `nutrition/add`; `--maxWorkers=2`) | `30.75` | `19` files, `229 passed` (`42.81 s`) |
 | `nice -n 10 dbus-run-session -- npx playwright test e2e/segmented-ro.spec.ts` (3 proj)       | `30.24`           | `21 passed` (`49.3 s`)               |
 | `nice -n 10 dbus-run-session -- npx playwright test e2e/progress-nutrition.spec.ts` (3 proj) | `27.69`           | `42 passed` (`2.4 m`)                |
 | `nice -n 10 dbus-run-session -- npx playwright test e2e/a11y/axe.spec.ts -g ...` (2 proj)    | `31.71`           | `13 passed, 3 skipped` (`5.9 m`)     |
@@ -153,3 +153,86 @@
   `ResizeObserver`.
 - **Host load note:** All E2E runs above ran while batch 18 CI v2 held load at `23–38` (above 12), so they are
   report-only under the server CPU rules; the deterministic mechanism tests do not depend on host load.
+
+## Fix Round (Review `50734900` on `origin/Kav1n/segctrl-ro-review`)
+
+- Commits on `Kav1n/segctrl-ro`: `750b19e3` (`refactor(ui)`), `5a3ab643` (`test(e2e)`), plus this note commit.
+
+### Findings Fixed
+
+- **Minor 1 (`SegmentedControlRow`):**
+  - Added `SegmentedControlRow` and `SegmentedControlRowProps` in `apps/web/src/ui/RadioGroup.tsx` (automatically
+    re-exported from `apps/web/src/ui/index.ts` via `export * from './RadioGroup'`). It renders
+    `<div className="flex flex-col">{children}</div>` with a JSDoc explaining why (FIX-RO-LOOP, SEGCTRL-RO).
+  - Added a JSDoc warning on `SegmentedControl` (`RadioGroup.tsx:289-298`) stating that its layout parent must not
+    be a column that grows with the page, pointing at `SegmentedControlRow`, and explaining why the wrapper stays
+    at column call sites instead of inside `SegmentedControl` itself.
+  - Replaced `<div className="flex flex-col">` with `<SegmentedControlRow>` at all 8 sites (`NutritionDetail.tsx`,
+    removing its long inline comment, plus `ExerciseDetail.tsx`, `PhotosPage.tsx`, `ComparePanel.tsx`,
+    `FoodFields.tsx`, `DiarySettingsSection.tsx`, `TrainingSettingsSection.tsx`, and `AddFoodPage.tsx`).
+  - Added a unit test in `apps/web/src/ui/components.test.tsx` verifying `SegmentedControlRow` (imported via
+    `./index`) renders a one-child `div.flex.flex-col` that `SegmentedControl`'s `ResizeObserver` observes instead
+    of an outer column.
+- **Nit 1 (`e2e/support/segmentedRo.ts:163-167`):** Added an assertion message naming `ariaLabel` and
+  `result.layoutParentClass` on the child-count check.
+- **Nit 2 (`e2e/support/segmentedRo.ts:158-171`):** Moved `watchedIsLayoutParent` and `layoutParentChildCount`
+  assertions before `result.errors`, and changed the error-list message to say "on this page".
+- **Nit 3 (`e2e/segmented-ro.spec.ts:41-48`):** Inspected PNG magic bytes (`0x89 0x50 0x4E 0x47`) in the Linux
+  WebKit `URL.createObjectURL` wrapper so PNG buffers get `image/png` and JPEGs get `image/jpeg`.
+- **Nit 4 (`docs/notes/SEGCTRL-RO.md`):** Listed all 7 Vitest folders in the initial commands table above.
+
+### Same-DOM and Pixel Comparison (`d6af4722` vs `750b19e3`, `sharp`)
+
+- At every one of the 8 sites on both `iphone-webkit` (`390x844` light) and `desktop-chromium` (`1440x900` light),
+  the control's resolved layout parent remained `{"tag":"div","cls":"flex flex-col","children":1}` (`16 / 16`).
+- Full-page decoded RGBA comparison via `sharp` (same seeded data, settled pages): **0 / 64,299,870 differing
+  pixels across all 16 pairs (`16 / 16` exact zero, `maxCh = 0`).**
+
+| Route                       | `iphone-webkit` `390x844` light | `desktop-chromium` `1440x900` light |
+| --------------------------- | ------------------------------- | ----------------------------------- |
+| `/progress/exercise/:id`    | `0 / 5,665,140` (`1170x4842`)   | `0 / 1,550,880` (`1440x1077`)       |
+| `/body/photos`              | `0 / 2,962,440` (`1170x2532`)   | `0 / 1,296,000` (`1440x900`)        |
+| `/body/photos?compare=true` | `0 / 4,103,190` (`1170x3507`)   | `0 / 2,338,560` (`1440x1624`)       |
+| `/food/library/foods/new`   | `0 / 8,090,550` (`1170x6915`)   | `0 / 2,439,360` (`1440x1694`)       |
+| `/settings/diary`           | `0 / 8,283,600` (`1170x7080`)   | `0 / 2,698,560` (`1440x1874`)       |
+| `/settings/training`        | `0 / 4,461,210` (`1170x3813`)   | `0 / 1,476,000` (`1440x1025`)       |
+| `/food/:day/add?tab=mine`   | `0 / 2,962,440` (`1170x2532`)   | `0 / 1,933,920` (`1440x1343`)       |
+| `/progress/nutrition`       | `0 / 10,084,230` (`1170x8619`)  | `0 / 2,892,960` (`1440x2009`)       |
+
+### Checks Completed Before Batch 18 Gate Pause (`08:47:49 UTC`)
+
+| Check                                                                       | Load at start | Result                                |
+| --------------------------------------------------------------------------- | ------------- | ------------------------------------- |
+| `nice -n 10 npm run build` (`d6af4722` baseline)                            | `11.71`       | `rc=0` (`1.30 s`)                     |
+| 16 baseline shots + DOM check on `d6af4722`                                 | `10.78`       | `16/16` `div.flex.flex-col` (1 child) |
+| `npx prettier --check` on all 13 changed files                              | `13.29`       | Clean (`rc=0`) (1)                    |
+| `nice -n 10 npm run build` (fix-round tip) & `npm run check:bundle`         | `13.29`       | `rc=0`; `PASS` (`15.77 KB` headroom)  |
+| 16 after shots + DOM check + `sharp` pixel diff                             | `13.29`       | `16/16` `0` diff px (`0 / 64,299,870`) |
+| `git merge-tree --write-tree` vs `origin/Kav1n/fix-askai-shift` (`803d3e99`) | static        | `CLEAN` (`984d9515...`)               |
+| `git merge-tree --write-tree` vs `origin/Kav1n/fix-onboarding-footer` (`9fad3199`) | static  | `CLEAN` (`c8e79126...`)               |
+| `git merge-tree --write-tree` vs `origin/Kav1n/test-as177` (`cd1d2ba1`)     | static        | `CLEAN` (`dc8a2dc4...`)               |
+| `git merge-tree --write-tree` vs `origin/Kav1n/sync-import-fail` (`496eec7e`) | static      | `CLEAN` (`714b0c2d...`)               |
+
+- (1) `apps/web/src/ui/components.test.tsx` received a 5-line strict-TS/no-cast polish after the pre-pause Prettier
+  run (hand-checked for Prettier style; Prettier/lint/typecheck deferred per pause below).
+
+### Checks Deferred by Batch 18 Counted-Gate Pause (`msg_8410cfaba34a`, `08:47:49 UTC`)
+
+- Stopped the in-flight scratch mutation check immediately upon receiving the pause status (after restoring
+  `ExerciseDetail.tsx` and `apps/web/dist` cleanly from backup) and did not start further CPU/browser runs. The
+  following checks remain for the coordinator to schedule once the gate finishes:
+  - Scratch mutation check: temporarily unwrap `SegmentedControlRow` at one site (e.g. `ExerciseDetail.tsx`) and
+    confirm `e2e/segmented-ro.spec.ts` fails, then restore.
+  - `npm run typecheck`
+  - `LINT_BASE=587fd104 npm run lint:changed` (plus `npx prettier --check` on `components.test.tsx` and this note)
+  - `npx vitest run apps/web/src/features/progress/nutrition apps/web/src/features/progress/exercise
+    apps/web/src/features/body/photos apps/web/src/features/nutrition/library/foods
+    apps/web/src/features/nutrition/settings apps/web/src/features/training/settings
+    apps/web/src/features/nutrition/add apps/web/src/ui --maxWorkers=2`
+  - `nice -n 10 dbus-run-session -- npx playwright test e2e/segmented-ro.spec.ts --workers=1` (3 projects)
+  - `nice -n 10 dbus-run-session -- npx playwright test e2e/progress-nutrition.spec.ts --workers=1` (3 projects)
+
+### Open Issues
+
+- None beyond the paused verification checks listed above and the pre-existing report-only `ChartContainer.tsx:238`
+  / `Dialog.tsx:156` follow-ups.
