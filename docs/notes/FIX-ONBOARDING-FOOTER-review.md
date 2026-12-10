@@ -626,3 +626,228 @@ first.
 2. Optional: retake the Row 4 shots after the progress animation ends, and give Row 4's 390 shot the same width as
    the other rows (R3-N2).
 3. Run the heavy.sh repeat loop on the footer spec and `[ON-2]` across both WebKit projects before merge.
+
+## Round 4 re-check
+
+Reviewer: Antigravity (Orca task `task_3a36cce412f7`), 2026-12-10, from 09:32 UTC. Re-checked
+`Kav1n/fix-onboarding-footer` at `82107e46` (fix `371a2ac4`, tests `d077b514`, note `82107e46`) against round 3
+`9fad3199`. Round 4 adds `pendingTrigger` (`'next' | 'skip' | null`, `OnboardingPage.tsx:256`). The header Skip shows
+the pending state when it started the transition (`skipPending`, `:259`, `:547`); Next and "Use this program" show it
+otherwise (`nextPending`, `:258`, `:649`, `:671`), and both are disabled while Skip is pending (`:650`, `:672`).
+Tests 6 and 7 move to `page.clock`, and a new test 8 covers the pending Skip. `git diff 371a2ac4 82107e46` touches only
+the spec and the author's note, so nothing users see changed after `371a2ac4`.
+
+**Verdict: FAIL — 0 blocking, 1 major, 0 minor, 2 nits.**
+
+The app change is right. R3-N3 is fixed: with the next chunk held, a Skip on Profile or Goal puts the spinner, "Skip —
+working" and focus on Skip; Next is disabled with no spinner, and no enabled control moves. Loaded steps differ from
+round 3 by 0 pixels at 390 and 1440. Test 8 fails on the round 3 app code in all 3 projects and passes on round 4.
+R3-N2 (sheet) is fixed. R3-N1 is not: `page.clock.install()` does not pause time in Playwright 1.65.2, so the
+fake clock keeps running in real time. Test 6 then has about 100 ms of real-time margin, and it **failed on the
+correct round 4 build** in both WebKit projects (R4-F1). Test 7 passes whether Skip or the timer commits. The fix is
+small (`page.clock.pauseAt` after load, verified in 3 projects). The 2 nits are a spinner flash that round 3 also
+had and the 24 px growth of the pending Skip box. Every browser run started above load 12, so all E2E results are
+report only.
+
+### Findings
+
+#### Major
+
+- R4-F1. Tests 6–8 assume the installed clock is paused; it is not, so test 6 fails on a correct build under load
+  and test 7 cannot fail when it should.
+  - Playwright 1.65.2 `page.clock.install()` installs fake timers that **keep advancing with real time** until
+    `pauseAt()` is called. Throwaway probe (`zz-r4-clock`, deleted), both engines: after `install()`, 1.5 s of real
+    time moved `Date.now()` by 1,520 ms, `requestAnimationFrame` ran 95 times and a 50 ms `setTimeout` fired.
+  - Test 6 (`e2e/onboarding-footer.spec.ts:239`). The 4 s timer is armed during the Next click (`:250`). Before
+    `runFor(3_900)` (`:255`) the clock has already moved by the real time of the click, `toHaveAttribute` (`:251`)
+    and `toHaveURL` (`:252`). Once that is more than 100 ms, `runFor(3_900)` crosses 4 s and the URL check at `:256`
+    sees /program. Round 4 build, `onboarding-footer.spec.ts`: iphone-webkit (load 20.63) and desktop-webkit
+    (25.39) each **1 failed, 8 passed**; test 6 failed at `:256` ("Expected /goal, received …/onboarding/program",
+    the step 5 skeleton in the snapshot). Traces: the click starts at 16,350 ms and `runFor` at 16,520 ms
+    (iphone-webkit), 19,097 and 19,408 ms (desktop-webkit), so 170–310 ms of real time had passed since the tap.
+    desktop-chromium passed 9/9 (its click and checks are faster). Probe `zz-r4-clock2`: adding 300 ms of real
+    delay before `runFor(3_900)` ends on /program in both engines.
+  - Test 7 (`:274`). The comment at `:284` ("The installed clock only advances when told, so the 4 s fallback timer
+    cannot fire") is false. Probe: after Next, 4.5 s of real time and no `runFor` end on /program in both engines.
+    Skip runs well inside 4 s, so the test passes, but it would also pass if Skip were a no-op and the timer
+    committed, and it no longer checks the elapsed time as round 3 did. It cannot catch the regression it names.
+  - Test 8 (`:305`) passes, but its 6 checks at `:324–:329` must finish within 4 s of real time after the Skip tap,
+    or the timer commits early and `:327` fails.
+  - The author's note says "Test 7 leaves the installed clock paused" (`docs/notes/FIX-ONBOARDING-FOOTER.md:337`).
+    That is the same wrong reading I gave in round 3: R3-N1 said "keep the clock paused so the timer cannot fire",
+    as if `install()` paused it. My advice was wrong and led here.
+  - Fix: keep `install()` before `goto`, and after the step has loaded call
+    `await page.clock.pauseAt(Date.now() + 1_000)` (any time ahead of the page clock), then fix the comment at `:284`
+    and the author's note line. Verified with a scratch copy of the spec (deleted) that adds `pauseAt` to tests 6–8,
+    600 ms of real delay before `runFor(3_900)` in test 6, and a 4.5 s real wait after Next in test 7 that checks
+    the URL is still /goal: 3/3 in iphone-webkit, desktop-webkit and desktop-chromium (loads 22.78/24.54/23.40).
+  - Why major: a test that fails on a correct build in 2 of 3 projects at today's load will fail CI or the merge
+    gate, and test 7 gives false confidence. Users see nothing of it; the app code passes every behaviour probe.
+
+#### Nits
+
+- R4-N2. At the timeout commit the disabled "Use this program" shows its spinner and `aria-busy` for 1–2 frames.
+  `goImmediate` sets `pendingTrigger` to `null` (`:398`) while `isTransitionPending` is still true, so `nextPending`
+  (`pendingTrigger !== 'skip'`, `:258`) turns true until the transition ends. Frame traces: chromium 4,071–4,086 ms
+  (about 15 ms), WebKit 4,205–4,242 ms (about 37 ms), on the Next and Skip paths alike. Round 3 does the same (7 ms
+  and 50 ms), so it is not new. No announcement fires, because the button mounts busy. One-line fix:
+  `nextPending = isTransitionPending && pendingTrigger === 'next'`.
+- R4-N3. While Skip is pending its box grows from 66 to 90 px to fit the spinner, leftwards: its left edge moves 24 px
+  (917 → 893 at 1440, 308 → 284 at 390). The right edge, the "Skip" label and every other control stay put, and the
+  box is `aria-disabled` while it grows, so it meets Kavin's rule. Reserving the spinner width or placing the spinner
+  inside the existing width would remove the shift. Optional.
+
+### Round 3 nits
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| R3-N1, tests 6 and 7 timing | Not fixed (R4-F1) | `install()` does not pause the clock; test 6 failed on the fix build in both WebKit projects |
+| R3-N2, ON2 sheet Row 3a, Row 4 | Fixed | Row 3a before/after PNGs byte-identical; Row 4 fill at 5/6, same columns as other rows |
+| R3-N3, pending Skip shows spinner on Next | Fixed | Probe B, D, F and frame traces: busy and "Skip — working" on Skip, Next disabled, no spinner |
+
+### Behaviour (checks 2–3)
+
+Throwaway probe (`zz-r4-behave`, deleted), round 4 build, desktop-chromium (load 29.26) and desktop-webkit (29.54):
+12/12 pass in each, and the 30 recorded snapshots are identical across the two engines. The route for
+`ProfileFields-*.js` or `ProgramOnboardingStep-*.js` never answers until released or aborted; timers are counted by
+wrapping `setTimeout` and `clearTimeout`.
+
+| Probe | Result (both engines) |
+| --- | --- |
+| A Skip on Units | Focus commits in the same frame, no busy state seen; the 4 s timer is created and cleared |
+| B Skip on Focus, `ProfileFields` held | Skip busy, Next disabled, Back enabled, "Skip — working", focus on Skip; release → /profile |
+| C1 second forced Skip while pending | No change, 1 timer; release → /program (not /summary); `skippedProfile`, `skippedGoal` true |
+| C2 Enter in Height while pending | No effect; release → /program; 1 timer |
+| C3 forced Next while pending | No effect (focus goes to `main`, a forced click on a disabled button); release → /program |
+| C4 header Back while pending | /focus; after release + 5 s still /focus, the timer never fired |
+| C5 browser back while pending | /focus; after release + 5 s still /focus; 2 timers created, none fired |
+| C6 timeout | Program skeleton, both footer buttons disabled, Skip enabled and idle; Skip → /summary, program slot removed |
+| C7 abort | Still pending on /profile at 150 ms, then /program with "This step didn't load"; Try again loads Programs |
+| D Skip on Goal | Skip busy; release → /program, `skippedGoal` true |
+| E Next pending, then header Skip | /program skeleton within 150 ms (`goImmediate`), as in round 3 |
+| F Space on Skip, then Space and Enter | Busy; the repeat keys do nothing; focus stays on Skip, then moves to the new h1 |
+
+- Check 2 (no stale or double step). Nothing ever skipped a step, started a second timer or committed after Back.
+- Check 3 (commit Skip immediately instead?). Scratch patch, reverted and rebuilt: `skip()` calls `goImmediate(after)`
+  instead of `transitionTo(after, 'skip')` (`:500`). Cold Profile → Program, desktop-chromium, 3 runs: the skeleton
+  shows for 305–310 ms (92 → 402, 70 → 379, 84 → 392 ms) and the disabled footer jumps from y 307 to 838 (+531 px).
+  iphone-webkit 390, 2 runs: 308–325 ms of skeleton (124 → 449, 199 → 507 ms); the footer stays at 724/782. The
+  author measured about 315 ms and 294 → 825. With the transition kept (round 4), the same cold Skip shows Skip
+  pending for 146–163 ms (90 → 236 ms at 1440, 89 → 252 ms at 390) and then the loaded Program, with no skeleton and
+  no jump. Keeping the transition is the better choice under Kavin's rule.
+- Observation, not a defect: header Back or browser back during a pending Skip keeps the skip flags already set by
+  `skip()` (C4, C5). This has been so since round 3. It is harmless: every path to /summary passes Profile again, and
+  Profile's Next clears both flags; all steps stay listed (`stepList.ts`).
+
+### Footer and frame traces (check 6)
+
+Per-frame (rAF) traces of header and footer buttons, round 4 build vs round 3 (`9fad3199` app code), chunk held.
+
+| Path | Round 4 | Round 3 |
+| --- | --- | --- |
+| Skip on Profile, Program held, 1440 | Skip `aria-disabled`, busy, spinner, box 893–983; Next 457,838 disabled, no spinner; Back 457,13 | Skip idle at 917; Next busy with spinner, "Next — working" |
+| Same, 390 | Skip box 284–374, busy; Next 16,782 disabled, no spinner; Back 16,8 | Next busy with spinner |
+| Live region and focus | "Skip — working", focus on Skip; on commit focus on h1, "Step 5 of 6: Pick a starter program" | "Next — working", focus on Skip |
+| Next on Goal, Program held | Next busy; Skip 917, 66 wide, idle | Same |
+| Timeout at about 4.07 s | Skeleton, footer 307 at 1440, both disabled; 838 once loaded, still disabled; R4-N2 flash | Same, flash 7/50 ms |
+
+- No enabled control changes top or left in any frame. The only geometry change is R4-N3, on a disabled button.
+- The 1440 timeout skeleton footer at 307 is the round 2 reload-skeleton layout the author lists as an open issue.
+
+### Pixel diff (check 6)
+
+`fullPage` light screenshots of the loaded steps, round 3 vs round 4 app code (throwaway `zz-r4-measure`), compared
+pixel by pixel (any channel delta > 0). Each shot was checked to show the loaded step, not a skeleton.
+
+| Viewport | Units | Goal | Profile | Program | Summary |
+| --- | --- | --- | --- | --- | --- |
+| 390×844 (iphone-webkit) | 0 | 0 | 0 | 0 | 0 |
+| 1440×900 (desktop-chromium) | 0 | 0 | 0 | 0 | 0 |
+
+### Kavin's UI rule and screen reader (check 7)
+
+Passes. Copy, step order and tap counts are unchanged. Every tap answers where the user tapped: Skip shows its
+spinner within about 90 ms and Next within 60–150 ms. No enabled control moves; Back and Skip stay in the header.
+Next is disabled while Skip is pending, so a second action cannot race the first, and Back still works. The cold Skip
+avoids the 310 ms skeleton flash an immediate commit would show (check 3).
+
+Screen reader (live-region log, both engines): Skip on Profile announces "Skip — working" from the polite live region
+(`Button.tsx:118`), and focus stays on Skip. On commit focus moves to the step 5 h1 and "Step 5 of 6: Pick a starter
+program" is announced. Next is `disabled` while Skip is pending and leaves the tab order; Back stays reachable.
+
+### ON2 sheet (check 7)
+
+Read-only, viewed from outside the folder. All 32 `img` references exist and are valid PNGs; `sheet.png` is
+1584×12792. The header names round 4 `371a2ac4`. Row 3a and 3b before/after PNGs are byte-identical (no hover tint).
+Row 4 shows the fill settled at 5/6 and uses the same columns as the other rows. The new Row 5 (Skip held: before
+`9fad3199`, after `371a2ac4`, 390 and 1440) shows the spinner on Next before and on Skip after, with Next grey and
+disabled; that matches my traces. Captions match the measures, including "Skip while Next is pending commits at
+once" (probe E) and the 310–330 ms immediate-commit skeleton (check 3).
+
+### Bundle, scope, static checks and merge fit (checks 1, 8, 10, 11)
+
+- Scope: `git diff --numstat 9fad3199 82107e46` lists 3 files: `OnboardingPage.tsx` +15/−7, the spec +53/−6, the
+  author's note +92. `playwright.config.ts`, `e2e/support`, the console guard and `allowedConsoleErrors` are
+  unchanged; no retries or worker caps were raised. Round 3's `toHaveURL` timeouts `10_000` and `3_000` are gone; the
+  only added timeout is test 8's `toBeHidden({ timeout: 15_000 })` for "Loading questions", the spec's existing
+  pattern. No added line is over 120 characters.
+- Bundle: `check:bundle` PASS, 193.20 KB gzip, 6.80 KB headroom (round 3: 193.21 KB). `perf:chunks` rc 0, 275
+  entries; the lazy `OnboardingPage` chunk is 7.44 KB gzip.
+- Static: `npm run typecheck` rc 0; `LINT_BASE=ffac5161 npm run lint:changed` rc 0 (3 changed files, 0 problems);
+  `prettier --check` on the 2 changed code files clean.
+- Merge fit: `git merge-tree --write-tree 82107e46` is clean (rc 0, 0 conflicts, no shared files) against
+  `refs/coord/batch18` (`587fd104`), origin/Kav1n/test-as177 (`2ed8ae36`), origin/Kav1n/segctrl-ro (`a139e4fd`),
+  origin/Kav1n/sync-import-fail (`3a14d96d`) and origin/Kav1n/fix-search-stale (`79b87f5e`).
+
+### Tests before and after (checks 5, 9)
+
+| Test | `9fad3199` app code | `82107e46` | Kind |
+| --- | --- | --- | --- |
+| 6, timeout falls through (`:239`) | Not run (tests round 3 behaviour) | Pass desktop-chromium; **fail in both WebKit projects** at `:256` | Real-time race (R4-F1) |
+| 7, Skip while Next pending (`:274`) | Not run | Pass in 3 projects | Cannot tell Skip from timer (R4-F1) |
+| 8, Skip pending on Skip (`:305`) | Fails in 3 projects at `:324` (`aria-busy` null) | Pass in 3 projects | Needs `:324–:329` within 4 s real |
+
+Other suites on the round 4 build pass (see Commands): `onboarding-flow` 15/15 (chromium) and 12 + 3 skipped (each
+WebKit project), `onboarding-install` 3/3, axe and keyboard onboarding checks, and Vitest 70/70.
+
+### Commands (round 4)
+
+Load at start: about 20 (09:32 UTC). Every Playwright run started above load 12, so all E2E results are report only.
+Playwright: `nice -n 10 dbus-run-session -- npx playwright test … --workers=1 --output=/tmp/<unique>`, port 4971.
+Base build = round 4 review merge with `OnboardingPage.tsx` checked out from `9fad3199`, the only app file that
+differs. Fix build = review merge `20f42d19`, app code = `82107e46`. Throwaway specs `zz-r4-*` are deleted.
+
+| Command | Result (load at start) |
+| --- | --- |
+| `git merge origin/Kav1n/fix-onboarding-footer` into the review branch | `20f42d19`, clean |
+| `npm run build`, 9fad3199 app code | rc 0 |
+| Test 8, 9fad3199: desktop-chromium / iphone-webkit / desktop-webkit | 0/1 each at `:324`, expected (30.98/30.95/27.89) |
+| Throwaway measure, 9fad3199: desktop-chromium / iphone-webkit | states, traces and shots recorded (30.50/25.94) |
+| `npm run build`, 82107e46 | rc 0 (19.80) |
+| Throwaway measure, 82107e46: desktop-chromium / iphone-webkit | 5/5 each; states, traces and shots recorded (21.83/25.01) |
+| Throwaway pixel diff, 2 viewports × 5 steps | 0 px each |
+| Throwaway behaviour probe, 82107e46: desktop-chromium / desktop-webkit | 12/12 each (29.26/29.54) |
+| Throwaway clock probes `zz-r4-clock`, `zz-r4-clock2`: chromium / webkit | Clock runs in real time; `pauseAt` holds it |
+| Scratch immediate-commit patch: desktop-chromium 3 runs, iphone-webkit 2 runs | skeleton 305–325 ms; reverted, rebuilt |
+| `onboarding-footer.spec.ts`: desktop-chromium / iphone-webkit / desktop-webkit | 9/9; **8/9**; **8/9**, test 6 at `:256` (16.62/20.63/25.39) |
+| `onboarding-flow.spec.ts`: desktop-chromium / iphone-webkit / desktop-webkit | 15/15; 12 + 3 skipped; 12 + 3 skipped (24.25/23.87/28.43) |
+| `onboarding-install.spec.ts`: desktop-chromium / desktop-webkit | 3/3 each (35.13/31.68) |
+| `a11y/axe.spec.ts -g onboarding`: desktop-chromium / desktop-webkit | 1/1 / skipped by spec (35.23/30.86) |
+| `a11y/keyboard.spec.ts -g onboarding`: desktop-chromium / desktop-webkit | 1/1 each (32.45/31.11) |
+| Scratch spec with `pauseAt` and extra real delays, tests 6–8: 3 projects | 3/3 each (22.78/24.54/23.40) |
+| `npx vitest run apps/web/src/features/onboarding --maxWorkers=2` | 70/70 tests (26.86) |
+| `check:bundle`; `perf:chunks` | PASS 193.20 KB, 6.80 KB headroom; rc 0 |
+| `npm run typecheck`; `LINT_BASE=ffac5161 npm run lint:changed`; `prettier --check` | rc 0; rc 0, 3 files; clean (24.48/28.01) |
+| `git merge-tree --write-tree 82107e46`, 5 refs | rc 0, 0 conflicts each (git only) |
+
+The heavy.sh repeat loop was not run. R4-F1 already fails test 6 on single runs, and the test has to change before a
+loop says anything useful about it; run the loop after follow-up 1.
+
+### Recommended follow-ups (round 4)
+
+1. Required: in tests 6–8 call `page.clock.pauseAt(...)` once the step has loaded, so the 4 s timer only moves on
+   `runFor`; fix the comment at `:284` and the author's note line 337 (R4-F1). Then rerun the footer spec in all 3
+   projects and the repeat loop below.
+2. Optional: `nextPending = isTransitionPending && pendingTrigger === 'next'` (R4-N2).
+3. Optional: reserve the Skip spinner width so the pending box does not grow (R4-N3).
+4. Run the heavy.sh repeat loop on the footer spec and `[ON-2]` across both WebKit projects after follow-up 1.
