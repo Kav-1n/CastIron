@@ -11,8 +11,9 @@ Reviewed `origin/Kav1n/perf-k96c` at `46e80652` (`e0755215`, `01001a6e`, `46e806
 
 1. **M1 — Crash-ordering risk between relaxed chunks and `meta.catalog` swap (`apps/web/src/db/schema.ts:230-242`,
    `apps/web/src/db/catalog.ts:207-212, 263-266`)**
-   - **Evidence:** The W3C IndexedDB 3.0 spec defines `durability` per transaction and does not mandate a cross-transaction
-     flush barrier between earlier `"relaxed"` chunk writes and a later `"default"` `meta.catalog` commit. In Chromium
+   - **Evidence:** The W3C IndexedDB 3.0 spec defines `durability` per transaction and does not mandate a
+     cross-transaction flush barrier between earlier `"relaxed"` chunk writes and a later `"default"` `meta.catalog`
+     commit. In Chromium
      121+ and Safari/WebKit, `"default"` itself is relaxed/OS-buffered, and Chromium's LevelDB backend rotates `.log`
      files and compacts SSTables during large bulk writes. If an OS crash or power loss persists `meta.catalog` while
      losing a relaxed chunk, `changedBundles()` (`catalog.ts:207-212`) checks only `current?.hashes[name] !==
@@ -57,7 +58,8 @@ Reviewed `origin/Kav1n/perf-k96c` at `46e80652` (`e0755215`, `01001a6e`, `46e806
 `git diff --stat 587fd104 origin/Kav1n/perf-k96c` shows 6 files (`570+ / 12-`):
 
 - `apps/web/src/db/schema.ts` (+30/-1), `apps/web/src/db/catalog.ts` (+40/-6), `apps/web/src/db/housekeeping.ts` (+6/-2)
-- `apps/web/src/db/catalog.chunks.test.ts` (new, 171 lines), `apps/web/src/db/housekeeping.pages.test.ts` (new, 53 lines)
+- `apps/web/src/db/catalog.chunks.test.ts` (new, 171 lines) and `apps/web/src/db/housekeeping.pages.test.ts` (new, 53
+  lines)
 - `docs/notes/PERF-K96c.md` (new, 273 lines)
 
 Zero files outside the task, zero schema/Dexie version changes, zero existing tests edited or loosened, and zero changes
@@ -113,8 +115,8 @@ Verified directly against `node_modules/dexie` (`4.4.7`):
 - **Chromium:** Chrome 121 changed `"default"` to `"relaxed"` for standard buckets
   (`https://developer.chrome.com/blog/indexeddb-durability-mode-now-defaults-to-relaxed`). Under LevelDB, `sync = true`
   (`fsync`) flushes the active `.log` WAL sequentially, whereas `sync = false` relies on OS page cache; cross-file
-  ordering across `.log` rotations and SSTable compactions under abrupt power loss is not formally guaranteed (unverified
-  at power-cut level). Note: in our real-browser probe, Chromium reported `tx.durability === "default"` for non-catalog
+  ordering across `.log` rotations and SSTable compactions under abrupt power loss is not formally guaranteed
+  (unverified at power-cut level). Note: in our real-browser probe, Chromium reported `tx.durability === "default"` for
   writes and `"relaxed"` for catalog writes; why the author's server observed a ~26 ms commit delta between `"default"`
   and `"relaxed"` on Playwright Chromium is likely tied to Playwright Chromium's storage/bucket sync behavior (not
   verified at Chromium source/kernel level).
