@@ -7,7 +7,6 @@ import {
   useByDay,
   useByDayRange,
   useByIndex,
-  useDayTargets,
   useMeta,
   usePhotos,
   useRecord,
@@ -19,6 +18,7 @@ import { openDb } from './open.ts';
 import { defaultSettings, defaultTargets } from './read/settings.ts';
 import { deletePhoto, putPhoto, restorePhoto } from './photos.ts';
 import type { CastironDb, PhotoRow } from './schema.ts';
+import { useDayTargets } from './targets.ts';
 import { put, remove, type PutInput } from './write.ts';
 import { freshDb, resetDatabase, testId, water, weight } from './test/helpers.ts';
 

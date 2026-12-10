@@ -135,13 +135,13 @@ export {
   getDayTargets,
   getTargetsRange,
   TARGETS_RANGE_MAX_DAYS,
+  useDayTargets,
   type DayTargets,
 } from './targets.ts';
 export {
   useByDay,
   useByDayRange,
   useByIndex,
-  useDayTargets,
   useMeta,
   usePhotos,
   useRecord,
