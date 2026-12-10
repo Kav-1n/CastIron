@@ -1,0 +1,138 @@
+# TEST-AS177 — Deterministic fix for the `account-safety.spec.ts` WebKit flake
+
+## Outcome
+
+Fixed the intermittent `desktop-webkit` console-guard flake in `e2e/account-safety.spec.ts` (`[AC-4] [Q3-1s-6] the
+remove-data dialog counts unsynced changes and Sync now clears them`) and removed every post-sign-up full document
+reload (`page.goto`) across all four tests in `e2e/account-safety.spec.ts`.
+
+- **Files changed:** `e2e/account-safety.spec.ts`, `docs/notes/TEST-AS177.md`.
+- **Untouched:** `allowedConsoleErrors`, `e2e/support/*`, `playwright.config.ts`, app source (`apps/web/src/*`), and
+  every assertion in `e2e/account-safety.spec.ts`.
+
+## Step 1 — Cut-off loads found (CI17 trace + live WebKit probe)
+
+### CI17 run 2 trace (`desktop-webkit`)
+
+Inspected `trace.zip` and `error-context.md` from CI17 run 2 (`account-safety-...-Sync-now-clears-them-desktop-webkit`):
+
+1. `signUp` (`createAccountViaUi`) already ends on `/account` with `of 50 MB used`, `outbox === 0`, and `Synced`
+   (`account-*.js`, `engine`, and `crypto.worker` have already loaded and run).
+2. Line 198 (at `587fd104`) ran a redundant `page.goto('/account')` (`t=3978635.3`), rebooting the app from scratch.
+3. Line 199 (`waitForSyncStatus('Synced')`) resolved at `t=3978908.1` from persisted status **before** `/account`'s
+   lazy chunks (`account-*.js`, `lifecycle`, `housekeeping`, `comlink`, `engine`, `logical-keys`, finishing at
+   `t=3979042.9`) and `crypto.worker` had finished booting.
+4. Line 200 immediately called `seedRecords(page, { waterLogs: [...] })`, which executed `page.goto('/__e2e/seed.html')`
+   at `t=3979044.8` on the same `page`.
+5. 17.6 ms later (`t=3979062.4`), `engine` called `getCrypto()` -> `new Worker(crypto.worker-xINL4XMj.js)` during
+   document unload, and WebKit emitted:
+   `pageerror: Cannot load http://localhost:4926/assets/crypto.worker-xINL4XMj.js due to access control checks.`
+
+### Live WebKit probe (`probe-as177.mjs` on fixture build)
+
+Ran a throwaway Playwright script on `desktop-webkit` against the fixture build (`assets/account-EozJwCGJ.js`,
+`assets/crypto.worker-xINL4XMj.js`) to record in-flight requests at every `page.goto` in test 2:
+
+- **Natural timing (host load 14.78):** 0 requests in flight at goto #1 (`/account`), goto #2 (`/__e2e/seed.html`), and
+  goto #3 (`/account/signout`). `/api/account` cancelled cleanly via `AccountPage`'s `pagehide` `AbortController`.
+- **2 s delay on `assets/account-*.js` (host load 15.93):** before goto #2 (`/__e2e/seed.html`), three in-flight
+  `/assets/account-EozJwCGJ.js` requests were cut off by document unload, reproducing the exact `TEST-RACES` review
+  repeat #3 failure:
+  `pageerror: Unhandled Promise Rejection: TypeError: Importing a module script failed.`
+- **2 s delay on `assets/crypto.worker-*.js` (host load 17.27):** did not hit the narrow unload window in that single
+  probe; the CI17 trace already captured the exact 17.6 ms worker cutoff at `goto('/__e2e/seed.html')`.
+
+`openFlow` (`page.goto('/account/${flow}')`) and Test 1 line 172 (`page.goto('/account')`) also performed full document
+reloads that re-opened the same boot/chunk/worker cutoff window.
+
+## Step 2 — Fix and why it is deterministic
+
+Replaced every full-document `page.goto` after `signUp` in `e2e/account-safety.spec.ts` with in-app TanStack Router
+navigation:
+
+- Added `openAccount(page)` and `dismissToasts(page)` to return to `/account` in-app (resets text scale to `1`,
+  dismisses any visible notification toast, then follows `Back to Account`, or mobile `Bottom navigation -> More ->
+  Account & Sync`, or desktop `Sidebar navigation -> Account & Sync`).
+- Updated `openFlow(page, flow, heading)` to call `openAccount(page)`, dismiss any toast, scroll the matching flow
+  `<Link>` (`delete`, `reset`, `signout`) to `block: 'center'`, and click it.
+- Replaced Test 1 line 172 (`page.goto('/account')`) with `openAccount(page)`.
+- Replaced Test 2 (`[AC-4] [Q3-1s-6]`) redundant `page.goto('/account')` + `seedRecords(page, { waterLogs: [...] })`
+  (which called `page.goto('/__e2e/seed.html')`) with in-app navigation to `Today`, clicking the first `Add .* water`
+  button, and awaiting the refused 400 `/api/sync/push` response before `openFlow(page, 'signout', 'Sign Out')`.
+
+**Why this is deterministic:** Zero document unloads or app reboots occur after `signUp` (which already waits for
+`of 50 MB used`, `outbox === 0`, and `Synced`). Neither `account-*.js` nor `crypto.worker-*.js` is ever cut off
+mid-load, regardless of host CPU load or script latency. Dismissing toasts and centering the flow link also prevents
+a 320x568 click interception where the `"Account created · Syncing your local data"` toast paused its auto-dismiss
+timer while Playwright hovered it.
+
+### Audit of other `e2e/` specs calling `createAccountViaUi` / `signInViaUi`
+
+- `e2e/journeys/progress-body.spec.ts`, `e2e/journeys/account-sync.spec.ts`, `e2e/journeys/data-portability.spec.ts`:
+  already navigate in-app after sign-up/sign-in; no cutoff risk.
+- `e2e/account-flows.spec.ts`: lines 388 and 471 navigate in-app via links. Line 273 calls `page.goto('/today')` right
+  after `createAccountViaUi`. Lower risk because `createAccountViaUi` already awaited `of 50 MB used`, `outbox === 0`,
+  and `Synced` (so `account-*.js`, `engine`, and `crypto.worker` already finished loading) and does not reboot
+  `/account` into `seedRecords`. Left untouched per scope.
+- `e2e/ui-kit.spec.ts:238`: calls `page.goto('/account/delete')` right after `createAccountViaUi`. Same lower-risk
+  profile as `account-flows.spec.ts:273`; left untouched per scope.
+
+## Step 3 — App-code rejection-handler gaps (report only; no app edits)
+
+Dynamic imports in `apps/web/src/sync/index.ts` reject when a document unload cancels a chunk download before the
+underlying `fetch` starts, so `AbortController` on `pagehide` does not prevent an unhandled rejection when callers
+omit `.catch()`:
+
+- `apps/web/src/features/account/AccountPage.tsx:164-169` — `void fetchAccountSummary({ signal: controller.signal })
+  .then(...)` has no `.catch()` (`sync/index.ts:58-60, 85-86`, `import('./account.ts')`). Direct source of the
+  `TEST-RACES` review repeat #3 unhandled rejection.
+- `apps/web/src/features/account/flows/ManageFlows.tsx:348-355` — `void listSessions({ signal: controller.signal })
+  .then(...)` has no `.catch()` (`sync/index.ts:58-60, 81-82`, `import('./account.ts')`).
+- `apps/web/src/features/account/flows/PassphraseField.tsx:42-45` — `void checkPassphrase(value, username).then(...)`
+  has no `.catch()` (`sync/index.ts:58-60, 87-88`, `import('./account.ts')`).
+- `apps/web/src/features/account/flows/ManageFlows.tsx:981` — `void syncNow()` has no `.catch()`
+  (`sync/index.ts:49-54`, `import('./lifecycle.ts')`).
+
+Already handled cleanly: `apps/web/src/app/boot.ts:252-259`, `apps/web/src/sync/start.ts:45-56`, and
+`apps/web/src/sync/lifecycle.ts:86-107` catch their dynamic `import()` errors. Note also that
+`apps/web/src/features/account/routes.ts:19,27,38` uses TanStack Router `lazyRouteComponent` and `beforeLoad`
+`import('./authGuard')` rather than `quietChunk`.
+
+## Step 4 — Forced-delay before/after proof (`desktop-webkit`)
+
+Ran a throwaway spec (`e2e/zz-as177-forced.spec.ts`, deleted on exit) on `desktop-webkit` at host load `32.98` that
+delayed `assets/account-*.js` and `assets/crypto.worker-*.js` by 2 s after `signUp`:
+
+- **OLD (`587fd104` flow: `goto('/account')` + `seedRecords`):** FAILED console guard (`e2e/support/test.ts:140`,
+  `10.9s`) with `pageerror: Unhandled Promise Rejection: TypeError: Importing a module script failed.`.
+- **NEW (in-app navigation flow):** PASSED cleanly (`11.3s`) with zero console or page errors.
+
+## Step 5 — Single-spec runs (`e2e/account-safety.spec.ts`)
+
+All runs used `nice -n 10 dbus-run-session -- npx playwright test e2e/account-safety.spec.ts --project=<p> --workers=1
+--retries=0 --trace=off` against the single fixture build (`npm run build`, `"source": "fixtures"`), one project at a
+time (no repeat loops, no `heavy.sh`):
+
+| Project | Start UTC | Start 1-min load | Result | Wall time |
+|---|---|---|---|---|
+| `desktop-chromium` | `07:19:24Z` | `38.35` | 4/4 passed | `41.0s` (`8.8s`, `11.5s`, `8.2s`, `9.2s`) |
+| `iphone-webkit` | `07:20:23Z` | `36.10` | 4/4 passed | `57.3s` (`10.7s`, `14.6s`, `11.0s`, `17.9s`) |
+| `desktop-webkit` | `07:21:40Z` | `37.07` | 4/4 passed | `47.6s` (`10.3s`, `13.7s`, `9.1s`, `11.2s`) |
+
+## Step 6 & 7 — Static checks, merge fit, and commands
+
+| Command | Result |
+|---|---|
+| `npm run build` | Passed (fixture build, `"source": "fixtures"`) |
+| `npm run typecheck` | Passed (all workspaces + root + `e2e/tsconfig.json`) |
+| `npx tsc -p e2e/tsconfig.json --noEmit` | Passed |
+| `LINT_BASE=587fd104 npm run lint:changed` | Passed (1 changed file) |
+| `npx prettier --check e2e/account-safety.spec.ts docs/notes/TEST-AS177.md` | Passed |
+| `git merge-tree --write-tree HEAD origin/Kav1n/feat-fitness-nutrition-app` | Clean (exit 0, verified after commit) |
+| `git merge-tree --write-tree HEAD origin/Kav1n/fix-onboarding-footer` | Clean (exit 0, verified after commit) |
+
+## Recommended follow-ups
+
+- Add `.catch()` guards to the four fire-and-forget `@/sync` calls listed in Step 3 (`AccountPage.tsx:164-169`,
+  `ManageFlows.tsx:348-355`, `PassphraseField.tsx:42-45`, `ManageFlows.tsx:981`) in a small app-hardening task so
+  mid-navigation chunk cancellations never surface as unhandled rejections on WebKit.

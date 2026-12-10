@@ -41,11 +41,71 @@ async function signUp(page: Page, info: Parameters<typeof uniqueCredentials>[0],
   return creds;
 }
 
+const FLOW_LINK: Readonly<Record<string, RegExp>> = {
+  delete: /^Delete account/i,
+  reset: /^Reset encrypted account/i,
+  signout: /^Sign out/i,
+};
+
+async function dismissToasts(page: Page): Promise<void> {
+  const dismiss = page.getByRole('button', { name: 'Dismiss notification' });
+  for (let i = 0; i < 3; i += 1) {
+    if (
+      !(await dismiss
+        .first()
+        .isVisible()
+        .catch(() => false))
+    )
+      break;
+    await dismiss
+      .first()
+      .click({ timeout: 2_000 })
+      .catch(() => undefined);
+  }
+}
+
+/**
+ * Navigates in-app to `/account` without a full document reload (TEST-AS177). Full `page.goto` calls after sign-up
+ * reboot the app and can tear down an in-flight `account-*.js` import or `crypto.worker` load on WebKit.
+ */
+async function openAccount(page: Page): Promise<void> {
+  await setTextScale(page, 1);
+  await dismissToasts(page);
+  const heading = page.getByRole('heading', { level: 1, name: /Account & Sync/i });
+  if (!(await heading.isVisible().catch(() => false))) {
+    const back = page.getByRole('link', { name: /Back to Account/i });
+    if (await back.isVisible().catch(() => false)) {
+      await back.click();
+    } else {
+      const bottomNav = page.getByRole('navigation', { name: 'Bottom navigation' });
+      if (await bottomNav.isVisible().catch(() => false)) {
+        await bottomNav.getByRole('link', { name: 'More', exact: true }).click();
+        await page
+          .getByRole('main')
+          .getByRole('link', { name: /Account & Sync/i })
+          .click();
+      } else {
+        await page
+          .getByRole('complementary', { name: 'Sidebar navigation' })
+          .getByRole('link', { name: 'Account & Sync', exact: true })
+          .click();
+      }
+    }
+    await expect(heading).toBeVisible({ timeout: 30_000 });
+  }
+}
+
 async function openFlow(page: Page, flow: string, heading: string): Promise<void> {
-  // Q3F-1s fix round: let the page finish loading (the sync engine starts its crypto worker after sign-up)
-  // before a full navigation tears it down mid-load.
-  await page.waitForLoadState('networkidle');
-  await page.goto(`/account/${flow}`);
+  const linkName = FLOW_LINK[flow];
+  if (linkName === undefined) throw new Error(`Unknown account flow: ${flow}`);
+  await openAccount(page);
+  await dismissToasts(page);
+  const link = page.getByRole('main').getByRole('link', { name: linkName });
+  await expect(link).toBeVisible({ timeout: 30_000 });
+  await link.evaluate((el) => {
+    el.scrollIntoView({ block: 'center' });
+  });
+  await link.click();
   await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({
     timeout: 30_000,
   });
@@ -169,7 +229,7 @@ test.describe('account safety (Q3F-1s)', () => {
 
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
-    await page.goto('/account');
+    await openAccount(page);
     await expect(page.getByText(`@${creds.username}`)).toBeVisible({ timeout: 30_000 });
     await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
   });
@@ -192,21 +252,24 @@ test.describe('account safety (Q3F-1s)', () => {
         body: JSON.stringify({ error: { code: 'bad_request', message: 'Bad request' } }),
       }),
     );
-    // As in openFlow: the sync engine starts its crypto worker after sign-up, and a full navigation while that script
-    // is still loading makes WebKit report it as an access-control error (K42 family).
-    await page.waitForLoadState('networkidle');
-    await page.goto('/account');
-    await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
-    await seedRecords(page, {
-      waterLogs: [
-        {
-          id: '00000000-0000-4000-8000-0000000006a1',
-          day: '2026-12-06',
-          loggedAt: Date.parse('2026-12-06T12:00:00Z'),
-          amount: { value: 250, unit: 'ml' },
-        },
-      ],
+    // Log a real water change in-app (no `page.goto` or `seedRecords` reload) so the already-running sync engine tries
+    // to push it, hits the 400 route, and keeps 1 unsynced change queued without cancelling any lazy load on WebKit
+    // (TEST-AS177).
+    const pushRefused = page.waitForResponse(
+      (res) => res.url().includes('/api/sync/push') && res.status() === 400,
+      { timeout: 30_000 },
+    );
+    await page
+      .getByRole('navigation', { name: 'Bottom navigation' })
+      .getByRole('link', { name: 'Today', exact: true })
+      .click();
+    await expect(page.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
+      timeout: 30_000,
     });
+    const addWater = page.getByRole('button', { name: /^Add .* water$/ }).first();
+    await expect(addWater).toBeVisible({ timeout: 30_000 });
+    await addWater.click();
+    await pushRefused;
 
     await openFlow(page, 'signout', 'Sign Out');
     await page
