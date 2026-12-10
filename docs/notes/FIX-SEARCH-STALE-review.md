@@ -169,3 +169,92 @@
 | `nice -n 10 npm run build` (Base `803d3e99` temporary) | `32.90` | PASS |
 | `e2e/food-search-catalog-ready.spec.ts -g "FIX-SEARCH-STALE"` (Base, 3 projects) | `32.74 / 35.23 / 34.10` | FAIL-BEFORE (exit 1 × 3 at `:151`) |
 | Natural stale-window repro (Base `803d3e99`, `desktop-webkit`) | `31.68` | Reproduced (`124 ms`, `5` rAF frames) |
+
+---
+
+## Fix round re-check (`92bbf9c8`)
+
+**Verdict:** PASS — `0 blocking, 0 major, 0 minor, 0 nit`
+
+- **Re-checked tip:** `origin/Kav1n/fix-search-stale` at `92bbf9c8` (merge `9dbf63bc` of `79b87f5e` + `03e041b1`, then
+  `d1608d0c` fix, `357dac9b` Vitest, `82c63663` E2E, `92bbf9c8` note)
+- **Worktree:** `ui-directions` (`E2E_PORT=4966`), branch `Kav1n/fix-search-stale-review` (merged with `92bbf9c8`)
+- **Host load note:** Runs starting at 1-min load `> 12` are report-only; runs starting at `<= 12` are noted in the
+  table below.
+
+### Status of prior findings
+
+- **M1 — FIXED (`AddFoodPage.tsx:644`, `AddFoodPage.test.tsx:489-563`, `e2e/food-search-catalog-ready.spec.ts:200-245`):**
+  Replaced `dropAnswerFromLoading()` and its three handler calls with the render-phase rule
+  `if (trimmed === '' && searchResult?.whileLoading === true) setSearchResult(null);`. Verified across all three
+  Playwright projects (`desktop-chromium`, `desktop-webkit`, `iphone-webkit`) on all four empty-box routes (clear,
+  Quick add, tab switch to Recent, SPA Back/Forward clearing `q`): `0` banner resurrections and `0` stale empty-state
+  replays. Verified queries still in the box when the catalog turns ready keep holding the banner until the re-run
+  lands.
+- **N1 — FIXED (`AddFoodPage.tsx:648`, `:803`, `:834`, `AddFoodPage.test.tsx:565-584`):**
+  Reads `catalogLoading` through React 19 `useEffectEvent`, restoring search effect deps to `[trimmed, prepare]`.
+  `loading -> error` no longer re-searches or re-announces; verified by the new N1 Vitest case and mutation check.
+- **N2 — FIXED (`AddFoodPage.tsx:88`):**
+  Added doc comment at `SEARCH_DEBOUNCE_MS` naming its copy in `e2e/food-search-catalog-ready.spec.ts`.
+- **Separate `803d3e99` observation — RESOLVED by merged `03e041b1`:**
+  `ScrollAnchor.tsx` now gates on banner unmount, checks `window.scrollY > 0` first, and rounds its target.
+
+### Re-check checklist (Items 1–8)
+
+1. **Scope & merge:** `9dbf63bc` parents are `79b87f5e` and `03e041b1`; `git show --cc 9dbf63bc` shows zero conflict
+   resolution. `ScrollAnchor.tsx`, `ScrollAnchor.test.tsx`, and `e2e/askai-shift.spec.ts` have `0` diff lines against
+   `03e041b1`. `03e041b1..92bbf9c8` touches only the 7 expected files (`+856 / -6`); `82c63663..92bbf9c8` is note-only.
+   No copy, layout, style, guard, timeout, retry, worker-cap, or `playwright.config.ts` changes. Author note prose
+   lines are all `<= 120` chars (`0` over).
+2. **M1 verification & mutations:** All 4 browser routes passed on all 3 engines (table below). Restoring `79b87f5e`'s
+   early-return `dropAnswerFromLoading` handler failed all 4 M1 tests (`4/42` failed); mutation `(c)` failed `1/42`;
+   restoring `catalogLoading` to effect deps failed the N1 test (`1/42`). Note: adding `!catalogLoading` to the
+   render-phase rule still passes because the rule also executes on the `ready` render while `trimmed === ''`, showing
+   the render-phase design is strictly stronger than the old event handlers.
+3. **N1 & N2:** Verified above.
+4. **ScrollAnchor under the new rule:** Clamped scrolled Zorblat probe at `390x844` (holding 120 ms debounce): at
+   `ready` (held), `bannerVisible=true`, `0` instant `scrollTo` calls, `rowTop=293`, `fd9Top=760`; at answer commit,
+   `bannerVisible=false`, `rowTop=293` (`0 px` shift), `fd9Top=760` (`0 px` shift; moves at most once), instant
+   `scrollTo` calls = `1` on `desktop-webkit` and `iphone-webkit` and `0` on `desktop-chromium`.
+   `e2e/askai-shift.spec.ts` passed 4/4 on all 3 projects.
+5. **Sheet (`ui-refresh-b/.shots/SEARCH-STALE-sheet/`):** Inspected `index.html` and `sheet.png`. Header names base
+   `803d3e99` and tip `82c63663` (code-identical to `92bbf9c8`), all 12 images render cleanly and match the first round
+   pixel for pixel, captions are exact, and Kavin's UI rules hold.
+6. **Single-spec E2E on `92bbf9c8`:** All 14 spec × project runs passed (commands table below).
+7. **Static, Vitest, build, bundle & chunks:** All passed (`64` files / `738` tests, `15.78 KB` gzip headroom,
+   `AddFoodPage` `8.83 KB` gz, `11/13` initial JS chunks).
+8. **Merge fit (`git merge-tree --write-tree 92bbf9c8`):** All 6 targets clean: `refs/coord/batch18` (`587fd104`),
+   `origin/Kav1n/segctrl-ro` (`a139e4fd`), `origin/Kav1n/fix-onboarding-footer` (`fc5ebb02`),
+   `origin/Kav1n/test-as177` (`2ed8ae36`), `origin/Kav1n/sync-import-fail` (`df09b9cb`), and
+   `origin/Kav1n/fix-askai-shift` (`03e041b1`).
+
+### Re-check mutations & probes
+
+| Check | Scope / Project | Result |
+| --- | --- | --- |
+| Mutation `(c)` (`searchFailed: false`) | `AddFoodPage.test.tsx` | 1 failed / 41 passed (fails on re-run failure test) |
+| Mutation M1 (restore `79b87f5e` early-return handler) | `AddFoodPage.test.tsx` | 4 failed / 38 passed (all 4 M1 tests fail) |
+| Mutation N1 (restore `catalogLoading` dep) | `AddFoodPage.test.tsx` | 1 failed / 41 passed (N1 test fails) |
+| M1 browser probes (`clear`, `Quick add`, `tab`, `SPA Back/Fwd`) | all 3 projects | `resurrectedBanner=false, resurrectedEmpty=false` (12/12 pass) |
+| Item 4 ScrollAnchor + FD-9 clamped probe (`390x844`) | `desktop-chromium` | `rowTop 293->293->293`, `fd9Top 760->760->760`, `calls=0` |
+| Item 4 ScrollAnchor + FD-9 clamped probe (`390x844`) | `desktop-webkit` | `rowTop 293->293->293`, `fd9Top 760->760->760`, `calls=1` |
+| Item 4 ScrollAnchor + FD-9 clamped probe (`390x844`) | `iphone-webkit` | `rowTop 293->293->293`, `fd9Top 760->760->760`, `calls=1` |
+
+### Re-check commands run
+
+| Command | Start load (1m) | Result |
+| --- | --- | --- |
+| Vitest mutations `(c)`, M1, N1 (`AddFoodPage.test.tsx`) | `4.00 / 2.94` | `(c)` 1f, M1 4f, N1 1f |
+| `nice -n 10 npm run typecheck` | `2.52` | PASS |
+| `LINT_BASE=587fd104 nice -n 10 npm run lint:changed` | `2.78` | PASS (9 files) |
+| `npx prettier --check` (10 changed files) | `2.84` | PASS |
+| `nice -n 10 npx vitest run apps/web/src/features/nutrition --maxWorkers=2` | `2.84` | PASS (64 files, 738 tests) |
+| `nice -n 10 npm run build` (`92bbf9c8`) | `3.64` | PASS |
+| `npm run check:bundle` | `3.64` | PASS (`15.78 KB` headroom) |
+| `npm run perf:chunks` | `3.64` | PASS (11 initial JS, 195 lazy) |
+| M1 & ScrollAnchor probes (3 projects) | `2.20–10.07` (all `<= 12`) | PASS (all 12 M1 routes + 3 ScrollAnchor) |
+| `e2e/food-search-catalog-ready.spec.ts` (`chromium / iphone / webkit`) | `17.83 / 19.74 / 18.29` | PASS (3/3 × 3; report-only) |
+| `e2e/askai-shift.spec.ts` (`chromium / iphone / webkit`) | `17.61 / 16.62 / 14.52` | PASS (4/4 × 3; report-only) |
+| `e2e/nutrition-off.spec.ts` (`chromium / iphone / webkit`) | `14.89 / 15.07 / 11.34` | PASS (7/7 × 3; `desktop-webkit <= 12`) |
+| `e2e/nutrition-add.spec.ts` (`chromium / iphone / webkit`) | `9.66 / 8.86 / 8.36` | PASS (6/6 × 3; all `<= 12`) |
+| `e2e/a11y/axe.spec.ts -g "Add Food"` (`chromium / iphone`) | `9.06 / 12.30` | PASS (2/2 × 2; `chromium <= 12`) |
