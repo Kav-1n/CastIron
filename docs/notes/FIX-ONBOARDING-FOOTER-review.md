@@ -401,3 +401,228 @@ before teardown.
 2. Use `exact: true` on the `Loading` status locators in the new spec (R2-N2).
 3. Fix the two sheet captions and frame the 1440 shots on the card (R2-N3).
 4. Run the heavy.sh repeat loop on the footer spec and `[ON-2]` across both WebKit projects before merge.
+
+## Round 3 re-check
+
+Reviewer: Antigravity (Orca task `task_5ebf51a25e91`), 2026-12-10, from 07:57 UTC. Re-checked
+`Kav1n/fix-onboarding-footer` at `9fad3199` (fix `ad6e19a6`, tests `81678bc1`, note `9fad3199`) against round 2
+`d02b198c` and base `ffac5161`. Round 3 bounds the pending Next transition with `STEP_TRANSITION_TIMEOUT_MS = 4_000`
+(`OnboardingPage.tsx:208`, `:397–409`): when the timer fires it calls `goImmediate(target)`, so the target step's
+skeleton shows with a disabled footer. The header Skip calls `goImmediate(after)` while a transition is pending
+(`:492`). The Profile skeleton now shows `PROFILE_STEP_INTRO` (`:227–234`, `:564`).
+
+**Verdict: PASS WITH NITS — 0 blocking, 0 major, 0 minor, 3 nits.**
+
+R2-F1 is fixed. With the Program chunk held, Next shows its pending state within 62–263 ms. At about 4.1 s the
+Program skeleton shows with both footer buttons `disabled`. Header Back, header Skip and browser back all work from
+there, and finishing onboarding works while the chunk is still held. Back, browser back or Skip before 4 s cancel the
+timer for good, and nothing ever skips a step or starts a second timer. R2-N1 to R2-N4 are fixed. Loaded steps differ
+from round 2 by 0 pixels at 390 and 1440, and no button moves while enabled. The 2 new tests fail on the round 2 app
+code in all 3 projects and pass on round 3. The 3 nits are about test timing, the ON2 sheet and a spinner left over
+from round 2. Every browser run started above load 12, so all E2E results are report only.
+
+### Findings
+
+No blocking, major or minor findings.
+
+#### Nits
+
+- R3-N1. Test 7 (`e2e/onboarding-footer.spec.ts:268`) depends on timing: `toHaveURL(…program, { timeout: 3_000 })`
+  (`:286`) and `Date.now() - t0 < 2_500` (`:287`). It tells "Skip commits at once" from "the 4 s timer committed"
+  only while the time between the Next tap and the Skip tap stays under about 1.5 s. Under heavy load it could also
+  fail on a correct build if one click takes more than 2.5 s. Test 6 (`:239`) waits through the real 4 s timer;
+  that is deterministic, because `expect` waits up to 10 s, leaving 6 s of headroom inside the 30 s (chromium) or
+  60 s (WebKit) test timeout. `page.clock` (Playwright 1.65.2, already used in `e2e/signout-multitab.spec.ts` and
+  others) would make both tests exact: `install()` before `goto`, then in test 6 `runFor(4_000)`, and in test 7 keep
+  the clock paused so the timer cannot fire and Skip alone has to commit.
+- R3-N2. ON2 sheet:
+  - Row 4 shots were taken while the progress fill was still animating (`transition-[width]`, `:130`). At 390 the
+    fill is at 4/6 (ends at 605 of 38–886 px in the shot) and at 1440 at about 73 % (ends at x 461 of 77–603), while
+    the label reads "Step 5 of 6". Row 2's skeleton shots show 5/6.
+  - Row 4 uses a 2-column strip, so its 390 shot is drawn about twice the size of the 390 shots in rows 1–3, which
+    use 4 columns.
+  - Row 3a is captioned "Program loaded (unchanged)", but before and after differ in the footer, by up to 24/255 at
+    1440 (y 838–887) and 9/255 at 390. The "Use this program" accent is lighter (rgb 107, 83, 189 against 96, 70,
+    184), which is hover or colour-transition capture state. It is not a build change: my d02b198c and 9fad3199
+    shots of the loaded Program differ by 0 px.
+  - The header names the round 3 fix `ad6e19a6`, but the 390 shots in rows 1–3 are from 07:06–07:07, before
+    `ad6e19a6` (07:51). The states they show do not change in round 3 (0 px diff, below), so they still match.
+- R3-N3. A Skip on a step that is not suspended still starts a transition (`skip()` → `transitionTo`, `:493`). If the
+  next chunk is slow, the spinner and "Next — working" appear on Next, not on the Skip the user tapped. Probe F2:
+  first Skip on Profile with the Program chunk held leaves the URL on /profile with Next `aria-busy`. This is not new:
+  round 2 behaves the same way (T3). A second Skip now commits at once, and the 4 s timer bounds the wait.
+
+### Round 2 findings and nits
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| R2-F1, stalled chunk strands Next | Fixed | Timer `:397–409`; probe A: skeleton at 4.06–4.16 s, footer `disabled`, Skip, Back, browser back work |
+| R2-N1, Profile intro hidden in skeleton | Fixed | Probe G: same `P`, class, top/left/size, font 16/24 400, colour at 390 and 1440 |
+| R2-N2, `Loading` substring locators | Fixed | `exact: true` at `:77`, `:120` and in both new tests |
+| R2-N3, sheet captions, 1440 framing | Fixed | Row 1 and Alternative captions match round 2 measures; 1440 shots 680×900 on the card; see R3-N2 |
+| R2-N4, open issues miss stalled chunk | Fixed | R2-F1 is fixed; Round 3 open issues name the card growing after a timeout skeleton |
+
+### Behaviour (checks 2–3)
+
+Throwaway probe (`zz-r3-behave`, deleted), round 3 build, desktop-chromium and desktop-webkit. The route for
+`ProgramOnboardingStep-*.js` (or `ProfileFields-*.js`) never answers until it is released or aborted. Times are from
+an in-page clock (live regions) or the test runner.
+
+| Probe | Chromium | WebKit |
+| --- | --- | --- |
+| A Next on Goal, chunk held | `aria-busy` at 62 ms, "Next — working" | 263 ms, same |
+| A timeout | Skeleton and "Step 5 of 6" at 4.06 s; URL /program; history +1 | 4.16 s, same |
+| A skeleton footer | Both `disabled`, `cursor: not-allowed`, bg rgb(234, 237, 242), no `aria-busy` | Same |
+| A forced click and Enter on skeleton | No effect: URL /program, no slot saved | Same |
+| A browser back, forward, header Back | /goal with Next idle; skeleton again; /goal, stays there for 4.5 s | Same |
+| A Skip from skeleton, chunk still held | /summary; "Start using Castiron" enabled, not busy; goes to /today | Same |
+| B release after timeout | Program renders, URL /program, "Use this program" on, h1 focused | Same |
+| B abort after Next | Error card; "Not now" on, "Use this program" off; Try again renders Program | Same |
+| C header Back at 1.5 s, then wait | /profile at +4.5 s and after release | Same |
+| C browser back at 1.5 s, then wait | /profile at +4.5 s and after release | Same |
+| C Skip at 1.5 s | /program at once, `skippedGoal`; second Skip /summary; stays after release | Same |
+| D double click and Enter twice | URL /goal at 1 s; no extra step | Same |
+| D Next, Back, Next | Program 4.1 s after the second Next, not 4 s after the first; history +3 | Same (4.3 s) |
+| E leave for /about while pending | /about at +5 s; no console error | Same |
+| F Skip parity (5 cases) | Same final URL and draft as a plain Skip | Same (2 cases rerun as F2/F3) |
+| G Profile skeleton intro | Same element and style as the loaded step | Same |
+
+- Skip parity (check 3). On Goal, a plain Skip and a Skip while Next is pending both end on /program with
+  `skippedGoal=true` and no slot, and so does the release afterwards. On Profile, a plain Skip and a Skip with
+  the Program chunk held (the first Skip pends, the second commits) both end on /program with `skippedProfile` and
+  `skippedGoal` true. Focus → Profile with `ProfileFields` held → timeout skeleton (intro shown) → Skip ends the same
+  way. The pending transition cannot undo a Skip: `goImmediate` queues a plain-value `setStepSync` after the
+  transition's updater, so React applies the Skip last. Probe C confirms that the step and URL stay put after release.
+- Stale step (check 2). The timer calls the `goImmediate` closure from the render that started the transition. A URL
+  change to any other step clears the timer (`:325–331`). Every `transitionTo` and `goImmediate` clears it first, and
+  so do the commit effect and unmount. The one narrow case is the timer firing between the transition's commit and
+  its effect: that is at most a second `navigate` to the same URL. The probes never saw a duplicate history entry.
+- The first WebKit run of B and of C (browser back) failed only at teardown: a trace file went missing because my
+  own concurrent spec run cleaned `test-results`. Every probe assertion had passed, and the C rerun passed. WebKit F
+  failed twice at `page.goto` after the probe's `/about` hop ("interrupted by another navigation"), a probe artefact.
+  Its last 2 cases passed as separate tests (F2, F3).
+
+### Footer and frame traces (check 6)
+
+Loaded footer top y (CSS px) is identical on d02b198c and 9fad3199. At 390: 782 on every step, Program 724/782. At
+1440: Units 553, Focus 539, Profile 838, Goal 838, Program 838, Summary 577.
+
+Per-frame trace (rAF) of header and footer buttons from Goal: Next (or Skip) is tapped, the Program chunk is held
+for 5.5 s, then released. Each row gives the time of a change and the button's top y, left x and state (E enabled,
+D disabled).
+
+| Viewport, path | 9fad3199 | d02b198c |
+| --- | --- | --- |
+| 390, Next | 94 ms Next 782 D; 4100 ms skeleton, Use 724 D, Not now 782 D; 5868 ms both E, same y | Next 782 D until 5874 ms |
+| 390, Skip | 112 ms Next 782 D; 4115 ms skeleton 724/782 D; 5911 ms E, same y | Next 782 D until 5912 ms |
+| 1440, Next | 81 ms Next 838 D; 4086 ms skeleton, both 307 D; 5786 ms both 838 E | Next 838 D until 5702 ms |
+| 1440, Skip | 111 ms Next 838 D; 4105 ms skeleton 307 D; 5809 ms 838 E | Next 838 D until 5876 ms |
+
+- No button changes top or left while enabled. Header Back and Skip keep 8/16 and 8/308 (390), 13/457 and 13/917
+  (1440) in every frame.
+- The only enabled-state change is press feedback: at 390 the tapped button's left moves 16 → 19 (Next) or
+  308 → 309 (Skip) for one frame. That is the press scale, the same on d02b198c.
+- At 1440 the timeout skeleton puts the disabled footer at 307 and it returns to 838 when the step loads. That is the
+  round 2 reload-skeleton layout, which the author lists as an open issue; every footer action is disabled across
+  both moves. At 390 the skeleton footer keeps the loaded y.
+
+### Pixel diff (check 6)
+
+`fullPage` light screenshots of the loaded steps, d02b198c vs 9fad3199, compared with `sharp` (any channel delta > 0).
+
+| Viewport | Units | Focus | Goal | Profile | Program | Summary |
+| --- | --- | --- | --- | --- | --- | --- |
+| 390×844 (iphone-webkit) | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1440×900 (desktop-chromium) | 0 | 0 | 0 | 0 | 0 | 0 |
+
+No region differs. The intro change in `ProfileStep.tsx` renders the same text in the same element.
+
+### Kavin's UI rule and screen reader (check 7)
+
+Passes. Copy, step order and tap counts are unchanged. The Profile skeleton intro is the loaded step's own copy, now
+shared through `PROFILE_STEP_INTRO`. Back and Skip stay in the header and never move. Every tap answers at once: Next
+shows its spinner in 62–263 ms, and Skip while pending changes the URL immediately. 4 s is a sound value. A chunk that
+is merely slow loads well inside it, so the timeout skeleton appears only on a stalled network. 4 s is also well under
+the roughly 10 s after which people give up on a wait with no change, and the spinner covers the wait until then.
+After the timeout the user sees where they are going (step 5 heading and a skeleton) instead of an open-ended
+spinner, and Skip and Back are where they always are.
+
+Screen reader, from the live-region log (probe A, both engines):
+
+1. Tap Next: "Next — working". The button is `aria-busy` and `aria-disabled` and keeps focus.
+2. At 4 s: the skeleton's `role="status"` "Loading", then "Step 5 of 6: Pick a starter program". Focus moves to the
+   h1. The disabled footer buttons leave the tab order; Back and Skip stay reachable.
+3. On load: no new announcement, and focus stays on the h1.
+4. Back from the skeleton: "Step 4 of 6: Your goal".
+
+### ON2 sheet (check 8)
+
+Read-only: `index.html`, `sheet.png` (1584×11345) and `img/`, viewed and measured from outside the folder. All 28
+`img` references exist, all are valid PNGs and none is unused. The 390 shots are 1170×2532; the 1440 shots are 680×900,
+framed on the 560 px card. Row 4 (timeout skeleton) shows step 5's heading, a 4-line skeleton, both footer buttons
+visibly disabled and header Back and Skip active, matching probe A. Its 1440 footer at y≈330 in the crop matches the
+307 CSS px measured. Captions match the measures (Units 553, Focus 539, Summary 577 against 838). Problems are listed
+in R3-N2.
+
+### Bundle, scope, static checks and merge fit (checks 1, 9, 11, 12)
+
+- Scope: `git diff --stat d02b198c 9fad3199` lists 4 files (`OnboardingPage.tsx` +46, `ProfileStep.tsx` 6,
+  `e2e/onboarding-footer.spec.ts` +64, the author's note +90). `playwright.config.ts`, `e2e/support`, the console
+  guard and `allowedConsoleErrors` are unchanged. No retries, worker caps or test timeouts were raised; the only new
+  timeouts are the per-assertion `10_000` and `3_000` in tests 6 and 7. No added line is over 120 characters.
+- Bundle: `check:bundle` PASS, 193.21 KB gzip, 6.79 KB headroom (+0.01 KB against round 2's 193.20 KB, the
+  intro constant and the timer). `perf:chunks` rc 0 (275 entries). No added initial-route weight beyond that 0.01 KB.
+- Static: `npm run typecheck` rc 0; `LINT_BASE=ffac5161 npm run lint:changed` rc 0 (3 changed files, 0 problems);
+  `prettier --check` on the 3 changed code files clean (`docs/` is in `.prettierignore`).
+- Merge fit: `git merge-tree --write-tree 9fad3199` is clean (rc 0, 0 conflicts) against `refs/coord/batch18`
+  (`587fd104`), origin/Kav1n/test-as177 (`cd1d2ba1`), origin/Kav1n/segctrl-ro (`d6af4722`),
+  origin/Kav1n/sync-import-fail (`496eec7e`) and origin/Kav1n/fix-askai-shift (`bc964cd2`). None of them touches a
+  file that round 3 changes.
+
+### New tests (check 5)
+
+| Test | d02b198c app code | 9fad3199 | Kind |
+| --- | --- | --- | --- |
+| 6, timeout falls through to the step 5 skeleton (`:239`) | Fails in 3 projects: URL stays /goal (`:254`) | Passes in 3 projects | Deterministic; real 4 s wait |
+| 7, Skip while pending commits at once (`:268`) | Fails in 3 projects: URL stays /goal (`:286`) | Passes in 3 projects | Timing-based (R3-N1) |
+
+Both tests hold the chunk and never release it. Test 6 spends about 4 s of real time per project.
+
+### Commands (round 3)
+
+Load at start: about 22 (07:57 UTC, merge). Every Playwright run started above load 12, so all E2E results are report
+only. No heavy.sh run (batch 18 CI holds the queue); the repeat loop is still to do. Playwright: `nice -n 10
+dbus-run-session -- npx playwright test … --workers=1`, port 4945 (4946 for the spec chain). Base build = review
+branch with the two onboarding app files checked out from `d02b198c`, the only app files that differ. Fix build =
+review merge `2feacb1a`, app code = `9fad3199`.
+
+| Command | Result (load at start) |
+| --- | --- |
+| `git merge origin/Kav1n/fix-onboarding-footer` into the review branch | `2feacb1a`, clean (~22) |
+| `npm run build`, d02b198c app code | rc 0 (18.97) |
+| New tests 6 and 7, d02b198c: desktop-chromium / iphone-webkit / desktop-webkit | 0/2 each, expected (23.10/25.91/22.95) |
+| Throwaway measure, d02b198c: iphone-webkit / desktop-chromium | states and shots recorded (21.20/21.05) |
+| `npm run build`, 9fad3199; `check:bundle`; `perf:chunks` | rc 0; PASS 193.21 KB, 6.79 KB; rc 0 (19.66) |
+| Throwaway measure, 9fad3199: iphone-webkit / desktop-chromium | states and shots recorded (19.34/15.18) |
+| Throwaway behaviour probe, 9fad3199: desktop-chromium | 9/10, C browser back probe bug; rerun 2/2 (15.98, 22.28) |
+| Throwaway behaviour probe, 9fad3199: desktop-webkit | 7/10, see Behaviour; reruns C 1/1, F2/F3 2/2 (18.83, 22.28, 23.30) |
+| Throwaway pixel diff (`sharp`), 2 viewports × 6 steps | 0 px each |
+| `npx vitest run apps/web/src/features/onboarding --maxWorkers=2` | 70/70 tests (18.83) |
+| `onboarding-footer.spec.ts`: desktop-chromium / iphone-webkit / desktop-webkit | 8/8 each, new tests 6 and 7 included; chromium first run 7/8 (trace ENOENT from my concurrent run), rerun 8/8 (21.20 rerun; 22.39/22.11) |
+| `onboarding-flow.spec.ts`: desktop-chromium / iphone-webkit / desktop-webkit | 15/15; 12 + 3 skipped; 12 + 3 skipped (19.44/23.52/22.55) |
+| `onboarding-install.spec.ts`: desktop-chromium / desktop-webkit | 3/3 each (21.98/19.34) |
+| `a11y/axe.spec.ts -g onboarding`: desktop-chromium / desktop-webkit | 1/1 / skipped by spec (20.19/19.03) |
+| `a11y/keyboard.spec.ts -g onboarding`: desktop-chromium / desktop-webkit | 1/1 each (19.13/19.59) |
+| `npm run typecheck`; `LINT_BASE=ffac5161 npm run lint:changed`; `prettier --check` | rc 0; rc 0, 3 files; clean (12.94/17.00/17.13) |
+| `git merge-tree --write-tree 9fad3199`, 5 refs | rc 0, 0 conflicts each (git only) |
+
+The iphone-webkit measure runs end "1 failed, 2 passed" on both builds. As in round 2, the failure is the console
+guard at teardown: `screenshot({ caret: 'hide' })` injects a style that the CSP refuses. Every state was recorded
+first.
+
+### Recommended follow-ups (round 3)
+
+1. Optional: move tests 6 and 7 to `page.clock` so they are exact and do not spend 4 s of real time (R3-N1).
+2. Optional: retake the Row 4 shots after the progress animation ends, and give Row 4's 390 shot the same width as
+   the other rows (R3-N2).
+3. Run the heavy.sh repeat loop on the footer spec and `[ON-2]` across both WebKit projects before merge.
