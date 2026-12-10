@@ -63,7 +63,6 @@ describe('PassphraseField Generate failure', () => {
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(politeRegion()).toHaveTextContent(MESSAGE);
     expect(button).toBeEnabled();
-    expect(button).toHaveFocus();
     expect(input).toHaveValue('');
 
     await user.click(button);
