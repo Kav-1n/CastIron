@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Page, Request } from '@playwright/test';
 import { SETTINGS_DEFAULTS, SINGLETON_IDS } from '@castiron/core/schema';
 import { initialClock, stamp } from '@castiron/core/sync';
 import { clientIpHeaders } from './support/client-ip';
@@ -28,13 +28,20 @@ const PASSPHRASE_A = 'quiet orbit lantern maple drift';
 const PASSPHRASE_B = 'amber canyon velvet ribbon tide';
 /** Dedicated RFC 5737 address outside clientIpHeaders slots or used exclusively for the deliberate 429 test. */
 const DEDICATED_429_IP = '203.0.113.254';
+/** Start of the browser's 401 "Failed to load resource" line, up to the origin of the failed URL. */
+const REVOKED_401_PREFIX =
+  String.raw`^console\.error: Failed to load resource: the server responded with a status of 401 ` +
+  String.raw`\(Unauthorized\) \(https?:\/\/[^/]+`;
 /**
  * After Device A revokes Device B, B's sync engine may pull before `contextB.close()`; the server answers 401 and the
- * browser logs it (KNOWN_ISSUES K88). Allowed only in errors logged after the revoke click; same pattern as the
- * journey spec `journeys/account-sync.spec.ts`.
+ * browser logs it (KNOWN_ISSUES K88). B also stays on Account & Sync, which fetches the account summary
+ * (GET /api/account) again whenever a sync finishes, so that request can land after the revoke and get the same 401
+ * (K101). Allowed only in errors logged after the revoke click; same pattern as the journey spec
+ * `journeys/account-sync.spec.ts`.
  */
 const REVOKED_401_ALLOWANCE = [
   /^console\.error: Failed to load resource: the server responded with a status of 401 \(Unauthorized\) \(https?:\/\/[^/]+\/api\/sync\//,
+  new RegExp(String.raw`${REVOKED_401_PREFIX}\/api\/account:\d+\)$`),
 ];
 
 async function shoot(page: Page, name: string): Promise<void> {
@@ -279,8 +286,31 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     const watchB = watchConsoleErrors(contextB);
     // Length of watchB.errors at the revoke click; REVOKED_401_ALLOWANCE applies only to errors after it.
     let revokeIndex: number;
+    // K101 forced order: hold B's account summary requests (GET /api/account) until the revoke has committed, so at
+    // least one always lands after it and gets the revoked device's 401, the case REVOKED_401_ALLOWANCE covers.
+    let releaseSummary = (): void => undefined;
+    const summaryHeld = new Promise<void>((resolve) => {
+      releaseSummary = resolve;
+    });
     try {
       const pageB = await contextB.newPage();
+      // Summary requests B has sent that have not finished or failed yet.
+      const summariesInFlight = new Set<Request>();
+      const isSummary = (request: Request): boolean =>
+        request.method() === 'GET' && new URL(request.url()).pathname === '/api/account';
+      pageB.on('request', (request) => {
+        if (isSummary(request)) summariesInFlight.add(request);
+      });
+      const settled = (request: Request): void => {
+        summariesInFlight.delete(request);
+      };
+      pageB.on('requestfinished', settled);
+      pageB.on('requestfailed', settled);
+      await pageB.route(/\/api\/account$/, async (route) => {
+        if (route.request().method() === 'GET') await summaryHeld;
+        // The app aborts a summary request when a newer one starts or the page signs out; nothing is left to send.
+        await route.continue().catch(() => undefined);
+      });
       const bWater = waterRecord('202', 450);
       await seedRecords(pageB, { ...RETURNING_SETTINGS, waterLogs: [bWater] });
 
@@ -330,7 +360,11 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
       await dialog.getByRole('button', { name: 'Revoke session' }).click();
 
       await expect(page.getByText('Pocket iPhone')).toBeHidden({ timeout: 30_000 });
+      releaseSummary();
+      // Let the released summary requests reach the server and their 401s reach B's console before closing.
+      await expect.poll(() => summariesInFlight.size, { timeout: 15_000 }).toBe(0);
     } finally {
+      releaseSummary();
       await contextB.close();
     }
     expect(watchB.csp).toEqual([]);
