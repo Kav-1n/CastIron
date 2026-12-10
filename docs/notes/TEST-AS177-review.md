@@ -397,3 +397,183 @@ Command: `nice -n 10 timeout 900 dbus-run-session -- npx playwright test e2e/<sp
 
 All browser runs ran under `nice -n 10 timeout <s> dbus-run-session --` with `--workers=1` and `E2E_PORT=4945`.
 The probe specs (`e2e/zz-rc-*.spec.ts`) were moved out of the worktree before the commit.
+
+## Round 2 re-check
+
+**Verdict: PASS WITH NITS** (0 blocking, 0 major, 0 minor, 1 nit).
+
+- Re-checked `origin/Kav1n/test-as177` at `2ed8ae36` (round 2: `68c43575` code, `2ed8ae36` note) against
+  `cd1d2ba1`, merged into this branch as `91df86a6`. Reviewer: claude-opus worker, 2026-12-10.
+- Both findings of the fix-round re-check are fixed. The sidebar branch reaches `/account` from every screen I tried
+  on both desktop engines, and a wrong name now fails in about 10 s with a clear locator error. The 10 s click
+  timeouts leave a wide margin: the slowest of 116 timed clicks took 801 ms.
+- All 6 single-spec runs pass, the static checks pass and all 4 merges are clean. The host load was 17 to 35 the
+  whole time, so every browser result in this section is report only.
+- One new nit: the heading branch of `openAccount` can return early on a stale heading. The code has not changed
+  since round 1 and no current caller can hit it, so it does not block batch 19.
+
+### Scope: pass
+
+- `git diff --name-only cd1d2ba1..2ed8ae36` lists only `docs/notes/TEST-AS177.md` and
+  `e2e/support/account-nav.ts` (+6/−6: 5 click timeouts plus the sidebar name).
+- `git diff --stat 587fd104 2ed8ae36 -- . ':!e2e' ':!docs'` is empty: no app code and no `playwright.config.ts`. The
+  console guard, `allowedConsoleErrors`, retries and worker caps are unchanged.
+- The new code lines are at most 120 characters. In the note, no added line is over 120. The only longer line is the
+  table row at `docs/notes/TEST-AS177.md:203` (140), the same command cell the last re-check already accepted.
+
+### Fix-round re-check findings
+
+| Finding | Status | Evidence |
+|---|---|---|
+| Minor 1: sidebar branch clicked a missing link | **Fixed** | `e2e/support/account-nav.ts:52` uses `{ name: 'Account', exact: true }`, which matches `apps/web/src/app/Shell.tsx:208`. Probe results below. |
+| Nit 1: note line numbers one off | **Fixed as asked** | `docs/notes/TEST-AS177.md:74-75` now says lines 389 and 472, `:124-139` and `:116-121`. `:124-139` is `createAccountViaUi` and `:116-121` is the wait tail of `confirmRecoveryKitStep` at `2ed8ae36`. See the correction below. |
+
+**Sidebar branch probe** (a throwaway spec, moved out of the worktree after the runs). It runs at 1440x900 on
+desktop-chromium and desktop-webkit and calls the real `openAccount` in these cases:
+
+- from a settled Today screen (the first, cold call);
+- from settled Today, Food and Train screens;
+- right after a sidebar click on Today, Food, Train or Progress, with no wait;
+- from 2 flow pages (the back-link branch) and from `/account` itself (the heading branch);
+- then `openToday`.
+
+Every call reached `/account` with the Account & Sync h1. A timed copy of the helper (same logic, each click timed)
+ran 3 more rounds of settled and no-wait calls on both engines, and every call took the sidebar branch and passed.
+
+**Failure mode.** With the name set to the old `'Account & Sync'` in the timed copy, the call failed after 10 405 ms
+on desktop-chromium and 10 286 ms on desktop-webkit, with `locator.click: Timeout 10000ms exceeded.` followed by
+`waiting for getByRole('complementary', { name: 'Sidebar navigation' }).getByRole('link', { name: 'Account & Sync',
+exact: true })`. Before round 2 the same call hung until the test timeout: 240 s in the last re-check's probe.
+
+**Sidebar claim.** `docs/notes/TEST-AS177.md:160-162` now says `account-flows.spec.ts` uses `openToday`'s sidebar
+branch at 1440x900 (true: `e2e/account-flows.spec.ts:274`), and that `openAccount`'s sidebar locator was fixed and
+probed in round 2. Both are true. `Shell.tsx:208` in the round 2 section is correct.
+
+**Correction to my fix-round re-check (not counted as a finding).** My nit said the account-flows lines after the
+new import line all moved down by one. That holds for `:116-121` and `:124-139`, but not for 388 and 471. The fix
+round also removed a line near `:346` (2 lines out, 1 line in), so below that point the file is back to the base
+numbering. The original "388 and 471" were the first lines of the two link-click statements, and they still are.
+The new "389 and 472" point at the second line (`.getByRole('main')`) of those same statements. That is close
+enough not to need another round; changing them back to 388 and 471 is optional.
+
+### Click timeouts: 10 s is safe, keep it
+
+`playwright.config.ts:32` sets `expect: { timeout: 10_000 }` and no `actionTimeout`. So the 10 s clicks get the same
+budget as every bare `expect` in these two specs (for example the h1 checks after the link clicks at
+`e2e/account-flows.spec.ts:392`). They are still 3 to 6 times shorter than the test timeouts: 30 s on
+desktop-chromium and 60 s on the WebKit projects.
+
+What the timed copy measured, per click (from the call until Playwright reported the click done):
+
+| Project and width | Click | n | Min | Max |
+|---|---|---|---|---|
+| desktop-chromium 1440 | sidebar `Account` | 14 | 47 ms | 234 ms (cold) |
+| desktop-chromium 1440 | `Back to Account` | 3 | 42 ms | 62 ms |
+| desktop-webkit 1440 | sidebar `Account` | 20 | 63 ms | 639 ms (cold) |
+| desktop-webkit 1440 | `Back to Account` | 6 | 141 ms | 240 ms |
+| desktop-webkit 390 | bottom nav `More` | 10 | 68 ms | 204 ms |
+| desktop-webkit 390 | More page `Account & Sync` | 10 | 97 ms | 259 ms (cold) |
+| desktop-webkit 390 | `Back to Account` | 3 | 94 ms | 116 ms |
+| iphone-webkit 390 | bottom nav `More` | 22 | 89 ms | 801 ms (cold) |
+| iphone-webkit 390 | More page `Account & Sync` | 22 | 166 ms | 607 ms (cold) |
+| iphone-webkit 390 | `Back to Account` | 6 | 90 ms | 300 ms |
+
+- **The second bottom-nav click** is the only one that waits for a fetch: `/more` is a lazy route
+  (`apps/web/src/app/router.tsx:134`), so on the first visit the click waits for the `MoreHub` chunk and its render.
+  The cold first visits took 438, 495 and 607 ms on iphone-webkit and 259 ms on desktop-webkit. Warm visits took
+  166 to 344 ms.
+- **The back-link click** never took more than 300 ms. When it runs, the link is already on screen, because the
+  helper's own wait (`account-nav.ts:38-40`) has seen it.
+- **Load.** These runs started at 1-minute loads of 19.4 to 30.3, which is above the 12 limit (report only). The
+  slowest click, 801 ms at load 19.8, leaves more than 12 times the margin inside 10 s.
+- **`openToday`**'s clicks were not timed on their own. A whole `openToday` call, including the h1 wait, took 140 to
+  241 ms.
+- **Recommendation:** keep 10 s. I see no flake risk that needs a longer value. If a more loaded host ever makes
+  the cold `More -> Account & Sync` click slow, raise only that one click to 30 s to match the helper's other waits.
+
+### Other branches and `openAccountFlow`: unchanged
+
+- **Code:** the diff only adds `{ timeout: 10_000 }` to the back-link, `More`, More-page `Account & Sync` and
+  `openToday` clicks. Locators, branch order and the 30 s waits are unchanged, and so is `openAccountFlow`
+  (`account-nav.ts:58-71`).
+- **Probe:** the heading branch (56 to 119 ms), the back-link branch and the bottom-nav branch (iphone-webkit, and
+  desktop-webkit at 390) all reached `/account`.
+- **Specs:** `openAccountFlow` passed in all 6 single-spec runs. `account-safety.spec.ts` calls it at 390 and 320 px
+  on each project, and `account-flows.spec.ts:347` calls it at 390x844.
+
+### New finding
+
+#### Nit
+
+1. **The heading branch can return on a stale heading** (`e2e/support/account-nav.ts:42`; `openToday` has the same
+   pattern at `:80`). `if (await heading.isVisible()) return;` also passes while the app is leaving `/account` and
+   the old h1 is still on screen. Evidence from the probe:
+   - In a case that clicks a flow link on `/account` and calls `openAccount` at once, 1 of 3 calls returned at
+     `/account/recover`, on both desktop-chromium and iphone-webkit. The other 2, and all 3 on desktop-webkit,
+     returned at `/account`.
+   - On iphone-webkit, one run clicked bottom-nav `Food` and waited for the URL to match `/food`, any h1 and network
+     idle. The Account & Sync h1 was still visible after that, so the timed copy took the heading branch and the URL
+     check failed. That case passed once the probe also waited for the Account h1 to go away.
+
+   The line is the same at `cd1d2ba1`, and no current caller can hit it. Every call in `account-safety.spec.ts` and
+   `account-flows.spec.ts` comes after a wait for a settled screen (a dialog closed, sign-up finished, or a new
+   viewport on a settled page). Suggested follow-up, with no round needed: in the heading branch, also require the
+   path to be `/account`, for example `await expect(page).toHaveURL(/\/account$/)` before the heading check, and do
+   the same with `/today` in `openToday`.
+
+### Single-spec runs on one build of `2ed8ae36`
+
+Build: `nice -n 10 npm run build` at 09:39:25, load 29.35, exit 0. The build includes the app code, which is the same
+at `2ed8ae36` and at this merge. Command for each run: `nice -n 10 timeout 900 dbus-run-session -- npx playwright
+test e2e/<spec> --project=<p> --workers=1 --reporter=line`, with `E2E_PORT=4945` and the config's `retries: 0`, one
+run at a time, no `heavy.sh` and no repeat loops.
+
+| Spec | Project | Start (UTC) | Load at start (1/5/15 min) | Result |
+|---|---|---|---|---|
+| `account-safety.spec.ts` | desktop-chromium | 09:45:27 | 20.09 / 24.70 / 27.52 | 4 passed (37.6 s) |
+| `account-safety.spec.ts` | iphone-webkit | 09:46:06 | 17.46 / 23.48 / 26.99 | 4 passed (54.2 s) |
+| `account-safety.spec.ts` | desktop-webkit | 09:47:02 | 24.38 / 24.37 / 27.10 | 4 passed (53.3 s) |
+| `account-flows.spec.ts` | desktop-chromium | 09:47:57 | 29.10 / 25.67 / 27.38 | 7 passed (1.0 m) |
+| `account-flows.spec.ts` | iphone-webkit | 09:48:59 | 26.15 / 25.36 / 27.16 | 7 passed (1.4 m) |
+| `account-flows.spec.ts` | desktop-webkit | 09:50:28 | 29.01 / 26.12 / 27.24 | 7 passed (1.4 m) |
+
+All loads were above 12, so these results are report only. The round 2 note ran these specs on the 2 desktop
+projects only; the iphone-webkit runs above fill that gap.
+
+### Static checks and merge fit
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Pass, exit 0 |
+| `LINT_BASE=587fd104 npm run lint:changed` | Pass: "linting 3 changed file(s) (since 587fd104)" |
+| `npx prettier --check e2e/support/account-nav.ts` | Pass |
+| `npx prettier --check docs/notes/TEST-AS177.md` | Pass (the repo's `.prettierignore` skips `docs/`) |
+| `git merge-tree --write-tree 2ed8ae36 origin/Kav1n/segctrl-ro` (`a139e4fd`) | Clean, exit 0, tree `217c6a85` |
+| `git merge-tree --write-tree 2ed8ae36 origin/Kav1n/sync-import-fail` (`df09b9cb`) | Clean, exit 0, tree `292cbb3e` |
+| `git merge-tree --write-tree 2ed8ae36 origin/Kav1n/fix-onboarding-footer` (`82107e46`) | Clean, exit 0, tree `7ab5c127` |
+| `git merge-tree --write-tree 2ed8ae36 origin/Kav1n/fix-search-stale` (`79b87f5e`) | Clean, exit 0, tree `ac7d662a` |
+
+With prettier's ignore file turned off, the note fails its check at `cd1d2ba1` as well (table padding and list
+indents), so the round 2 note did not cause this.
+
+### Commands
+
+| # | Command | Start (UTC) | Load at start | Result |
+|---|---|---|---|---|
+| 1 | `git fetch origin`; `git switch Kav1n/test-as177-review`; `git merge --no-edit origin/Kav1n/test-as177` | 09:39:09 | 25.01 | merge `91df86a6` |
+| 2 | `nice -n 10 npm run build` | 09:39:25 | 29.35 | exit 0 |
+| 3 | `git merge-tree` (4 branches); scope and line-length checks | 09:41 | about 30 | clean |
+| 4 | probe, desktop-chromium (all cases) | 09:41:03 | 30.29 | real helper and wrong name pass; timed copy failed (probe bug, fixed) |
+| 5 | probe, desktop-chromium, timed copy only | 09:42:21 | 25.58 | passed |
+| 6 | probe, desktop-chromium, stale-heading case | 09:42:38 | 23.90 | passed; 1 of 3 returned at `/account/recover` |
+| 7 | probe, desktop-webkit (all cases) | 09:42:43 | 22.87 | 4 passed |
+| 8 | probe, iphone-webkit (all cases) | 09:43:20 | 19.79 | real helper passed; timed copy hit the stale heading (nit 1) |
+| 9 | probe, iphone-webkit, timed copy at default width and 390 | 09:44:23 | 19.44 | 2 passed |
+| 10 | probe, desktop-webkit, timed copy at 1440 and 390 | 09:44:53 | 21.45 | 2 passed |
+| 11-16 | 6 single-spec runs (table above) | 09:45:27 | 20.09 | all passed |
+| 17 | `npm run typecheck` | 09:52:04 | 34.81 | exit 0 |
+| 18 | `LINT_BASE=587fd104 npm run lint:changed` | 09:52:43 | 31.11 | exit 0 |
+| 19 | `npx prettier --check` (2 files) | 09:52:51 | about 31 | pass |
+
+Every browser run used `nice -n 10 timeout 900 dbus-run-session --`, `--workers=1` and `E2E_PORT=4945`.
+The probe spec (`e2e/zz-r2-probe.spec.ts`) was moved out of the worktree before typecheck, lint and the commit.
