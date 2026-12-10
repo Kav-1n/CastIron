@@ -96,6 +96,8 @@ export function PassphraseField({
         value={value}
         onChange={(next) => {
           onChange(next);
+          // Typing removes the Generate message, so empty the polite region too: a later failure is then read again.
+          if (generateError !== null) announcePolite('');
           setGenerateError(null);
           if (next.length === 0) setLiveError(null);
         }}

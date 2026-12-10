@@ -112,4 +112,35 @@ describe('PassphraseField Generate failure', () => {
     expect(texts).toEqual(['', MESSAGE]);
     expect(screen.getAllByText(MESSAGE)).toHaveLength(2);
   });
+
+  it('announces a failure again after the user typed and cleared the field in between', async () => {
+    vi.spyOn(syncMod, 'generatePassphrase').mockRejectedValue(loadFailure());
+    const user = userEvent.setup();
+    render(<Harness />);
+    const input = screen.getByLabelText('New passphrase');
+    const button = screen.getByRole('button', { name: 'Generate 6-word passphrase' });
+
+    await user.click(button);
+    expect(await screen.findByText(MESSAGE, FIELD_ERROR)).toBeVisible();
+    const region = politeRegion();
+    expect(region).toHaveTextContent(MESSAGE);
+    const texts: string[] = [];
+    const observer = new MutationObserver(() => {
+      texts.push(region.textContent);
+    });
+    observer.observe(region, { childList: true, characterData: true, subtree: true });
+
+    await user.type(input, 'a');
+    expect(screen.queryByText(MESSAGE, FIELD_ERROR)).not.toBeInTheDocument();
+    expect(texts).toEqual(['']);
+    await user.clear(input);
+    await user.click(button);
+    expect(await screen.findByText(MESSAGE, FIELD_ERROR)).toBeVisible();
+    await vi.waitFor(() => {
+      expect(texts.at(-1)).toBe(MESSAGE);
+    });
+    observer.disconnect();
+
+    expect(texts).toEqual(['', MESSAGE]);
+  });
 });
