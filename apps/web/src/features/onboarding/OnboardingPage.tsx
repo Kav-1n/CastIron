@@ -4,8 +4,10 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  useTransition,
   type ReactNode,
   type SyntheticEvent,
 } from 'react';
@@ -78,12 +80,7 @@ export function OnboardingPage() {
 
   if (load.status === 'loading') {
     return (
-      <div
-        className={[
-          'mx-auto min-h-dvh w-full max-w-[560px] p-4',
-          'lg:rounded-[var(--radius-lg)] lg:border lg:border-line-subtle lg:bg-surface-raised',
-        ].join(' ')}
-      >
+      <div className="mx-auto w-full max-w-[560px] p-4">
         <LoadingSkeleton lines={5} label="Loading setup" />
       </div>
     );
@@ -207,12 +204,43 @@ export class StepChunkBoundary extends Component<
   }
 }
 
+function StepSuspenseFallback({
+  lines,
+  label,
+  onSuspendChange,
+}: {
+  readonly lines: number;
+  readonly label: string;
+  readonly onSuspendChange: (suspended: boolean) => void;
+}) {
+  useLayoutEffect(() => {
+    onSuspendChange(true);
+    return () => {
+      onSuspendChange(false);
+    };
+  }, [onSuspendChange]);
+  return <LoadingSkeleton lines={lines} label={label} />;
+}
+
 function OnboardingFlow({ step, initial }: FlowProps) {
   const navigate = useNavigate();
   const slots = onboardingSteps;
   const [today] = useState(() => todayDay());
   const [draft, setDraft] = useState(initial);
   const steps = visibleSteps(slots, draft.focus);
+  // Displayed step lags the next step during a React transition so lazy chunks load while the
+  // current step stays on screen with Next pending (F2a). Direct URL changes sync at render time.
+  const [stepSync, setStepSync] = useState<{
+    readonly urlStep: StepId;
+    readonly displayed: StepId;
+  }>({ urlStep: step, displayed: step });
+  if (stepSync.urlStep !== step) {
+    setStepSync({ urlStep: step, displayed: step });
+  }
+  const displayedStep = stepSync.urlStep === step ? stepSync.displayed : step;
+  const pendingTargetRef = useRef<StepId | null>(null);
+  const [isTransitionPending, startStepTransition] = useTransition();
+  const [stepSuspended, setStepSuspended] = useState(false);
   // Per-step state is keyed by the step it belongs to, so moving on resets it without an effect.
   const [slotState, setSlotState] = useState<{ step: StepId; valid: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -222,15 +250,16 @@ function OnboardingFlow({ step, initial }: FlowProps) {
   const [planAttempt, setPlanAttempt] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  const index = steps.indexOf(step);
+  const index = steps.indexOf(displayedStep);
   const total = steps.length;
-  const title = stepTitle(step, slots);
-  const programHidden = step === 'program' && index === -1;
+  const title = stepTitle(displayedStep, slots);
+  const programHidden = displayedStep === 'program' && index === -1;
   const previous = index > 0 ? steps[index - 1] : undefined;
   const next = index >= 0 ? steps[index + 1] : undefined;
 
-  const slotValid = slotState?.step === step ? slotState.valid : true;
-  const failed = failedAt === step;
+  // Slot steps stay invalid until their component mounts and reports validity (F3).
+  const slotValid = slotState?.step === displayedStep ? slotState.valid : false;
+  const failed = failedAt === displayedStep;
   const plan: { status: 'loading' } | PlanResult =
     planState?.draft === draft && planState.attempt === planAttempt
       ? planState.result
@@ -255,10 +284,12 @@ function OnboardingFlow({ step, initial }: FlowProps) {
   const setSlotValid = useCallback(
     (valid: boolean) => {
       setSlotState((prev) =>
-        prev?.step === step && prev.valid === valid ? prev : { step, valid },
+        prev?.step === displayedStep && prev.valid === valid
+          ? prev
+          : { step: displayedStep, valid },
       );
     },
-    [step],
+    [displayedStep],
   );
   const onStepChunkFailed = useCallback((failedStep: StepId, isFailed: boolean) => {
     setChunkFailedStep((current) =>
@@ -269,6 +300,16 @@ function OnboardingFlow({ step, initial }: FlowProps) {
     heading.current?.focus({ preventScroll: true });
   }, []);
 
+  // Once a background forward transition commits, update the router URL to match.
+  useEffect(() => {
+    if (pendingTargetRef.current === displayedStep) {
+      pendingTargetRef.current = null;
+      if (step !== displayedStep) {
+        void navigate({ to: `/onboarding/${displayedStep}` });
+      }
+    }
+  }, [displayedStep, step, navigate]);
+
   // A reload keeps the draft.
   useEffect(() => {
     writeDraft(draft);
@@ -276,12 +317,16 @@ function OnboardingFlow({ step, initial }: FlowProps) {
 
   // The program step is hidden until a feature registers one.
   useEffect(() => {
-    if (programHidden) void navigate({ to: '/onboarding/summary', replace: true });
+    if (programHidden) {
+      pendingTargetRef.current = null;
+      void navigate({ to: '/onboarding/summary', replace: true });
+    }
   }, [programHidden, navigate]);
 
-  // Focus moves to the step heading and the change is announced. Deferred: the shell focuses `main` on navigation.
+  // Focus moves to the step heading and the change is announced after the URL commits (so the
+  // shell's pathname focus effect runs first).
   useEffect(() => {
-    if (index < 0) return;
+    if (index < 0 || displayedStep !== step) return;
     announcePolite(`Step ${String(index + 1)} of ${String(total)}: ${title}`);
     const id = window.setTimeout(() => {
       heading.current?.focus({ preventScroll: true });
@@ -289,11 +334,11 @@ function OnboardingFlow({ step, initial }: FlowProps) {
     return () => {
       window.clearTimeout(id);
     };
-  }, [index, total, title]);
+  }, [displayedStep, step, index, total, title]);
 
   // The summary's plan follows the draft.
   useEffect(() => {
-    if (step !== 'summary') return;
+    if (displayedStep !== 'summary') return;
     let cancelled = false;
     planOnboarding(draft, today).then(
       (result) => {
@@ -307,27 +352,37 @@ function OnboardingFlow({ step, initial }: FlowProps) {
     return () => {
       cancelled = true;
     };
-  }, [step, draft, today, planAttempt]);
+  }, [displayedStep, draft, today, planAttempt]);
 
   if (programHidden) return null;
 
-  const go = (target: StepId) => {
+  const goImmediate = (target: StepId) => {
+    pendingTargetRef.current = null;
+    setStepSync({ urlStep: step, displayed: target });
     void navigate({ to: `/onboarding/${target}` });
   };
 
+  const transitionTo = (target: StepId) => {
+    pendingTargetRef.current = target;
+    startStepTransition(() => {
+      setStepSync((current) => ({ ...current, displayed: target }));
+    });
+  };
+
   const assessment = assessProfile(draft.profile, today);
-  const stepChunkFailed = chunkFailedStep === step;
-  const canContinue = stepChunkFailed
-    ? false
-    : step === 'profile'
-      ? assessment.valid
-      : step === 'goal'
-        ? !isGoalWeightLowBmi(draft, today)
-        : step === 'program'
-          ? slotValid
-          : step === 'summary'
-            ? plan.status === 'ready'
-            : true;
+  const stepChunkFailed = chunkFailedStep === displayedStep;
+  const canContinue =
+    stepChunkFailed || stepSuspended
+      ? false
+      : displayedStep === 'profile'
+        ? assessment.valid
+        : displayedStep === 'goal'
+          ? !isGoalWeightLowBmi(draft, today)
+          : displayedStep === 'program'
+            ? slotValid
+            : displayedStep === 'summary'
+              ? plan.status === 'ready'
+              : true;
 
   const finish = async (answers: OnboardingDraft) => {
     setBusy(true);
@@ -337,64 +392,67 @@ function OnboardingFlow({ step, initial }: FlowProps) {
       clearDraft();
       await navigate({ to: '/today' });
     } catch {
-      setFailedAt(step);
+      setFailedAt(displayedStep);
       setBusy(false);
     }
   };
 
-  const activeSlot = slots.find((candidate) => candidate.id === step);
+  const activeSlot = slots.find((candidate) => candidate.id === displayedStep);
   const slotFooter = activeSlot?.footer;
 
   const advance = async () => {
-    if (busy || !canContinue) return;
-    if (step === 'summary') {
+    if (busy || isTransitionPending || !canContinue) return;
+    if (displayedStep === 'summary') {
       await finish(draft);
       return;
     }
     setBusy(true);
     setFailedAt(null);
     try {
-      if (step === 'units') await saveUnits(draft.units);
-      if (step === 'profile') update({ skippedProfile: false, skippedGoal: false });
-      if (step === 'goal') update({ skippedGoal: false });
+      if (displayedStep === 'units') await saveUnits(draft.units);
+      if (displayedStep === 'profile') update({ skippedProfile: false, skippedGoal: false });
+      if (displayedStep === 'goal') update({ skippedGoal: false });
       if (activeSlot && slotFooter?.onPrimary) {
         const nextVal = slotFooter.onPrimary(draft.slots[activeSlot.id]);
         update({ slots: { ...draft.slots, [activeSlot.id]: nextVal } });
       }
-      if (next !== undefined) go(next);
+      if (next !== undefined) transitionTo(next);
     } catch {
-      setFailedAt(step);
+      setFailedAt(displayedStep);
     } finally {
       setBusy(false);
     }
   };
 
   const secondaryAction = () => {
-    if (busy || !activeSlot || !slotFooter) return;
+    if (busy || isTransitionPending || stepSuspended || !activeSlot || !slotFooter) return;
     if (slotFooter.onSecondary) {
       const nextVal = slotFooter.onSecondary(draft.slots[activeSlot.id]);
       update({ slots: { ...draft.slots, [activeSlot.id]: nextVal } });
     }
-    if (next !== undefined) go(next);
+    if (next !== undefined) goImmediate(next);
   };
 
   const skip = async () => {
     if (busy) return;
-    if (step === 'summary') {
+    if (displayedStep === 'summary') {
       // Skipping the summary turns targets off but keeps everything else the user answered.
       await finish({ ...draft, skippedGoal: true });
       return;
     }
-    if (step === 'profile') update({ skippedProfile: true, skippedGoal: true });
-    if (step === 'goal') update({ skippedGoal: true });
-    if (step === 'program') {
+    if (displayedStep === 'profile') update({ skippedProfile: true, skippedGoal: true });
+    if (displayedStep === 'goal') update({ skippedGoal: true });
+    if (displayedStep === 'program') {
       update({
         slots: Object.fromEntries(Object.entries(draft.slots).filter(([key]) => key !== 'program')),
       });
     }
     // Skipping the profile also skips the goal: a goal needs the profile to mean anything.
-    const after = step === 'profile' ? steps[steps.indexOf('goal') + 1] : next;
-    if (after !== undefined) go(after);
+    const after = displayedStep === 'profile' ? steps[steps.indexOf('goal') + 1] : next;
+    if (after !== undefined) {
+      if (stepSuspended || stepChunkFailed) goImmediate(after);
+      else transitionTo(after);
+    }
   };
 
   const onSubmit = (event: SyntheticEvent) => {
@@ -402,7 +460,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
     void advance();
   };
 
-  const isSummary = step === 'summary';
+  const isSummary = displayedStep === 'summary';
   const SlotComponent = activeSlot?.Component;
   const visibleSlotIds = new Set<string>(steps);
   const slotSummaryLines = isSummary
@@ -417,8 +475,9 @@ function OnboardingFlow({ step, initial }: FlowProps) {
       onSubmit={onSubmit}
       noValidate
       className={[
-        'mx-auto flex min-h-dvh w-full max-w-[560px] flex-col',
-        'lg:rounded-[var(--radius-lg)] lg:border lg:border-line-subtle lg:bg-surface-raised',
+        'mx-auto flex min-h-full w-full max-w-[560px] flex-col',
+        'lg:my-auto lg:min-h-0 lg:rounded-[var(--radius-lg)]',
+        'lg:border lg:border-line-subtle lg:bg-surface-raised',
       ].join(' ')}
     >
       <header className="flex flex-col gap-2 px-4 pt-[calc(var(--space-2)+var(--safe-top))] pb-3 lg:pt-3">
@@ -431,7 +490,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
               isDisabled={busy}
               leadingIcon={<ChevronLeft className="h-5 w-5" aria-hidden="true" />}
               onPress={() => {
-                go(previous);
+                goImmediate(previous);
               }}
             >
               Back
@@ -458,63 +517,76 @@ function OnboardingFlow({ step, initial }: FlowProps) {
         >
           {title}
         </h1>
-        {step === 'units' ? <UnitsStep draft={draft} update={update} /> : null}
-        {step === 'focus' ? <FocusStep draft={draft} update={update} /> : null}
-        {step === 'profile' ? (
-          <StepChunkBoundary
-            key="profile"
-            step="profile"
-            onFailedChange={onStepChunkFailed}
-            onRecovered={focusHeading}
-          >
-            <ProfileStep draft={draft} update={update} today={today} />
-          </StepChunkBoundary>
-        ) : null}
-        {step === 'goal' ? <GoalStep draft={draft} update={update} today={today} /> : null}
-        {SlotComponent === undefined ? null : (
-          <StepChunkBoundary
-            key={step}
-            step={step}
-            onFailedChange={onStepChunkFailed}
-            onRecovered={focusHeading}
-          >
-            <Suspense fallback={<LoadingSkeleton lines={4} label="Loading" />}>
+        <Suspense
+          fallback={
+            <StepSuspenseFallback
+              lines={displayedStep === 'profile' ? 5 : 4}
+              label={displayedStep === 'profile' ? 'Loading questions' : 'Loading'}
+              onSuspendChange={setStepSuspended}
+            />
+          }
+        >
+          {displayedStep === 'units' ? <UnitsStep draft={draft} update={update} /> : null}
+          {displayedStep === 'focus' ? <FocusStep draft={draft} update={update} /> : null}
+          {displayedStep === 'profile' ? (
+            <StepChunkBoundary
+              key="profile"
+              step="profile"
+              onFailedChange={onStepChunkFailed}
+              onRecovered={focusHeading}
+            >
+              <ProfileStep draft={draft} update={update} today={today} />
+            </StepChunkBoundary>
+          ) : null}
+          {displayedStep === 'goal' ? (
+            <GoalStep draft={draft} update={update} today={today} />
+          ) : null}
+          {SlotComponent === undefined ? null : (
+            <StepChunkBoundary
+              key={displayedStep}
+              step={displayedStep}
+              onFailedChange={onStepChunkFailed}
+              onRecovered={focusHeading}
+            >
               <SlotComponent
-                value={draft.slots[step]}
+                value={draft.slots[displayedStep]}
                 onChange={(value) => {
-                  update({ slots: { ...draft.slots, [step]: value } });
+                  update({ slots: { ...draft.slots, [displayedStep]: value } });
                 }}
                 setValid={setSlotValid}
               />
-            </Suspense>
-          </StepChunkBoundary>
-        )}
-        {isSummary && plan.status === 'loading' ? (
-          <LoadingSkeleton lines={4} label="Working out your targets" />
-        ) : null}
-        {isSummary && plan.status === 'error' ? (
-          <ErrorState
-            title="Targets didn't load"
-            description="Your answers are kept. Try again."
-            onRetry={() => {
-              setPlanAttempt((value) => value + 1);
-            }}
-          />
-        ) : null}
-        {isSummary && plan.status === 'ready' ? (
-          <>
-            <SummaryStep plan={plan.plan} units={draft.units} numbersLight={draft.numbersLight} />
-            {slotSummaryLines.map((line) => (
-              <p
-                key={line}
-                data-testid="onboarding-slot-summary"
-                className="m-0 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised px-3.5 py-2.5 text-[length:var(--text-sm)] font-medium text-fg"
-              >
-                {line}
-              </p>
-            ))}
-          </>
-        ) : null}
+            </StepChunkBoundary>
+          )}
+          {isSummary && plan.status === 'loading' ? (
+            <LoadingSkeleton lines={4} label="Working out your targets" />
+          ) : null}
+          {isSummary && plan.status === 'error' ? (
+            <ErrorState
+              title="Targets didn't load"
+              description="Your answers are kept. Try again."
+              onRetry={() => {
+                setPlanAttempt((value) => value + 1);
+              }}
+            />
+          ) : null}
+          {isSummary && plan.status === 'ready' ? (
+            <>
+              <SummaryStep plan={plan.plan} units={draft.units} numbersLight={draft.numbersLight} />
+              {slotSummaryLines.map((line) => (
+                <p
+                  key={line}
+                  data-testid="onboarding-slot-summary"
+                  className={[
+                    'm-0 rounded-[var(--radius-md)] border border-line-subtle bg-surface-raised',
+                    'px-3.5 py-2.5 text-[length:var(--text-sm)] font-medium text-fg',
+                  ].join(' ')}
+                >
+                  {line}
+                </p>
+              ))}
+            </>
+          ) : null}
+        </Suspense>
         {failed ? <Banner variant="danger">{SETUP_FAILED_NOTICE}</Banner> : null}
       </div>
 
@@ -526,7 +598,8 @@ function OnboardingFlow({ step, initial }: FlowProps) {
               variant="primary"
               size="lg"
               fullWidth
-              isDisabled={busy || !canContinue}
+              isPending={busy || isTransitionPending}
+              isDisabled={!canContinue || stepSuspended}
             >
               {slotFooter.primaryLabel}
             </Button>
@@ -535,7 +608,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
               variant="secondary"
               size="lg"
               fullWidth
-              isDisabled={busy}
+              isDisabled={busy || isTransitionPending || stepSuspended}
               onPress={secondaryAction}
             >
               {slotFooter.secondaryLabel}
@@ -547,8 +620,8 @@ function OnboardingFlow({ step, initial }: FlowProps) {
             variant="primary"
             size="lg"
             fullWidth
-            isPending={busy}
-            isDisabled={!canContinue}
+            isPending={busy || isTransitionPending}
+            isDisabled={!canContinue || stepSuspended}
           >
             {isSummary ? 'Start using Castiron' : 'Next'}
           </Button>

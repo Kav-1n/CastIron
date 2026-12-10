@@ -39,7 +39,8 @@
     step body has `flex-1` and `<footer>` is `sticky bottom-0`, the footer now sits at the viewport
     bottom in every loading and loaded state (including `ProgramOnboardingStep` Suspense at `:473`,
     `ProfileFields` Suspense, `"Working out your targets"` at `:485`, `StepChunkBoundary` errors,
-    and short steps like `Units` and `Goal`).
+    and short steps like `Units` and `Focus` — note: `Goal` is 965–971 px, taller than the viewport,
+    corrected in Round 2 per N3).
   - Added `min-h-dvh` and matching `lg:` card chrome to the initial `"Loading setup"` wrapper
     (`:81`) so the card frame stays steady when `OnboardingFlow` mounts.
   - No copy, step order, tap count, or initial-route bundle changes (`0.00 KB` gzip delta).
@@ -104,4 +105,111 @@
   clipping.
 
 ## Open issues
-- None.
+- See Round 2 below (Round 1 had F1's 34 px iPhone scroll and F3's unseen-program commit, both
+  resolved in Round 2; Round 2 also restored the content-sized desktop card per F2).
+
+---
+
+## Round 2
+
+Addresses `F1`, `F2`, `F3`, and `N1–N4` from `docs/notes/FIX-ONBOARDING-FOOTER-review.md`
+(`0d3d3c3c`) for Batch 19, following the coordinator's decision to keep the content-sized desktop
+card so `Next` stays right below short desktop steps (`Units`, `Focus`, `Summary`).
+
+### What changed and why
+1. **Restored `ffac5161` container classes (F1 & F2):**
+   - `apps/web/src/features/onboarding/OnboardingPage.tsx` restores `min-h-full lg:my-auto
+     lg:min-h-0` on `<form>` and `mx-auto w-full max-w-[560px] p-4` on the `"Loading setup"`
+     wrapper. This eliminates F1's 34 px iPhone home-indicator scroll and preserves the
+     content-sized desktop card on short steps (`Units`, `Focus`, `Summary`; note per N3 that
+     `Goal` is 965–971 px, taller than the viewport).
+2. **Preload lazy steps before changing step via React `useTransition` (F2a):**
+   - Lifted `<ProfileFields>` out of its inner `<Suspense>` in `ProfileStep.tsx` so every lazy step
+     (`ProfileFields`, `ProgramOnboardingStep`, any future lazy slot) shares one persistent
+     `<Suspense>` inside `OnboardingFlow`.
+   - Forward navigation (`Next`, and healthy `Skip` from `Profile -> Program`) updates
+     `displayedStep` inside `startStepTransition`, keeping the current step visible on screen with
+     `Next` showing `isPending` (`aria-busy="true"`) until the target chunk loads, then commits the
+     new step and updates the router URL (focusing `<h1>` once `displayedStep === step`).
+   - `Back` stays enabled while `Next` is pending and cancels the transition immediately via an
+     urgent state update + `navigate`.
+   - If the target chunk fails to load, `retryableLazy` relays the error into `StepChunkBoundary`,
+     committing the transition to the target step's `"This step didn't load"` + `"Try again"` UI
+     (never a dead tap). Zero cross-feature internal imports and `0.00 KB` added to initial JS.
+3. **Disable footer actions while a step is suspended & block unseen commits (F2b & F3):**
+   - `StepSuspenseFallback` marks `stepSuspended = true` synchronously in `useLayoutEffect`
+     whenever `<Suspense>` renders a skeleton (reload or deep link into `/onboarding/program` or
+     `/onboarding/profile`), disabling all footer buttons (`Use this program`, `Not now`, `Next`,
+     `Start using Castiron`) while leaving header `Back` and `Skip` enabled.
+   - `slotValid` now defaults to `false` until the mounted slot component calls `setValid(true)`,
+     guaranteeing `"Use this program"` can never commit an unseen program during loading (F3).
+4. **Expanded `e2e/onboarding-footer.spec.ts` (6 tests, N1 & N2):**
+   - Exact test titles matching what each test asserts (N1).
+   - Covers: `Next` pending on step 4 -> step 5 loaded -> `Not now` works; `Back` working while
+     `Next` is pending; `Next` advancing to step 5 error boundary on chunk abort; reload into
+     `/onboarding/program` disabling footer actions and blocking `Use this program` (F2b & F3);
+     summary `"Working out your targets"` disabling `Start using Castiron` (N2); `"Loading setup"`
+     showing no footer actions before opening `Units` (N2).
+
+### Proofs & commands (Round 2)
+- **Static & unit checks:**
+  - `npx prettier --check` (3 changed files): rc `0`.
+  - `npm run typecheck`: rc `0`.
+  - `LINT_BASE=ffac5161 npm run lint:changed`: rc `0` (`3` files).
+  - `npx vitest run apps/web/src/features/onboarding --maxWorkers=2`: rc `0`, `7/7` files, `70/70`
+    tests passed (load `8.28`).
+  - `npm run build`: rc `0` (fixture build, `"source": "fixtures"`, load `8.96`).
+  - `npm run check:bundle`: rc `0`, `193.20 KB` gzip (`6.80 KB` headroom, load `8.96`).
+  - `npm run perf:chunks`: rc `0`, `50` initial / `274` lazy JS (`877.53 KB` gz), `1` WASM
+    (load `8.96`).
+  - Line-length check on changed/added lines & note: `0` lines `> 120` chars.
+- **New spec against base `ffac5161` (proving pre-fix failures, all report only, load > 12):**
+  - `desktop-chromium` (load `18.93`), `iphone-webkit` (load `24.44`), `desktop-webkit`
+    (load `24.80`): **3 failed / 3 passed** on every engine — the F2a pending-`Next` test, the
+    `Back`-while-pending test, and the F2b/F3 reload disabled-footer + `"Use this program"` test
+    all failed on `ffac5161`; summary, `"Loading setup"`, and chunk-abort error-card passed.
+- **Single-spec E2E on Round 2 tip (`dbus-run-session -- nice -n 10 --workers=1 --retries=0
+  --trace=off`, `E2E_PORT=4964`; runs above load 12 are report only):**
+  - `e2e/onboarding-footer.spec.ts`: `desktop-chromium` `6/6` (load `10.64`, counted),
+    `iphone-webkit` `6/6` (load `13.37`, report only), `desktop-webkit` `6/6` (load `13.90`,
+    report only).
+  - `e2e/onboarding-flow.spec.ts`: `desktop-chromium` `15/15` (load `14.81`), `iphone-webkit`
+    `12` passed / `3` skipped (load `16.59`), `desktop-webkit` `12` passed / `3` skipped
+    (load `16.34`).
+  - `e2e/onboarding-install.spec.ts`: `desktop-chromium` `3/3` (load `16.11`), `iphone-webkit`
+    `3/3` (load `20.19`), `desktop-webkit` `3/3` (load `13.25`).
+  - `e2e/a11y/axe.spec.ts -g onboarding`: `desktop-chromium` `1/1` (load `16.66`), `iphone-webkit`
+    `1/1` (load `19.04`), `desktop-webkit` `1` skipped (load `12.75`).
+  - `e2e/a11y/keyboard.spec.ts -g onboarding`: `desktop-chromium` `1/1` (load `17.23`),
+    `iphone-webkit` `1/1` (load `17.19`), `desktop-webkit` `1/1` (load `12.29`).
+- **No `heavy.sh` repeat loop run in this round** (deferred to re-check so Batch 18 CI/gate keeps
+  the queue and quiet machine).
+- **Merge-tree checks (`git merge-tree --write-tree` against `ba5e4f6a`):**
+  - `origin/Kav1n/test-races` (`5c0a533b`): CLEAN (rc `0`).
+  - `origin/Kav1n/perf-harness` (`1f306c1c`): CLEAN (rc `0`).
+  - `origin/Kav1n/perf-k99` (`171356e6`): CLEAN (rc `0`).
+  - `origin/Kav1n/perf-k100` (`3e10e2ca`): CLEAN (rc `0`).
+  - `origin/Kav1n/fix-ro-loop` (`4695222b`): CLEAN (rc `0`).
+
+### Sheets
+- **Batch 18 sheet restored (uncommitted):** removed the ON-2 addendum from
+  `.shots/B18-sheet/index.html`, removed `onb-*.png` from `.shots/B18-sheet/img/`, and re-rendered
+  `.shots/B18-sheet/sheet.png` (`54/54` images loaded, `0` broken).
+- **Batch 19 ON-2 sheet (uncommitted):**
+  - `.shots/ON2-sheet/index.html` and `.shots/ON2-sheet/sheet.png` (`1584 px` wide, `26/26` images
+    loaded, `0` broken; images in `.shots/ON2-sheet/img/`).
+  - Shows before (`ffac5161`) vs after (`5c219483`) at `390x844` light & dark (`iphone-webkit`) and
+    `1440x900` light (`desktop-chromium`) for: Row 1 `Next` pending on step 4 with Program held,
+    Row 2 reload skeleton on `/onboarding/program` with disabled footer, Row 3 unchanged loaded
+    `Program` and `Units` steps, and an `"Alternative: full-height card (not chosen)"` panel using
+    the `ded4783d` desktop `Units` and `Program` loading shots.
+  - Visually inspected both `sheet.png` files and individual light/dark shots: captions match what
+    was observed, disabled states are clear, no clipping or broken images.
+
+### Open issues (Round 2)
+- The `heavy.sh` repeat loop was intentionally skipped in this round (batch 18 CI/gate priority)
+  and remains for the re-check pass.
+- On a direct reload or deep link into `/onboarding/program` or `/onboarding/profile` on desktop,
+  the card still grows from the short skeleton to the loaded step once the chunk arrives; because
+  all footer actions are disabled during the skeleton, no press can straddle the resize or commit
+  unseen content.
