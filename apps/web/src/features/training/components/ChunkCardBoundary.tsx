@@ -35,6 +35,8 @@ export interface ChunkCardBoundaryProps {
   readonly resetKey?: string;
   /** Classes for the message container, replacing the default card look. */
   readonly className?: string;
+  /** Optional callback invoked when the boundary catches a chunk/render error. */
+  readonly onError?: (error: unknown) => void;
   readonly children: ReactNode;
 }
 
@@ -54,11 +56,12 @@ export class ChunkCardBoundary extends Component<ChunkCardBoundaryProps, ChunkCa
   }
 
   override componentDidCatch(error: unknown): void {
-    const { silent, widget } = this.props;
+    const { onError, silent, widget } = this.props;
     log('warn', 'training', silent ? 'lazy_render_failed' : 'widget.chunkFailed', {
       widget,
       error: errorCode(error),
     });
+    onError?.(error);
   }
 
   override componentDidUpdate(prev: ChunkCardBoundaryProps): void {
