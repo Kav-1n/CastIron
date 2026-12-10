@@ -3,21 +3,24 @@
 ## Outcome
 - **Branch:** `Kav1n/perf-k100` (branched from `892636f`; `origin/Kav1n/feat-fitness-nutrition-app`
   moved to `be343c4` with docs-only updates, app/tests/scripts identical).
-- **Result:** Cold `/today` cards over slow 4G (`562.5 ms` RTT, `1,474.56 Kbps` down, full catalog)
-  fill in **3.46x–3.87x sooner**:
-  - **Case A (`A-cold`, 4x CPU):** `allCards` `18,934.0 ms -> 5,476.6 ms` (**-13.46 s / -71.1%**),
-    `firstCard` `18,466.8 ms -> 5,267.3 ms` (**-71.5%**), FCP `7,076 ms -> 3,440 ms` (**-51.4%**),
-    FCP-to-allCards gap `11,858 ms -> 2,037 ms` (**-82.8%**).
-  - **Case B (`B-cold`, 1x CPU, iPhone 15 Pro):** `allCards` `18,302.1 ms -> 4,724.5 ms`
-    (**-13.58 s / -74.2%**), `firstCard` `17,309.4 ms -> 4,663.9 ms` (**-73.1%**),
-    FCP `6,460 ms -> 2,868 ms` (**-55.6%**), FCP-to-allCards gap `11,842 ms -> 1,857 ms` (**-84.3%**).
+- **Result (latest counted full-catalog run, fix round 1; chunk groups unchanged since):** Cold
+  `/today` cards over slow 4G (`562.5 ms` RTT, `1,474.56 Kbps` down, full catalog) fill in
+  **3.32x–3.84x sooner** (about `3.3x–3.8x`):
+  - **Case A (`A-cold`, 4x CPU):** `allCards` `19,010.5 ms -> 5,731.5 ms` (**-13.28 s / -69.9%**),
+    `firstCard` `5,335.5 ms`, FCP `3,564 ms`, wall `6,403 ms`.
+  - **Case B (`B-cold`, 1x CPU, iPhone 15 Pro):** `allCards` `18,399.3 ms -> 4,797.0 ms`
+    (**-13.60 s / -73.9%**), `firstCard` `4,716.4 ms`, FCP `2,916 ms`, wall `5,412 ms`.
+  - *Round 1 history (pre-fix-round, before restoring light shell widgets):* `3.46x–3.87x`
+    (Case A `18,934.0 -> 5,476.6 ms`, `-71.1%`; Case B `18,302.1 -> 4,724.5 ms`, `-74.2%`).
   - **`perf:lcp` (Lighthouse 13.7.0, `[counted]`):** improved across every case (cold LCP `-2%` to
     `-4%`, warm LCP `-32%` to `-50%`, TBT `-25%` to `-100%`, cold JS transfer `-40%`).
-  - **`check:bundle`:** initial JS dropped `193.20 KB -> 184.13 KB` gzip (`15.87 KB` headroom,
+  - **`check:bundle`:** initial JS dropped `193.20 KB -> 184.15 KB` gzip (`15.85 KB` headroom,
     up from `6.80 KB`), `0` Zod/table schemas in initial route, acyclic `shell-shared`,
     `0.11 KB` preload lists, all 4 lazy CSS preloads intact.
-  - **No visible UI change:** card order, content, skeletons, CLS (`<= 0.0202`, `0` hint fallbacks),
-    SW precache, and per-card chunk failure boundaries are unchanged.
+  - **Visible UI changes:** card order, content, skeletons, CLS (`<= 0.0202`, `0` hint fallbacks),
+    SW precache, and card-level chunk boundaries are unchanged; the only visible changes are the
+    busy spinner on a cold first tap and the inline retry when a control's file fails (see
+    `## Sheet` below).
 
 ## Root cause & chunk chain (before vs after)
 On `892636f`, cold `/today` over slow 4G (HTTP/1.1, 6 connections/origin, `562.5 ms` RTT) suffered
@@ -548,9 +551,9 @@ every ~170 ms after tapping `Start Upper Bench`):
   - `.shots/perf-k100/` (all 16 before/pending PNGs refreshed on `3b84df34` with every 390 and 1440
     shot scrolled to the card and showing the shipped full-contrast `isPending` look, resolving `r3`)
 - **What each row shows (`892636f` Before vs `3b84df34` After):**
-  - **Header:** plain-words summary of why Today is faster and why most taps never show a spinner,
-    a tap-count table (zero actions gained taps; failed readiness drops from blocked to 1 tap), and
-    a list of which shots used held or aborted chunks.
+  - **Header:** plain-words summary of why Today is faster and why most taps open right away with
+    no spinner, a tap-count table (zero actions gained taps; failed readiness drops from blocked to
+    1 tap), and a list of which shots used held or aborted chunks.
   - **Row 1 (cold first tap with click-time chunk held):** `Start Upper Bench` (unfitting gym ->
     Start options sheet), `Start empty workout` (-> workout logger), `Skip day` (-> Undo toast),
     and `Custom amount` (-> Add water dialog). Shows Before (base 150 ms after tap / immediate
