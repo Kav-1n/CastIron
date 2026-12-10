@@ -334,8 +334,8 @@ pushed Round 3 tip `9fad3199` (without rewriting pushed history).
 2. **Exact `page.clock` timing tests & new `Skip`-pending test (`R3-N1` & `R3-N3`, `d077b514`):**
    - Updated Test 6 and Test 7 in `e2e/onboarding-footer.spec.ts` to use `page.clock.install()`
      before `goto`: Test 6 steps `3_900 ms` (still on `/onboarding/goal`) then `200 ms` (commits to
-     step 5 disabled skeleton); Test 7 leaves the installed clock paused so the 4 s fallback timer
-     cannot fire and only header `Skip` can commit step 5 (removing the `Date.now()` timing check).
+     step 5 disabled skeleton); Test 7 originally assumed `install()` paused the clock (corrected in
+     Round 5 via explicit `pauseAt(Date.now() + 1_000)` after step load, per R4-F1).
    - Added Test 8 (`header Skip on Profile with Program chunk held shows pending state on Skip (not
      Next) until timeout`), verifying `aria-busy="true"` on `Skip`, no `aria-busy` on disabled
      `Next`, `Back` enabled, and 4 s timeout fall-through via `page.clock.runFor(4_100)`.
@@ -395,3 +395,87 @@ pushed Round 3 tip `9fad3199` (without rewriting pushed history).
   `/onboarding/profile` on desktop, the card still grows from the short skeleton to the loaded step
   once the chunk arrives; all footer actions stay disabled while suspended so no press can straddle
   the resize or commit unseen content.
+
+---
+
+## Round 5
+
+Addresses `R4-F1` (major) and optional `R4-N2` (nit) from `"Round 4 re-check"` in
+`docs/notes/FIX-ONBOARDING-FOOTER-review.md` (`752cf44a`, verdict `FAIL`) on top of `82107e46`.
+`R4-N3` (24 px leftward growth of the pending `Skip` box) is left as a follow-up per instructions.
+
+### What changed and why
+1. **Pause `page.clock` after step load in Tests 6–8 (`R4-F1`, `60dd2fe0`):**
+   - In Playwright 1.65.2, `page.clock.install()` keeps fake timers advancing in real time until
+     `pauseAt()` is called. Updated Tests 6, 7, and 8 in `e2e/onboarding-footer.spec.ts` to keep
+     `page.clock.install()` before `goto` and call `await page.clock.pauseAt(Date.now() + 1_000)`
+     once the step has loaded, and fixed the Test 7 comment at `:287` and Round 4 note line 337.
+2. **Eliminated 1–2 frame timeout spinner flash on `"Use this program"` (`R4-N2`, `c4591a59`):**
+   - Changed `nextPending` in `apps/web/src/features/onboarding/OnboardingPage.tsx:258` from
+     `isTransitionPending && pendingTrigger !== 'skip'` to
+     `isTransitionPending && pendingTrigger === 'next'`.
+   - Verified every path that starts a transition with `Next` or `"Use this program"` sets
+     `pendingTrigger` to `'next'`: the sole `startStepTransition` call is in
+     `transitionTo(target, trigger)` (`:403`), and its only two callers are `advance()` (`:465`,
+     handling both `Next` and `"Use this program"` via `<form onSubmit>`, passing `'next'`) and
+     `skip()` (`:500`, passing `'skip'`).
+   - Frame trace (rAF, Goal -> `Next` -> 4 s timeout -> Program skeleton; and Program ->
+     `"Use this program"` -> Summary):
+     - `desktop-chromium`: `nextBusyFrames = 240`, `useProgramBusyFrames = 0` (`17` frames),
+       `"Use this program"` advances to `/onboarding/summary`.
+     - `iphone-webkit`: `nextBusyFrames = 242`, `useProgramBusyFrames = 0` (`11` frames),
+       `"Use this program"` advances to `/onboarding/summary`.
+3. **ON2 sheet (`sharp` pixel diff on `c4591a59`, `.shots/ON2-sheet/`, uncommitted):**
+   - Retook all `16` `after` shots on `c4591a59` into `/tmp/on2-r5-diff` and compared pixel-by-pixel
+     with `.shots/ON2-sheet/img/*-after-*.png` via `sharp`: `0 px` diff on all `16/16` files (`0`
+     replaced). Updated `.shots/ON2-sheet/index.html` header/Row 5 commit SHA to `c4591a59` and
+     re-rendered `sheet.png` (`32/32` images loaded, `0` broken). Other `.shots/` folders untouched.
+
+### Scratch proofs (R4-F1, reverted after verification)
+- **Test 6 scratch-delay (`+600 ms` real wall-clock delay before `runFor(3_900)`):**
+  - `desktop-chromium` (load `21.68`): **1/1 PASSED** (`5.0 s`).
+  - `iphone-webkit` (load `24.03`): **1/1 PASSED** (`5.5 s`).
+  - `desktop-webkit` (load `25.07`): **1/1 PASSED** (`5.0 s`).
+- **Test 7 scratch-mutation (`skip()` returns early when `isTransitionPending`):**
+  - `desktop-chromium` (load `26.21`): **0/1 FAILED** (stayed on `/onboarding/goal` 10 s).
+  - `iphone-webkit` (load `26.60`): **0/1 FAILED** (stayed on `/onboarding/goal` 10 s).
+  - `desktop-webkit` (load `27.96`): **0/1 FAILED** (stayed on `/onboarding/goal` 10 s).
+
+### Commands & proofs (Round 5)
+
+Single-spec browser runs used `nice -n 10 dbus-run-session -- npx playwright test <spec>
+--project=<p> --workers=1 --retries=0 --trace=off` (`E2E_PORT=4964`; runs above load 12 are report
+only).
+
+| Command | Load | Result |
+|---|---:|---|
+| `npx prettier --check` (2 changed files) | `7.07` | PASS (rc `0`) |
+| `npm run typecheck` | `7.07` | PASS (rc `0`) |
+| `LINT_BASE=ffac5161 npm run lint:changed` (`3` files) | `8.35` | PASS (rc `0`) |
+| `npx vitest run apps/web/src/features/onboarding --maxWorkers=2` | `9.32` | PASS (`7/7`, `70/70`) |
+| `npm run build` (fixture build, `"source": "fixtures"`) | `9.32` | PASS (rc `0`) |
+| `npm run check:bundle` | `9.32` | PASS (`193.20 KB` gz, `6.80 KB` headroom) |
+| `npm run perf:chunks` | `9.32` | PASS (`50` init / `274` lazy `877.71 KB` gz) |
+| `e2e/onboarding-footer.spec.ts` (`desktop-chromium`) | `28.76` | PASS (`9/9`, `14.1 s`, report only) |
+| `e2e/onboarding-footer.spec.ts` (`iphone-webkit`) | `26.09` | PASS (`9/9`, `23.9 s`, report only) |
+| `e2e/onboarding-footer.spec.ts` (`desktop-webkit`) | `27.95` | PASS (`9/9`, `21.7 s`, report only) |
+| `e2e/onboarding-flow.spec.ts` (`desktop-chromium`) | `26.79` | PASS (`15/15`, `41.1 s`, report only) |
+| `e2e/onboarding-flow.spec.ts` (`iphone-webkit`) | `24.11` | PASS (`12` pass, `3` skip, `50.4 s`, report only) |
+| `e2e/onboarding-flow.spec.ts` (`desktop-webkit`) | `28.68` | PASS (`12` pass, `3` skip, `47.0 s`, report only) |
+
+### Merge fit (Round 5, `git merge-tree --write-tree`)
+- `refs/coord/batch18` (`587fd104`): CLEAN (rc `0`).
+- `origin/Kav1n/test-as177` (`2ed8ae36`): CLEAN (rc `0`).
+- `origin/Kav1n/segctrl-ro` (`a139e4fd`): CLEAN (rc `0`).
+- `origin/Kav1n/sync-import-fail` (`df09b9cb`): CLEAN (rc `0`).
+- `origin/Kav1n/fix-askai-shift` (`03e041b1`): CLEAN (rc `0`).
+- `origin/Kav1n/fix-search-stale` (`79b87f5e`): CLEAN (rc `0`).
+
+### Repeat loop (Item 7, detached merge with `refs/coord/batch18`)
+- Pending execution (queued via `heavy.sh` immediately after pushing this commit).
+
+### Follow-ups & open issues (Round 5)
+- `R4-N3` (optional follow-up): reserving the spinner width on header `Skip` so its left edge does
+  not grow 24 px leftward while pending (kept unchanged here so Row 5 matches Kavin's ON2 sheet).
+- Direct reload / deep link / 4 s timeout skeleton on desktop still grows when the chunk arrives,
+  with all footer buttons disabled during the skeleton.
