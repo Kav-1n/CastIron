@@ -94,7 +94,7 @@ function SectionRow({
         <TextField
           label="Starts at"
           value={time}
-          maxLength={5}
+          maxLength={12}
           onChange={setTime}
           onBlur={() => {
             if (timeError) return;

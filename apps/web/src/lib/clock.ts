@@ -30,7 +30,7 @@ export function parseClock(text: string): Clock | null {
     const body = withSuffix[1] ?? '';
     const meridiem = (withSuffix[2] ?? '').toLowerCase();
     const sep = SEPARATED.exec(body);
-    const bare = sep === null && body.length >= 3 ? BARE_3_OR_4.exec(body) : null;
+    const bare = sep === null ? BARE_3_OR_4.exec(body) : null;
     const hourOnly = sep === null && bare === null ? HOUR_ONLY.exec(body) : null;
 
     let rawHours: number;
@@ -54,7 +54,7 @@ export function parseClock(text: string): Clock | null {
     return { hours, minutes };
   }
 
-  const match = SEPARATED.exec(trimmed) ?? (trimmed.length >= 3 ? BARE_3_OR_4.exec(trimmed) : null);
+  const match = SEPARATED.exec(trimmed) ?? BARE_3_OR_4.exec(trimmed);
   if (!match) return null;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
