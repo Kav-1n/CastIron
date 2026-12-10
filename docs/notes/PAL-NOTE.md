@@ -79,3 +79,54 @@ report-only.
   `18.52` before rising again), so browser results are report-only until re-run on a quiet host or CI.
 - `.shots/PAL-NOTE-sheet/` awaits Kavin's approval before merge; `origin/Kav1n/wipe-xtab` did not exist yet for the
   merge-fit check.
+
+## Round 2 (closing review m1 and n2)
+
+Addresses `origin/Kav1n/pal-note-review` (`PAL-NOTE-review.md` on `07fa1bf5`: PASS WITH NITS — 0 blocking, 0 major,
+1 minor, 2 nits). No app code or UI changed; `.shots/PAL-NOTE-sheet/` is unchanged.
+
+- **m1 (minor):** Added unit test `(K120) keeps the default Activity level description on the profile step` in
+  `apps/web/src/features/onboarding/pages.test.tsx` (using `renderAt('/onboarding/profile')`) and one
+  `toHaveAccessibleDescription` assertion inside `[ON-2] six steps…` in `e2e/onboarding-flow.spec.ts:143-145`
+  (commit `49ecc962`). Both assert `"Includes your normal daily movement and planned workouts."` on
+  `radiogroup "Activity level"`.
+- **n2 (nit):** Every Round 1 result recorded above against `0c3a57cc` holds for `07fa1bf5` (only
+  `docs/notes/PAL-NOTE.md` changed between `0c3a57cc` and `07fa1bf5`), and carries over to `49ecc962` plus this note
+  commit (no app code changed).
+- **n1 (nit):** Pre-existing Static option note (`ModeGoalSections.tsx:41`) went to Kavin with the sheet; unchanged.
+
+### Mutation (c) proof
+
+Scratch-edited `apps/web/src/features/onboarding/ProfileStep.tsx` to pass
+`activityDescription="Not used while Low PAL + 50% of logged exercise is on."`, ran both new checks, then reverted
+and verified `git diff -- apps/web/src/features/onboarding/ProfileStep.tsx` is empty:
+
+- Vitest `pages.test.tsx -t "K120"` (load `26.69`): **FAIL** (`Expected: Includes your normal daily movement and
+  planned workouts.`, `Received: Not used while Low PAL + 50% of logged exercise is on.`).
+- E2E `onboarding-flow.spec.ts -g "six steps"` on `desktop-chromium` (load `26.06`): **FAIL** at `:145` (same
+  expected vs received).
+
+### Round 2 commands and results
+
+| Command | Start load (1m) | Result |
+| --- | --- | --- |
+| Mutation (c) Vitest (`pages.test.tsx -t "K120"`) | `26.69` | FAIL (exit 1, mutant caught) |
+| Mutation (c) build + E2E (`onboarding-flow.spec.ts -g "six steps"`, `desktop-chromium`) | `26.06` | FAIL at `:145` (exit 1, mutant caught) |
+| `npx prettier --check` (2 changed test files) | `26.89` | PASS |
+| `nice -n 10 npm run typecheck` | `26.89` | PASS |
+| `LINT_BASE=869f8e0c nice -n 10 npm run lint:changed` | `37.17` | PASS (8 files) |
+| `nice -n 10 npx vitest run apps/web/src/features/onboarding apps/web/src/features/targets --maxWorkers=2` | `36.45` | PASS (24 files, 262/262 tests) |
+| `nice -n 10 npm run build` (`49ecc962`) | `40.96` | PASS |
+| `e2e/onboarding-flow.spec.ts` (`desktop-chromium`) | `40.24` | PASS (15/15; report-only) |
+| `e2e/onboarding-flow.spec.ts` (`iphone-webkit`) | `60.89` | PASS (12 passed, 3 skipped; report-only) |
+
+### Round 2 merge fit (`git merge-tree --write-tree 49ecc962 <ref>`)
+
+| Ref | Tip | Result |
+| --- | --- | --- |
+| `refs/coord/batch19` | `225e1b91` | CLEAN (`ef32e9de`) |
+| `origin/Kav1n/clock-parse` | `bfe62f82` | CLEAN (`ded0755a`) |
+| `origin/Kav1n/catalog-notice` | `e8d62b96` | CLEAN (`0260f888`) |
+| `origin/Kav1n/wipe-xtab` | `612e39ac` | CLEAN (`d9e39165`) |
+| `origin/Kav1n/test-fd9-type` | `5239d2be` | CLEAN (`609882cd`) |
+| `origin/Kav1n/perf-k96c` | `46e80652` | CLEAN (`5835100f`) |
