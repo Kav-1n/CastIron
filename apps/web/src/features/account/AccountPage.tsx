@@ -186,6 +186,9 @@ export function AccountPage() {
     try {
       await syncNow();
       if (!offline) setSummaryTick((tick) => tick + 1);
+    } catch {
+      // `lifecycle.ts` could not load yet (logged by `@/sync`, retried by the boot step); the button comes back and
+      // the sync status keeps saying where sync stands, so another tap can try again.
     } finally {
       setSyncingNow(false);
     }
