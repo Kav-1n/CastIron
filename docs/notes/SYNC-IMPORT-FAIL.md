@@ -146,11 +146,116 @@ owner, not fixed here.
 
 ## Open issues
 
-- **Generate 6-word passphrase gives no message when the chunk fails.** The button shows its busy state and comes
-  back, and the rejection is handled, but no text says why. A message needs new copy, so I stopped there. Suggested
-  copy for the owner to approve: "Couldn't generate a passphrase. Check your connection and try again."
-- **Sync now on Account & Sync and in the sign-out dialog** (`AccountPage.handleSyncNow`, `ManageFlows` `void
-  syncNow()`) still leave an unhandled rejection if `lifecycle.ts` cannot load. It is practically unreachable: signed
-  in, the module is already loaded, so `import()` does not fetch it. A visible message would need copy. I left them
-  unchanged (outside "only where needed").
+- **Fixed in the fix round (below).** **Generate 6-word passphrase gives no message when the chunk fails.** The button
+  shows its busy state and comes back, and the rejection is handled, but no text says why. A message needs new copy, so
+  I stopped there. Suggested copy for the owner to approve: "Couldn't generate a passphrase. Check your connection and
+  try again."
+- **Fixed in the fix round (below).** **Sync now on Account & Sync and in the sign-out dialog**
+  (`AccountPage.handleSyncNow`, `ManageFlows` `void syncNow()`) still leave an unhandled rejection if `lifecycle.ts`
+  cannot load. It is practically unreachable: signed in, the module is already loaded, so `import()` does not fetch it.
+  A visible message would need copy. I left them unchanged (outside "only where needed").
 - WebKit's behaviour for a real network failure (not an Inspector block) is not verified; see the caveat above.
+
+## Fix round
+
+Source: the Neon review, `docs/notes/SYNC-IMPORT-FAIL-review.md` on `origin/Kav1n/sync-import-fail-review` (05de482b),
+PASS WITH NITS. Commits: cc4bcaa1 `fix(sync)`, b6a26dff and c97ee435 `test(sync)`, and this note (`docs(notes)`). No copy other than
+the approved Generate message, no step order and no tap count changed.
+
+### Findings and fixes
+
+- **Minor 1: a rejected Sync now was unhandled.** `AccountPage.handleSyncNow` now has a `catch` and calls
+  `setSummaryTick` only after a success. The "Sign out & remove data" dialog in `ManageFlows` now calls
+  `syncNow().catch(() => undefined)`. `syncNow` itself still rejects, so Diagnostics keeps "Couldn't run sync right
+  now." The failure is already logged inside `@/sync` (`lifecycle.loadFailed`), so the callers log nothing more.
+  - What the user sees on Account & Sync: the button shows "Syncing…", then "Sync now" again, enabled. The status
+    line and badge do not change and no new summary is fetched.
+  - What the user sees in the "Sign out & remove data" dialog: the button stays "Sync now" and enabled, and the
+    unsynced count does not change. Its label follows the sync status, which a load failure never changes, so the tap
+    shows no busy state; adding one would be a design change.
+  - Both: no unhandled rejection. No new copy (none was asked for).
+  - Tests: one in `AccountPage.states.test.tsx`, one in `ManageFlows.test.tsx`. Each listens for unhandled
+    rejections on `process` and `window`, waits a macrotask, and expects none.
+- **Nit 1:** `index.test.ts` has a new test: an operation that throws, and one that rejects, after a successful
+  import pass the same error on unchanged, and nothing is logged.
+- **Nit 2:** `checkAccountPassphrase` is in the "forwards every account operation" test (expects `notSignedIn`). The
+  fake account's spies are now typed from `Operation`, which also brought in `deleteAccount`.
+
+**Why the Sync now tests mock `@/sync` with a plain function.** `@vitest/spy` calls `.then(onFulfilled, onRejected)`
+on every promise a spy returns, so a rejection from `vi.fn().mockRejectedValue()` is always handled and the old code
+passed. The tests use a module-level `vi.hoisted` override inside `vi.mock('@/sync', …)` that returns a bare
+rejected promise. Spying on `@/sync/lifecycle` is not an option: features may not import `@/sync` internals (ESLint).
+
+### Generate passphrase message
+
+- Copy: "Couldn't generate a passphrase. Check your connection and try again." (the owner's exact text, a non-exported
+  constant in `PassphraseField.tsx`).
+- Where: the TextField `FieldError` slot under the field, so it gets the red border, the icon and `aria-invalid`, and
+  is part of the field's `aria-describedby`. It wins over the live strength error and the form's error while shown.
+- Announced once through the existing shared polite live region (`announcePolite` from `@/ui/Toast`, mounted once in
+  the Shell). If the next try fails too, the region is cleared at the start of the try so the same text is read again.
+- Cleared by the next successful Generate (the field fills) or as soon as the user types. A retry that is still
+  working keeps it shown until it succeeds.
+- What VoiceOver reads: after the tap, the polite region reads the message once. On the field, it reads the label,
+  "invalid data", the message, then the hint. Not checked with VoiceOver on a real iPhone.
+- Focus: the Generate button is disabled while it works, so Chromium and WebKit move focus to the page body. That was
+  so before this task (jsdom keeps focus, which is why it hid there). I did not change it; see Open issues. The
+  message does not depend on focus, because it is announced through the live region.
+- `generatePassphrase` keeps rejecting: it returns a string, so there is no failure value it could return.
+  `PassphraseField` turns the rejection into the message, which keeps `@/sync` free of UI copy.
+- Bundle: the copy is in the lazy `AccountFlowPage-*.js` chunk; `check:bundle` headroom is unchanged (15.78 KB).
+
+### Fail before, pass after
+
+- Vitest against the old components: the 2 Sync now tests fail (an unhandled rejection was recorded) and the 3
+  `PassphraseField.test.tsx` tests fail. On the fix all pass.
+- E2E `e2e/sync-import-fail.spec.ts` now has 2 tests. On the 587fd104 build both fail on all 3 projects (no message,
+  plus the `pageerror` for `account-*.js`). The Generate test fails at the message, before the line removed later.
+- The first fix runs failed only at `toBeFocused()` on Generate, on all 3 projects (the focus drop above). I removed
+  that assertion in c97ee435 (also `toHaveFocus()` in the Vitest file); the next runs passed.
+
+### Sheet
+
+`.shots/SYNC-IMPORT-sheet/` (not committed) has three more pairs: Generate 6-word passphrase after the account code
+failed to load, at 390×844 light and dark (iphone-webkit) and 1440×900 light (desktop-chromium). Before (587fd104)
+shows nothing; after shows the message under the field. I looked at all six images; the captions match them.
+
+### Checks (load is the 1-minute average at start; every run was above 12, so all are report only)
+
+| Check                                                     | Start    | Load  | Result                  |
+| --------------------------------------------------------- | -------- | ----- | ----------------------- |
+| `npm run typecheck`                                       | —        | 18.90 | OK                      |
+| `LINT_BASE=587fd104 npm run lint:changed`                 | —        | ~19.6 | OK, 9 files             |
+| `npx prettier --check` on the changed files               | —        | —     | OK                      |
+| Vitest `sync`, `features/account`, `settings/diagnostics` | 08:40:52 | 14.21 | 25 files, 357 passed    |
+| Vitest `PassphraseField.test.tsx` after c97ee435          | 08:46:57 | —     | 3 passed                |
+| `npm run build` (fix)                                     | 08:40:48 | 14.06 | OK                      |
+| `npm run build` (base 587fd104, `/tmp/sif-base`)          | 08:41:48 | 17.00 | OK                      |
+| `npm run check:bundle`                                    | —        | —     | PASS, 15.78 KB headroom |
+| sync-import-fail, fix, desktop-chromium                   | 08:47:06 | 18.46 | 2 passed                |
+| sync-import-fail, fix, iphone-webkit                      | 08:47:17 | 17.25 | 2 passed                |
+| sync-import-fail, fix, desktop-webkit                     | 08:47:27 | 15.34 | 2 passed                |
+| sync-import-fail, base, desktop-chromium                  | 08:43:11 | 18.34 | 2 failed, as expected   |
+| sync-import-fail, base, iphone-webkit                     | 08:43:44 | 16.05 | 2 failed, as expected   |
+| sync-import-fail, base, desktop-webkit                    | 08:44:15 | 17.08 | 2 failed, as expected   |
+| account-flows, account-safety (3 projects each)           | —        | —     | Not run: paused         |
+
+merge-tree (after `git fetch`), all clean: `origin/Kav1n/test-as177` (cd1d2ba1), `fix-onboarding-footer` (9fad3199),
+`segctrl-ro` (d6af4722) and `fix-askai-shift` (803d3e99).
+
+### Not run because of the batch 18 pause (08:48 UTC)
+
+The coordinator paused builds and browser runs for batch 18's performance gate. I stopped my base rerun of the spec
+(only my own processes). Not run: `e2e/account-flows.spec.ts` and `e2e/account-safety.spec.ts` on desktop-chromium,
+iphone-webkit and desktop-webkit on this fix, and the `sheet.png` render of the updated sheet (`index.html` and `img/`
+are updated). The base rerun is not needed: the change after the base runs only removed a check after the failing line.
+
+### Open issues (fix round)
+
+- **Focus leaves Generate while it works** (existing): `isDisabled` drops focus to the body in every engine, so a
+  keyboard or VoiceOver user starts again from the top of the page. Suggest `isPending` or keeping the button focusable
+  while busy; that is a separate change.
+- **Sync now in the "Sign out & remove data" dialog gives no busy feedback** and no message when the load fails. It
+  would need a design decision and copy.
+- WebKit's behaviour for a real network failure (not an Inspector block) is still unverified, as in the first round.
+- VoiceOver output is read from the code and the accessibility tree, not checked on a device.
