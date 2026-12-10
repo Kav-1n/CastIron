@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { cleanup, configure, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ACTIVITY_LEVEL_UNUSED_NOTE } from '../copy';
 import { ProfileFields, type ProfileFieldsProps } from './ProfileFields';
 import { emptyProfileDraft, type ProfileDraft } from './profile';
 
@@ -180,5 +181,33 @@ describe('ProfileFields', () => {
     expect(
       screen.getByText(/Includes your normal daily movement and planned workouts/i),
     ).toBeInTheDocument();
+  });
+
+  it('(K120) uses activityDescription as the Activity level accessible description while keeping radios enabled', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <Harness initial={{ ...emptyProfileDraft(), activityPal: 1.55 }} />,
+    );
+    const group = screen.getByRole('radiogroup', { name: 'Activity level' });
+    expect(group).toHaveAccessibleDescription(
+      'Includes your normal daily movement and planned workouts.',
+    );
+    expect(screen.getByRole('radio', { name: /^Lightly active/ })).toBeChecked();
+
+    rerender(
+      <Harness
+        initial={{ ...emptyProfileDraft(), activityPal: 1.55 }}
+        activityDescription={ACTIVITY_LEVEL_UNUSED_NOTE}
+      />,
+    );
+    expect(group).toHaveAccessibleDescription(ACTIVITY_LEVEL_UNUSED_NOTE);
+    expect(
+      screen.queryByText('Includes your normal daily movement and planned workouts.'),
+    ).toBeNull();
+    expect(screen.getByRole('radio', { name: /^Lightly active/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /^Active/ })).toBeEnabled();
+
+    await user.click(screen.getByRole('radio', { name: /^Active/ }));
+    expect(draft().activityPal).toBe(1.7);
   });
 });
