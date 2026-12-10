@@ -15,6 +15,8 @@ import { createTransport } from './transport.ts';
 
 const choices = { chooseData: () => 'cancel' as const, keepPhotos: () => false };
 
+type Operation = (...args: unknown[]) => Promise<unknown>;
+
 beforeEach(async () => {
   await resetDatabase();
   const loadEngine = vi.fn(() => Promise.resolve({} as typeof EngineModule));
@@ -53,6 +55,7 @@ describe('public sync API', () => {
     expect(await sync.rotateRecoveryKit('x')).toEqual(notSignedIn);
     expect(await sync.resetAccount('RESET lifter', 'x')).toEqual(notSignedIn);
     expect(await sync.deleteAccount('x', { keepLocalCopy: true })).toEqual(notSignedIn);
+    expect(await sync.checkAccountPassphrase('x')).toEqual(notSignedIn);
     expect(await sync.listSessions()).toEqual(offline);
     expect(await sync.revokeSession('s')).toEqual(offline);
     expect(await sync.fetchAccountSummary()).toEqual(offline);
@@ -78,8 +81,9 @@ describe('public sync API when a lazy module fails to load', () => {
   let failLoad = true;
   const logSpy = vi.fn();
   const fakeAccount = {
-    signIn: vi.fn(() => Promise.resolve({ ok: true })),
-    checkPassphrase: vi.fn(() => Promise.resolve({ ok: false, reason: 'tooShort' })),
+    signIn: vi.fn<Operation>(() => Promise.resolve({ ok: true })),
+    deleteAccount: vi.fn<Operation>(() => Promise.resolve({ ok: true })),
+    checkPassphrase: vi.fn<Operation>(() => Promise.resolve({ ok: false, reason: 'tooShort' })),
     generatePassphrase: vi.fn(() => Promise.resolve('one two three four five six')),
   };
   const fakeLifecycle = { syncNow: vi.fn(() => Promise.resolve()) };
@@ -103,6 +107,8 @@ describe('public sync API when a lazy module fails to load', () => {
     failLoad = true;
     logSpy.mockClear();
     fakeAccount.signIn.mockClear();
+    fakeAccount.deleteAccount.mockClear();
+    fakeAccount.checkPassphrase.mockClear();
     fakeLifecycle.syncNow.mockClear();
   });
 
@@ -178,5 +184,22 @@ describe('public sync API when a lazy module fails to load', () => {
     expect(await fresh.generatePassphrase()).toBe('one two three four five six');
     await fresh.syncNow();
     expect(fakeLifecycle.syncNow).toHaveBeenCalledOnce();
+  });
+
+  it('passes on an error the operation itself throws or rejects with, unchanged and not logged', async () => {
+    failLoad = false;
+    const fresh = await freshSync();
+    const rejected = new RangeError('signIn failed');
+    const thrown = new Error('deleteAccount failed');
+    const checkRejected = new RangeError('checkPassphrase failed');
+    fakeAccount.signIn.mockRejectedValueOnce(rejected);
+    fakeAccount.deleteAccount.mockImplementationOnce(() => {
+      throw thrown;
+    });
+    fakeAccount.checkPassphrase.mockRejectedValueOnce(checkRejected);
+    await expect(fresh.signIn('lifter', 'x', 'iPad', choices)).rejects.toBe(rejected);
+    await expect(fresh.deleteAccount('x', { keepLocalCopy: true })).rejects.toBe(thrown);
+    await expect(fresh.checkPassphrase('short', null)).rejects.toBe(checkRejected);
+    expect(logSpy).not.toHaveBeenCalled();
   });
 });
