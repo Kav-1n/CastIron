@@ -851,3 +851,154 @@ loop says anything useful about it; run the loop after follow-up 1.
 2. Optional: `nextPending = isTransitionPending && pendingTrigger === 'next'` (R4-N2).
 3. Optional: reserve the Skip spinner width so the pending box does not grow (R4-N3).
 4. Run the heavy.sh repeat loop on the footer spec and `[ON-2]` across both WebKit projects after follow-up 1.
+
+## Round 5 re-check
+
+Reviewer: Antigravity (Orca task `task_51f9270c8520`), 2026-12-10, from 10:20 UTC. Re-checked
+`Kav1n/fix-onboarding-footer` at `ab9e8c93` (app fix `c4591a59`, tests `60dd2fe0`, notes `fc5ebb02` and `ab9e8c93`)
+against round 4 `82107e46`. The app change is one line: `nextPending = isTransitionPending && pendingTrigger ===
+'next'` (`OnboardingPage.tsx:258`). The spec change adds `await page.clock.pauseAt(Date.now() + 1_000)` once the step
+has loaded in test 6 (`e2e/onboarding-footer.spec.ts:248`), test 7 (`:286`) and test 8 (`:319`), and rewrites the
+test 7 comment (`:285`). Review merge: `1db32edb`; its app code equals `ab9e8c93`.
+
+**Verdict: PASS WITH NITS — 0 blocking, 0 major, 0 minor, 1 nit.**
+
+R4-F1 is fixed. With the clock paused after load, the 4 s timer moves only on `runFor`: extra real delays of 600 ms
+(test 6) and 4.5 s (tests 7 and 8) no longer change any result, and a no-op Skip now fails test 7 in all 3 projects,
+so the test catches the regression it names. The author's heavy.sh loop ran the footer spec and `[ON-2]` 100 times
+across both WebKit projects with 0 failures. R4-N2 is fixed: the timeout commit shows "Use this program" disabled with
+no busy state or spinner in any frame, and the pending states on Next, "Use this program" and Skip still appear at
+once. R4-N3 stays open as an optional follow-up, as the author proposed. The one nit is a wrong line number in the
+author's note. The branch can join the next batch; Kavin still chooses on the ON2 sheet.
+
+### Findings
+
+No blocking, major or minor findings.
+
+#### Nits
+
+- R5-N1. Two small text slips, no code or test impact.
+  - The author's note says the test 7 comment was fixed "at `:287`" (`docs/notes/FIX-ONBOARDING-FOOTER.md:412`).
+    The comment is at `e2e/onboarding-footer.spec.ts:285`; `:287` is the `nextBtn` declaration.
+  - ON2 sheet Row 5 captions say "Spinner shown on header Skip (Next idle)". Next is idle and disabled, as the
+    caption paragraph says; "(Next disabled, no spinner)" would match the screen. Optional.
+
+### Round 4 findings
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| R4-F1, clock not paused in tests 6–8 | Fixed | `pauseAt` at `:248`, `:286`, `:319`; delay proofs 3/3 in 3 projects; no-op Skip fails test 7 at `:295` in 3 projects; loop 100/100 |
+| R4-N2, spinner flash at timeout commit | Fixed | Frame traces at 1440 (chromium) and 390 (webkit): no busy or spinner on "Use this program" at 4,062–4,066 ms |
+| R4-N3, pending Skip box grows 24 px leftwards | Open, optional | Unchanged by design: 893,13,90×44 at 1440 and 284,8,90×44 at 390 while pending; follow-up 1 |
+
+### Clock proofs (check 2)
+
+Scratch copy of the round 5 spec (`zz-r5-delay`, tests 6–8 only, `--retries=0`, kept out of the repo) adds 600 ms of
+real delay before `runFor(3_900)` in test 6, a 4.5 s real wait after Next in test 7 followed by a check that the URL
+is still /goal, and a 4.5 s real wait after the Skip tap in test 8. Result: **3/3 in each project**, desktop-chromium
+(load 9.33), iphone-webkit (9.09) and desktop-webkit (8.64). In round 4 the first two of these delays sent the page to
+/program.
+
+Mutation: `if (isTransitionPending) return;` at the top of `skip()`, so a Skip during a pending Next does nothing and
+only the timer could commit. Built, then restored and rebuilt (`OnboardingPage-DjmxCO2H.js`, same hash as the first
+fix build). Test 7 (`-g "clock paused"`) **fails in all 3 projects** at `:295` ("Expected /program, received
+…/onboarding/goal"), loads 5.38/5.07/4.47. In round 4 it passed on the same kind of change.
+
+Does the paused clock hide an app timer the tests should see? The timers on these paths are the heading focus
+`setTimeout(0)` after a commit (`OnboardingPage.tsx:367`), the 4 s transition timer (`:407`), `withTimeout` in
+`boot.ts:172` (boot ends before the pause), `requestAnimationFrame` in `navRestore.ts` and `RadioGroup`, and the toast
+dismiss timer. React's scheduler uses `MessageChannel`, which the fake clock does not replace, Dexie runs on promises,
+and `announcePolite` (`Toast.tsx:132`) is synchronous. So after `pauseAt` only the focus `setTimeout(0)` and rAF work
+wait for the clock. Tests 6–8 assert URL, `aria-busy`, enabled state and the live region, not focus after the commit,
+so no assertion depends on a stalled timer; focus after commit is covered by the frame traces below and by
+`onboarding-flow`. The test 7 comment at `:285` and the author's note line 337 are now accurate.
+
+### R4-N2 frame traces (check 3)
+
+Scratch measure spec (`zz-r5-measure`), 6/6 at desktop-chromium 1440 (load 11.81) and iphone-webkit 390 (9.40). Traces
+and shots are in `.shots/onb-r5-review/fix/` (gitignored).
+
+| Path | Round 5, both engines | Round 4 |
+| --- | --- | --- |
+| Next on Goal, chunk held, timeout | 4,062–4,066 ms: "Use this program" disabled, no busy, no spinner; 390: skeleton at 4,066, loaded and enabled at 6,159 | busy + spinner 4,071–4,086 (chromium), 4,205–4,242 (webkit) |
+| Skip on Profile, chunk held, timeout | Same as above: disabled, no busy, no spinner | Same flash as above |
+| Next pending at once | `aria-disabled`, busy, spinner and "Next — working" at 53/55 ms (chromium), 59 ms (webkit) | Same |
+| "Use this program" pending at once | busy, spinner and "Use this program — working" at 63 ms (chromium), 56 ms (webkit); summary at 81/72 ms | Same |
+| Skip pending | Skip `aria-disabled`, busy, spinner at 60–63 ms; Next disabled, no spinner; "Skip — working" | Same |
+
+The timeout traces have 5 frames where round 4 had 6; the missing one is the flash frame. `startStepTransition` is
+called only from `transitionTo`, whose callers are `advance()` (`:465`, `'next'`; Next and "Use this program" both
+submit the form) and `skip()` (`:500`, `'skip'`), so every pending state still sets `pendingTrigger` first, as the
+author says.
+
+### Repeat loop (check 4)
+
+Author's loop log `p2b-polish/.shots/onb-r5/loop.log` (read only): heavy.sh ticket 249, slot 2, 10:12:36–10:16:19
+UTC, load 14.55 → 5.77. **100 passed, 0 failed**: 50 iphone-webkit and 50 desktop-webkit, each of the 10 tests
+(`onboarding-flow.spec.ts:186` and footer `:61`, `:90`, `:111`, `:149`, `:168`, `:239`, `:275`, `:307`, `:365`) 10
+times. The line numbers match the round 5 spec. It ran on scratch merge `0ce778cf` (`fc5ebb02` + batch18 `587fd104`);
+`fc5ebb02` has the same code as `ab9e8c93`. It started above load 12, which for these tests makes a pass stronger, not
+weaker: round 4's failures came from real-time slack under load.
+
+### Single specs (check 5)
+
+Fix build = `1db32edb` (app code `ab9e8c93`). Runs that started above load 12 are report only.
+
+| Spec | desktop-chromium | iphone-webkit | desktop-webkit |
+| --- | --- | --- | --- |
+| `onboarding-footer.spec.ts` | 9/9 (3.84) | 9/9 (6.19) | 9/9 (16.37, report only) |
+| `onboarding-flow.spec.ts` | 15/15 (17.23, report only) | 12 + 3 skipped (13.14, report only) | 12 + 3 skipped (13.04, report only) |
+| `a11y/axe.spec.ts -g onboarding` | 1/1 (9.66) | — | skipped by spec (8.57) |
+| `a11y/keyboard.spec.ts -g onboarding` | 1/1 (8.86) | — | 1/1 (8.57) |
+
+### ON2 sheet (check 7)
+
+Read only, in p2b-polish. 32 `img` sources, none missing; `sheet.png` 1584×12792; header names round 5 `c4591a59`.
+The "after" images are unchanged since 09:21, which matches the author's 0 px diff. Spot check on the fix build with
+`animations: 'disabled'`, rows 1 (Next held), 3 (program loaded), 4 (timeout) and 5 (Skip held), at 390 (full
+iphone-webkit viewport) and 1440 (680×900 crop at 380,0): **0 px on all 8**. The first 1440 shots of rows 1 and 5
+differed (26,221 px in Next, 3,889 px in the Skip box, max delta 18); that was the hover tint from the pointer resting
+on the clicked button, and retakes with the mouse at 0,0 gave 0 px. Row 5 caption: see R5-N1.
+
+### Bundle, scope, static checks and merge fit (checks 1, 6, 8)
+
+- Scope: `git diff --numstat 82107e46 ab9e8c93` touches `OnboardingPage.tsx` (+1/−1), the spec (+4/−1) and the
+  author's note (+93/−2). No change to `playwright.config.ts`, `e2e/support`, `allowedConsoleErrors`, timeouts,
+  retries or workers. No added prose line over 120 characters.
+- Static: `npm run typecheck` rc 0; `LINT_BASE=ffac5161 npm run lint:changed` rc 0 (3 files); `prettier --check` on
+  the 2 code files clean; Vitest onboarding 7 files, 70/70.
+- Bundle: `check:bundle` PASS, 193.20 KB gzip, 6.80 KB headroom (unchanged); OnboardingPage lazy chunk 7,436 B gzip;
+  `perf:chunks` rc 0, 275 entries.
+- Merge fit: `git merge-tree --write-tree ab9e8c93` rc 0, 0 conflicts and no shared files with `refs/coord/batch18`
+  (`587fd104`), origin/Kav1n/test-as177 (`2ed8ae36`), segctrl-ro (`a139e4fd`), sync-import-fail (`df09b9cb`),
+  fix-askai-shift (`03e041b1`) and fix-search-stale (`92bbf9c8`), the same SHAs the author lists.
+
+### Commands (round 5)
+
+Load at the first command: 2.34 (static checks). Playwright: `nice -n 10 dbus-run-session -- npx playwright test …
+--workers=1 --output=/tmp/<unique>`, port 4971. Scratch specs `zz-r5-*` lived outside the repo; nothing was committed
+but this note. No heavy.sh run.
+
+| Command | Result (load at start) |
+| --- | --- |
+| `git merge origin/Kav1n/fix-onboarding-footer` into the review branch | `1db32edb`, clean |
+| `git diff --numstat 82107e46 ab9e8c93`; config and support diff | 3 files; none |
+| `npm run typecheck`; `LINT_BASE=ffac5161 npm run lint:changed`; `prettier --check` | rc 0; rc 0, 3 files; clean (2.34–2.76) |
+| `npx vitest run apps/web/src/features/onboarding --maxWorkers=2` | 70/70 tests |
+| `npm run build`, ab9e8c93 | rc 0 (2.39) |
+| `check:bundle`; `perf:chunks` | PASS 193.20 KB, 6.80 KB headroom; rc 0, 275 entries |
+| `onboarding-footer.spec.ts`: desktop-chromium / iphone-webkit / desktop-webkit | 9/9 each (3.84/6.19/16.37) |
+| `onboarding-flow.spec.ts`: desktop-chromium / iphone-webkit / desktop-webkit | 15/15; 12 + 3 skipped; 12 + 3 skipped (17.23/13.14/13.04) |
+| `a11y/axe.spec.ts -g onboarding`: desktop-chromium / desktop-webkit | 1/1 / skipped by spec (9.66/8.57) |
+| `a11y/keyboard.spec.ts -g onboarding`: desktop-chromium / desktop-webkit | 1/1 each (8.86/8.57) |
+| Scratch `zz-r5-delay`, tests 6–8 with extra real delays: 3 projects | 3/3 each (9.33/9.09/8.64) |
+| No-op Skip mutation build; test 7 in 3 projects; restore and rebuild | fails at `:295` in each (5.38/5.07/4.47); same chunk hash after restore |
+| Scratch `zz-r5-measure`: desktop-chromium 1440 / iphone-webkit 390 | 6/6 each; traces recorded (11.81/9.40) |
+| ON2 spot check, 4 rows × 2 viewports, `scratch/cropdiff.cjs` | 0 px each (after hover retake) |
+| `git merge-tree --write-tree ab9e8c93`, 6 refs | rc 0, 0 conflicts each (git only) |
+
+### Recommended follow-ups (round 5)
+
+1. Optional: reserve the Skip spinner width so the pending box does not grow 24 px leftwards (R4-N3).
+2. Optional: fix `:287` → `:285` in the author's note and "(Next idle)" in the ON2 Row 5 captions (R5-N1).
+3. Optional: rerun the heavy.sh loop at low load once batch 19 is assembled, as a final check on the clock fix.
