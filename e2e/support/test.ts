@@ -25,13 +25,14 @@ export const WEBKIT_CANCELLED_DATA_FETCH =
 
 /**
  * The same WebKit artefact for the catalog worker's script (K24, extended for PERF-K99). The catalog load starts its
- * module worker at idle after the first render; when a navigation cancels the worker script's load, WebKit can log
- * "Cannot load <url> due to access control checks." as a JavaScript error with the `new Worker()` call stack, and
- * Playwright reports it as a page error, though the client's `error` listener handles the failure and calls
- * `preventDefault()` (batch 18 CI, `smoke.spec.ts:129` on iphone-webkit: the second `goto` 520 ms after the first,
- * the error 37 ms later, thrown at `catalogWorker-*.js`). Seen only in that page-error form, so only that form, and
- * only a same-origin `/assets/catalog.worker-<hash>.js`. A worker script that really fails logs something else (a
- * 404 logs "Failed to load resource", a throwing script nothing), so this does not hide one.
+ * module worker at idle after the first render; when the page calls `new Worker()` just after a navigation away has
+ * started, WebKit can log "Cannot load <url> due to access control checks." as a JavaScript error with that call
+ * stack, and Playwright reports it as a page error, though the client's `error` listener handles the failure and calls
+ * `preventDefault()` (batch 18 CI: `smoke.spec.ts:129` on iphone-webkit, the error 37 ms after the second `goto`;
+ * FD-4 in `nutrition-library-layout.spec.ts` on desktop-webkit, 29 ms after a `goto`; thrown at `catalogWorker-*.js`).
+ * Seen only in that page-error form, so only that form, and only a same-origin `/assets/catalog.worker-<hash>.js`.
+ * A worker script that really fails logs something else (a 404 logs "Failed to load resource", a throwing script
+ * nothing), so this does not hide one.
  */
 export const WEBKIT_CANCELLED_CATALOG_WORKER =
   /^pageerror: Cannot load https?:\s?\/{1,2}(?:localhost|127\.0\.0\.1):\d+\/assets\/catalog\.worker-[\w-]+\.js due to access control checks\.$/;
