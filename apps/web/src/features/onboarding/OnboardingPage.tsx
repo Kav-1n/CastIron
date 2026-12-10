@@ -30,7 +30,7 @@ import {
 import { FocusStep } from './FocusStep';
 import { GoalStep, isGoalWeightLowBmi } from './GoalStep';
 import { loadOnboarding, saveUnits, type LoadedOnboarding } from './load';
-import { ProfileStep } from './ProfileStep';
+import { PROFILE_STEP_INTRO, ProfileStep } from './ProfileStep';
 import { onboardingSteps } from './slots';
 import { stepTitle, visibleSteps } from './stepList';
 import { isStepId, type StepId } from './steps';
@@ -204,13 +204,18 @@ export class StepChunkBoundary extends Component<
   }
 }
 
+/** How long a lazy forward step transition waits before showing the target step's skeleton (R2-F1). */
+const STEP_TRANSITION_TIMEOUT_MS = 4_000;
+
 function StepSuspenseFallback({
   lines,
   label,
+  intro,
   onSuspendChange,
 }: {
   readonly lines: number;
   readonly label: string;
+  readonly intro?: string;
   readonly onSuspendChange: (suspended: boolean) => void;
 }) {
   useLayoutEffect(() => {
@@ -219,6 +224,14 @@ function StepSuspenseFallback({
       onSuspendChange(false);
     };
   }, [onSuspendChange]);
+  if (intro !== undefined) {
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="m-0 text-[length:var(--text-base)] text-fg-muted">{intro}</p>
+        <LoadingSkeleton lines={lines} label={label} />
+      </div>
+    );
+  }
   return <LoadingSkeleton lines={lines} label={label} />;
 }
 
@@ -239,6 +252,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
   }
   const displayedStep = stepSync.urlStep === step ? stepSync.displayed : step;
   const pendingTargetRef = useRef<StepId | null>(null);
+  const transitionTimerRef = useRef<number | null>(null);
   const [isTransitionPending, startStepTransition] = useTransition();
   const [stepSuspended, setStepSuspended] = useState(false);
   // Per-step state is keyed by the step it belongs to, so moving on resets it without an effect.
@@ -299,16 +313,33 @@ function OnboardingFlow({ step, initial }: FlowProps) {
   const focusHeading = useCallback(() => {
     heading.current?.focus({ preventScroll: true });
   }, []);
+  const clearTransitionTimer = useCallback(() => {
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearTransitionTimer, [clearTransitionTimer]);
+
+  // Cancel any pending forward timeout if external navigation (e.g. browser Back) changes the URL.
+  useEffect(() => {
+    if (pendingTargetRef.current !== null && pendingTargetRef.current !== step) {
+      clearTransitionTimer();
+      pendingTargetRef.current = null;
+    }
+  }, [step, clearTransitionTimer]);
 
   // Once a background forward transition commits, update the router URL to match.
   useEffect(() => {
     if (pendingTargetRef.current === displayedStep) {
+      clearTransitionTimer();
       pendingTargetRef.current = null;
       if (step !== displayedStep) {
         void navigate({ to: `/onboarding/${displayedStep}` });
       }
     }
-  }, [displayedStep, step, navigate]);
+  }, [displayedStep, step, navigate, clearTransitionTimer]);
 
   // A reload keeps the draft.
   useEffect(() => {
@@ -357,13 +388,21 @@ function OnboardingFlow({ step, initial }: FlowProps) {
   if (programHidden) return null;
 
   const goImmediate = (target: StepId) => {
+    clearTransitionTimer();
     pendingTargetRef.current = null;
     setStepSync({ urlStep: step, displayed: target });
     void navigate({ to: `/onboarding/${target}` });
   };
 
   const transitionTo = (target: StepId) => {
+    clearTransitionTimer();
     pendingTargetRef.current = target;
+    transitionTimerRef.current = window.setTimeout(() => {
+      transitionTimerRef.current = null;
+      if (pendingTargetRef.current === target) {
+        goImmediate(target);
+      }
+    }, STEP_TRANSITION_TIMEOUT_MS);
     startStepTransition(() => {
       setStepSync((current) => ({ ...current, displayed: target }));
     });
@@ -450,7 +489,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
     // Skipping the profile also skips the goal: a goal needs the profile to mean anything.
     const after = displayedStep === 'profile' ? steps[steps.indexOf('goal') + 1] : next;
     if (after !== undefined) {
-      if (stepSuspended || stepChunkFailed) goImmediate(after);
+      if (stepSuspended || stepChunkFailed || isTransitionPending) goImmediate(after);
       else transitionTo(after);
     }
   };
@@ -522,6 +561,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
             <StepSuspenseFallback
               lines={displayedStep === 'profile' ? 5 : 4}
               label={displayedStep === 'profile' ? 'Loading questions' : 'Loading'}
+              {...(displayedStep === 'profile' ? { intro: PROFILE_STEP_INTRO } : {})}
               onSuspendChange={setStepSuspended}
             />
           }
