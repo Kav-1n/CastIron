@@ -31,6 +31,7 @@ import {
   AddFoodRoute,
   CATALOG_LOADING_TEXT,
   QUERY_URL_DELAY_MS,
+  SEARCH_DEBOUNCE_MS,
   SEARCH_UNAVAILABLE_TEXT,
   USAGE_ERROR_TEXT,
   foundText,
@@ -363,6 +364,224 @@ describe('nutrition/AddFoodPage search', () => {
       await Promise.resolve();
     });
     expect(calls).toHaveLength(3);
+  });
+
+  describe('FIX-SEARCH-STALE: the loading banner stays until the answer asked under the loaded catalog lands', () => {
+    type Answer = { query: string; hits: SearchHit[]; total: number };
+    /** A client whose first search answers empty and whose later searches wait for `release`. */
+    function heldClient() {
+      const calls: string[] = [];
+      const held: ((answer: Answer) => void)[] = [];
+      const client = {
+        ready: () => Promise.resolve(1),
+        search: vi.fn((query: string) => {
+          calls.push(`search ${query}`);
+          if (calls.filter((c) => c.startsWith('search')).length === 1) {
+            return Promise.resolve({ query, hits: [], total: 0 });
+          }
+          return new Promise<Answer>((resolve) => {
+            held.push(resolve);
+          });
+        }) as unknown as SearchClient['search'],
+        matchLines: matchMock as unknown as SearchClient['matchLines'],
+        setUsage: () => Promise.resolve(),
+        refresh: vi.fn(() => {
+          calls.push('refresh');
+          return Promise.resolve(true);
+        }),
+        failed: false,
+        dispose: () => undefined,
+      };
+      setSearchClientForTests(client);
+      return { calls, held, client };
+    }
+    function catalogAt(status: 'loading' | 'ready') {
+      const catalog = {
+        current: { status, release: status === 'ready' ? '2026.10' : null } as Record<
+          string,
+          unknown
+        >,
+      };
+      vi.mocked(useCatalogStatus).mockImplementation(
+        () => catalog.current as unknown as ReturnType<typeof useCatalogStatus>,
+      );
+      return catalog;
+    }
+    const searches = (calls: readonly string[]) =>
+      calls.filter((c) => c.startsWith('search')).length;
+
+    it('keeps "No local matches" under the banner until the new answer, then swaps both at once', async () => {
+      const { calls, held } = heldClient();
+      const catalog = catalogAt('loading');
+      const { rerender } = render(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+      expect(await screen.findByText(noMatchesText('chicken'))).toBeInTheDocument();
+      expect(screen.getByText(CATALOG_LOADING_TEXT)).toBeInTheDocument();
+
+      catalog.current = { status: 'ready', release: '2026.10' };
+      rerender(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+      // Ready, before and while the re-run is held: the old answer never shows without the banner.
+      expect(screen.getByText(CATALOG_LOADING_TEXT)).toBeInTheDocument();
+      await waitFor(() => {
+        expect(searches(calls)).toBe(2);
+      });
+      expect(calls).toEqual(['search chicken', 'refresh', 'search chicken']);
+      expect(screen.getByText(noMatchesText('chicken'))).toBeInTheDocument();
+      expect(screen.getByText(CATALOG_LOADING_TEXT)).toBeInTheDocument();
+
+      act(() => {
+        held[0]?.({ query: 'chicken', hits: [chickenHit], total: 1 });
+      });
+      const list = await screen.findByRole('list', { name: 'Search results' });
+      expect(within(list).getByText(chicken.name)).toBeInTheDocument();
+      expect(screen.queryByText(noMatchesText('chicken'))).not.toBeInTheDocument();
+      expect(screen.queryByText(CATALOG_LOADING_TEXT)).not.toBeInTheDocument();
+      expect(announcePolite).toHaveBeenLastCalledWith(foundText(1));
+    });
+
+    it('drops the banner when the re-run fails, and shows the search warning instead', async () => {
+      const { calls, held, client } = heldClient();
+      const catalog = catalogAt('loading');
+      const { rerender } = render(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+      expect(await screen.findByText(noMatchesText('chicken'))).toBeInTheDocument();
+      catalog.current = { status: 'ready', release: '2026.10' };
+      rerender(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+      await waitFor(() => {
+        expect(searches(calls)).toBe(2);
+      });
+      client.failed = true;
+      act(() => {
+        held[0]?.({ query: 'chicken', hits: [], total: 0 });
+      });
+      expect(await screen.findByText(SEARCH_UNAVAILABLE_TEXT)).toBeInTheDocument();
+      expect(screen.queryByText(CATALOG_LOADING_TEXT)).not.toBeInTheDocument();
+    });
+
+    it('drops the banner when the box is cleared, and typing again does not bring it back', async () => {
+      const user = userEvent.setup();
+      const { calls } = heldClient();
+      const catalog = catalogAt('loading');
+      const { rerender } = render(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+      const box = screen.getByRole('searchbox', { name: 'Search foods' });
+      await user.type(box, 'chicken');
+      expect(await screen.findByText(noMatchesText('chicken'))).toBeInTheDocument();
+      catalog.current = { status: 'ready', release: '2026.10' };
+      rerender(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+      expect(screen.getByText(CATALOG_LOADING_TEXT)).toBeInTheDocument();
+
+      await user.clear(box);
+      expect(screen.queryByText(CATALOG_LOADING_TEXT)).not.toBeInTheDocument();
+      await user.type(box, 'rice');
+      await waitFor(() => {
+        expect(calls.at(-1)).toBe('search rice');
+      });
+      expect(screen.queryByText(CATALOG_LOADING_TEXT)).not.toBeInTheDocument();
+    });
+
+    it('changes nothing while the catalog is still loading', async () => {
+      heldClient();
+      catalogAt('loading');
+      render(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+      expect(screen.getByText(CATALOG_LOADING_TEXT)).toBeInTheDocument();
+      expect(await screen.findByText(noMatchesText('chicken'))).toBeInTheDocument();
+      expect(screen.getByText(CATALOG_LOADING_TEXT)).toBeInTheDocument();
+    });
+
+    describe('an answer from loading never outlives its query (fix round M1)', () => {
+      /** After the catalog is ready and the same query is asked again (held): no banner, no old empty answer. */
+      async function expectFreshAsk(calls: readonly string[]): Promise<void> {
+        await waitFor(() => {
+          expect(searches(calls)).toBe(2);
+        });
+        expect(calls.at(-1)).toBe('search chicken');
+        expect(screen.queryByText(CATALOG_LOADING_TEXT)).not.toBeInTheDocument();
+        expect(screen.queryByText(noMatchesText('chicken'))).not.toBeInTheDocument();
+      }
+
+      it('clearing the box while loading', async () => {
+        const user = userEvent.setup();
+        const { calls } = heldClient();
+        const catalog = catalogAt('loading');
+        const { rerender } = render(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+        const box = screen.getByRole('searchbox', { name: 'Search foods' });
+        await user.type(box, 'chicken');
+        expect(await screen.findByText(noMatchesText('chicken'))).toBeInTheDocument();
+
+        await user.clear(box);
+        catalog.current = { status: 'ready', release: '2026.10' };
+        rerender(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+        await user.type(box, 'chicken');
+        await expectFreshAsk(calls);
+      });
+
+      it('tapping Quick add while loading', async () => {
+        const user = userEvent.setup();
+        const { calls } = heldClient();
+        const catalog = catalogAt('loading');
+        const { rerender } = render(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+        const box = screen.getByRole('searchbox', { name: 'Search foods' });
+        await user.type(box, 'chicken');
+        expect(await screen.findByText(noMatchesText('chicken'))).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Quick add' }));
+        expect(lastHref()).toContain('tab=quick');
+        rerender(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+        catalog.current = { status: 'ready', release: '2026.10' };
+        rerender(<AddFoodPage day={DAY} search={{ tab: 'quick' }} />);
+        await user.type(box, 'chicken');
+        await expectFreshAsk(calls);
+      });
+
+      it('switching tabs while loading', async () => {
+        const user = userEvent.setup();
+        const { calls } = heldClient();
+        const catalog = catalogAt('loading');
+        const { rerender } = render(<AddFoodPage day={DAY} search={{ tab: 'search' }} />);
+        const box = screen.getByRole('searchbox', { name: 'Search foods' });
+        await user.type(box, 'chicken');
+        expect(await screen.findByText(noMatchesText('chicken'))).toBeInTheDocument();
+
+        await user.click(screen.getByRole('tab', { name: 'Recent' }));
+        expect(lastHref()).toContain('tab=recent');
+        rerender(<AddFoodPage day={DAY} search={{ tab: 'recent' }} />);
+        catalog.current = { status: 'ready', release: '2026.10' };
+        rerender(<AddFoodPage day={DAY} search={{ tab: 'recent' }} />);
+        await user.type(box, 'chicken');
+        await expectFreshAsk(calls);
+      });
+
+      it('a URL query cleared by Back while loading, then restored by Forward', async () => {
+        const { calls } = heldClient();
+        const catalog = catalogAt('loading');
+        const { rerender } = render(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+        expect(await screen.findByText(noMatchesText('chicken'))).toBeInTheDocument();
+
+        rerender(<AddFoodPage day={DAY} search={{}} />);
+        catalog.current = { status: 'ready', release: '2026.10' };
+        rerender(<AddFoodPage day={DAY} search={{}} />);
+        rerender(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+        await expectFreshAsk(calls);
+      });
+    });
+
+    it('does not ask again or announce again when the catalog fails to load (fix round N1)', async () => {
+      const { calls } = heldClient();
+      const catalog = catalogAt('loading');
+      const { rerender } = render(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+      expect(await screen.findByText(noMatchesText('chicken'))).toBeInTheDocument();
+      expect(announcePolite).toHaveBeenCalledTimes(1);
+
+      catalog.current = { status: 'error', release: null };
+      rerender(<AddFoodPage day={DAY} search={{ q: 'chicken' }} />);
+      // Longer than the search debounce, so a second run would have started.
+      await act(async () => {
+        await new Promise((resolve) => {
+          window.setTimeout(resolve, 3 * SEARCH_DEBOUNCE_MS);
+        });
+      });
+      expect(calls).toEqual(['search chicken']);
+      expect(announcePolite).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(CATALOG_LOADING_TEXT)).not.toBeInTheDocument();
+    });
   });
 
   it('does not re-read the catalog when it was ready for the first search', async () => {
