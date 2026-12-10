@@ -242,6 +242,73 @@ describe('navStack', () => {
     sessionStorage.clear();
   });
 
+  describe('data epoch (WIPE-EPOCH)', () => {
+    afterEach(() => {
+      sessionStorage.clear();
+      localStorage.clear();
+    });
+
+    /** One page load of the app's browser router on `history`: the stack as it is after the boot check. */
+    function load(history: RouterHistory): NavStack {
+      return attachNavStack(createRouter({ routeTree: createRootRoute(), history }), {
+        persist: true,
+      });
+    }
+
+    function visitThreePages(): { history: RouterHistory; first: NavStack } {
+      const history = createMemoryHistory({ initialEntries: ['/train'] });
+      const first = load(history);
+      first.writeEntryState('history.query', 'Secret squat');
+      history.push('/train/workout/w1');
+      history.push('/progress');
+      first.persist();
+      first.detach();
+      expect(sessionStorage.getItem(NAV_STACK_STORAGE_KEY)).toContain('Secret squat');
+      return { history, first };
+    }
+
+    it('a reload with no removal keeps the stack', () => {
+      const { history } = visitThreePages();
+      const second = load(history);
+      expect(second.entry(0)?.state).toEqual({ 'history.query': 'Secret squat' });
+      expect(second.getSnapshot().previous?.pathname).toBe('/train/workout/w1');
+      second.detach();
+    });
+
+    it("a load after another tab removed the device's data starts with an empty stack", () => {
+      const { history } = visitThreePages();
+      // "Sign out, remove data" in another tab while this one was discarded or away from the app.
+      localStorage.removeItem('castiron.dataEpoch');
+      const second = load(history);
+      expect(second.getSnapshot().previous).toBeNull();
+      expect(second.entry(0)).toBeUndefined();
+      expect(second.entry(1)).toBeUndefined();
+      expect(sessionStorage.getItem(NAV_STACK_STORAGE_KEY)).toBeNull();
+      second.persist();
+      expect(sessionStorage.getItem(NAV_STACK_STORAGE_KEY)).not.toContain('Secret squat');
+      second.detach();
+    });
+
+    it('a back/forward cache restore after a removal clears the live stack before it is shown', () => {
+      const history = createMemoryHistory({ initialEntries: ['/train'] });
+      const stack = load(history);
+      stack.writeEntryState('history.query', 'Secret squat');
+      history.push('/train/workout/w1');
+      stack.persist();
+      expect(stack.getSnapshot().previous?.pathname).toBe('/train');
+
+      localStorage.removeItem('castiron.dataEpoch');
+      const event = new Event('pageshow');
+      Object.defineProperty(event, 'persisted', { value: true });
+      window.dispatchEvent(event);
+
+      expect(stack.getSnapshot().previous).toBeNull();
+      expect(stack.entry(0)).toBeUndefined();
+      expect(sessionStorage.getItem(NAV_STACK_STORAGE_KEY)).toBeNull();
+      stack.detach();
+    });
+  });
+
   it('restores the start entry after a Back that reloaded the document', () => {
     const storage = fakeStorage();
     const history = createMemoryHistory({ initialEntries: ['/train/history'] });

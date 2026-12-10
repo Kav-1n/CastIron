@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeChannels, DEVICE_CHANNEL, subscribeDevice, type DeviceMessage } from './broadcast';
 import {
+  checkSessionEpoch,
   DEVICE_KEYS,
   onDeviceSessionDataRemoved,
   readBooleanStorage,
@@ -9,6 +10,7 @@ import {
   removeDeviceSessionData,
   removeStorage,
   SESSION_KEYS,
+  startSessionEpochGuard,
   subscribeDeviceKey,
   writeBooleanStorage,
   writeJsonStorage,
@@ -24,7 +26,7 @@ describe('lib/storage', () => {
     vi.restoreAllMocks();
   });
 
-  it('enumerates all nine device-local keys', () => {
+  it('enumerates all ten device-local keys', () => {
     expect(DEVICE_KEYS).toEqual([
       'castiron.today.cards',
       'castiron.shortcuts.enabled',
@@ -35,6 +37,16 @@ describe('lib/storage', () => {
       'castiron.askAi.noticeSeen',
       'castiron.kitCheck.snoozedUntil',
       'castiron.theme',
+      'castiron.dataEpoch',
+    ]);
+  });
+
+  it('enumerates every castiron sessionStorage key', () => {
+    expect(SESSION_KEYS).toEqual([
+      'castiron.navStack.v1',
+      'castiron.onboarding.draft',
+      'castiron.signOutIntent',
+      'castiron.dataEpoch.tab',
     ]);
   });
 
@@ -224,5 +236,141 @@ describe('lib/storage', () => {
     expect(owner).toHaveBeenCalledTimes(1);
     expect(window.sessionStorage.getItem('castiron.navStack.v1')).toBeNull();
     offOwner();
+  });
+
+  describe('data epoch (WIPE-EPOCH)', () => {
+    const STACK = '{"v":1,"entries":{"0":{"title":"Secret squat"}}}';
+    const DRAFT = '{"profile":{"weightKg":93.4}}';
+
+    function seedSession(epoch: string | null): void {
+      window.sessionStorage.setItem('castiron.navStack.v1', STACK);
+      window.sessionStorage.setItem('castiron.onboarding.draft', DRAFT);
+      window.sessionStorage.setItem('castiron.signOutIntent', '1');
+      if (epoch !== null) window.sessionStorage.setItem('castiron.dataEpoch.tab', epoch);
+    }
+
+    function sessionData(): (string | null)[] {
+      return ['castiron.navStack.v1', 'castiron.onboarding.draft', 'castiron.signOutIntent'].map(
+        (key) => window.sessionStorage.getItem(key),
+      );
+    }
+
+    function pageshow(persisted: boolean): void {
+      const event = new Event('pageshow');
+      Object.defineProperty(event, 'persisted', { value: persisted });
+      window.dispatchEvent(event);
+    }
+
+    it('keeps the session data on a load with the epoch it was written under (plain reload)', () => {
+      const owner = vi.fn();
+      const offOwner = onDeviceSessionDataRemoved(owner);
+      writeStorage('castiron.dataEpoch', 'e1');
+      seedSession('e1');
+
+      expect(checkSessionEpoch(true)).toBe(false);
+
+      expect(sessionData()).toEqual([STACK, DRAFT, '1']);
+      expect(window.sessionStorage.getItem('castiron.dataEpoch.tab')).toBe('e1');
+      expect(readStorage('castiron.dataEpoch')).toBe('e1');
+      expect(owner).not.toHaveBeenCalled();
+      offOwner();
+    });
+
+    it('drops the session data when the device epoch is missing (data removed) and starts a new epoch', () => {
+      const owner = vi.fn();
+      const offOwner = onDeviceSessionDataRemoved(owner);
+      seedSession('e1');
+
+      expect(checkSessionEpoch(true)).toBe(true);
+
+      expect(owner).toHaveBeenCalledTimes(1);
+      expect(sessionData()).toEqual([null, null, null]);
+      const made = readStorage('castiron.dataEpoch');
+      expect(made).toMatch(/^t[0-9a-z]+$/);
+      expect(made).not.toBe('e1');
+      expect(window.sessionStorage.getItem('castiron.dataEpoch.tab')).toBe(made);
+      // The next load of the same tab keeps what it writes from now on.
+      seedSession(made);
+      expect(checkSessionEpoch(true)).toBe(false);
+      expect(sessionData()).toEqual([STACK, DRAFT, '1']);
+      offOwner();
+    });
+
+    it('drops the session data when it was written under a different epoch (data removed, another tab loaded)', () => {
+      writeStorage('castiron.dataEpoch', 'e2');
+      seedSession('e1');
+
+      expect(checkSessionEpoch(true)).toBe(true);
+
+      expect(sessionData()).toEqual([null, null, null]);
+      expect(readStorage('castiron.dataEpoch')).toBe('e2');
+      expect(window.sessionStorage.getItem('castiron.dataEpoch.tab')).toBe('e2');
+    });
+
+    it('drops session data written by a build without the epoch, once (first load after the update)', () => {
+      seedSession(null);
+      expect(checkSessionEpoch(true)).toBe(true);
+      expect(sessionData()).toEqual([null, null, null]);
+      const made = readStorage('castiron.dataEpoch');
+      expect(made).not.toBeNull();
+
+      // Another tab of the old build loads after this one made the epoch: also dropped once.
+      window.sessionStorage.clear();
+      seedSession(null);
+      expect(checkSessionEpoch(true)).toBe(true);
+      expect(sessionData()).toEqual([null, null, null]);
+      expect(readStorage('castiron.dataEpoch')).toBe(made);
+      expect(window.sessionStorage.getItem('castiron.dataEpoch.tab')).toBe(made);
+    });
+
+    it('a new tab adopts the existing epoch and keeps nothing in localStorage beyond it', () => {
+      writeStorage('castiron.dataEpoch', 'e1');
+      checkSessionEpoch(true);
+      expect(window.sessionStorage.getItem('castiron.dataEpoch.tab')).toBe('e1');
+      expect(window.localStorage.length).toBe(1);
+    });
+
+    it('a back/forward cache restore after a removal runs the owners and leaves localStorage empty', () => {
+      startSessionEpochGuard();
+      const epoch = readStorage('castiron.dataEpoch');
+      expect(epoch).not.toBeNull();
+      expect(window.sessionStorage.getItem('castiron.dataEpoch.tab')).toBe(epoch);
+      seedSession(epoch);
+      const owner = vi.fn();
+      const offOwner = onDeviceSessionDataRemoved(owner);
+
+      // A restore with no removal in between, and a first load's pageshow, keep everything.
+      pageshow(true);
+      pageshow(false);
+      expect(owner).not.toHaveBeenCalled();
+      expect(sessionData()).toEqual([STACK, DRAFT, '1']);
+
+      // Another tab removes the device's data while this page sits in the cache (no message reaches it).
+      for (const key of DEVICE_KEYS) removeStorage(key);
+      pageshow(true);
+
+      expect(owner).toHaveBeenCalledTimes(1);
+      expect(sessionData()).toEqual([null, null, null]);
+      expect(window.sessionStorage.getItem('castiron.dataEpoch.tab')).toBeNull();
+      // A restore does not make an epoch: localStorage stays empty until a page load (SEC-15).
+      expect(window.localStorage.length).toBe(0);
+      offOwner();
+    });
+
+    it('a back/forward cache restore adopts the epoch another tab made after the removal', () => {
+      startSessionEpochGuard();
+      seedSession(readStorage('castiron.dataEpoch'));
+      writeStorage('castiron.dataEpoch', 'e9');
+      pageshow(true);
+      expect(sessionData()).toEqual([null, null, null]);
+      expect(window.sessionStorage.getItem('castiron.dataEpoch.tab')).toBe('e9');
+    });
+
+    it('a removal in this tab drops the tab epoch with the rest of the session data', () => {
+      writeStorage('castiron.dataEpoch', 'e1');
+      seedSession('e1');
+      removeDeviceSessionData();
+      expect(window.sessionStorage.getItem('castiron.dataEpoch.tab')).toBeNull();
+    });
   });
 });

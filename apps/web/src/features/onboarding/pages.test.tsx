@@ -1,4 +1,4 @@
-import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import {
@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteDatabase, ensureMeta, getSettings, getTargets, listAll, openDb, put } from '@/db';
 import { addDays, todayDay } from '@/lib/dates';
 import { formatEnergy } from '@/lib/format';
+import { removeDeviceSessionData } from '@/lib/storage';
 import { clearDraft, emptyDraft, readDraft, writeDraft } from './draft';
 import { finishOnboarding, planOnboarding } from './finish';
 import { onboardingSteps } from './slots';
@@ -253,6 +254,39 @@ describe('OnboardingPage', () => {
     cleanup();
     await renderAt('/onboarding/focus');
     expect(await screen.findByRole('radio', { name: /^Strength training/ })).toBeChecked();
+  });
+
+  it('(WIPE-EPOCH) removing the device data starts setup over and never writes the old draft back', async () => {
+    const user = userEvent.setup();
+    const empty = emptyDraft();
+    writeDraft({
+      ...empty,
+      focus: 'strength',
+      profile: { ...empty.profile, heightCm: 181, weightKg: 93.4 },
+    });
+    const { history } = await renderAt('/onboarding/focus');
+    expect(await screen.findByRole('radio', { name: /^Strength training/ })).toBeChecked();
+
+    // "Sign out, remove data" (here it runs in this tab; another tab's runs the same owners).
+    act(() => {
+      removeDeviceSessionData();
+    });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Units' })).toBeInTheDocument();
+    expect(history.location.pathname).toBe('/onboarding/units');
+    expect(screen.getByRole('progressbar', { name: 'Step 1 of 6' })).toBeInTheDocument();
+    expect(readDraft()).toBeNull();
+
+    // Moving on writes nothing; the first answer writes only what follows the removal.
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    const strength = await screen.findByRole('radio', { name: /^Strength training/ });
+    expect(strength).not.toBeChecked();
+    expect(readDraft()).toBeNull();
+    await user.click(screen.getByRole('radio', { name: /^Nutrition tracking/ }));
+    await waitFor(() => {
+      expect(readDraft()?.focus).toBe('nutrition');
+    });
+    expect(readDraft()?.profile).toEqual(empty.profile);
   });
 
   it('the Numbers-light checkbox is part of the focus step', async () => {
