@@ -255,7 +255,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
   const transitionTimerRef = useRef<number | null>(null);
   const [pendingTrigger, setPendingTrigger] = useState<'next' | 'skip' | null>(null);
   const [isTransitionPending, startStepTransition] = useTransition();
-  const nextPending = isTransitionPending && pendingTrigger !== 'skip';
+  const nextPending = isTransitionPending && pendingTrigger === 'next';
   const skipPending = isTransitionPending && pendingTrigger === 'skip';
   const [stepSuspended, setStepSuspended] = useState(false);
   // Per-step state is keyed by the step it belongs to, so moving on resets it without an effect.
