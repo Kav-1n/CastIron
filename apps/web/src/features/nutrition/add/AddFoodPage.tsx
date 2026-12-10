@@ -67,6 +67,7 @@ import { DiaryErrorBoundary } from '../diary/DiaryErrorBoundary';
 import { ASK_AI_BUTTON_NAME, ASK_AI_BUTTON_TEXT } from '../ask-ai/copy';
 import { MultiAdd } from './MultiAddPanel';
 import { QuickAddForm } from './QuickAddForm';
+import { ScrollAnchor } from './ScrollAnchor';
 import { ServingPicker } from './ServingPicker';
 
 /** The Open Food Facts name search (B5b-1): its own chunk, loaded when a search has text. */
@@ -630,6 +631,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
   const [openPicker, setPicking] = useState<Picking | null>(null);
   const picking = openPicker?.sectionId === sectionId ? openPicker : null;
   const [pending, setPending] = useState(false);
+  const searchRowRef = useRef<HTMLDivElement | null>(null);
   const inputHost = useRef<HTMLDivElement | null>(null);
   const scanHost = useRef<HTMLSpanElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
@@ -946,10 +948,12 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
     const createCustomHref = `/food/library/foods/new?${createCustomParams.toString()}`;
     body = (
       <div className="flex flex-col gap-3">
-        {catalog.status === 'loading' && (tab === 'search' || trimmed !== '') ? (
-          <Banner variant="info">{CATALOG_LOADING_TEXT}</Banner>
-        ) : null}
-        <div className="flex flex-wrap items-end gap-2">
+        <ScrollAnchor anchorRef={searchRowRef}>
+          {catalog.status === 'loading' && (tab === 'search' || trimmed !== '') ? (
+            <Banner variant="info">{CATALOG_LOADING_TEXT}</Banner>
+          ) : null}
+        </ScrollAnchor>
+        <div ref={searchRowRef} className="flex flex-wrap items-end gap-2">
           <div
             ref={inputHost}
             data-food-search
