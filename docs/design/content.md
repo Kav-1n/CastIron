@@ -81,7 +81,11 @@ Values entered by the user are **stored as entered** (`Measure = { value, unit }
   - **Standard mode:**
     > Title: `"Checking in on your intake"`
     > Body: `"Your 7-day average has been below {floor} for two weeks. If you're eating less than intended or tracking feels stressful, you can pause calorie numbers in Numbers-light mode or talk with someone who can help."` *(Uses the user's own `{floor}` in their energy unit from `GOAL_RULE.floors`, never a hard-coded `1,200`.)*
-    > Actions: `"Turn on Numbers-light mode"` · `"Support resources"` (opens curated, verified country list — ANAD US, Beat UK, Butterfly AU, NEDIC CA — verified before release per PRD K6) · `"Dismiss"`.
+    > Actions: `"Turn on Numbers-light mode"` · `"Support resources"` (opens the curated country list in
+    > `features/targets/wellbeing/resources.ts`, verified HTTP 200 on 2026-12-08 in `docs/qa/Q3-4.md`: ANAD US
+    > [anad.org](https://anad.org/), Beat UK [beateatingdisorders.org.uk](https://www.beateatingdisorders.org.uk/),
+    > Butterfly Foundation AU [butterfly.org.au](https://butterfly.org.au/), NEDIC CA [nedic.ca](https://nedic.ca/))
+    > · `"Dismiss"`.
   - **Numbers-light mode (when already on):**
     > Title: `"Checking in on your intake"`
     > Body: `"Your food log has been lower than our general minimum for two weeks. If you're eating less than you mean to, or tracking feels stressful, talking with someone can help."` *(No energy number and no `"Turn on Numbers-light mode"` action.)*

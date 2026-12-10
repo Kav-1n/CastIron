@@ -1,8 +1,9 @@
 # R5 — Domain science: nutrition & training algorithms
 
-*Researched 2026-12-06. Worked examples were computed with a script, so engineers can use them as unit-test vectors.
-Lines marked **(heuristic)** are values we chose for the product, not values from the literature. Lines marked
-**(unverified)** could not be confirmed from a primary source.*
+*Researched 2026-12-06; primary-source checks updated 2026-12-10 from Q3-4 (verified 2026-12-08). Worked examples were
+computed with a script, so engineers can use them as unit-test vectors. Lines marked **(heuristic)** are values we
+chose for the product, not values from the literature. Lines marked **(unverified)** could not be confirmed from a
+primary source.*
 
 ## Executive summary
 - **BMR:** Mifflin-St Jeor by default; Katch-McArdle when body-fat % is entered. Activity multipliers (PAL) use the
@@ -17,7 +18,8 @@ Lines marked **(heuristic)** are values we chose for the product, not values fro
   1,500 kcal (male), with a warning below BMR. Goal weight ≥ BMI 18.5. No deficits under 18 or in pregnancy.
 - **Macros:** protein 1.6 g/kg (2.0 in a deficit; lean-mass option); fat ≥ 20% of kcal; carbs as the remainder;
   fiber 14 g/1,000 kcal. Presets change only the fat/carb split.
-- **e1RM:** RTS RPE table when RPE is logged, otherwise Epley. Sets over 12 reps are excluded.
+- **e1RM:** RTS RPE table (1–15.5 effective reps; easier logged sets clamp to RPE 6.5) when RPE/RIR is logged,
+  otherwise Epley. Sets over 12 reps are excluded.
 - **Strength Score:** DOTS-normalized e1RM is interpolated through level thresholds (100 points per level, 0–600).
   It uses the best decayed e1RM over 180 days, so progressing or swapping exercises never drops the score.
   Thresholds are **our own heuristics**; calibrate them with OpenPowerlifting (public domain) and opt-in data.
@@ -227,10 +229,13 @@ Everything else appears in an "All nutrients" view when the food source (e.g. US
 | Vitamin K (µg, AI) | 120 / 90 | same | same | same | none |
 | Choline (mg, AI) | 550 / 425 | same | same | same | 3500 |
 
-- **Added sugar:** < 10% of kcal (WHO 2015, [link](https://www.who.int/publications/i/item/9789241549028); DGA
-  2020–2025). The AHA suggests ≤ 25 g (women) / 36 g (men). DGA 2025–2030 (released 2026-01-07,
-  [dietaryguidelines.gov](https://www.dietaryguidelines.gov/)) says to limit added sugar further and treats it as
-  not part of a healthy diet. Its exact numeric limit is **(unverified)**.
+- **Added sugar:** daily reference upper limit is < 10% of kcal (WHO 2015,
+  [link](https://www.who.int/publications/i/item/9789241549028); DGA 2020–2025; FDA Daily Value;
+  `DAILY_REFERENCE_FRACTION.addedSugars = 0.1` in `micros.ts`). The AHA suggests ≤ 25 g (women) / 36 g (men).
+  *Dietary Guidelines for Americans, 2025–2030* (10th ed., released 2026-01-07,
+  [DGA.pdf](https://www.realfood.gov/documents/DGA.pdf), pp. 4–5; accessed 2026-12-08, linked from
+  [dietaryguidelines.gov](https://www.dietaryguidelines.gov/)) states that no amount of added sugars is recommended
+  and sets a per-meal cap of **≤ 10 g added sugars per meal** (`DGA_2025_ADDED_SUGAR_MAX_PER_MEAL_G = 10`).
 - **Saturated fat:** < 10% of kcal; DGA 2025–2030 keeps this.
 - **Cholesterol:** no numeric limit.
 - **How to present:** a range with the RDA/AI as the goal and the UL as a "high" marker. Never colour intake above
@@ -261,7 +266,12 @@ Everything else appears in an "All nutrients" view when the food source (e.g. US
   - Example: 60 min, BMR 1,880 → net (2.5 × 78.3) = **196 kcal**.
 - **Steps:** walking net cost ≈ **0.5 kcal/kg/km**, derived from the ACSM walking equation (0.1 mL O₂/kg/m, about
   5 kcal/L). Running ≈ 1.0 kcal/kg/km.
-  - Prefer HealthKit distance. Otherwise estimate stride ≈ 0.414 × height **(unverified rule of thumb)**.
+  - Prefer HealthKit distance. Otherwise estimate single-step length ≈ `0.414 × height` **(heuristic)**, which sits
+    within the peer-reviewed comfortable walking step-length/stature range of `0.38–0.42` (Öberg, Karsznia & Öberg
+    1993, *J Rehabil Res Dev*; Bohannon 1997, *Age Ageing*; Hollman, McDade & Petersen 2011, *Gait & Posture*;
+    checked via PubMed 2026-12-08). Biomechanically `0.414 × height` is one **step length** (a stride is two steps,
+    ~`0.75–0.85 × height`), so multiplying by `steps` is right; code keeps the `strideHeightFraction` identifier in
+    `packages/core/src/nutrition/exercise-energy.ts`.
   - Example: 80 kg, 1.78 m tall, 10,000 steps ≈ 7.37 km → **≈ 295 kcal net**.
 - **Wearable "active energy"** errors are 27–93% (Shcherbina 2017, [doi](https://doi.org/10.3390/jpm7020003)).
   Show it, but don't trust it for budgets.
@@ -296,23 +306,27 @@ Everything else appears in an "All nutrients" view when the food source (e.g. US
   - Bodyweight exercises use system load: `BW·k_bw + added`. Use k_bw = 1.0 for pull-ups and dips; push-ups are not
     scored.
 - **RPE/RIR-based e1RM (RTS / Tuchscherer table):** `e1RM = w / pct(r + (10 − RPE))`. The table depends only on
-  "effective reps" = reps + RIR (Zourdos 2016 RIR-based RPE, [doi](https://doi.org/10.1519/JSC.0000000000001049)):
+  "effective reps" = reps + RIR (Zourdos 2016 RIR-based RPE, [doi](https://doi.org/10.1519/JSC.0000000000001049)) and
+  stops at 12 reps @ RPE 6.5 (15.5 effective reps = 58.6%; the official RTS chart has no RPE 6.0 / 16-rep row):
 
 | Effective reps | 1 | 1.5 | 2 | 2.5 | 3 | 3.5 | 4 | 4.5 | 5 | 5.5 | 6 | 6.5 | 7 | 7.5 | 8 | 8.5 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | %1RM | 100 | 97.8 | 95.5 | 93.9 | 92.2 | 90.7 | 89.2 | 87.8 | 86.3 | 85.0 | 83.7 | 82.4 | 81.1 | 79.9 | 78.6 | 77.4 |
-| **Effective reps** | **9** | **9.5** | **10** | **10.5** | **11** | **11.5** | **12** | **12.5** | **13** | **13.5** | **14** | **14.5** | **15** | **15.5** | **16** | |
-| %1RM | 76.2 | 75.1 | 73.9 | 72.3 | 70.7 | 69.4 | 68.0 | 66.7 | 65.3 | 64.0 | 62.6 | 61.3 | 59.9 | 58.6 | 57.2 | |
+| **Effective reps** | **9** | **9.5** | **10** | **10.5** | **11** | **11.5** | **12** | **12.5** | **13** | **13.5** | **14** | **14.5** | **15** | **15.5** | | |
+| %1RM | 76.2 | 75.1 | 73.9 | 72.3 | 70.7 | 69.4 | 68.0 | 66.7 | 65.3 | 64.0 | 62.6 | 61.3 | 59.9 | 58.6 | | |
 
 - **Example:** 100 kg × 5 @ RPE 8 → effective reps 7 → 81.1% → **e1RM 123.3 kg**. Epley gives 116.7 because it
   assumes the set was taken to failure.
 - **Which to use:**
-  - RPE logged (6.5–10, reps 1–12) → table.
-  - Otherwise → Epley. Show "e1RM ± ~5%".
+  - RPE or RIR logged (reps 1–12) → table (`e1rm.ts` stops at 15.5 effective reps and clamps easier logged sets with
+    RPE < 6.5 / RIR > 3.5 to `minRpe = 6.5` so e1RM stays monotone in RIR).
+  - No RPE/RIR logged → Epley. Show "e1RM ± ~5%".
   - Optionally offer a per-user calibration from real 1RM tests.
-- **Data provenance:** the table values come from widely reproduced copies of the RTS chart (e.g.
-  [prgrs.app](https://prgrs.app)). We should check them against an official RTS source before release. Numeric facts
-  are generally not copyrightable, but we should attribute "RTS".
+- **Data provenance:** all 30 entries (1.0–15.5 effective reps) were verified cell for cell on 2026-12-08 against
+  Mike Tuchscherer, *Customizing Your RPE Chart*, Reactive Training Systems
+  ([RTS](https://store.reactivetrainingsystems.com/blogs/advanced-concepts/customizing-your-rpe-chart), embedded
+  `E1RM-TABLE-1024x322.png`; `docs/qa/Q3-4.md`). Numeric facts are generally not copyrightable, and we attribute
+  "RTS".
 
 ### 9. Strength standards & strength score
 **Allometric normalization (DOTS).** DOTS is the IPF/BVDK 2019 replacement for Wilks; the coefficients also appear in
@@ -542,8 +556,11 @@ Example: W = 140 kg, 20 kg bar → 20×10, 55×5, 85×3, 112.5×2, then 140.
 - **What reputable apps do:**
   - MyFitnessPal enforces the 1,200/1,500 floors.
   - MacroFactor limits rates and uses neutral, "adherence-neutral" copy.
-  - Help centres point users to eating-disorder resources. The NEDA helpline closed in 2023, so we need a maintained
-    per-country resource list (e.g. ANAD in the US, Beat in the UK) **(verify before shipping)**.
+  - Help centres point users to eating-disorder resources. The NEDA helpline closed in 2023, so Castiron ships a
+    maintained per-country list (`apps/web/src/features/targets/wellbeing/resources.ts`, all four HTTP 200 on
+    2026-12-08, `docs/qa/Q3-4.md`): ANAD (US, [anad.org](https://anad.org/)), Beat (UK,
+    [beateatingdisorders.org.uk](https://www.beateatingdisorders.org.uk/)), Butterfly Foundation (AU,
+    [butterfly.org.au](https://butterfly.org.au/)), and NEDIC (CA, [nedic.ca](https://nedic.ca/)).
 
 ## Open questions
 1. **Seed strength thresholds and k_x coefficients** are our own heuristics. Approve them for v1, or fund a
@@ -553,7 +570,8 @@ Example: W = 140 kg, 20 kg bar → 20×10, 55×5, 85×3, 112.5×2, then 140.
 3. **Minimum age** for nutrition targets: 13 with no deficits (proposed), 16, or 18?
 4. **"Neither" equation sex:** OK to average the constants and floors (−78 kcal; 1,350 kcal floor)?
 5. **Static-mode default:** "PAL includes exercise" (proposed) vs MyFitnessPal-style add-back. This is a product call.
-6. **DGA 2025–2030 added-sugar figure** and the official **RTS chart** both need primary-source checks before release.
+6. **Resolved (2026-12-08, Q3-4):** the **DGA 2025–2030 added-sugar figure** (≤ 10 g/meal, `DGA.pdf` pp. 4–5; §5)
+   and the official **RTS chart** (1–15.5 effective reps; §8) were verified against primary sources (`docs/qa/Q3-4.md`).
 7. **Adaptive TDEE parameters** (κ = 1.5, 15% prior SD, ±5%/week clamp) should be tuned on real opt-in data. Do we
    want an anonymized telemetry opt-in for this?
 8. **Freshness model:** ship in v1 (labelled as an estimate) or defer?
