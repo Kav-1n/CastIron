@@ -1,42 +1,20 @@
 /**
- * The 24-hour clock text the entry "Time" field and the section "Starts at" field edit. Both fields use the standard
- * keyboard (iPhone's numeric pad has no ":" or "."), so the parser also takes bare digits: "730" is 07:30 and "1330"
- * is 13:30. A valid entry is shown as HH:MM when the field loses focus.
+ * Clock-text helpers for the entry "Time" field and the section "Starts at" field. Both fields use
+ * the standard keyboard (iPhone's numeric pad has no ":" or "."), so `parseClock` accepts 24-hour
+ * separated times ("8:05", "19.30"), 3–4 bare digits ("730", "1330"), and 12-hour AM/PM forms
+ * ("7pm", "7 pm", "1:30 p.m.", "730pm", "1130 am"). Valid entries normalize to 24-hour HH:MM when
+ * the field loses focus.
  */
+import { formatClock, parseClock as parseSharedClock, type Clock } from '@/lib/clock';
 
-export interface Clock {
-  readonly hours: number;
-  readonly minutes: number;
-}
+export { formatClock, type Clock };
 
-const SEPARATED = /^(\d{1,2})[:.](\d{2})$/;
-const MERIDIEM = /^(\d{1,2})[:.](\d{2})\s*([ap]m)$/i;
-const BARE = /^(\d{1,2})(\d{2})$/;
-
-/** Hours and minutes from "8:05", "08:05", "8.05", "805", "1330", or 12-hour "1:30 PM"; null for anything else. */
+/**
+ * Hours and minutes from 24-hour ("8:05", "08:05", "8.05", "730", "1330") or 12-hour AM/PM
+ * ("7pm", "7 pm", "1:30 PM", "1:30 p.m.", "730pm", "1130 am") text; null for anything else.
+ */
 export function parseClock(text: string): Clock | null {
-  const trimmed = text.trim();
-  const twelve = MERIDIEM.exec(trimmed);
-  if (twelve) {
-    const rawHours = Number(twelve[1]);
-    const minutes = Number(twelve[2]);
-    const suffix = (twelve[3] ?? '').toLowerCase();
-    if (rawHours < 1 || rawHours > 12 || minutes > 59) return null;
-    const hours =
-      suffix === 'am' ? (rawHours === 12 ? 0 : rawHours) : rawHours === 12 ? 12 : rawHours + 12;
-    return { hours, minutes };
-  }
-  const match = SEPARATED.exec(trimmed) ?? (trimmed.length >= 3 ? BARE.exec(trimmed) : null);
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hours > 23 || minutes > 59) return null;
-  return { hours, minutes };
-}
-
-/** "08:05". */
-export function formatClock(clock: Clock): string {
-  return `${String(clock.hours).padStart(2, '0')}:${String(clock.minutes).padStart(2, '0')}`;
+  return parseSharedClock(text);
 }
 
 /** The HH:MM form of a valid clock text, or the text unchanged when it is not valid (the field keeps showing it). */
