@@ -978,7 +978,9 @@ export function SignOutFlow() {
                   size="sm"
                   isDisabled={busy || syncing}
                   onPress={() => {
-                    void syncNow();
+                    // A rejection means `lifecycle.ts` could not load yet (logged by `@/sync`); the dialog keeps
+                    // showing the sync status and the unsynced count, and another tap can try again.
+                    syncNow().catch(() => undefined);
                   }}
                 >
                   {syncing ? 'Syncing…' : 'Sync now'}
