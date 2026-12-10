@@ -1,4 +1,5 @@
 import { seedRecords } from './support/seed';
+import { expectSegmentedControlIsolatedFromColumn } from './support/segmentedRo';
 import { expect, expectNoAxeViolations, test } from './support/test';
 import {
   FULL_PROFILE,
@@ -193,44 +194,5 @@ test('the range control does not watch the page column, so a resize during layou
   });
   await expect(page.locator('[data-ui="chart-canvas"] canvas').first()).toBeVisible();
 
-  const loopErrors = await page.evaluate(async () => {
-    const nextFrame = () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => {
-          resolve();
-        });
-      });
-    const column = document
-      .querySelector('[role="radiogroup"][aria-label="Days shown"]')
-      ?.closest<HTMLElement>('.flex.flex-col.gap-5');
-    if (!column) return ['page column not found'];
-    await nextFrame();
-    await nextFrame();
-    const errors: string[] = [];
-    const onError = (event: ErrorEvent) => {
-      errors.push(event.message);
-    };
-    window.addEventListener('error', onError);
-    const watched = document.createElement('div');
-    watched.style.height = '10px';
-    const grower = document.createElement('div');
-    grower.style.height = '0px';
-    column.append(watched, grower);
-    let grown = false;
-    const observer = new ResizeObserver(() => {
-      if (grown) return;
-      grown = true;
-      grower.style.height = '2px';
-    });
-    observer.observe(watched);
-    await nextFrame();
-    await nextFrame();
-    await nextFrame();
-    observer.disconnect();
-    watched.remove();
-    grower.remove();
-    window.removeEventListener('error', onError);
-    return errors;
-  });
-  expect(loopErrors).toEqual([]);
+  await expectSegmentedControlIsolatedFromColumn(page, 'Days shown');
 });
