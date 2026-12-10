@@ -96,6 +96,19 @@ describe('ScrollAnchor helpers', () => {
         { viewportTop: -288, docTop: 323 },
       ),
     ).toBe(288);
+    // Fractional heights round to the nearest integer pixel (matching Chromium's 288 / 635).
+    expect(
+      computeAnchoredScrollTop(
+        { scrollTop: 699, viewportTop: 35.125, docTop: 734.125 },
+        { viewportTop: -288, docTop: 323 },
+      ),
+    ).toBe(288);
+    expect(
+      computeAnchoredScrollTop(
+        { scrollTop: 719, viewportTop: -475.8125, docTop: 243.1875 },
+        { viewportTop: -536, docTop: 159 },
+      ),
+    ).toBe(635);
     // Older WebKit without overflow-anchor: scrollY stays 320, 84 px banner unmounts -> target 236.
     expect(
       computeAnchoredScrollTop(
@@ -249,6 +262,35 @@ describe('ScrollAnchor component', () => {
       expect(container.scrollTop).toBe(176);
     } finally {
       container.remove();
+    }
+  });
+
+  it('skips getComputedStyle and getBoundingClientRect unless the banner actually unmounts (M1)', () => {
+    const scrollYDesc = Object.getOwnPropertyDescriptor(window, 'scrollY');
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => 200 });
+    const gcsSpy = vi.spyOn(window, 'getComputedStyle');
+
+    try {
+      const { rerender } = render(<Harness showBanner={false} />);
+      const anchor = screen.getByTestId('anchor');
+      const rectSpy = vi.spyOn(anchor, 'getBoundingClientRect').mockReturnValue(mockRect(35, 320));
+
+      // Re-rendering while unmounted (e.g. typing in search) must not touch style or layout.
+      rerender(<Harness showBanner={false} />);
+      // Mounting the banner must not touch style or layout.
+      rerender(<Harness showBanner />);
+      // Re-rendering while mounted must not touch style or layout.
+      rerender(<Harness showBanner />);
+
+      expect(gcsSpy).not.toHaveBeenCalled();
+      expect(rectSpy).not.toHaveBeenCalled();
+
+      // On the single unmount render while window.scrollY > 0, window path skips getComputedStyle.
+      rerender(<Harness showBanner={false} />);
+      expect(gcsSpy).not.toHaveBeenCalled();
+      expect(rectSpy).toHaveBeenCalled();
+    } finally {
+      if (scrollYDesc) Object.defineProperty(window, 'scrollY', scrollYDesc);
     }
   });
 });
