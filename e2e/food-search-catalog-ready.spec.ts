@@ -129,7 +129,8 @@ test('[FIX-SEARCH-STALE] once the database loads, the old empty answer never sho
       const headings = document.querySelectorAll('h1, h2, h3, h4, [role="heading"]');
       const emptyShown = Array.from(headings).some((h) => h.textContent.trim() === emptyText);
       const bannerShown = document.body.textContent.includes('Food database is loading');
-      if (emptyShown && !bannerShown) probe.violations.push(`${String(Date.now())}: empty answer, no banner`);
+      if (emptyShown && !bannerShown)
+        probe.violations.push(`${String(Date.now())}: empty answer, no banner`);
     };
     new MutationObserver(check).observe(document.body, {
       childList: true,
@@ -162,7 +163,9 @@ test('[FIX-SEARCH-STALE] once the database loads, the old empty answer never sho
     probe.held.clear();
     for (const run of pending) run();
   });
-  await expect(page.getByRole('list', { name: 'Search results' }).getByRole('button').first()).toBeVisible({
+  await expect(
+    page.getByRole('list', { name: 'Search results' }).getByRole('button').first(),
+  ).toBeVisible({
     timeout: 30_000,
   });
   await expect(banner).toBeHidden();

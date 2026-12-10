@@ -12,9 +12,9 @@ const base: CatalogBannerInput = {
 describe('nutrition/add showCatalogLoadingBanner', () => {
   it('shows while the catalog loads, on the Search tab or with a query (K65 unchanged)', () => {
     expect(showCatalogLoadingBanner({ ...base, status: 'loading', query: '' })).toBe(true);
-    expect(showCatalogLoadingBanner({ ...base, status: 'loading', answeredWhileLoading: null })).toBe(
-      true,
-    );
+    expect(
+      showCatalogLoadingBanner({ ...base, status: 'loading', answeredWhileLoading: null }),
+    ).toBe(true);
     expect(
       showCatalogLoadingBanner({ ...base, status: 'loading', onSearchTab: false, query: 'oats' }),
     ).toBe(true);
@@ -36,7 +36,9 @@ describe('nutrition/add showCatalogLoadingBanner', () => {
     expect(
       showCatalogLoadingBanner({ ...base, answeredWhileLoading: true, searchFailed: true }),
     ).toBe(false);
-    expect(showCatalogLoadingBanner({ ...base, answeredWhileLoading: true, query: '' })).toBe(false);
+    expect(showCatalogLoadingBanner({ ...base, answeredWhileLoading: true, query: '' })).toBe(
+      false,
+    );
   });
 
   it('never shows for a catalog that failed to load, which never showed it', () => {

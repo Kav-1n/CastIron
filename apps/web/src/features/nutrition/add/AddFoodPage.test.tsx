@@ -396,14 +396,18 @@ describe('nutrition/AddFoodPage search', () => {
     }
     function catalogAt(status: 'loading' | 'ready') {
       const catalog = {
-        current: { status, release: status === 'ready' ? '2026.10' : null } as Record<string, unknown>,
+        current: { status, release: status === 'ready' ? '2026.10' : null } as Record<
+          string,
+          unknown
+        >,
       };
       vi.mocked(useCatalogStatus).mockImplementation(
         () => catalog.current as unknown as ReturnType<typeof useCatalogStatus>,
       );
       return catalog;
     }
-    const searches = (calls: readonly string[]) => calls.filter((c) => c.startsWith('search')).length;
+    const searches = (calls: readonly string[]) =>
+      calls.filter((c) => c.startsWith('search')).length;
 
     it('keeps "No local matches" under the banner until the new answer, then swaps both at once', async () => {
       const { calls, held } = heldClient();
