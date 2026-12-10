@@ -67,6 +67,7 @@ import { DiaryErrorBoundary } from '../diary/DiaryErrorBoundary';
 import { ASK_AI_BUTTON_NAME, ASK_AI_BUTTON_TEXT } from '../ask-ai/copy';
 import { MultiAdd } from './MultiAddPanel';
 import { QuickAddForm } from './QuickAddForm';
+import { showCatalogLoadingBanner } from './catalogBanner';
 import { ScrollAnchor } from './ScrollAnchor';
 import { ServingPicker } from './ServingPicker';
 
@@ -622,8 +623,17 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
     readonly query: string;
     readonly hits: SearchHit[];
     readonly total: number;
+    /** Asked while the catalog was loading: once it is ready, the loading banner stays until a newer answer lands. */
+    readonly whileLoading: boolean;
   } | null>(null);
   const [searchFailed, setSearchFailed] = useState(false);
+  const catalogLoading = catalog.status === 'loading';
+  // Clearing the box once the catalog is ready forgets an answer asked while it loaded, so typing again does not bring
+  // the loading banner back for an answer nobody sees.
+  const dropAnswerFromLoading = (): void => {
+    if (catalogLoading) return;
+    setSearchResult((current) => (current?.whileLoading === true ? null : current));
+  };
 
   const [typedTab, setTypedTab] = useState<AddTab | null>(null);
   const baseTab: AddTab = embedded ? embeddedTab : (search.tab ?? 'search');
@@ -792,7 +802,12 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
           }
           if (next.query !== trimmed) return;
           setSearchFailed(false);
-          setSearchResult({ query: next.query, hits: next.hits, total: next.total });
+          setSearchResult({
+            query: next.query,
+            hits: next.hits,
+            total: next.total,
+            whileLoading: catalogLoading,
+          });
           announcePolite(next.total === 0 ? noMatchesText(trimmed) : foundText(next.total));
         })
         .catch(() => {
@@ -803,7 +818,8 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
       live = false;
       window.clearTimeout(timer);
     };
-  }, [trimmed, prepare]);
+    // `catalogLoading` flips with `prepare` when the catalog turns ready; on its own only between loading and error.
+  }, [trimmed, prepare, catalogLoading]);
 
   useEffect(() => {
     if (embedded) return;
@@ -819,6 +835,13 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
   }, [trimmed, urlQuery, commitQuery, embedded]);
 
   const shownSearch = trimmed !== '' && searchResult?.query === trimmed ? searchResult : null;
+  const catalogBanner = showCatalogLoadingBanner({
+    status: catalog.status,
+    onSearchTab: tab === 'search',
+    query: trimmed,
+    answeredWhileLoading: searchResult === null ? null : searchResult.whileLoading,
+    searchFailed,
+  });
 
   useDiaryCommand((command) => {
     if (command !== 'focusSearch') return false;
@@ -949,9 +972,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
     body = (
       <div className="flex flex-col gap-3">
         <ScrollAnchor anchorRef={searchRowRef}>
-          {catalog.status === 'loading' && (tab === 'search' || trimmed !== '') ? (
-            <Banner variant="info">{CATALOG_LOADING_TEXT}</Banner>
-          ) : null}
+          {catalogBanner ? <Banner variant="info">{CATALOG_LOADING_TEXT}</Banner> : null}
         </ScrollAnchor>
         <div ref={searchRowRef} className="flex flex-wrap items-end gap-2">
           <div
@@ -969,6 +990,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
               onChange={(text) => {
                 setSearchActivated(true);
                 setDraft((current) => ({ text, base: urlQuery, written: current.written }));
+                if (text.trim() === '') dropAnswerFromLoading();
                 if (text.trim() !== '' && tab !== 'search') {
                   setTypedTab('search');
                 }
@@ -1022,6 +1044,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
             const next = String(key) as AddTab;
             if (next !== 'search' && trimmed !== '') {
               setDraft((current) => ({ text: '', base: urlQuery, written: current.written }));
+              dropAnswerFromLoading();
             }
             setTab(next);
           }}
@@ -1041,6 +1064,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
               context={context}
               onQuickAdd={() => {
                 setDraft((current) => ({ text: '', base: urlQuery, written: current.written }));
+                dropAnswerFromLoading();
                 setTab('quick');
               }}
               onCreateFood={() => {
