@@ -2132,3 +2132,21 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **Docs:** KNOWN_ISSUES marks K96 open again and gives K97 the counted numbers; TASKS updates GATE-B17 and the
   batch 18 rows; STATUS next steps.
 - **Disk:** 17,495 MB free at 01:34.
+
+## 2026-12-10 06:05 UTC — batch 18 CI v1: 6 failures triaged; three fixes under way
+- **CI v1** on `bf267bad` (the four batch 18 branches on `cc7dbe9`, through `heavy.sh` and `dbus-run-session`, 04:07 to
+  05:47 UTC): every step before E2E passed; E2E 1,885 passed, 6 failed, 200 skipped. Triage from the traces:
+  - FD-3 (`nutrition-scan.spec.ts:253`) on iphone-webkit and desktop-webkit: the test made only the page's fetch fail,
+    and the catalog worker (PERF-K99) still read the manifest. A test fix.
+  - `smoke.spec.ts:129` (iphone-webkit) and FD-4 (`nutrition-library-layout.spec.ts:258`, desktop-webkit): WebKit logs a
+    worker script cut off by a navigation as an access-control page error (the K24 artefact). One narrow WebKit-only
+    guard pattern.
+  - `theme.spec.ts:965` (iphone-webkit): "ResizeObserver loop completed with undelivered notifications." on
+    `/progress/nutrition`, from app code older than batch 18 (FIX-RO-LOOP).
+  - `onboarding-flow.spec.ts:186` [ON-2] (desktop-webkit): the "Not now" click was lost while the program step's
+    skeleton gave way to its content and the sticky footer moved; older than batch 18 (FIX-ONBOARDING-FOOTER).
+- **Fixes:** the PERF-K99 CI fix round (`171356e`, tests only) in re-check by gemini-4-neon; FIX-RO-LOOP (`4695222`,
+  claude-opus) in review by gemini-4-neon; FIX-ONBOARDING-FOOTER in progress (gemini-4-neon), with an addendum to the
+  batch 18 sheet.
+- **Next:** CI v2 on the new assembly, then the gate; the merge waits for Kavin's OK on the sheet.
+- **Disk:** 14,765 MB free at 06:05.

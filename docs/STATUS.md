@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-10 05:05 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-10 06:05 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Batch 17 merged (2026-12-09 22:00 UTC); the preview build stays `883c5d3`
@@ -51,11 +51,16 @@ every Playwright Chromium, which joins the user D-Bus session. Long Playwright a
    `account-safety.spec.ts` stays open. PERF-K99 (the catalog load in a worker; claude-opus) passed its re-check after a
    fix round that added a ready handshake, a heartbeat and a bounded wait before the in-process fallback. PERF-K100 (a
    shallower chunk chain for the Today cards; gemini-4-neon) passed its second re-check after three fix rounds: on the
-   slow 4G test the Today cards now finish loading in about 5 s instead of about 19 s. Next come the CI and a gate on
-   the four branches together. Batch 18 adds small visible states (a busy spinner on Start, Skip day, Start empty and
-   Custom amount during a slow first tap, and two inline messages when a code chunk fails), so it merges only after
-   Kavin's OK on the before/after sheet, which is ready (paths in `docs/notes/PERF-K100.md` on `Kav1n/perf-k100`,
-   section Sheet). The other open items are in `docs/notes/B17-FOLLOWUPS.md`.
+   slow 4G test the Today cards now finish loading in about 5 s instead of about 19 s. CI v1 on the four branches
+   together (`bf267bad`, 04:07 to 05:47 UTC) failed 6 of 2,091 tests, all triaged from traces: four came from tests that
+   did not allow for the catalog worker (a PERF-K99 CI fix round, tests only, now in re-check), one is a ResizeObserver
+   page error on Progress → Nutrition (FIX-RO-LOOP, in review) and one a lost tap on the onboarding footer
+   (FIX-ONBOARDING-FOOTER, in progress). Both app bugs predate batch 18; their fixes are on their own branches and join
+   batch 18 if their reviews pass in time. CI v2 then runs on the new assembly, then the gate (GATE-B18). Batch 18 adds
+   small visible states (a busy spinner on Start, Skip day, Start empty and Custom amount during a slow first tap, and
+   two inline messages when a code chunk fails), so it merges only after Kavin's OK on the before/after sheet, which is
+   ready (paths in `docs/notes/PERF-K100.md` on `Kav1n/perf-k100`, section Sheet); the onboarding fix adds an addendum
+   to it. The other open items are in `docs/notes/B17-FOLLOWUPS.md`.
 3. K96 is open again (above): every save over the budget is among the first five ticks, likely while the first
    boot's catalog load still writes. The batch 18 gate measures it on the full catalog with K99's worker; if the
    tail stays, it becomes a batch 19 task.
