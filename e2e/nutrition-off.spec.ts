@@ -200,7 +200,7 @@ test.describe('Open Food Facts name search: failures and the shared throttle', (
     page,
     context,
   }) => {
-    // The page clock only moves when told to, so the six-second wait is stepped, not slept.
+    // Time flows after install() until pauseAt pins it after the scan; the 6 s window is then stepped with runFor.
     await page.clock.install();
     await seedRecords(page, { settings: [offSettings('allow')] });
     const off = await stubOff(context);
@@ -219,6 +219,8 @@ test.describe('Open Food Facts name search: failures and the shared throttle', (
     await expect(page.getByTestId('scan-card')).toContainText(OFF_NOT_FOUND_CODE, {
       timeout: 20_000,
     });
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(now + 100);
     expect(off.products).toHaveLength(1);
 
     // On to the name search inside the same page (the limiter lives in memory), and press the button once the
