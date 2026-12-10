@@ -227,3 +227,173 @@ added. The runs used one fixture build (`"source": "fixtures"`) and `E2E_PORT=49
 
 All browser runs above ran under `nice -n 10 timeout 900 dbus-run-session --` with `--workers=1` and `E2E_PORT=4945`.
 The probe files were deleted before the commit.
+
+## Fix round re-check
+
+**Verdict: PASS WITH NITS** (0 blocking, 0 major, 1 minor, 1 nit).
+
+- Re-checked `origin/Kav1n/test-as177` at `cd1d2ba1` (fix round `5de8c9ed` + `cd1d2ba1`) against `a70514de` and
+  the base `587fd104`, merged into this branch. Reviewer: claude-opus worker, 2026-12-10.
+- All 3 minor findings and all 3 nits of the first review are fixed. The forced cut-off still fails the old test
+  and passes the new one. All 6 single-spec runs pass, and the static checks and merge fit are clean.
+- One new minor: the sidebar branch of the shared `openAccount` clicks a link that does not exist. No current test
+  reaches that branch, so it does not block batch 19; it should be fixed before another spec uses the helper at
+  desktop width.
+
+### Scope: pass
+
+- `git diff --name-only a70514de..cd1d2ba1` lists 4 files: `e2e/account-safety.spec.ts`,
+  `e2e/account-flows.spec.ts` (+5/−5), the new `e2e/support/account-nav.ts` (+87) and `docs/notes/TEST-AS177.md`.
+- `git diff --stat 587fd104 cd1d2ba1 -- . ':!e2e' ':!docs'` is empty: no app code, no `playwright.config.ts`.
+- No change to the console guard or `allowedConsoleErrors` (the one entry, `e2e/account-safety.spec.ts:24`, predates
+  the base), retries, worker caps or config timeouts. The helpers' explicit 30 s waits are the ones the old in-spec
+  helpers already used, and `[AC-2] [AC-3]` still sets its own `test.setTimeout(240_000)` as before.
+- No existing `e2e/support/*` file changed. The new code and comment lines are at most 120 characters; prettier
+  passes. The only line over 120 in the note is the table row at `docs/notes/TEST-AS177.md:202` (140 characters),
+  a command in a table cell, not prose. The first review's own tables have rows like that.
+
+### First-review findings
+
+| Finding | Status | Evidence |
+|---|---|---|
+| Minor 1: AC-4 count not pinned | **Fixed** | `e2e/account-safety.spec.ts:207-210` asserts the exact text `"1 change hasn't synced yet and will be lost."` (a string, so `toHaveText` matches the whole text). It passed on all 3 projects. |
+| Minor 2: `openAccount` branches on instant visibility | **Fixed** | `e2e/support/account-nav.ts:38-40` waits up to 30 s for heading, back link, bottom nav or sidebar before branching. Probe below. |
+| Minor 3: note wrong about `account-flows.spec.ts` | **Fixed** | `docs/notes/TEST-AS177.md:74-78` now says the spec's own `createAccountViaUi` waits for neither an empty outbox nor Synced, and names both full navigations (`:273`, `:346`). Both were replaced. Line numbers are off by one (nit 1 below). |
+| Nit 1: `dismissToasts` swallowed errors | **Fixed** | `e2e/support/account-nav.ts:16-22`: no `.catch` on the visibility check or the click. |
+| Nit 2: redundant `scrollIntoView` | **Fixed** | Removed; `openAccountFlow` (`account-nav.ts:58-73`) clicks the link directly. |
+| Nit 3: sidebar branch never ran | **Fixed as asked, but the branch is broken** | Kept because the helper is now shared. The re-check probe ran it and it hangs: see new minor 1. |
+
+**How minor 2 was checked.** I read the shell and ran a probe.
+
+- In the shell, both navs are always rendered: the sidebar is `hidden lg:flex` (`apps/web/src/app/Shell.tsx:374-376`)
+  and the bottom nav is `lg:hidden` (`Shell.tsx:513-517`). So at any width exactly one of them is visible once the
+  shell is up. The route content (heading, back link) renders inside the shell, so whenever the heading or back link
+  is visible, the width's nav is visible too.
+- That means the wait is a "shell is up" wait, not a "route has settled" wait. The choice between heading, back link
+  and nav can still, in principle, depend on how far a route change has got. But every one of those 3 branches ends
+  on `/account`, and `account-nav.ts:54` asserts the Account & Sync heading. The failure from the first review
+  (falling through to the sidebar at 390 or 320 px because the bottom nav was mid-render) can no longer happen: the
+  bottom nav is visible whenever the wait passes, and it is checked before the sidebar.
+- The probe (a throwaway spec, deleted) copied `openAccount` with logging and called it with **no wait** right after
+  a click: after each of 3 flow links (the flow chunk held 1.5 s on the first visit), after a Today click, and on a
+  settled flow page; 3 rounds, at 390, 320 and 1440 px, on desktop-webkit and desktop-chromium.
+- At 390 and 320 px on both engines, all 30 calls per engine reached `/account`. After a flow click the back link
+  was already visible when the helper checked (`settled[h,b,bn,sb]=0110 -> back`); after Today the bottom nav was
+  the only one (`0010 -> bottomNav`). No call took a branch that did not fit the screen.
+- At 1440 px the first call that reached the sidebar branch (after the Today click) hung. That is new minor 1.
+
+### New findings
+
+#### Minor
+
+1. **`openAccount`'s sidebar branch clicks a link that does not exist** (`e2e/support/account-nav.ts:52`). It looks
+   for `link` named exactly `Account & Sync` in the sidebar, but the sidebar link is labelled `Account`
+   (`apps/web/src/app/Shell.tsx:208`). "Account & Sync" exists only inside the closed sync-badge popover
+   (`Shell.tsx:450-457`). The click has no timeout of its own, so the test hangs until its own timeout (240 s in the
+   probe, on both engines; the page snapshot shows the sidebar's links: Targets, Food Library, Settings, Account,
+   Data, About). The branch runs at 1024 px or wider from any screen other than `/account` or an account flow page.
+   No current test does that: `account-safety.spec.ts` runs at 390 and 320 px, and `account-flows.spec.ts` calls
+   `openAccountFlow` only at 390 px (`:346-347`). At 1440 px it calls `openToday`, whose sidebar `Today` link does
+   exist. So the note's reason for keeping the branch (`docs/notes/TEST-AS177.md:160-161`, "exercised at 1440x900
+   by `e2e/account-flows.spec.ts`") is wrong. The same locator was in `a70514de` and the original helper; moving it
+   to `e2e/support/` turned dead code into a trap for the next caller.
+   Fix: `sidebar.getByRole('link', { name: 'Account', exact: true })`, or drop the branch. This can go into the
+   follow-up; it does not need another round before batch 19.
+
+#### Nit
+
+1. **The note's line numbers are one off** (`docs/notes/TEST-AS177.md:74-75`). The new import line moved the spec
+   down by one: "lines 388 and 471" are now 389 and 472, `:123-138` is now `:124-139`, and `:115-120` is now
+   `:116-121`. The fix-round section keeps the base numbers `:273` and `:346` for the replaced lines; that is fine.
+
+### `account-flows.spec.ts` `[AC-2] [AC-3]`: old and new, step by step
+
+| Step | Old (`587fd104`) | New (`cd1d2ba1`) | Same screen and assertions? |
+|---|---|---|---|
+| After sign-up, 1440x900 | `page.goto('/today')` at `:273`; no assertion on the page | `openToday(page)` at `:274`: sidebar `Today` link, then asserts the `/^Today/` h1 | Yes; adds an h1 check |
+| Wait for A's push | outbox poll `toBe(0)`, 60 s | unchanged (`:275-277`) | Yes |
+| Device B context, merge, axe | unchanged | unchanged | Yes |
+| A at 390x844 | `setViewportSize`, `page.goto('/account/sessions')`, h1 `Active Sessions` | `setViewportSize`, `openAccountFlow(page, 'sessions', 'Active Sessions')`: More, Account & Sync, then the "Active sessions & devices" link, then the same h1 check | Yes; same route and heading |
+| Sessions list, axe, revoke dialog axe, revoke, B's 401 accounting | unchanged | unchanged (`:348-372`) | Yes |
+
+Every assertion of the old test is still there; the new one adds the Today heading check. Coverage that is gone:
+
+- The cold reload of `/today` no longer runs before the outbox poll, so the push now comes from the running engine,
+  not from a boot. Nothing asserted the boot path here, and it is the path the test means to wait on.
+- The direct load of the `/account/sessions` URL is no longer made anywhere in `e2e/` (grep finds no other
+  `account/sessions` navigation). The flow pages share one route component (`AccountFlowPage.tsx`), and
+  `e2e/ui-kit.spec.ts:238` still loads `/account/delete` directly, so deep links to that route are still covered.
+  I count this as acceptable; it is not a finding.
+
+**Is the evidence enough?** Yes, for a test-only change. The author could not make the old test fail under a 2 s
+delay, and the reason given is right: `confirmRecoveryKitStep` waits for network idle, device B's flow outlasts the
+delay, and nothing navigates page A after `:346`. The change is still worth having for the same reason as in
+`account-safety.spec.ts`: it removes the exposure itself (full document unloads while lazy chunks load), and it
+keeps every assertion. I re-measured the exposure with a throwaway copy of each version that logged page A's
+document loads and its account and sync chunk requests after sign-up, on desktop-webkit:
+
+| Version | Main-frame document loads after sign-up | Account and sync chunk requests after sign-up |
+|---|---|---|
+| Old (`587fd104`) | 2 | 11: `lifecycle`, `housekeeping`, `engine`, `transport`, `crypto.worker` twice each, `account` once |
+| New (`cd1d2ba1`) | 0 | 0 |
+
+My count (11) is higher than the author's 7 because my filter also counts `housekeeping` and `transport`. Both
+counts show the same thing: the new test never reloads page A.
+
+### Forced cut-off on desktop-webkit: still holds
+
+Throwaway copies of `e2e/account-safety.spec.ts` from `587fd104` and `cd1d2ba1` (deleted) add
+`page.route('**/assets/account-*.js', …)` right after `await signUp(page, info, 'rmv')` in the AC-4 test. The route
+waits 2 s, then continues, and counts what it delays. Run with `-g "Q3-1s-6"`. The app code of both commits is
+identical (the non-`e2e`/`docs` diff is empty), so one build serves both.
+
+| Version | Start (UTC) | Load at start | Delayed loads | Result |
+|---|---|---|---|---|
+| `587fd104` | 07:59:07 | 26.50 | 2 × `account-EozJwCGJ.js` | **failed**: `pageerror: Unhandled Promise Rejection: TypeError: Importing a module script failed.` |
+| `cd1d2ba1` | 07:59:26 | 26.23 | 0 | **passed** (17.0 s) |
+
+### Single-spec runs on one build of `cd1d2ba1`
+
+Command: `nice -n 10 timeout 900 dbus-run-session -- npx playwright test e2e/<spec> --project=<p> --workers=1
+--reporter=line`, with `E2E_PORT=4945`, the config's `retries: 0`, one at a time, no `heavy.sh`, no repeat loops.
+
+| Spec | Project | Start (UTC) | Load at start (1/5/15 min) | Result |
+|---|---|---|---|---|
+| `account-safety.spec.ts` | desktop-chromium | 08:10:30 | 39.73 / 41.40 / 37.08 | 4 passed (46.8 s) |
+| `account-safety.spec.ts` | iphone-webkit | 08:11:18 | 40.01 / 41.17 / 37.20 | 4 passed (1.2 m) |
+| `account-safety.spec.ts` | desktop-webkit | 08:12:31 | 48.48 / 43.19 / 38.19 | 4 passed (1.1 m) |
+| `account-flows.spec.ts` | desktop-chromium | 08:13:36 | 44.81 / 43.44 / 38.63 | 7 passed (1.4 m) |
+| `account-flows.spec.ts` | iphone-webkit | 08:15:00 | 42.44 / 42.95 / 38.87 | 7 passed (1.5 m) |
+| `account-flows.spec.ts` | desktop-webkit | 08:16:34 | 34.22 / 39.79 / 38.13 | 7 passed (1.1 m) |
+
+### Static checks and merge fit
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | Pass, exit 0 |
+| `LINT_BASE=587fd104 npm run lint:changed` | Pass: "linting 3 changed file(s) (since 587fd104)" |
+| `npx prettier --check` on the 3 e2e files and `docs/notes/TEST-AS177.md` | Pass |
+| `git merge-tree --write-tree cd1d2ba1 origin/Kav1n/fix-onboarding-footer` (`9fad3199`) | Clean, exit 0, tree `3c861e59` |
+| `git merge-tree --write-tree cd1d2ba1 origin/Kav1n/segctrl-ro` (`d6af4722`) | Clean, exit 0, tree `46b2e9d9` |
+| `origin/Kav1n/sync-import-fail` | Not on origin after `git fetch origin` |
+| Other `origin/Kav1n/*` branches touching the 3 e2e files | None among the 40 most recent |
+
+### Commands
+
+| # | Command | Start (UTC) | Load at start | Result |
+|---|---|---|---|---|
+| 1 | `git fetch origin`; `git switch Kav1n/test-as177-review`; `git merge --no-edit origin/Kav1n/test-as177` | 07:57:06 | 14.94 | merge `97cffd9e` |
+| 2 | `nice -n 10 npm run build` | 07:58:37 | 24.74 | exit 0 |
+| 3 | cut-off probe, old, desktop-webkit, `-g "Q3-1s-6"` | 07:59:07 | 26.50 | 1 failed (K36 page error) |
+| 4 | cut-off probe, new, desktop-webkit, same | 07:59:26 | 26.23 | 1 passed |
+| 5 | `npx prettier --check` (4 files); `git merge-tree` (3 branches) | 07:59:47 | 26.44 | exit 0; clean |
+| 6 | `npm run typecheck` | 07:59:57 | 27.22 | exit 0 |
+| 7 | `LINT_BASE=587fd104 npm run lint:changed` | 08:00:22 | 28.58 | exit 0 |
+| 8 | branch probe (390, 320, 1440 px), desktop-webkit | 08:00:29 | 29.45 | 390 and 320 passed; 1440 hung (new minor 1) |
+| 9 | branch probe, desktop-chromium | 08:05:22 | 48.55 | same as row 8 |
+| 10-15 | 6 single-spec runs (table above) | 08:10:30 | 39.73 | all passed |
+| 16 | chunk-count probe, `account-flows` old, desktop-webkit | 08:17:50 | 19.02 | passed; 2 loads, 11 chunks |
+| 17 | chunk-count probe, `account-flows` new, desktop-webkit | 08:18:48 | 13.33 | passed; 0 loads, 0 chunks |
+
+All browser runs ran under `nice -n 10 timeout <s> dbus-run-session --` with `--workers=1` and `E2E_PORT=4945`.
+The probe specs (`e2e/zz-rc-*.spec.ts`) were moved out of the worktree before the commit.
