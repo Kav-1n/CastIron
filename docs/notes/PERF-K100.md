@@ -536,3 +536,48 @@ every ~170 ms after tapping `Start Upper Bench`):
   - `e2e/ui-refresh-today.spec.ts`: Chromium rc `0` (`10/10`, strict CLS `<= 0.0202`, `0`
     fallbacks, load `17.11`, report only); WebKit rc `0` (`7` passed, `3` skipped, load `9.33`,
     counted).
+
+---
+
+## Sheet
+
+- **Paths (uncommitted):**
+  - `.shots/B18-sheet/index.html` (interactive sheet with 54 images in `.shots/B18-sheet/img/`)
+  - `.shots/B18-sheet/sheet.png` (combined full-page PNG rendered at `1584 px` wide, `54/54` images
+    loaded, `0` broken)
+  - `.shots/perf-k100/` (all 16 before/pending PNGs refreshed on `3b84df34` with every 390 and 1440
+    shot scrolled to the card and showing the shipped full-contrast `isPending` look, resolving `r3`)
+- **What each row shows (`892636f` Before vs `3b84df34` After):**
+  - **Header:** plain-words summary of why Today is faster and why most taps never show a spinner,
+    a tap-count table (zero actions gained taps; failed readiness drops from blocked to 1 tap), and
+    a list of which shots used held or aborted chunks.
+  - **Row 1 (cold first tap with click-time chunk held):** `Start Upper Bench` (unfitting gym ->
+    Start options sheet), `Start empty workout` (-> workout logger), `Skip day` (-> Undo toast),
+    and `Custom amount` (-> Add water dialog). Shows Before (base 150 ms after tap / immediate
+    bundled result), After Busy (spinner on the tapped button while the click-time chunk is held),
+    and After Result (once released) at `390x844` light & dark (`iphone-webkit`) and `1440x900`
+    light (`desktop-chromium`).
+  - **Row 2 (control chunk aborted offline, then `Try again`):** `Custom amount` and `Start
+    options`. Shows Before (whole Water or Training card fails with `"Couldn't load this card"`),
+    After Error (inline `"Couldn't open custom amount."` / `"Couldn't open the start options."` with
+    `Try again` while presets, Start, Skip day, and gym switcher remain usable), and After Recovered
+    (dialog/sheet opens on `Try again`) at `390x844` light & dark and `1440x900` light.
+  - **Row 3 (readiness check-in chunk aborted with `readinessPrompt: true`):** shows Before (whole
+    Training card fails on `892636f`), After Card (Training card stays intact on `/today`), and
+    After Started (tapping `Start empty workout` launches the workout logger immediately without the
+    check-in) at `390x844` light and `1440x900` light.
+- **Method:** Built `892636f` into `.shots/B18-sheet/base-dist` (deleted after capture) and
+  `3b84df34` into `apps/web/dist` (fixture data `"source": "fixtures"`). Served Before on `:4984`
+  and After on `:4964` via `node apps/server/src/node.ts` with `playwright.config.ts` test env and
+  captured via a temporary Playwright script (deleted after capture) under
+  `dbus-run-session -- nice -n 10` (load `30.39`). Every card shot scrolled the target card to
+  center; Row 1 After held the click-time JS chunk via `page.route`; Rows 2–3 aborted chunks with
+  `internetdisconnected` and unrouted before `Try again`.
+- **Visual & behavioral inspection:** Inspected `sheet.png`, individual Row 1–3 shots (light/dark,
+  390/1440), and the refreshed `.shots/perf-k100/` pairs. No defects found: every spinner cleared on
+  completion, no text clipped, contrast is clear in both light and dark themes, `Try again` opened
+  the dialog/sheet and `Escape` returned focus to the opener on all 6/6 Row 2 cases, and `0` toasts
+  appeared on inline boundary errors. Note: `Start Upper Bench`, `Start empty workout`, and
+  `Skip day` keep exact width (`0 px` delta) when pending; `Custom amount` widens `+24 px`
+  (`151 -> 175 px` at 390, `150 -> 174 px` at 1440) because it has no idle leading icon, with no
+  wrapping or overflow.
