@@ -64,15 +64,20 @@ export function NutritionDetail({ range, onRangeChange }: NutritionDetailProps) 
   const targets = useLiveQuery(() => getTargetsRange(from, today), [from, today]);
   return (
     <div className="flex flex-col gap-5">
-      <SegmentedControl
-        aria-label={COPY.nutrition.rangeLabel}
-        options={RANGE_OPTIONS}
-        value={String(range)}
-        onChange={(value) => {
-          const next = NUTRITION_RANGES.find((r) => String(r) === value);
-          if (next !== undefined) onRangeChange(next);
-        }}
-      />
+      {/* The control re-checks its layout with a ResizeObserver on its parent. This wrapper keeps that parent one
+          row tall: on the page column, any late growth of the page during a frame raised WebKit's "ResizeObserver
+          loop completed with undelivered notifications" (FIX-RO-LOOP). flex-col keeps the control's layout as it was. */}
+      <div className="flex flex-col">
+        <SegmentedControl
+          aria-label={COPY.nutrition.rangeLabel}
+          options={RANGE_OPTIONS}
+          value={String(range)}
+          onChange={(value) => {
+            const next = NUTRITION_RANGES.find((r) => String(r) === value);
+            if (next !== undefined) onRangeChange(next);
+          }}
+        />
+      </div>
       <DerivedGate state={daily} name={COPY.nav.nutrition}>
         {(days) => (
           <NutritionBody
