@@ -48,7 +48,10 @@ async function openSearch(page: Page, q = ''): Promise<void> {
   await expect(page.getByRole('searchbox', { name: 'Search foods' })).toBeVisible();
   if (q !== '') {
     // Wait for local results (or the no-local-matches empty state) to replace the loading skeleton before pressing
-    // the Open Food Facts button underneath them.
+    // the Open Food Facts button underneath them. An answer given while the food database loads sits under the
+    // "Food database is loading…" banner and is replaced once it is ready, so only an answer without it is final
+    // (FIX-SEARCH-STALE).
+    await expect(page.getByText('Food database is loading')).toBeHidden({ timeout: 60_000 });
     await expect(
       page
         .getByRole('list', { name: 'Search results' })
