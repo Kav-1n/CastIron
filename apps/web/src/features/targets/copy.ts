@@ -25,6 +25,8 @@ export const READ_ONLY_NOTICE = 'Update Castiron to edit this';
 export const BELOW_BMR_NOTICE =
   'This target is lower than the energy your body uses at rest. Consider a higher target or talk to a clinician.';
 
+export const ACTIVITY_LEVEL_UNUSED_NOTE = 'Not used while Low PAL + 50% of logged exercise is on.';
+
 export const WARNING_COPY = {
   macroEnergyMismatch: "Your protein, carbs and fat don't add up to your energy target.",
   proteinBelowMinimum: 'Your protein is below the usual minimum for your body weight.',

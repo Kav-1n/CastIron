@@ -16,6 +16,7 @@ import { Checkbox } from '@/ui/Switch';
 import { announcePolite, pushToast } from '@/ui/Toast';
 import { buildCheckInInput } from './checkInInput';
 import {
+  ACTIVITY_LEVEL_UNUSED_NOTE,
   BELOW_BMR_NOTICE,
   LOW_BMI_NOTICE,
   READ_ONLY_NOTICE,
@@ -183,6 +184,7 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
   const floorKcal = userFloorKcal({ profile: { equationSex: profile.equationSex } });
   const isDisabled = readOnly || saving;
   const directionalMode = finalDraft.mode === 'adaptive' || finalDraft.mode === 'static';
+  const activityUnused = finalDraft.mode === 'static' && finalDraft.staticExercise === 'addBack50';
   const profileComplete = assessment.valid;
 
   const previewMath: TargetsPreviewMath | null =
@@ -641,6 +643,7 @@ export function TargetsEditor({ loaded, today }: TargetsEditorProps) {
             showLifeStage={false}
             isDisabled={isDisabled}
             idPrefix="targets"
+            {...(activityUnused ? { activityDescription: ACTIVITY_LEVEL_UNUSED_NOTE } : {})}
           />
         </Card>
       </div>
