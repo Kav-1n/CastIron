@@ -168,3 +168,69 @@ app code with `e2e/targets-editor.spec.ts` taken from 07fa1bf5.
 
 1. m1: add an onboarding assertion for the default Activity level description (unit or E2E).
 2. n1: Kavin to decide whether the Static option note should mention the seated start under Low PAL + 50%.
+
+## Round 2 re-check
+
+**Verdict: PASS** (0 blocking, 0 major, 0 minor, 0 nits).
+
+Re-checked `07fa1bf5..f2f850a0` on `Kav1n/pal-note` (49ecc962 tests, f2f850a0 note), merged into this branch.
+Reviewer: claude-opus worker, 2026-12-10, worktree `ui-refresh-b`. Load at start: 4.31 (12:27:25 UTC); the host
+stayed under 9 for every run. n1 went to Kavin with the sheet and is not part of this re-check.
+
+### Scope
+
+`git diff --stat 07fa1bf5..f2f850a0` touches 3 files: `apps/web/src/features/onboarding/pages.test.tsx` (+8),
+`e2e/onboarding-flow.spec.ts` (+3) and `docs/notes/PAL-NOTE.md` (+51). There is no app code and no sheet change, and
+no timeout, retry or worker cap was raised. Both checks expect "Includes your normal daily movement and planned
+workouts.", byte for byte the text of `DEFAULT_ACTIVITY_DESCRIPTION` (`targets/fields/ProfileFields.tsx:38`), which is
+what onboarding shows because `ProfileStep.tsx` passes no `activityDescription`.
+
+### m1: closed
+
+- Vitest `pages.test.tsx:286-292` renders `/onboarding/profile` and reads `findByRole('radiogroup', { name:
+  'Activity level' })`, the profile step's own group (`findByRole` would throw if the page had two), then asserts
+  its accessible description.
+- E2E `onboarding-flow.spec.ts:143-145` makes the same assertion on step 3 of 6. It runs after the URL is
+  `/onboarding/profile` and the "About you" heading has focus, and Playwright's strict locator rules out a second
+  group.
+- **Mutation (c)**, a scratch edit of `ProfileStep.tsx` that adds
+  `activityDescription="Not used while Low PAL + 50% of logged exercise is on."` after `today={today}`:
+  - Vitest `-t K120` fails (1 failed, 25 skipped). The description received is the note, not the default.
+  - On a second build made with the mutation, `onboarding-flow.spec.ts -g "six steps"` on desktop-chromium fails at
+    `:145` (Expected "Includes your normal daily movement and planned workouts.", Received "Not used while Low PAL +
+    50% of logged exercise is on.").
+  - After `git checkout -- ProfileStep.tsx` (`git diff --quiet` clean), the Vitest case passes again. I then rebuilt
+    the tip.
+  - The 1-minute load was under 9, so I ran the mutated E2E myself instead of relying on the author's evidence. My
+    result matches theirs.
+
+### n2: closed
+
+The Round 2 bullet says the Round 1 results recorded against `0c3a57cc` hold for `07fa1bf5` and carry over to the
+tip. That is true: `git diff --stat 0c3a57cc..07fa1bf5` is `docs/notes/PAL-NOTE.md` only, and `07fa1bf5..f2f850a0`
+adds only the two test files and the note. The browser results on the tip that this re-check ran (below) agree.
+
+### New findings
+
+None.
+
+### Commands (round 2 re-check)
+
+| Command | Load at start | Result |
+|---|---|---|
+| `npx prettier --check` on `pages.test.tsx`, `onboarding-flow.spec.ts`, `PAL-NOTE.md` | 3.86 | clean |
+| `npm run typecheck` | 4.43 | pass |
+| `npx tsc -p e2e/tsconfig.json --noEmit` | — | pass |
+| `LINT_BASE=869f8e0c npm run lint:changed` | 4.93 | clean (8 files) |
+| `npx vitest run src/features/onboarding --maxWorkers=2` | 5.34 | 7 files, 71/71 pass |
+| `npm run build` (tip) | 6.05 | OK |
+| `onboarding-flow.spec.ts` desktop-chromium (tip), started 12:28:58 | 6.13 | 15 passed |
+| `onboarding-flow.spec.ts` iphone-webkit (tip), started 12:29:38 | 6.61 | 12 passed, 3 skipped (the spec's Chromium-only skips) |
+| Mutation (c): `vitest run pages.test.tsx -t K120` | 8.67 | 1 failed (mutant caught) |
+| Mutation (c): `npm run build` | 8.78 | OK |
+| Mutation (c): `onboarding-flow.spec.ts -g "six steps"` desktop-chromium, started 12:30:22 | 8.63 | 1 failed at `:145` (mutant caught) |
+| Restored: `vitest run pages.test.tsx -t K120` | 7.85 | 1 passed |
+| `npm run build` (tip, after restore) | 8.02 | OK |
+
+Playwright ran with `nice -n 10 dbus-run-session -- npx playwright test … --workers=1 --retries=0`. The logs and the
+run summary are in `.shots/pal-note-recheck/` (git-ignored).
