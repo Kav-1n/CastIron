@@ -71,8 +71,8 @@ timer while Playwright hovered it.
 
 - `e2e/journeys/progress-body.spec.ts`, `e2e/journeys/account-sync.spec.ts`, `e2e/journeys/data-portability.spec.ts`:
   already navigate in-app after sign-up/sign-in; no cutoff risk.
-- `e2e/account-flows.spec.ts`: lines 388 and 471 navigate in-app via links. However, `[AC-2] [AC-3]` defines its own
-  local `createAccountViaUi` (`:123-138`), which ends in `confirmRecoveryKitStep` (`:115-120`: waits for Account
+- `e2e/account-flows.spec.ts`: lines 389 and 472 navigate in-app via links. However, `[AC-2] [AC-3]` defines its own
+  local `createAccountViaUi` (`:124-139`), which ends in `confirmRecoveryKitStep` (`:116-121`: waits for Account
   heading, `of 50 MB used`, and `networkidle`, but waits for neither `outbox === 0` nor `Synced`), and then made two
   post-sign-up full navigations: `page.goto('/today')` at `:273` (at 1440x900) and `page.goto('/account/sessions')`
   at `:346` (at 390x844). Both were replaced with in-app navigation in the fix round below.
@@ -157,8 +157,9 @@ Addressed all 3 minor findings and 3 nits from `docs/notes/TEST-AS177-review.md`
   - Dropped the `.catch()` on the click in `dismissToasts` (Nit 1) so a stuck toast fails directly.
   - Dropped the redundant `scrollIntoView` call (Nit 2); Playwright's `click()` scrolls the link into view, and toast
     dismissal alone resolved the 320x568 click interception.
-  - Kept the sidebar branch (Nit 3) because the helper is shared in `e2e/support/` and exercised at 1440x900 by
-    `e2e/account-flows.spec.ts`.
+  - Kept the sidebar branch (Nit 3) because the helper is shared in `e2e/support/` (`e2e/account-flows.spec.ts` uses
+    `openToday`'s sidebar branch at 1440x900; `openAccount`'s sidebar branch locator was fixed and probed in Fix round
+    2 below).
 - **Minor 3 (`e2e/account-flows.spec.ts` + audit correction above):** replaced the two post-sign-up full reloads in
   `[AC-2] [AC-3]` — `page.goto('/today')` at `:273` (1440x900 sidebar) and `page.goto('/account/sessions')` at `:346`
   (390x844 bottom nav) — with `openToday(page)` and `openAccountFlow(page, 'sessions', 'Active Sessions')` (+5/−5
@@ -209,3 +210,51 @@ All six single-spec runs used `nice -n 10 dbus-run-session -- npx playwright tes
   of scope here and is tracked for its own task.
 - `e2e/ui-kit.spec.ts:238` still uses `page.goto('/account/delete')` after the support `createAccountViaUi` helper;
   low risk, optional future cleanup.
+
+## Fix round 2
+
+Addressed Minor R-M1 and the line-number nit from the fix-round re-check (`docs/notes/TEST-AS177-review.md`,
+`6e9d3db1`):
+
+### What changed
+
+- **Minor R-M1 (`e2e/support/account-nav.ts`):** Fixed `openAccount`'s desktop sidebar branch locator from
+  `name: 'Account & Sync'` to `name: 'Account'` (`apps/web/src/app/Shell.tsx:208`) and added explicit `{ timeout:
+  10_000 }` limits to the navigation link clicks in `openAccount` and `openToday` so a wrong locator fails fast
+  instead of hanging until the test timeout.
+- **Nit (`docs/notes/TEST-AS177.md`):** Updated the shifted `e2e/account-flows.spec.ts` line numbers in the audit
+  section (`389`/`472`, `:124-139`, `:116-121`) and corrected the Fix round note about `openAccount`'s sidebar branch.
+
+### Desktop sidebar probe (`1440x900`, throwaway spec deleted after run)
+
+Ran a throwaway probe (`e2e/zz-r2-sidebar-probe.spec.ts`, deleted on exit) at `1440x900` against the fixture build:
+
+- **OLD locator (`Account & Sync`):** Timed out waiting for the sidebar link (`Timeout 3000ms exceeded`) on both
+  `desktop-chromium` and `desktop-webkit`.
+- **NEW `openAccount(page)`:** Reached `/account` via the sidebar (`Account & Sync` heading visible, URL `/account`)
+  from settled Today, Food, and Train screens on both engines:
+  - `desktop-chromium` (`09:28:01Z`, load `30.58`): 2/2 passed (`9.6s`).
+  - `desktop-webkit` (`09:28:12Z`, load `31.84`): 2/2 passed (`12.7s`).
+
+### Checks (Fix round 2)
+
+Single build: `nice -n 10 npm run build` (`09:27:37Z`, load `31.96`, exit 0). Single specs ran under `nice -n 10
+dbus-run-session -- npx playwright test <spec> --project=<p> --workers=1 --reporter=line` with `E2E_PORT=4966` (no
+`heavy.sh`):
+
+| Check | Start (UTC) | Load at start | Result |
+| --- | --- | --- | --- |
+| `npx prettier --check e2e/support/account-nav.ts docs/notes/TEST-AS177.md` | `09:26:45Z` | `38.80` | Pass |
+| `LINT_BASE=587fd104 npm run lint:changed` | `09:26:46Z` | `38.80` | Pass (3 files) |
+| `npm run typecheck` | `09:26:55Z` | `38.63` | Pass |
+| `nice -n 10 npm run build` | `09:27:37Z` | `31.96` | Pass |
+| Sidebar probe (`desktop-chromium`) | `09:28:01Z` | `30.58` | 2/2 passed (`9.6s`) |
+| Sidebar probe (`desktop-webkit`) | `09:28:12Z` | `31.84` | 2/2 passed (`12.7s`) |
+| `e2e/account-safety.spec.ts` (`desktop-chromium`) | `09:28:44Z` | `30.95` | 4/4 passed (`43.7s`) |
+| `e2e/account-safety.spec.ts` (`desktop-webkit`) | `09:29:29Z` | `32.17` | 4/4 passed (`50.5s`) |
+| `e2e/account-flows.spec.ts` (`desktop-chromium`) | `09:30:32Z` | `36.36` | 7/7 passed (`1.1m`) |
+| `e2e/account-flows.spec.ts` (`desktop-webkit`) | `09:31:38Z` | `31.20` | 7/7 passed (`1.5m`) |
+| `git merge-tree --write-tree HEAD origin/Kav1n/fix-onboarding-footer` (`82107e46`) | static | — | Clean (exit 0) |
+| `git merge-tree --write-tree HEAD origin/Kav1n/segctrl-ro` (`a139e4fd`) | static | — | Clean (exit 0) |
+| `git merge-tree --write-tree HEAD origin/Kav1n/sync-import-fail` (`3a14d96d`) | static | — | Clean (exit 0) |
+| `git merge-tree --write-tree HEAD origin/Kav1n/fix-search-stale` (`79b87f5e`) | static | — | Clean (exit 0) |
