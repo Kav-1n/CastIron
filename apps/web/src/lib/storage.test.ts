@@ -135,7 +135,12 @@ describe('lib/storage', () => {
       echoes.push(message);
     });
 
-    writeStorage('castiron.askAi.noticeSeen', '1');
+    for (const [index, key] of DEVICE_KEYS.entries()) {
+      writeStorage(key, `v-${String(index)}`);
+    }
+    const localBefore = Object.fromEntries(
+      DEVICE_KEYS.map((key) => [key, window.localStorage.getItem(key)]),
+    );
     window.sessionStorage.setItem('castiron.navStack.v1', '{"v":1,"entries":{"0":{"title":"B"}}}');
 
     const sender = new BroadcastChannel(DEVICE_CHANNEL);
@@ -147,13 +152,42 @@ describe('lib/storage', () => {
     await new Promise((resolve) => setTimeout(resolve, 25));
 
     for (const key of SESSION_KEYS) expect(window.sessionStorage.getItem(key)).toBeNull();
-    // Receiving tab must not remove device localStorage keys or re-broadcast.
-    expect(readStorage('castiron.askAi.noticeSeen')).toBe('1');
+    // Receiving tab must not remove any device localStorage key or re-broadcast.
+    const localAfter = Object.fromEntries(
+      DEVICE_KEYS.map((key) => [key, window.localStorage.getItem(key)]),
+    );
+    expect(localAfter).toEqual(localBefore);
+    expect(window.localStorage.length).toBe(DEVICE_KEYS.length);
     expect(echoes).toEqual([{ type: 'sessionWipe', source: 'otherTab' }]);
 
     sender.close();
     offSpy();
     offOwner();
+  });
+
+  it('re-subscribes to cross-tab wipes after the last owner unregisters and a new one registers', async () => {
+    const first = vi.fn();
+    const offFirst = onDeviceSessionDataRemoved(first);
+    offFirst();
+
+    const sender = new BroadcastChannel(DEVICE_CHANNEL);
+    sender.postMessage({ type: 'sessionWipe', source: 'otherTab' });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(first).not.toHaveBeenCalled();
+
+    const second = vi.fn();
+    const offSecond = onDeviceSessionDataRemoved(second);
+    window.sessionStorage.setItem('castiron.navStack.v1', '{"v":1,"entries":{"0":{"title":"D"}}}');
+
+    sender.postMessage({ type: 'sessionWipe', source: 'otherTab' });
+    await vi.waitFor(() => {
+      expect(second).toHaveBeenCalledTimes(1);
+    });
+    for (const key of SESSION_KEYS) expect(window.sessionStorage.getItem(key)).toBeNull();
+    expect(first).not.toHaveBeenCalled();
+
+    sender.close();
+    offSecond();
   });
 
   it('ignores malformed messages on castiron-device', async () => {
