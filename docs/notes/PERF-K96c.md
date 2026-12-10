@@ -116,6 +116,9 @@ and a new field would not change the verdict.
   `tableVersions.catalogFoods` bumped; only catalog writes are relaxed, the `meta` swap and a user write are not.
 - `apps/web/src/db/housekeeping.pages.test.ts` (new): the purge reads at most 50 rows per read-only transaction.
 - `docs/notes/PERF-K96c.md`: this note.
+- Fix round (see "Fix round"): `catalog.ts` adds the count check, `schema.ts` changes a comment only,
+  `catalog.chunks.test.ts` gains 4 tests (3 for the count check, 1 for mixed scopes) and a stronger delete-pass
+  test, and `housekeeping.paged.test.ts` changes a comment only.
 
 On 587fd104 the chunking, durability and purge-page tests fail (3 of 5); the key-page and user-write tests pass there
 too (they guard behaviour the change must keep). On the branch all 5 pass.
@@ -252,6 +255,120 @@ Single E2E specs (sample-data build, all rc 0):
 | `nutrition-library`                                                                          | 12 passed        | 7 passed, 5 skipped                    |
 | `db-sw` (service-worker data caching)                                                        | 2 passed         | 2 passed                               |
 
+## Fix round (review `PERF-K96c-review.md` at f600d4ca: M1, M2, N1, N2)
+
+Commits `08d8e7d7` (`fix(db)`) and `090644d1` (`test(db)`) on top of `46e80652`, and this section.
+
+### What changed and why
+
+- **M1, `apps/web/src/db/catalog.ts`.** A bundle now also reloads when its store's row count differs from
+  `manifest[name].count` (fewer or more rows), not only when its hash differs. `storedCounts()` reads the counts in
+  `loadUnlocked()`, so under the `castiron-catalog` lock. It reads nothing when there is no `meta.catalog` yet, and
+  only for bundles whose hash matches, because the others reload anyway. `changedBundles()` stays pure: the counts are
+  passed in, and it returns `{name, reason}` with `reason` `'hash'` or `'count'`. The existing `catalog/updated` line
+  carries `foodsReason` / `exercisesReason` (the codes `hash` or `count`) for each reloaded bundle; it carries no row
+  data. Why: the relaxed chunk commits have no ordering guarantee against the later `meta.catalog` swap. Before, a crash
+  that kept the swap and lost a chunk left the rows missing until the next data release. Now the next load heals it:
+  the bundle is fetched again, all rows are put and the extra keys deleted. A row count can only differ from the
+  manifest after such a loss or an outside write. The bundle schemas require strictly sorted, unique keys and
+  `count === rows.length`, and only the loader writes these stores. So the check cannot keep reloading on every boot.
+- **No `durability: 'strict'` on the swap.** I kept the brief's reasoning and did not measure it: the swap shares the
+  `meta` store with the set save, so a forced flush there would hold a concurrent first set save behind it.
+- **`apps/web/src/db/schema.ts`.** Comment only: the middleware's doc now names the count check as the backstop.
+- **M2, N1 and the stale comment.** The test changes are listed under "Tests" below.
+- **N2.** The ARCHITECTURE §3.2 proposal in open issue 4 now uses the reviewer's wording plus the count check.
+
+### What the count reads cost (production build, full catalog: 13,390 foods, 903 exercises)
+
+This is a scratch probe and was not committed. It ran on a `npm run build` of the fix with the full `npm run data:build`
+data, with the catalog worker timing `storedCounts()` and each `count()` (`performance.now()`) and posting the result
+over a `BroadcastChannel`. A Playwright spec loaded `/`, then reloaded 6 times; each reload is one boot load that finds
+nothing to do (`'unchanged'`). The first load reads no counts (no `meta.catalog`). Report only; no perf script ran.
+
+| Project (host load at start)   | `storedCounts()` total, 6 boots (ms) | `catalogFoods` count (ms) | `catalogExercises` count (ms) |
+| ------------------------------ | ------------------------------------ | ------------------------- | ----------------------------- |
+| desktop-chromium (12:42, 15.5) | 1.4, 1.6, 1.8, 1.4, 1.9, 1.7         | 1.0–1.5                   | 0.3–0.4                       |
+| iphone-webkit (12:42, 14.9)    | 42, 44, 41, 55, 50, 46               | 35–48                     | 4–6                           |
+
+On Chromium the cost is negligible. On WebKit the foods count takes about 40 ms, apparently counting row by row (not
+verified in WebKit's source). It is one read-only transaction in the worker, once per boot at idle, after the manifest
+fetch. Under WebKit's mostly one-request-at-a-time IndexedDB scheduling (see "Cause"), a set ticked in exactly that
+window could wait up to about 40 ms behind it once per app start. Follow-up if the coordinator wants that window gone:
+read the counts only on the first boot after a load that wrote. That needs a flag in `meta.catalog`, which is a
+`CatalogMeta` change, so I left it out of this round.
+
+### Tests (`apps/web/src/db/catalog.chunks.test.ts`, 4 → 8 tests)
+
+- **M1:** `reloads a bundle whose rows went missing with its hash unchanged (a lost relaxed chunk)`. It loads 600
+  foods, deletes keys ≥ `usda:100400` behind the loader, then loads the same release again. It expects `'updated'`, 600
+  rows, `foodsReason: 'count'` and no `exercisesReason`, and `'unchanged'` on the next load. It also checks that the
+  first load (no `meta.catalog`) calls `catalogFoods.count()` zero times.
+- **M1:** `reloads a bundle whose store holds rows the bundle does not have, and deletes them`. It adds two foods behind
+  the loader and expects `'updated'`, 600 rows, the extra keys gone, `deleted: 2` and `foodsReason: 'count'`.
+- **M1:** `names the hash as the reason when a bundle changed` (`foodsReason: 'hash'`).
+- **M2:** the delete-pass test now drops `usda:100199` too, the key that ends the first 200-key page. It also spies on
+  `Collection.prototype.primaryKeys` during the load and asserts at least 3 key reads, each of at most 200 keys, that
+  together read all 600 stored keys.
+- **N1:** `keeps the default for a write transaction that mixes a catalog store with another store`.
+  `db.transaction('rw', ['catalogFoods', 'meta'], …)` must reach IndexedDB with no `durability` option.
+- `housekeeping.paged.test.ts:13`: the comment now reads "it reads `PURGE_PAGE_SIZE` rows per page, 50 today". Only
+  the comment changed, not the code.
+
+**Fail-before / pass-after.** I ran `npx vitest run catalog.chunks.test.ts catalog.test.ts`:
+
+- With `46e80652`'s `catalog.ts`: 3 failed, the three M1 tests (`'unchanged'` instead of `'updated'`, no reason field),
+  and 26 passed.
+- With the fix: 29/29 passed.
+
+The M2 and N1 tests pass on `46e80652` by design: they pin behaviour that was already right, and the mutations below
+show that they now catch regressions.
+
+### Mutations (scratch edits, restored with `git checkout --`, never committed; same two test files)
+
+| Mutation                                                                 | Result                                                                                            |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| (c) `stores.every` → `stores.some` in `relaxedCatalogWrites`             | **caught**: 1 failed (N1 test, `durability: 'relaxed'` on the mixed transaction)                  |
+| (e) delete pass back to one `table.toCollection().primaryKeys()` read    | **caught**: 1 failed (delete-pass test, `expected 1 to be greater than or equal to 3`)            |
+| (f) `.above(after)` → `.aboveOrEqual(after)`                             | **caught**: 1 failed (delete-pass test, 603 keys read instead of 600; boundary keys read twice)   |
+| (g) count check off (`changedBundles` ignores the counts)                | **caught**: 2 failed (lost chunk, extra rows)                                                     |
+| (h) count check only for fewer rows (`(counts[name] ?? 0) < count`)      | **caught**: 1 failed (extra rows)                                                                 |
+
+All runs were at a 1-minute load of 9.4–9.7. Logs are in `.shots/k96fix/` (ignored).
+
+### Checks
+
+| Time (UTC) | Load  | Command                                                                                     | Result                                                       |
+| ---------- | ----- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| 12:31      | 6.4   | `npx prettier --write` on the 4 changed source files, then `--check` on them and this note  | clean                                                        |
+| 12:31      | 6.4   | `npx vitest run catalog.chunks.test.ts catalog.test.ts --maxWorkers=2`                      | 29/29 passed                                                 |
+| 12:31      | 6.6   | `npm run typecheck`                                                                         | rc 0                                                         |
+| 12:31      | 6.6   | `LINT_BASE=587fd104 npm run lint:changed`                                                   | 6 files, 0 problems                                          |
+| 12:32      | 9.7   | fail-before and mutations (c), (e), (f), (g), (h)                                           | see above                                                    |
+| 12:33      | 8.9   | `nice -n 10 npm run data:build` (full catalog for the probe; removed afterwards)            | rc 0: 13,390 foods, 903 exercises, 1,000 UPC shards          |
+| 12:41      | 15.1  | `nice -n 10 npm run build` with the scratch timing probe                                    | rc 0                                                         |
+| 12:42      | 15.5  | probe spec, `--project=desktop-chromium`                                                    | 1 passed (timings above)                                     |
+| 12:42      | 14.9  | probe spec, `--project=iphone-webkit`                                                       | 1 passed (timings above)                                     |
+| 12:42      | 18.8  | probe removed, `rm -rf apps/web/public/data`, `nice -n 10 npm run build` (sample data, K24) | rc 0                                                         |
+| 12:42      | 18.0  | `npm run check:bundle`                                                                      | PASS, **15.68 KB headroom** (15.69 at `46e80652`)            |
+| 12:42      | 18.0  | `npm run perf:chunks`                                                                       | rc 0, 196 entries                                            |
+| 12:42 | 20.9 | `food-search-catalog-ready`, desktop-chromium | 1 passed |
+| 12:43 | 21.2 | `food-search-catalog-ready`, iphone-webkit | 1 passed |
+| 12:43 | 23.1 | `db-sw`, desktop-chromium | 2 passed |
+| 12:43 | 26.8 | `db-sw`, iphone-webkit | 2 passed |
+| 12:43 | 28.4 | `nutrition-search`, desktop-chromium | 6 passed |
+| 12:43 | 29.9 | `nutrition-search`, iphone-webkit | 3 passed, 3 skipped (project-specific) |
+| 12:44 | 28.4 | `training-logger`, desktop-chromium | 17 passed, 7 skipped (2.5 min) |
+| 12:46 | 26.4 | `training-logger`, iphone-webkit | 21 passed, 3 skipped (3.2 min) |
+| 12:50 | 21.2 | `npx vitest run apps/web/src/db --maxWorkers=2` | 33 files, 496/496 passed |
+| —          | —     | `git merge-tree --write-tree <tip> <ref>` against 7 refs                                    | 0 conflicts (list below)                                     |
+
+The single specs ran as `nice -n 10 timeout 900 dbus-run-session -- npx playwright test e2e/<spec>.spec.ts
+--project=<p> --workers=1 --retries=0`, one at a time, on that one build with `E2E_PORT=4945`.
+
+Merge-tree, no conflicts against any of: `refs/coord/batch18` (`587fd104`), `refs/coord/batch19` (`c665230f`),
+`origin/Kav1n/clock-parse` (`df08b630`), `origin/Kav1n/pal-note` (`f2f850a0`), `origin/Kav1n/catalog-notice`
+(`2a956c02`), `origin/Kav1n/wipe-xtab` (`a367fbbc`) and `origin/Kav1n/test-fd9-type` (`5239d2be`).
+
 ## Open issues and follow-ups
 
 1. **Cause B is not fixed: the first `catalogExercises` commit and the `meta.catalog` swap still hold a set save for
@@ -261,13 +378,18 @@ Single E2E specs (sample-data build, all rc 0):
    catalog-only change; recommended as its own task (it touches the training data hooks and Today's derived reads).
 2. **K97:** the diary write often waits for the read-only transactions of the previous log's `nutritionDaily`
    recompute. Shortening those reads would shrink the in-page `logRecentFood` value; Event Timing is unaffected.
-3. **Residual risk, durability ordering (reasoned, not verified):** a relaxed chunk commit followed by a
-   default-durability `meta.catalog` commit is assumed to reach disk in order (both engines log commits in order), so a
-   power loss cannot leave the swap durable and a chunk lost. If it could, the catalog would miss rows until the next
-   data release; the loader's next boot sees matching hashes and does not reload.
-4. `docs/ARCHITECTURE.md` (§3.2, around line 237) still says "transactions of 2,000"; it should say foods 400 and
-   exercises in one transaction, with relaxed durability for catalog writes. Coordinator-owned; not edited.
-5. `apps/web/src/db/housekeeping.paged.test.ts` has a comment "(it reads 250 rows per page)" that is now stale; the
-   test still passes (it does not depend on the size). Left unchanged because existing tests stay unchanged.
+3. **Residual risk, durability ordering (closed in the fix round, M1):** nothing guarantees that a relaxed chunk
+   commit reaches disk before the later default-durability `meta.catalog` swap, so a power loss or OS crash could keep
+   the swap and lose a chunk. The loader now also compares each store's row count with the manifest's count, so the
+   next load reloads that bundle (`foodsReason: 'count'` in `catalog/updated`) instead of waiting for the next data
+   release. What is left: a loss that leaves the count right (for example a lost put chunk and a lost delete chunk of
+   the same size in one load) stays until the next data release; that needs two lost commits that cancel out.
+4. `docs/ARCHITECTURE.md` (§3.2, around line 237) still says "transactions of 2,000". Proposed wording (the
+   reviewer's N2, plus the count check), coordinator-owned and not edited: "bulk-puts in transactions of 400 (`foods`)
+   or 2,000 (`exercises`, one transaction at current size) with relaxed durability for catalog-only writes, reads
+   stored keys in pages to delete rows missing from the new bundle, and swaps `meta.catalog` last with default
+   durability; a bundle also reloads when its store's row count differs from the manifest's count".
+5. The stale "(it reads 250 rows per page)" comment in `apps/web/src/db/housekeeping.paged.test.ts` was fixed in the
+   fix round (comment only; the test's code is unchanged).
 6. All perf runs in this task started above load 12 (another project's CI held the other queue slot), so they are
    report only. A counted re-run on a quiet machine is needed before closing K96.
