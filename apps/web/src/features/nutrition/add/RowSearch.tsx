@@ -3,14 +3,16 @@
  * search box prefilled with the row's food name and up to five local matches. Picking one swaps the row's food and
  * keeps the parsed amount. Runs on the same local search worker as the Search tab, so it works offline.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { buildSnapshot, defaultServing } from '@castiron/core/nutrition';
 import type { EnergyUnit } from '@castiron/core/schema';
+import { useCatalogStatus } from '@/db';
 import { Button } from '@/ui/Button';
 import { SearchInput } from '@/ui/TextField';
 import { foodDetail } from '../components/FoodRow';
 import { getSearchClient, type FoodHit } from '../search/client';
-import { useCatalogSearchGate } from '../search/useCatalogSearchGate';
+import { catalogNoticeStatus } from '../search/catalogBanner';
+import { useCatalogSearchGateFor } from '../search/useCatalogSearchGate';
 import { noMatchText } from './multiAdd';
 
 /** Most candidates offered for one row. */
@@ -27,6 +29,12 @@ export interface RowSearchProps {
   readonly numbersLight: boolean;
   readonly onPick: (hit: FoodHit) => void;
   readonly onCancel: () => void;
+  /**
+   * Whether the answer on screen was asked while the catalog was loading, reported in the same update as the answer
+   * (false on a failed search or an emptied box), so the review's one "Food database is loading…" notice changes in
+   * the same commit as these results. A newer query keeps the last report until its own answer lands.
+   */
+  readonly onAnswerFromLoading?: (fromLoading: boolean) => void;
 }
 
 export function RowSearch({
@@ -36,22 +44,42 @@ export function RowSearch({
   numbersLight,
   onPick,
   onCancel,
+  onAnswerFromLoading,
 }: RowSearchProps) {
   const [query, setQuery] = useState(initialQuery);
   const [found, setFound] = useState<{
     readonly text: string;
     readonly hits: readonly FoodHit[];
+    /** Asked while the catalog was loading. */
+    readonly whileLoading: boolean;
   } | null>(null);
   const [failed, setFailed] = useState(false);
-  const { prepare } = useCatalogSearchGate();
+  const catalog = useCatalogStatus();
+  const { prepare } = useCatalogSearchGateFor(catalog);
+  const catalogLoading = catalogNoticeStatus(catalog) === 'loading';
+  // Read when a search is sent, so the search does not run again when the catalog goes from loading to error.
+  const catalogIsLoading = useEffectEvent((): boolean => catalogLoading);
+  const reportFromLoading = useEffectEvent((fromLoading: boolean): void => {
+    onAnswerFromLoading?.(fromLoading);
+  });
   // An empty box shows nothing; the last results stay visible while a new search is debounced.
   const hits = query.trim() === '' || failed ? null : (found?.hits ?? null);
+
+  const changeQuery = (next: string): void => {
+    setQuery(next);
+    if (next.trim() !== '') return;
+    // An answer asked while the catalog loaded never outlives its query, so a later query does not replay its
+    // "No match" without the notice.
+    if (found?.whileLoading === true) setFound(null);
+    onAnswerFromLoading?.(false);
+  };
 
   useEffect(() => {
     const text = query.trim();
     if (text === '') return undefined;
     let live = true;
     const timer = setTimeout(() => {
+      const whileLoading = catalogIsLoading();
       const client = getSearchClient();
       prepare(client);
       void client.search(text, { limit: ROW_SEARCH_LIMIT * 2 }).then((result) => {
@@ -60,6 +88,7 @@ export function RowSearch({
         // A crashed or missing worker answers with no hits and sets `failed`; that is not "no match".
         if (client.failed) {
           setFailed(true);
+          reportFromLoading(false);
           return;
         }
         setFound({
@@ -67,7 +96,9 @@ export function RowSearch({
           hits: result.hits
             .filter((hit): hit is FoodHit => hit.kind !== 'meal')
             .slice(0, ROW_SEARCH_LIMIT),
+          whileLoading,
         });
+        reportFromLoading(whileLoading);
       });
     }, DEBOUNCE_MS);
     return () => {
@@ -83,7 +114,7 @@ export function RowSearch({
         label={label}
         placeholder="Search foods"
         value={query}
-        onChange={setQuery}
+        onChange={changeQuery}
         autoFocus
         onKeyDown={(event) => {
           if (event.key === 'Escape' && query === '') onCancel();

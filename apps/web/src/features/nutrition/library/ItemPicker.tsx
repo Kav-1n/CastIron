@@ -7,7 +7,7 @@
  * Saved meals are never offered (a meal holds foods, not meals), and `excludeKeys` keeps a recipe out of its own
  * ingredient list.
  */
-import { useEffect, useState, type SyntheticEvent } from 'react';
+import { useEffect, useEffectEvent, useState, type SyntheticEvent } from 'react';
 import {
   buildSnapshot,
   defaultServing,
@@ -18,12 +18,15 @@ import {
 import type { EnergyUnit, NutritionSnapshot, SnapshotItem } from '@castiron/core/schema';
 import { Button } from '@/ui/Button';
 import { Sheet } from '@/ui/Dialog';
+import { useCatalogStatus } from '@/db';
 import { SearchInput } from '@/ui/TextField';
 import { ServingFields, useServingDraft } from '../add/ServingFields';
 import { ProvenancePill } from '../components/ProvenancePill';
 import { foodDetail } from '../components/FoodRow';
 import { getSearchClient, type FoodHit } from '../search/client';
-import { useCatalogSearchGate } from '../search/useCatalogSearchGate';
+import { catalogNoticeStatus, showCatalogLoadingBanner } from '../search/catalogBanner';
+import { CatalogLoadingNotice } from '../search/CatalogLoadingNotice';
+import { useCatalogSearchGateFor } from '../search/useCatalogSearchGate';
 import { LIBRARY_COPY } from './copy';
 
 const DEBOUNCE_MS = 150;
@@ -72,17 +75,35 @@ function Search({
   const [found, setFound] = useState<{
     readonly text: string;
     readonly hits: readonly FoodHit[];
+    /** Asked while the catalog was loading: once it is ready, the notice stays until a newer answer lands. */
+    readonly whileLoading: boolean;
   } | null>(null);
   const [failed, setFailed] = useState(false);
-  const { prepare } = useCatalogSearchGate();
+  const catalog = useCatalogStatus();
+  // A query answered while the catalog loaded runs again when it is ready (K65).
+  const { prepare } = useCatalogSearchGateFor(catalog);
+  const status = catalogNoticeStatus(catalog);
   const text = query.trim();
+  // An answer asked while the catalog loaded never outlives its query: once the box is empty it is forgotten, so a
+  // later query neither brings the notice back nor replays the old "No foods match" (same as Add Food's Search).
+  if (text === '' && found?.whileLoading === true) setFound(null);
   const excluded = excludeKeys.join('|');
   const hits = text === '' || failed ? null : (found?.hits ?? null);
+  // Read when a search is sent, so the search does not run again when the catalog goes from loading to error.
+  const catalogIsLoading = useEffectEvent((): boolean => status === 'loading');
+  const notice = showCatalogLoadingBanner({
+    status,
+    onSearchTab: true,
+    query: text,
+    answeredWhileLoading: found === null ? null : found.whileLoading,
+    searchFailed: failed,
+  });
 
   useEffect(() => {
     if (text === '') return undefined;
     let live = true;
     const timer = setTimeout(() => {
+      const whileLoading = catalogIsLoading();
       const client = getSearchClient();
       prepare(client);
       void client.search(text, { limit: RESULT_LIMIT * 3 }).then((result) => {
@@ -99,6 +120,7 @@ function Search({
               (hit): hit is FoodHit => hit.kind !== 'meal' && !excluded.split('|').includes(hit.id),
             )
             .slice(0, RESULT_LIMIT),
+          whileLoading,
         });
       });
     }, DEBOUNCE_MS);
@@ -116,6 +138,8 @@ function Search({
         onChange={onQueryChange}
         autoFocus
       />
+      {/* Below the box, so it never moves the field being typed in; above the answer it qualifies. */}
+      {notice ? <CatalogLoadingNotice /> : null}
       {failed ? (
         <p role="status" className="m-0 text-[length:var(--text-sm)] text-fg-muted">
           {LIBRARY_COPY.pickerFailed}

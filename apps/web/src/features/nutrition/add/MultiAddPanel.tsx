@@ -6,12 +6,13 @@
  *
  * B5c builds on {@link MultiAddReview} and {@link resolveLines} for its own review step.
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { CircleHelp, X } from 'lucide-react';
 import { useNavigate } from '@tanstack/react-router';
 import { buildSnapshot, type LoggableFood } from '@castiron/core/nutrition';
 import type { EnergyUnit, NutritionSnapshot } from '@castiron/core/schema';
 import { FOOD_LINES_MAX, type FoodLineAmount } from '@castiron/core/text';
+import { useCatalogStatus } from '@/db';
 import { Button, IconButton } from '@/ui/Button';
 import { Select } from '@/ui/Select';
 import { TextAreaField, TextField } from '@/ui/TextField';
@@ -20,7 +21,10 @@ import { reviewReadyAnnouncement } from '../ask-ai/copy';
 import { sectionName, type DiarySection } from '../data';
 import { foodDetail } from '../components/FoodRow';
 import { LIBRARY_COPY } from '../library/copy';
-import { getSearchClient, type FoodHit } from '../search/client';
+import { getSearchClient, type FoodHit, type SearchClient } from '../search/client';
+import { catalogNoticeStatus, showCatalogLoadingNotice } from '../search/catalogBanner';
+import { CatalogLoadingNotice } from '../search/CatalogLoadingNotice';
+import { useCatalogSearchGateFor } from '../search/useCatalogSearchGate';
 import {
   MULTI_ADD_HELPER,
   MULTI_ADD_TEXT,
@@ -32,6 +36,7 @@ import {
   type ParsedLine,
 } from './multiAdd';
 import { RowSearch } from './RowSearch';
+import { ScrollAnchor } from './ScrollAnchor';
 
 export interface ReviewLine {
   readonly key: string;
@@ -44,6 +49,11 @@ export interface ReviewLine {
   readonly query?: string;
   /** The parsed amount (null: one usual serving); kept when the food is swapped. */
   readonly amount?: FoodLineAmount | null;
+  /**
+   * Found no match while the food database was loading (CATALOG-NOTICE): once it is ready the review matches the row
+   * again, unless it was edited, swapped or removed meanwhile.
+   */
+  readonly matchedWhileLoading?: boolean;
 }
 
 let lineSeq = 0;
@@ -81,12 +91,23 @@ function lineFrom(line: ParsedLine, hit: FoodHit | null): ReviewLine {
   return hit ? withFood(row, hit.food) : row;
 }
 
+export interface ResolveOptions {
+  /** The catalog is loading now: rows that find no match are marked {@link ReviewLine.matchedWhileLoading}. */
+  readonly whileLoading?: boolean;
+  /** The screen's catalog gate (`useCatalogSearchGateFor`), called right before matching (K65). */
+  readonly prepare?: (client: SearchClient) => void;
+}
+
 /**
  * Matches parsed lines (from {@link parseMultiAdd}) on the local search worker and builds the review rows. Lines the
  * parser rejected are not sent; they come back as editable rows with D1's copy.
  */
-export async function resolveLines(lines: readonly ParsedLine[]): Promise<ReviewLine[]> {
+export async function resolveLines(
+  lines: readonly ParsedLine[],
+  options: ResolveOptions = {},
+): Promise<ReviewLine[]> {
   const client = getSearchClient();
+  options.prepare?.(client);
   const queries = lines.filter(isFood).map((line) => line.query);
   const hits = queries.length > 0 ? await client.matchLines(queries) : [];
   let next = 0;
@@ -94,7 +115,10 @@ export async function resolveLines(lines: readonly ParsedLine[]): Promise<Review
     if (!isFood(line)) return lineFrom(line, null);
     const hit = hits[next] ?? null;
     next += 1;
-    return lineFrom(line, hit);
+    const row = lineFrom(line, hit);
+    return hit === null && options.whileLoading === true
+      ? { ...row, matchedWhileLoading: true }
+      : row;
   });
   // If the top-1 match couldn't satisfy the requested unit (for example "200 ml milk" hitting a dry/unportioned
   // milk variant first), check the top search results for a matching food that natively supports that unit.
@@ -118,12 +142,36 @@ export async function resolveLines(lines: readonly ParsedLine[]): Promise<Review
 }
 
 /** Re-parses one edited row; it may become several rows, or one row with a list-level problem. */
-async function reparse(text: string, rowsLeft: number, locale?: string): Promise<ReviewLine[]> {
+async function reparse(
+  text: string,
+  rowsLeft: number,
+  locale: string | undefined,
+  options: ResolveOptions,
+): Promise<ReviewLine[]> {
   const parsed = parseMultiAdd(text, locale);
   if (!parsed.ok) return [problemLine(text, MULTI_ADD_TEXT[parsed.error])];
   if (parsed.lines.length === 0) return [problemLine(text, MULTI_ADD_TEXT.missingFood)];
   if (parsed.lines.length > rowsLeft) return [problemLine(text, MULTI_ADD_TEXT.tooManyItems)];
-  return resolveLines(parsed.lines);
+  return resolveLines(parsed.lines, options);
+}
+
+/**
+ * Still shows the "No match" it got while the food database was loading: unedited, not swapped (a swap clears the
+ * mark), and not matched since. These rows are matched again once the database is ready.
+ */
+function awaitsLoadedCatalog(line: ReviewLine): boolean {
+  return (
+    line.matchedWhileLoading === true &&
+    line.query !== undefined &&
+    line.snapshot === null &&
+    line.text === line.resolvedText &&
+    line.error === noMatchText(line.query)
+  );
+}
+
+/** The parsed line a review row was matched from, to match it again unchanged. */
+function parsedFrom(line: ReviewLine): ParsedFood {
+  return { source: line.resolvedText, query: line.query ?? '', amount: line.amount ?? null };
 }
 
 export interface MultiAddReviewProps {
@@ -138,6 +186,11 @@ export interface MultiAddReviewProps {
    * ("Line 1, AI estimate"), and stays after the row is edited. Unset: no chip, the review is unchanged.
    */
   readonly estimateChip?: string;
+  /**
+   * The page already shows its own "Food database is loading…" banner (Add Food's Quick tab with text in the search
+   * box), so the review's notice stays hidden: never two on one screen. Re-matching is unaffected.
+   */
+  readonly pageNoticeShown?: boolean;
 }
 
 /** The editable review list. Leaving a changed field re-matches that row. */
@@ -148,6 +201,7 @@ export function MultiAddReview({
   onChange,
   locale,
   estimateChip,
+  pageNoticeShown = false,
 }: MultiAddReviewProps) {
   const navigate = useNavigate();
   const chipId = useId();
@@ -155,14 +209,80 @@ export function MultiAddReview({
   useEffect(() => {
     latest.current = lines;
   });
+  const listRef = useRef<HTMLOListElement | null>(null);
   const [searching, setSearching] = useState<string | null>(null);
+  // The open "Search again" box's answer was asked while the catalog loaded (reported with the answer).
+  const [rowSearchFromLoading, setRowSearchFromLoading] = useState(false);
+  const catalog = useCatalogStatus();
+  const { prepare } = useCatalogSearchGateFor(catalog);
+  const status = catalogNoticeStatus(catalog);
+  const awaiting = lines.filter(awaitsLoadedCatalog);
+  // One notice for the whole list and the open "Search again" box, by Add Food's rule: while the catalog loads, and
+  // once it is ready until the rows and the box answered while it loaded have their new answers.
+  const notice =
+    !pageNoticeShown &&
+    showCatalogLoadingNotice(
+      status,
+      awaiting.length > 0 || (searching !== null && rowSearchFromLoading),
+    );
+  const rematchKeys = status === 'ready' ? awaiting.map((line) => line.key).join(' ') : '';
+
+  const openSearch = (key: string | null): void => {
+    setSearching(key);
+    setRowSearchFromLoading(false);
+  };
+
+  // A re-match lands only on rows still waiting for it from the same text; edited, swapped and removed rows are left
+  // alone. A failed re-match clears the mark, so the notice goes and the row keeps its "No match" and its actions.
+  const landRematch = useEffectEvent(
+    (asked: readonly ReviewLine[], answers: readonly ReviewLine[] | null): void => {
+      const answerFor = new Map(
+        asked.map((line, index) => [line.key, { asked: line, answer: answers?.[index] }]),
+      );
+      const stillWaiting = (item: ReviewLine): boolean => {
+        const entry = answerFor.get(item.key);
+        return (
+          entry !== undefined &&
+          awaitsLoadedCatalog(item) &&
+          item.resolvedText === entry.asked.resolvedText
+        );
+      };
+      if (!latest.current.some(stillWaiting)) return;
+      onChange(
+        latest.current.map((item) => {
+          if (!stillWaiting(item)) return item;
+          const answer = answerFor.get(item.key)?.answer;
+          return answer ? { ...answer, key: item.key } : { ...item, matchedWhileLoading: false };
+        }),
+      );
+    },
+  );
+
+  // The database became ready: rows that found nothing while it loaded are matched again, once, without a debounce.
+  useEffect(() => {
+    if (rematchKeys === '') return undefined;
+    const keys = new Set(rematchKeys.split(' '));
+    const asked = latest.current.filter((line) => keys.has(line.key));
+    let live = true;
+    resolveLines(asked.map(parsedFrom), { prepare }).then(
+      (answers) => {
+        if (live) landRematch(asked, answers);
+      },
+      () => {
+        if (live) landRematch(asked, null);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [rematchKeys, prepare]);
 
   const swap = (key: string, hit: FoodHit): void => {
     const current = latest.current.find((item) => item.key === key);
     if (!current) return;
-    const next = withFood(current, hit.food);
+    const next = { ...withFood(current, hit.food), matchedWhileLoading: false };
     onChange(latest.current.map((item) => (item.key === key ? next : item)));
-    setSearching(null);
+    openSearch(null);
     announcePolite(
       next.error ? `Line not added yet: ${next.error}` : `Matched ${next.snapshot?.name ?? ''}`,
     );
@@ -170,7 +290,10 @@ export function MultiAddReview({
 
   const rematch = async (key: string, text: string): Promise<void> => {
     const rowsLeft = FOOD_LINES_MAX - (latest.current.length - 1);
-    const replacement = await reparse(text, rowsLeft, locale);
+    const replacement = await reparse(text, rowsLeft, locale, {
+      whileLoading: status === 'loading',
+      prepare,
+    });
     const [first, ...rest] = replacement;
     if (!first) return;
     const updated = latest.current.flatMap((item) =>
@@ -186,101 +309,106 @@ export function MultiAddReview({
   };
 
   return (
-    <ol className="flex flex-col gap-3" aria-label="Foods to review">
-      {lines.map((line, index) => (
-        <li key={line.key} className="flex items-start gap-2" data-testid="multi-add-line">
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <TextField
-              label={`Line ${String(index + 1)}`}
-              value={line.text}
-              onChange={(text) => {
-                onChange(lines.map((item) => (item.key === line.key ? { ...item, text } : item)));
-              }}
-              onBlur={() => {
-                const current = latest.current.find((item) => item.key === line.key);
-                if (current && current.text !== current.resolvedText)
-                  void rematch(line.key, current.text);
-              }}
-              isInvalid={line.error !== null}
-              {...(line.error ? { errorMessage: line.error } : {})}
-              {...(estimateChip ? { 'aria-labelledby': `${chipId}-${line.key}` } : {})}
-            />
-            {estimateChip ? (
-              <span
-                data-estimate-chip
-                className="inline-flex w-fit shrink-0 items-center gap-1 rounded-[var(--radius-full)] border border-line-subtle px-2 py-0.5 text-[length:var(--text-xs)] font-medium text-fg-muted"
-              >
-                <CircleHelp aria-hidden="true" className="size-3.5" />
-                <span aria-hidden="true">{estimateChip}</span>
-                {/* `hidden`: aria-labelledby still reads it, and browse mode doesn't meet a stray ", AI estimate". */}
-                <span id={`${chipId}-${line.key}`} hidden>
-                  {`, ${estimateChip}`}
+    <>
+      {/* Above the list it qualifies. When it goes while the reader is scrolled down the list, the rows stay put. */}
+      <ScrollAnchor anchorRef={listRef}>{notice ? <CatalogLoadingNotice /> : null}</ScrollAnchor>
+      <ol ref={listRef} className="flex flex-col gap-3" aria-label="Foods to review">
+        {lines.map((line, index) => (
+          <li key={line.key} className="flex items-start gap-2" data-testid="multi-add-line">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <TextField
+                label={`Line ${String(index + 1)}`}
+                value={line.text}
+                onChange={(text) => {
+                  onChange(lines.map((item) => (item.key === line.key ? { ...item, text } : item)));
+                }}
+                onBlur={() => {
+                  const current = latest.current.find((item) => item.key === line.key);
+                  if (current && current.text !== current.resolvedText)
+                    void rematch(line.key, current.text);
+                }}
+                isInvalid={line.error !== null}
+                {...(line.error ? { errorMessage: line.error } : {})}
+                {...(estimateChip ? { 'aria-labelledby': `${chipId}-${line.key}` } : {})}
+              />
+              {estimateChip ? (
+                <span
+                  data-estimate-chip
+                  className="inline-flex w-fit shrink-0 items-center gap-1 rounded-[var(--radius-full)] border border-line-subtle px-2 py-0.5 text-[length:var(--text-xs)] font-medium text-fg-muted"
+                >
+                  <CircleHelp aria-hidden="true" className="size-3.5" />
+                  <span aria-hidden="true">{estimateChip}</span>
+                  {/* `hidden`: aria-labelledby still reads it, and browse mode doesn't meet a stray ", AI estimate". */}
+                  <span id={`${chipId}-${line.key}`} hidden>
+                    {`, ${estimateChip}`}
+                  </span>
                 </span>
-              </span>
-            ) : null}
-            {line.snapshot ? (
-              <p className="text-[length:var(--text-sm)] text-fg-muted">
-                <span className="font-medium text-fg">{line.snapshot.name}</span>
-                {' · '}
-                {foodDetail(line.snapshot, energyUnit, numbersLight)}
-              </p>
-            ) : null}
-            {line.query !== undefined && line.text === line.resolvedText ? (
-              searching === line.key ? (
-                <RowSearch
-                  row={index + 1}
-                  initialQuery={line.query}
-                  energyUnit={energyUnit}
-                  numbersLight={numbersLight}
-                  onPick={(hit) => {
-                    swap(line.key, hit);
-                  }}
-                  onCancel={() => {
-                    setSearching(null);
-                  }}
-                />
-              ) : (
-                <div className="flex flex-wrap items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Search again for line ${String(index + 1)}`}
-                    onPress={() => {
-                      setSearching(line.key);
+              ) : null}
+              {line.snapshot ? (
+                <p className="text-[length:var(--text-sm)] text-fg-muted">
+                  <span className="font-medium text-fg">{line.snapshot.name}</span>
+                  {' · '}
+                  {foodDetail(line.snapshot, energyUnit, numbersLight)}
+                </p>
+              ) : null}
+              {line.query !== undefined && line.text === line.resolvedText ? (
+                searching === line.key ? (
+                  <RowSearch
+                    row={index + 1}
+                    initialQuery={line.query}
+                    energyUnit={energyUnit}
+                    numbersLight={numbersLight}
+                    onPick={(hit) => {
+                      swap(line.key, hit);
                     }}
-                  >
-                    Search again
-                  </Button>
-                  {line.snapshot === null ? (
+                    onCancel={() => {
+                      openSearch(null);
+                    }}
+                    onAnswerFromLoading={setRowSearchFromLoading}
+                  />
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1">
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label={`Create food for line ${String(index + 1)}`}
+                      aria-label={`Search again for line ${String(index + 1)}`}
                       onPress={() => {
-                        void navigate({
-                          href: `/food/library/foods/new?name=${encodeURIComponent(line.query ?? '')}`,
-                        });
+                        openSearch(line.key);
                       }}
                     >
-                      {LIBRARY_COPY.createFood}
+                      Search again
                     </Button>
-                  ) : null}
-                </div>
-              )
-            ) : null}
-          </div>
-          <IconButton
-            aria-label={`Remove line ${String(index + 1)}`}
-            onPress={() => {
-              onChange(lines.filter((item) => item.key !== line.key));
-            }}
-            className="mt-6"
-          >
-            <X aria-hidden="true" className="size-5" />
-          </IconButton>
-        </li>
-      ))}
-    </ol>
+                    {line.snapshot === null ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Create food for line ${String(index + 1)}`}
+                        onPress={() => {
+                          void navigate({
+                            href: `/food/library/foods/new?name=${encodeURIComponent(line.query ?? '')}`,
+                          });
+                        }}
+                      >
+                        {LIBRARY_COPY.createFood}
+                      </Button>
+                    ) : null}
+                  </div>
+                )
+              ) : null}
+            </div>
+            <IconButton
+              aria-label={`Remove line ${String(index + 1)}`}
+              onPress={() => {
+                onChange(lines.filter((item) => item.key !== line.key));
+              }}
+              className="mt-6"
+            >
+              <X aria-hidden="true" className="size-5" />
+            </IconButton>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 
@@ -300,6 +428,8 @@ export interface MultiAddProps {
   readonly autoFocus?: boolean;
   /** BCP 47 locale for decimal commas; the runtime default when omitted. */
   readonly locale?: string;
+  /** Add Food's own loading banner is showing: see {@link MultiAddReviewProps.pageNoticeShown}. */
+  readonly pageNoticeShown?: boolean;
 }
 
 export function MultiAdd({
@@ -312,7 +442,11 @@ export function MultiAdd({
   onCancel,
   autoFocus = false,
   locale,
+  pageNoticeShown = false,
 }: MultiAddProps) {
+  const catalog = useCatalogStatus();
+  const { prepare } = useCatalogSearchGateFor(catalog);
+  const catalogLoading = catalogNoticeStatus(catalog) === 'loading';
   const [text, setText] = useState('');
   const [listError, setListError] = useState<string | null>(null);
   const [lines, setLines] = useState<ReviewLine[] | null>(null);
@@ -340,7 +474,7 @@ export function MultiAdd({
     setListError(null);
     setBusy(true);
     try {
-      const resolved = await resolveLines(parsed.lines);
+      const resolved = await resolveLines(parsed.lines, { whileLoading: catalogLoading, prepare });
       setLines(resolved);
       const problems = resolved.filter((line) => line.error !== null).length;
       announcePolite(reviewReadyAnnouncement(resolved.length - problems, resolved.length));
@@ -406,6 +540,7 @@ export function MultiAdd({
         energyUnit={energyUnit}
         numbersLight={numbersLight}
         onChange={setLines}
+        pageNoticeShown={pageNoticeShown}
         {...(locale ? { locale } : {})}
       />
       {lines.length > valid.length ? (

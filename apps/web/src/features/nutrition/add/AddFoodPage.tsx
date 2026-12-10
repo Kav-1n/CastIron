@@ -76,15 +76,14 @@ import { DiaryErrorBoundary } from '../diary/DiaryErrorBoundary';
 import { ASK_AI_BUTTON_NAME, ASK_AI_BUTTON_TEXT } from '../ask-ai/copy';
 import { MultiAdd } from './MultiAddPanel';
 import { QuickAddForm } from './QuickAddForm';
-import { showCatalogLoadingBanner } from './catalogBanner';
+import { CATALOG_LOADING_SHORT_TEXT, showCatalogLoadingBanner } from '../search/catalogBanner';
 import { ScrollAnchor } from './ScrollAnchor';
 import { ServingPicker } from './ServingPicker';
 
 /** The Open Food Facts name search (B5b-1): its own chunk, loaded when a search has text. */
 const OffSearchChunk = retryableLazy(() => import('../off/OffSearch'));
 
-export const CATALOG_LOADING_TEXT =
-  'Food database is loading… You can still quick add or create custom foods.';
+export const CATALOG_LOADING_TEXT = `${CATALOG_LOADING_SHORT_TEXT} You can still quick add or create custom foods.`;
 /** Copied as `SEARCH_DEBOUNCE_MS` in `e2e/food-search-catalog-ready.spec.ts`, which holds this timer: change both. */
 export const SEARCH_DEBOUNCE_MS = 120;
 /** How long the typed query waits before it is written to the URL's `q` (replace, so no history entry per key). */
@@ -1155,6 +1154,8 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
                 energyUnit={energyUnit}
                 numbersLight={numbersLight}
                 autoFocus={chosen === null}
+                // The page's own banner already says the database is loading: never two notices at once.
+                pageNoticeShown={catalogBanner}
                 onCancel={() => {
                   chooseMode('quick');
                 }}

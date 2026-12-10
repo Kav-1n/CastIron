@@ -4,15 +4,23 @@
  * rows with `flags.estimated: true` and one shared `AI estimate` group. Energy and nutrients come from the matched
  * foods in the local database, never from the answer.
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { ChevronDown, Info } from 'lucide-react';
 import type { EnergyUnit, NutritionSnapshot } from '@castiron/core/schema';
 import type { Day } from '@/lib/dates';
+import { useCatalogStatus } from '@/db';
 import { Button } from '@/ui/Button';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { announcePolite } from '@/ui/Toast';
-import { MultiAddReview, resolveLines, type ReviewLine } from '../add/MultiAddPanel';
+import {
+  MultiAddReview,
+  resolveLines,
+  type ResolveOptions,
+  type ReviewLine,
+} from '../add/MultiAddPanel';
 import { logEntries, shiftToDay } from '../data';
+import { catalogNoticeStatus } from '../search/catalogBanner';
+import { useCatalogSearchGateFor } from '../search/useCatalogSearchGate';
 import {
   ESTIMATE_CHIP,
   ESTIMATE_NOTE,
@@ -82,11 +90,27 @@ export function AskAiReview({
   const heading = useRef<HTMLHeadingElement | null>(null);
   const saveGuard = useRef(false);
   const skippedId = useId();
+  const catalog = useCatalogStatus();
+  const { prepare } = useCatalogSearchGateFor(catalog);
+  const catalogStatus = catalogNoticeStatus(catalog);
+  const catalogKnown = catalogStatus !== 'unknown';
+  // Read when matching starts: rows that find nothing while the database loads are matched again by the review once
+  // it is ready (CATALOG-NOTICE), so this match never runs twice.
+  const matchOptions = useEffectEvent((): ResolveOptions => ({
+    whileLoading: catalogStatus === 'loading',
+    prepare,
+  }));
 
   // Matching starts when the review opens; a newer `Find foods` mounts a fresh review, so this one's result is dropped.
+  // It waits for the one read that tells whether the database is still loading, so a row that finds nothing is known
+  // to need matching again.
   useEffect(() => {
+    if (!catalogKnown) return undefined;
     let current = true;
-    resolveLines(answer.items.map((item) => item.parsed)).then(
+    resolveLines(
+      answer.items.map((item) => item.parsed),
+      matchOptions(),
+    ).then(
       (resolved) => {
         if (!current) return;
         setLines(resolved);
@@ -100,7 +124,7 @@ export function AskAiReview({
     return () => {
       current = false;
     };
-  }, [answer]);
+  }, [answer, catalogKnown]);
 
   // The heading takes focus, and the review scrolls into view, when it opens.
   useEffect(() => {
