@@ -9,6 +9,7 @@ import {
   CryptoWorkerError,
   getCrypto,
   isCryptoRunning,
+  READY_LATE_MS,
   READY_TIMEOUT_MS,
   setCryptoForTests,
   terminateCrypto,
@@ -168,6 +169,37 @@ describe('crypto client', () => {
     vi.advanceTimersByTime(READY_TIMEOUT_MS * 2);
     expect(isCryptoRunning()).toBe(true);
     await expect(client.pendingCount()).resolves.toBe(0);
+  });
+
+  it('gives a fresh ready window when the ready timer fires late, because the page was suspended (K99-READY)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const client = getCrypto();
+    const call = client.pendingCount();
+    vi.setSystemTime(Date.now() + READY_TIMEOUT_MS + READY_LATE_MS + 60_000);
+    vi.advanceTimersByTime(READY_TIMEOUT_MS);
+    expect(isCryptoRunning()).toBe(true);
+    expect(worker(0).terminate).not.toHaveBeenCalled();
+
+    worker(0).serve({ pendingCount: () => Promise.resolve(7) });
+    await expect(call).resolves.toBe(7);
+  });
+
+  it('drops a worker that still never posts ready after a late ready re-arm, after a fresh READY_TIMEOUT_MS window (K99-READY)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const client = getCrypto();
+    const call = client.pendingCount();
+    vi.setSystemTime(Date.now() + READY_TIMEOUT_MS + READY_LATE_MS + 60_000);
+    vi.advanceTimersByTime(READY_TIMEOUT_MS);
+    expect(isCryptoRunning()).toBe(true);
+
+    vi.advanceTimersByTime(READY_TIMEOUT_MS - 1);
+    expect(isCryptoRunning()).toBe(true);
+    expect(worker(0).terminate).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    await expect(call).rejects.toMatchObject({ reason: 'readyTimeout' });
+    expect(worker(0).terminate).toHaveBeenCalledOnce();
+    expect(isCryptoRunning()).toBe(false);
   });
 
   it('ignores events from a worker it has already replaced', () => {
