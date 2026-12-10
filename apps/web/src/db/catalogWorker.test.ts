@@ -13,8 +13,11 @@ class FakeWorker implements CatalogWorkerPort {
   readonly posted: unknown[] = [];
   terminated = 0;
   private readonly listeners = new Map<string, Listener[]>();
+  private readonly onPost: ((worker: FakeWorker) => void) | undefined;
 
-  constructor(private readonly onPost?: (worker: FakeWorker) => void) {}
+  constructor(onPost?: (worker: FakeWorker) => void) {
+    this.onPost = onPost;
+  }
 
   postMessage(message: unknown): void {
     this.posted.push(message);
