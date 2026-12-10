@@ -5,7 +5,16 @@
  * A row's `+` logs the food at its usual (or default) amount in one tap; tapping the row opens the serving picker in
  * place of the list. Every log is one write with one Undo toast (`logEntries`).
  */
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { ListPlus, ScanBarcode, Sparkles, X } from 'lucide-react';
 import {
@@ -76,6 +85,7 @@ const OffSearchChunk = retryableLazy(() => import('../off/OffSearch'));
 
 export const CATALOG_LOADING_TEXT =
   'Food database is loading… You can still quick add or create custom foods.';
+/** Copied as `SEARCH_DEBOUNCE_MS` in `e2e/food-search-catalog-ready.spec.ts`, which holds this timer: change both. */
 export const SEARCH_DEBOUNCE_MS = 120;
 /** How long the typed query waits before it is written to the URL's `q` (replace, so no history entry per key). */
 export const QUERY_URL_DELAY_MS = 300;
@@ -627,13 +637,15 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
     readonly whileLoading: boolean;
   } | null>(null);
   const [searchFailed, setSearchFailed] = useState(false);
+  // An answer asked while the catalog loaded never outlives the query it answered. Once the box is empty by any route
+  // (clearing it, Quick add, a tab change, a URL `q` cleared by Back or Forward), it is forgotten, so a later query
+  // neither brings the loading banner back nor replays the old "No local matches". Adjusting state while rendering
+  // re-renders before the commit, so no frame shows the old answer.
+  if (trimmed === '' && searchResult?.whileLoading === true) setSearchResult(null);
   const catalogLoading = catalog.status === 'loading';
-  // Clearing the box once the catalog is ready forgets an answer asked while it loaded, so typing again does not bring
-  // the loading banner back for an answer nobody sees.
-  const dropAnswerFromLoading = (): void => {
-    if (catalogLoading) return;
-    setSearchResult((current) => (current?.whileLoading === true ? null : current));
-  };
+  // Read when a search is sent, so the search does not run again when the catalog goes from loading to error. From
+  // loading to ready, `prepare` changes and runs it again (K65).
+  const catalogIsLoading = useEffectEvent((): boolean => catalogLoading);
 
   const [typedTab, setTypedTab] = useState<AddTab | null>(null);
   const baseTab: AddTab = embedded ? embeddedTab : (search.tab ?? 'search');
@@ -788,6 +800,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
     if (trimmed === '') return;
     let live = true;
     const timer = window.setTimeout(() => {
+      const whileLoading = catalogIsLoading();
       const client = getSearchClient();
       prepare(client);
       client
@@ -806,7 +819,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
             query: next.query,
             hits: next.hits,
             total: next.total,
-            whileLoading: catalogLoading,
+            whileLoading,
           });
           announcePolite(next.total === 0 ? noMatchesText(trimmed) : foundText(next.total));
         })
@@ -818,8 +831,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
       live = false;
       window.clearTimeout(timer);
     };
-    // `catalogLoading` flips with `prepare` when the catalog turns ready; on its own only between loading and error.
-  }, [trimmed, prepare, catalogLoading]);
+  }, [trimmed, prepare]);
 
   useEffect(() => {
     if (embedded) return;
@@ -990,7 +1002,6 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
               onChange={(text) => {
                 setSearchActivated(true);
                 setDraft((current) => ({ text, base: urlQuery, written: current.written }));
-                if (text.trim() === '') dropAnswerFromLoading();
                 if (text.trim() !== '' && tab !== 'search') {
                   setTypedTab('search');
                 }
@@ -1044,7 +1055,6 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
             const next = String(key) as AddTab;
             if (next !== 'search' && trimmed !== '') {
               setDraft((current) => ({ text: '', base: urlQuery, written: current.written }));
-              dropAnswerFromLoading();
             }
             setTab(next);
           }}
@@ -1064,7 +1074,6 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
               context={context}
               onQuickAdd={() => {
                 setDraft((current) => ({ text: '', base: urlQuery, written: current.written }));
-                dropAnswerFromLoading();
                 setTab('quick');
               }}
               onCreateFood={() => {
