@@ -171,8 +171,146 @@ All shots were written before teardown. The committed spec passes on WebKit with
 - **Load:** every browser run was at load 28–40, so all of them are report only. Re-run them on a quiet machine,
   or in the pre-merge CI.
 - **Edge case:** suppose a pre-load answer is on screen, the catalog turns ready, and the URL query then changes by
-  navigation (for example, back) before the re-run answers. The banner then stays until the new query's answer lands.
-  That is at most one debounce plus a search, and it is never wrong, only late.
+  navigation (for example, back) to another non-empty query before the re-run answers. The banner then stays until
+  the new query's answer lands. That is at most one debounce plus a search, and it is never wrong, only late. A URL
+  query cleared by Back is no longer a case: the fix round forgets the answer (see "Fix round" below).
 - **Pre-existing:** if the re-run fails, the search warning shows above the stale empty state. That is how failures
   already look; this fix does not change it.
 - Timing on a real iPhone is unverified. The fix does not depend on timing; the E2E holds the window open on purpose.
+
+## Fix round (2026-12-10, review `FIX-SEARCH-STALE-review.md` on 79b87f5e: 0 blocking, 0 major, 1 minor, 2 nits)
+
+Commits on `Kav1n/fix-search-stale`:
+
+| Commit | What |
+|---|---|
+| 9dbf63bc | Merge of `origin/Kav1n/fix-askai-shift` 03e041b1 (its fix round; clean, no conflicts) |
+| d1608d0c | `fix(nutrition)`: M1, N1, N2 in `AddFoodPage.tsx` |
+| 357dac9b | `test(nutrition)`: 4 M1 tests and 1 N1 test in `AddFoodPage.test.tsx` |
+| 82c63663 | `test(e2e)`: clear-while-loading case in `e2e/food-search-catalog-ready.spec.ts` |
+
+### What changed and why
+
+- **M1 (minor).** `dropAnswerFromLoading` returned early while the catalog was loading, and it was called only from
+  three handlers (box `onChange`, the tab change, Quick add). An answer given while loading therefore outlived its
+  query, and a URL `q` cleared by Back or Forward never reached any handler. The helper and its three calls are gone.
+  In their place is one rule, applied while rendering, right after the search-result state:
+  `if (trimmed === '' && searchResult?.whileLoading === true) setSearchResult(null);`.
+  Every route that empties the box (clearing it, Quick add, a tab change, Back or Forward clearing `q`) ends with
+  `trimmed === ''`, because `query` is derived from the draft and the URL. So one rule covers all of them, including
+  routes added later. React re-renders before the commit when state is set during render, so no frame shows the old
+  answer. The rule works the same while loading and after; while loading, the banner still shows (its rule is
+  unchanged), and once the catalog is ready a new query asks fresh instead of replaying "No local matches".
+  `lint:changed` raises nothing on it (react-hooks 7.1.1 allows a conditional set during render).
+- **N1 (nit).** On loading→error, the search effect ran again because `catalogLoading` was in its dependencies, and
+  re-announced the same answer. The effect now reads the loading state through `useEffectEvent` (React 19.3.1) at the
+  moment the debounced search is sent. Its dependencies are back to `[trimmed, prepare]`. Loading→ready still re-runs
+  it through `prepare` (K65); loading→error does not, since `prepare` keeps its identity there. A search sent while
+  loading and still in flight when the catalog turns ready is dropped by the re-run's cleanup (`live = false`), as
+  before.
+- **N2 (nit).** A doc comment at `SEARCH_DEBOUNCE_MS` names its copy in `e2e/food-search-catalog-ready.spec.ts`.
+- **E2E.** The new case reuses the existing holds; the timer hold and the bundle hold are now two helpers in the spec
+  (`installDebounceHold`, `holdFoodsBundle`), shared by the existing FIX-SEARCH-STALE case and the new one. The
+  existing case's steps and assertions are unchanged. The new case types "oats" while the bundle is held, clears the
+  box, releases the bundle and waits for the banner to go (with an empty box on Search it shows only while loading,
+  so its going means ready). It then types "oats" again with the debounce held: the banner and the old empty state
+  must stay hidden, and the results must arrive without the banner once the debounce runs.
+
+No copy, layout, style, timeout, retry or worker-cap change; no `playwright.config.ts` change.
+
+### Fail-before / pass-after
+
+Vitest: 79b87f5e's `AddFoodPage.tsx` swapped in (unchanged by the merge), then the fix restored; the diff was
+checked afterwards.
+
+| Test | 79b87f5e | Tip |
+|---|---|---|
+| M1 "clearing the box while loading" | **fail**: loading banner found after ready | pass |
+| M1 "tapping Quick add while loading" | **fail**: banner found | pass |
+| M1 "switching tabs while loading" | **fail**: banner found | pass |
+| M1 "a URL query cleared by Back while loading, then restored by Forward" | **fail**: banner found | pass |
+| N1 "does not ask again or announce again when the catalog fails to load" | **fail**: 2 searches, expected 1 | pass |
+
+E2E `[FIX-SEARCH-STALE] clearing the box while the database loads does not bring the banner back later`: 79b87f5e was
+built in a detached worktree (port 4960) with the new spec copied in.
+
+| Project | 79b87f5e | Tip |
+|---|---|---|
+| desktop-chromium | **fail** at line 235: banner visible after typing "oats" again | pass |
+| iphone-webkit | **fail** at line 235 | pass |
+| desktop-webkit | **fail** at line 235 | pass |
+
+### ScrollAnchor check
+
+Since 03e041b1, ScrollAnchor measures only when the banner unmounts. Under this fix, that happens when the
+post-load answer lands, not when the catalog turns ready. A throwaway probe spec (deleted afterwards) used the
+setup of `askai-shift.spec.ts`: 390×844, Zorblat custom foods, catalog worker and manifest held, and a scroll position
+that is clamped (10 foods, `maxY - 60`) or not (28 foods, 320). It then held the search debounce, released the catalog,
+measured at "ready, answer held", and ran the held debounce.
+
+| Project | Case | At ready (held) | Row top before → after | Instant `scrollTo` calls |
+|---|---|---|---|---|
+| desktop-chromium | clamped (scrollY 719 → 635) | banner shown, 0 calls, row 293 | 293 → 293 | 0 (native anchoring) |
+| desktop-chromium | unclamped (320 → 236) | banner shown, 0 calls, row 692 | 692 → 692 | 0 |
+| desktop-webkit | clamped (719 → 635) | banner shown, 0 calls, row 293 | 293 → 293 | **1** (compensation) |
+| desktop-webkit | unclamped (320 → 236) | banner shown, 0 calls, row 692 | 692 → 692 | 0 |
+| iphone-webkit | clamped (719 → 635) | banner shown, 0 calls, row 293 | 293 → 293 | **1** (compensation) |
+| iphone-webkit | unclamped (320 → 236) | banner shown, 0 calls, row 692 | 692 → 692 | 0 |
+
+The WebKit compensation fires once, at the answer commit, while scrolled, and the anchor does not move. Nothing
+scrolls at "ready". `e2e/askai-shift.spec.ts` passes 4/4 on all 3 projects (its banner unmount is now that same
+answer commit). No ScrollAnchor problem to report.
+
+### Sheet
+
+`.shots/SEARCH-STALE-sheet/` was copied from ui-refresh-a. The after shots were retaken with the throwaway shot spec on
+the build of 82c63663 (desktop-chromium and iphone-webkit), then compared with sharp's raw pixels. All 6 match the old
+after shots exactly (0 differing pixels each). No image changed and no caption changed. The header now names base
+803d3e99 and after 82c63663, plus the pixel match; `sheet.png` was re-rendered. The iphone-webkit shot run again ended
+with the "CSP console errors" teardown check after all shots were written (screenshot runs only; see above).
+
+### Commands and results (load = 1-minute load average at start; all above 12, so browser runs are report only)
+
+| Command | Load | Result |
+|---|---|---|
+| `npx prettier --write` (2 source files, the spec) | 14.2 | unchanged |
+| `npm run typecheck` | 14.2 | pass |
+| `LINT_BASE=587fd104 npm run lint:changed` | 21.6 | pass (9 files) |
+| Vitest `AddFoodPage.test.tsx` + `catalogBanner.test.ts` | 21.6 | 46/46 pass |
+| Vitest fail-before, `-t "fix round"`, 79b87f5e page | 19.3 | 5/5 fail (as intended) |
+| `npx vitest run apps/web/src/features/nutrition --maxWorkers=2` | 21.1 | 64 files, 738/738 pass |
+| `npm run build` | 28.8 | pass |
+| `npm run check:bundle` | 28.1 | pass (15.78 KB headroom) |
+| `npm run perf:chunks` | 28.1 | pass (AddFoodPage 8.83 KB gz) |
+
+E2E on one production build of 82c63663 (port 4959), each
+`nice -n 10 dbus-run-session -- npx playwright test <spec> --project=<p> --workers=1 --retries=0`:
+
+| Spec | desktop-chromium | iphone-webkit | desktop-webkit |
+|---|---|---|---|
+| `food-search-catalog-ready` | 3/3 pass (load 27.4) | 3/3 pass (27.2) | 3/3 pass (25.4) |
+| `askai-shift` | 4/4 pass (25.4) | 4/4 pass (24.6) | 4/4 pass (23.8) |
+| `nutrition-off` | 7/7 pass (26.3) | 7/7 pass (26.0) | 7/7 pass (32.5) |
+| `nutrition-add` | 6/6 pass (27.3) | 6/6 pass (24.3) | 6/6 pass (20.3) |
+| `a11y/axe.spec.ts -g "Add Food"` | 2/2 pass (16.6) | 2/2 pass (14.5) | not asked |
+| ScrollAnchor probe (throwaway) | 2/2 pass (26.7) | 2/2 pass (28.7) | 2/2 pass (26.6) |
+| New case on 79b87f5e (port 4960) | 1/1 fail, as intended (27.4) | 1/1 fail (26.8) | 1/1 fail (25.4) |
+
+`e2e/nutrition-off.spec.ts` needed no change this round.
+
+### Merge fit (`git merge-tree --write-tree HEAD <ref>`, tip 82c63663, after `git fetch`)
+
+| Ref | Tip | Result |
+|---|---|---|
+| `refs/coord/batch18` | 587fd104 | clean |
+| `origin/Kav1n/segctrl-ro` | a139e4fd | clean |
+| `origin/Kav1n/fix-onboarding-footer` | 82107e46 | clean |
+| `origin/Kav1n/test-as177` | 2ed8ae36 | clean |
+| `origin/Kav1n/sync-import-fail` | df09b9cb | clean |
+| `origin/Kav1n/fix-askai-shift` | 03e041b1 | already merged (9dbf63bc) |
+
+### Open after the fix round
+
+- **Decision (unchanged):** whether RowSearch (Multi-Add) and ItemPicker should get a loading line.
+- **Load:** every browser run started at load 14–33, so all of them are report only.
+- **Sheet:** unchanged pixel for pixel, so the approval already asked for still covers it.
