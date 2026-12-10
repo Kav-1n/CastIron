@@ -4,13 +4,17 @@
  * - `castiron-sync`: `{type: 'dirty'}` after a local write that has an outbox row, and sync status updates.
  * - `castiron-data`: `{type: 'tables', tables}` after every committed write, so other contexts (tabs, the search
  *   worker) refresh their caches.
+ * - `castiron-device`: `{type: 'sessionWipe', source?}` after removing this device's data, so other open tabs clear
+ *   their per-tab `sessionStorage` keys and in-memory owners.
  *
- * A `BroadcastChannel` does not deliver to itself, so same-context listeners rely on Dexie's `liveQuery`. Every
- * helper is a no-op when the API is missing. Incoming messages are validated; malformed ones are ignored.
+ * A `BroadcastChannel` does not deliver to itself, so same-context listeners rely on Dexie's `liveQuery` (and
+ * `castiron-device` carries a per-tab `source` token so a tab's subscriber ignores its own sender). Every helper is a
+ * no-op when the API is missing. Incoming messages are validated; malformed ones are ignored.
  */
 
 export const SYNC_CHANNEL = 'castiron-sync';
 export const DATA_CHANNEL = 'castiron-data';
+export const DEVICE_CHANNEL = 'castiron-device';
 
 /** Messages on `castiron-sync`. `status` carries a short code such as `idle`, `pushing` or `offline`. */
 export type SyncMessage =
@@ -20,6 +24,15 @@ export type SyncMessage =
 export interface DataMessage {
   readonly type: 'tables';
   readonly tables: readonly string[];
+}
+
+/**
+ * Messages on `castiron-device`. `sessionWipe` tells other open tabs to clear their per-tab session data after a
+ * device wipe; `source` optionally identifies the sending tab so it ignores its own echo.
+ */
+export interface DeviceMessage {
+  readonly type: 'sessionWipe';
+  readonly source?: string;
 }
 
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
@@ -42,6 +55,13 @@ export function isDataMessage(value: unknown): value is DataMessage {
   );
 }
 
+export function isDeviceMessage(value: unknown): value is DeviceMessage {
+  if (typeof value !== 'object' || value === null) return false;
+  const msg = value as { type?: unknown; source?: unknown };
+  if (msg.type !== 'sessionWipe') return false;
+  return msg.source === undefined || (typeof msg.source === 'string' && NAME_RE.test(msg.source));
+}
+
 function hasBroadcastChannel(): boolean {
   return typeof BroadcastChannel === 'function';
 }
@@ -59,7 +79,7 @@ function sender(name: string): BroadcastChannel | null {
   return channel;
 }
 
-function post(name: string, message: SyncMessage | DataMessage): void {
+function post(name: string, message: SyncMessage | DataMessage | DeviceMessage): void {
   try {
     sender(name)?.postMessage(message);
   } catch {
@@ -73,6 +93,10 @@ export function postSync(message: SyncMessage): void {
 
 export function postData(message: DataMessage): void {
   post(DATA_CHANNEL, message);
+}
+
+export function postDevice(message: DeviceMessage): void {
+  post(DEVICE_CHANNEL, message);
 }
 
 function subscribe<M>(
@@ -99,6 +123,11 @@ export function subscribeSync(listener: (message: SyncMessage) => void): () => v
 /** Listens on `castiron-data`. Returns the unsubscribe function. */
 export function subscribeData(listener: (message: DataMessage) => void): () => void {
   return subscribe(DATA_CHANNEL, isDataMessage, listener);
+}
+
+/** Listens on `castiron-device`. Returns the unsubscribe function. */
+export function subscribeDevice(listener: (message: DeviceMessage) => void): () => void {
+  return subscribe(DEVICE_CHANNEL, isDeviceMessage, listener);
 }
 
 /** Closes the sending channels (tests, account deletion). */
