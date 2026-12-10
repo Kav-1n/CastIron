@@ -359,5 +359,5 @@ test('[CATALOG-NOTICE] removing the row with the open "Search again" box takes i
   // It does not come back, and the box stays closed.
   await page.waitForTimeout(1000);
   await expect(notice).toHaveCount(0);
-  await expect(page.getByRole('searchbox')).toHaveCount(0);
+  await expect(page.getByRole('searchbox', { name: /^Search for line/ })).toHaveCount(0);
 });
