@@ -2162,3 +2162,18 @@ Newest last. One entry per milestone: what changed, where, and verification.
 - **CI v2** on the assembly of the five branches and their review notes (`ci-batch-b`) from about 07:05 UTC; then the
   gate. The merge waits for Kavin's OK on the sheet.
 - **Disk:** 14,665 MB free at 06:55.
+
+## 2026-12-10 09:18 UTC — batch 18 passed its gate; the merge waits for Kavin's OK on the sheet
+- **CI v2** on `587fd104` (06:57 to 08:46 UTC; the 06:55 entry and STATUS said about 07:05): every step before E2E
+  passed (coverage 343 files, 5,027 tests passed; bundle 15.78 KB headroom); E2E 1,897 passed, 3 failed, 200 skipped.
+  All three are timing races older than batch 18 that its faster loading exposed: [AskAI] on iphone-webkit (K104,
+  FIX-ASKAI-SHIFT), [ON-2] on desktop-webkit (FIX-ONBOARDING-FOOTER) and [FD-9] on desktop-webkit (K105,
+  FIX-SEARCH-STALE), all in batch 19.
+- **Gate** (strict-run through `heavy.sh`, 08:48 to 09:07 UTC, exit code 0, full catalog, every step counted): bundle
+  15.78 KB headroom; LCP cold 0.91 to 0.95 s, warm 0.16 to 0.51 s; every Today card on slow 4G at 5.3 and 4.7 s (batch
+  17: 18.8 and 18.2 s); search p95 6.5 and 8.0 ms; queries passed. Report only: warm startup p95 542.7 and 1,204 ms
+  (K95); set-save p95 110.7, 144 and 112 ms, no better than batch 17 (K96 stays open; PERF-K96c).
+- **Sheet:** the B18 before/after sheet went to Kavin through the relay at 09:14 UTC; batch 18 merges after his OK.
+- **Batch 19:** the SEGCTRL-RO and SYNC-IMPORT-FAIL re-checks, FIX-ONBOARDING-FOOTER round 4, the FIX-ASKAI-SHIFT review
+  and the FIX-SEARCH-STALE fix are running; TEST-AS177 round 2 is next. Rows in TASKS.
+- **Disk:** 14779 MB free at 09:18.

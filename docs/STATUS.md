@@ -1,7 +1,47 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-10 06:55 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-10 09:18 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
+
+## Batch 18 passed its gate (2026-12-10 09:07 UTC); the merge waits for Kavin's OK on the sheet
+The coordinator's detailed log is `scratch/coord-log.md` in its Antigravity brain folder
+(`~/.gemini/antigravity-cli/brain/13568aaf-2ee3-4d12-8873-c17634886755/`). The sections below are older; where they
+differ, this one wins.
+
+**State.** The integration branch `Kav1n/feat-fitness-nutrition-app` has batch 17 and docs (`d5dd4f15`); Kavin's private
+preview stays at `883c5d3`. Batch 18 (`refs/coord/batch18` = `587fd104`: TEST-RACES, PERF-HARNESS, PERF-K99, PERF-K100
+and FIX-RO-LOOP with their review notes) passed CI v2 apart from three triaged failures, and the counted gate. It merges
+after Kavin's OK on the before/after sheet (`p2b-polish/.shots/B18-sheet/index.html` in the workspaces folder), which
+went to him through the relay at 09:14 UTC; he is asleep until about 12:00 UTC.
+
+**CI v2** (`587fd104`, 06:57 to 08:46 UTC, exit code 1): every step before E2E passed (coverage 343 files, 5,027 tests
+passed; bundle 15.78 KB headroom); E2E 1,897 passed, 3 failed, 200 skipped. All three are timing races older than batch
+18 that its faster loading exposed, each a batch 19 task: [AskAI] `nutrition-layout.spec.ts:822` on iphone-webkit (K104,
+FIX-ASKAI-SHIFT), [ON-2] `onboarding-flow.spec.ts:186` on desktop-webkit (FIX-ONBOARDING-FOOTER) and [FD-9]
+`nutrition-off.spec.ts:172` on desktop-webkit (K105, FIX-SEARCH-STALE).
+
+**Gate** (`scripts/perf/strict-run.sh --require-quiet` through `heavy.sh` and `dbus-run-session`, 08:48 to 09:07 UTC,
+exit code 0, full catalog; every step counted, at load 2.7 to 8.1):
+- Bundle 15.78 KB under the 200 KB budget (batch 17: 6.80). LCP of `/today` (budget 2 s): cold 0.91 to 0.95 s, warm 0.16
+  to 0.51 s. Food search p95 6.5 and 8.0 ms (budget 50). Database queries passed on all three projects (the worst
+  budgeted p95 14 ms).
+- K98 step (report only, slow 4G): the title paints at 3.3 s (Case A) and 2.8 s (Case B) and every Today card at 5.3 and
+  4.7 s (batch 17: the title at 6.9 and 6.4 s, the cards at 18.8 and 18.2 s).
+- Startup (report only): a warm `/today` takes 542.7 ms at p95 on desktop-chromium and 1,204 ms on iphone-webkit (K95).
+- Interactions (report only): saving a ticked set took 110.7 ms at p95 on desktop-chromium, 144 on iphone-webkit and 112
+  on desktop-webkit, no better than batch 17's counted rerun (109.0, 155 and 77). On WebKit only the first two to four
+  ticks are over 100 ms; on desktop-chromium ticks 6 and 7 of 20. K96 stays open: PERF-K96c. Since PERF-HARNESS
+  desktop-chromium is judged by in-page timing too: a recent food takes 147 ms at p95 in the page against 40 ms by Event
+  Timing (K97), which PERF-K96c looks into as well.
+
+**Coordinator, next steps:**
+1. Kavin: the OK on the B18 sheet; then the merge (a merge commit: only docs differ), the landing docs and a status. The
+   iPhone check on the preview (`docs/qa/iphone-checklist.md`) and the real deploy wait for him as before.
+2. Batch 19 (rows in TASKS): TEST-AS177, SEGCTRL-RO, SYNC-IMPORT-FAIL, FIX-ONBOARDING-FOOTER, FIX-ASKAI-SHIFT and
+   FIX-SEARCH-STALE, then its own CI and gate (GATE-B19). Four of them change what users see (the ON2, SYNC-IMPORT,
+   ASKAI and SEARCH-STALE sheets), so batch 19 merges only after Kavin's OK on each.
+3. Later: PERF-K96c (the set-save tail and the Chromium recent-food time), PERF-CHUNKS (the shared Today and Zod chunks
+   off `/more` and `/settings`), and the batch 16 UI follow-ups with Kavin's iPhone findings in one round.
 
 ## Batch 17 merged (2026-12-09 22:00 UTC); the preview build stays `883c5d3`
 The coordinator's detailed log is `scratch/coord-log.md` in its Antigravity brain folder
@@ -56,7 +96,7 @@ every Playwright Chromium, which joins the user D-Bus session. Long Playwright a
    did not allow for the catalog worker (a PERF-K99 CI fix round, tests only, re-check PASS), one is a ResizeObserver
    page error on Progress → Nutrition (an older app bug, fixed by FIX-RO-LOOP: review PASS WITH NITS) and one a lost tap
    on the onboarding footer on desktop (also older; the review of FIX-ONBOARDING-FOOTER left three minor findings, one a
-   design call, so it moved to batch 19 with its own sheet). CI v2 on the five branches started about 07:05 UTC; then
+   design call, so it moved to batch 19 with its own sheet). CI v2 on the five branches started at 06:57 UTC; then
    the gate (GATE-B18). Batch 18 adds small visible states (a busy spinner on Start, Skip day, Start empty and Custom
    amount during a slow first tap, and two inline messages when a code chunk fails), so it merges only after Kavin's OK
    on the before/after sheet, which is ready (paths in `docs/notes/PERF-K100.md` on `Kav1n/perf-k100`, section Sheet).
