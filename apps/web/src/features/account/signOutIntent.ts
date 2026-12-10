@@ -5,11 +5,14 @@
  * sign-out flow marks the intent once a sign-out succeeds (B16-SYNC m-4), so `/account` can show a calm "You're signed
  * out" after a chosen sign-out and keep the warning for a 401, also one that comes while the flow is open. The mark
  * lives in `sessionStorage` (this tab, survives a reload) and is cleared as soon as the account is signed in again
- * (on `/account` or an account flow page: sign-in, sign-up, recover) or leaves the device.
+ * (on `/account` or an account flow page: sign-in, sign-up, recover) or leaves the device. It is a `lib/storage`
+ * `SESSION_KEYS` entry, so removing this device's data removes it in every tab too; `useSignOutIntent` reads storage
+ * on every render, so it keeps no copy of its own that would need an owner.
  */
 import { useSyncExternalStore } from 'react';
+import type { SessionKey } from '@/lib/storage';
 
-const KEY = 'castiron.signOutIntent';
+const KEY: SessionKey = 'castiron.signOutIntent';
 const listeners = new Set<() => void>();
 
 function read(): boolean {

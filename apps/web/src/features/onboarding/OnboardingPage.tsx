@@ -13,12 +13,13 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import { ChevronLeft } from 'lucide-react';
 import { assessProfile } from '@/features/targets';
 import { log } from '@/lib/log';
+import { onDeviceSessionDataRemoved } from '@/lib/storage';
 import { announcePolite } from '@/ui/Toast';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { ErrorState, LoadingSkeleton } from '@/ui/Feedback';
 import { todayDay } from '@/lib/dates';
-import { clearDraft, writeDraft, type OnboardingDraft } from './draft';
+import { clearDraft, emptyDraft, writeDraft, type OnboardingDraft } from './draft';
 import {
   finishOnboarding,
   planOnboarding,
@@ -31,7 +32,7 @@ import { loadOnboarding, saveUnits, type LoadedOnboarding } from './load';
 import { ProfileStep } from './ProfileStep';
 import { onboardingSteps } from './slots';
 import { stepTitle, visibleSteps } from './stepList';
-import { isStepId, type StepId } from './steps';
+import { isStepId, STEP_IDS, type StepId } from './steps';
 import { SummaryStep } from './SummaryStep';
 import { UnitsStep } from './UnitsStep';
 
@@ -58,6 +59,22 @@ export function OnboardingPage() {
   });
   const [load, setLoad] = useState<Load>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  // Removing this device's data (here or in another tab) starts the setup over: an empty draft on the first step,
+  // never written back until the user answers again (WIPE-EPOCH). Each removal makes a new draft, so the flow remounts.
+  const [restart, setRestart] = useState<{
+    readonly draft: OnboardingDraft;
+    readonly count: number;
+  } | null>(null);
+  const navigate = useNavigate();
+
+  useEffect(
+    () =>
+      onDeviceSessionDataRemoved(() => {
+        setRestart((previous) => ({ draft: emptyDraft(), count: (previous?.count ?? 0) + 1 }));
+        void navigate({ to: `/onboarding/${STEP_IDS[0]}`, replace: true });
+      }),
+    [navigate],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -97,12 +114,21 @@ export function OnboardingPage() {
       </div>
     );
   }
-  return <OnboardingFlow key={attempt} step={step} initial={load.loaded.draft} />;
+  return (
+    <OnboardingFlow
+      key={restart === null ? attempt : `${String(attempt)}:restart${String(restart.count)}`}
+      step={step}
+      initial={restart?.draft ?? load.loaded.draft}
+      writeInitial={restart === null}
+    />
+  );
 }
 
 interface FlowProps {
   readonly step: StepId;
   readonly initial: OnboardingDraft;
+  /** `false` after a removal of this device's data: the empty draft is kept only once the user answers. */
+  readonly writeInitial: boolean;
 }
 
 /**
@@ -202,7 +228,7 @@ export class StepChunkBoundary extends Component<
   }
 }
 
-function OnboardingFlow({ step, initial }: FlowProps) {
+function OnboardingFlow({ step, initial, writeInitial }: FlowProps) {
   const navigate = useNavigate();
   const slots = onboardingSteps;
   const [today] = useState(() => todayDay());
@@ -266,8 +292,9 @@ function OnboardingFlow({ step, initial }: FlowProps) {
 
   // A reload keeps the draft.
   useEffect(() => {
+    if (!writeInitial && draft === initial) return;
     writeDraft(draft);
-  }, [draft]);
+  }, [draft, initial, writeInitial]);
 
   // The program step is hidden until a feature registers one.
   useEffect(() => {

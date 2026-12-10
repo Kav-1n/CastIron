@@ -14,6 +14,9 @@ export const DEVICE_KEYS = [
   'castiron.askAi.noticeSeen',
   'castiron.kitCheck.snoozedUntil',
   'castiron.theme',
+  // The device's data epoch: a random value made at boot and removed with this device's data. A tab keeps its session
+  // data only while it was written under the current value ({@link checkSessionEpoch}). Holds nothing about the user.
+  'castiron.dataEpoch',
 ] as const;
 
 export type DeviceKey = (typeof DEVICE_KEYS)[number];
@@ -138,9 +141,19 @@ export function subscribeDeviceKey(key: DeviceKey, listener: KeyListener): () =>
 export const SESSION_KEYS = [
   // The tab's navigation stack (`app/navStack.ts`): page titles, focus marks, scroll positions and page state.
   'castiron.navStack.v1',
+  // The onboarding answers so far (`features/onboarding/draft.ts`): profile, goal and units; seeded from the database
+  // on "Run setup again".
+  'castiron.onboarding.draft',
+  // A sign-out the user chose in this tab (`features/account/signOutIntent.ts`): `'1'` only.
+  'castiron.signOutIntent',
+  // The data epoch this tab's session data was written under ({@link checkSessionEpoch}).
+  'castiron.dataEpoch.tab',
 ] as const;
 
 export type SessionKey = (typeof SESSION_KEYS)[number];
+
+const DATA_EPOCH_KEY: DeviceKey = 'castiron.dataEpoch';
+const TAB_EPOCH_KEY: SessionKey = 'castiron.dataEpoch.tab';
 
 const sessionWipeListeners = new Set<() => void>();
 let unsubscribeSessionWipe: (() => void) | null = null;
@@ -154,6 +167,14 @@ function createTabId(): string {
 
 /** Per-tab token sent with `sessionWipe` so this tab's own subscriber ignores its echo. */
 const SESSION_WIPE_SOURCE = createTabId();
+
+function readSession(key: SessionKey): string | null {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
 
 /** Runs registered owners and removes `SESSION_KEYS` in this tab only (never re-broadcasts). */
 function clearLocalDeviceSessionData(): void {
@@ -199,4 +220,55 @@ export function onDeviceSessionDataRemoved(listener: () => void): () => void {
 export function removeDeviceSessionData(): void {
   clearLocalDeviceSessionData();
   postDevice({ type: 'sessionWipe', source: SESSION_WIPE_SOURCE });
+}
+
+/**
+ * Drops this tab's session data when it may predate a removal of this device's data, for the tabs the live
+ * `sessionWipe` message cannot reach: a tab restored from the back/forward cache, a discarded tab that reloads, and a
+ * tab that left the app and comes back with Back.
+ *
+ * Every removal deletes `castiron.dataEpoch` from `localStorage` (it is a {@link DEVICE_KEYS} entry) and every tab
+ * records the value its session data was written under in `castiron.dataEpoch.tab`. Session data is kept only when
+ * both are present and equal; otherwise this runs the in-memory owners and removes {@link SESSION_KEYS}. That also
+ * drops, once, session data written by a build without the epoch and data a tab wrote after a removal but before its
+ * next load (such a tab shows the reload banner). Synchronous, so it runs before the first render and the stack or
+ * the onboarding draft is never read from stale data.
+ *
+ * @param create At a page load (`true`) a missing epoch is created; a back/forward cache restore (`false`) only
+ *   adopts an existing one, so a tab that removed the data leaves `localStorage` empty until it reloads (SEC-15).
+ * @returns Whether the session data was dropped.
+ */
+export function checkSessionEpoch(create: boolean): boolean {
+  if (typeof window === 'undefined') return false;
+  let device = readStorage(DATA_EPOCH_KEY);
+  if (device !== null && readSession(TAB_EPOCH_KEY) === device) return false;
+  clearLocalDeviceSessionData();
+  if (device === null && create) {
+    const made = createTabId();
+    if (writeStorage(DATA_EPOCH_KEY, made)) device = made;
+  }
+  if (device !== null) {
+    try {
+      window.sessionStorage.setItem(TAB_EPOCH_KEY, device);
+    } catch {
+      // Blocked storage: no session data is kept either.
+    }
+  }
+  return true;
+}
+
+let epochGuardStarted = false;
+
+/**
+ * Runs {@link checkSessionEpoch} for this page load and again whenever the page is restored from the back/forward
+ * cache. Called once, by the app's browser router (`app/navStack.ts` `attachNavStack`), before the stack is read.
+ */
+export function startSessionEpochGuard(): void {
+  if (typeof window === 'undefined') return;
+  checkSessionEpoch(true);
+  if (epochGuardStarted) return;
+  epochGuardStarted = true;
+  window.addEventListener('pageshow', (event: PageTransitionEvent) => {
+    if (event.persisted) checkSessionEpoch(false);
+  });
 }
