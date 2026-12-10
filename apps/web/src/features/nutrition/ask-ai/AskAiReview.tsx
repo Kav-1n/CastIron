@@ -41,6 +41,9 @@ import {
 import { SectionHeading } from './SectionHeading';
 import type { FoundAnswer } from './PasteStep';
 
+/** How long matching waits for the first catalog status read before it starts without it. */
+export const CATALOG_STATUS_WAIT_MS = 2000;
+
 export interface AskAiReviewProps {
   readonly answer: FoundAnswer;
   readonly day: Day;
@@ -93,11 +96,24 @@ export function AskAiReview({
   const catalog = useCatalogStatus();
   const { prepare } = useCatalogSearchGateFor(catalog);
   const catalogStatus = catalogNoticeStatus(catalog);
-  const catalogKnown = catalogStatus !== 'unknown';
+  // The first status read normally answers within milliseconds. If it has not answered by now (a hung database read),
+  // matching starts anyway as if the database were loading: rows that find nothing are matched again once it is
+  // ready, and an unknown status shows no notice.
+  const [statusWaitOver, setStatusWaitOver] = useState(false);
+  const catalogKnown = catalogStatus !== 'unknown' || statusWaitOver;
+  useEffect(() => {
+    if (catalogKnown) return undefined;
+    const timer = window.setTimeout(() => {
+      setStatusWaitOver(true);
+    }, CATALOG_STATUS_WAIT_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [catalogKnown]);
   // Read when matching starts: rows that find nothing while the database loads are matched again by the review once
   // it is ready (CATALOG-NOTICE), so this match never runs twice.
   const matchOptions = useEffectEvent((): ResolveOptions => ({
-    whileLoading: catalogStatus === 'loading',
+    whileLoading: catalogStatus === 'loading' || catalogStatus === 'unknown',
     prepare,
   }));
 
