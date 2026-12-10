@@ -194,7 +194,11 @@ build `ded4783d` on port 4959, base build `ffac5161` (separate worktree) on port
 | `onboarding-install.spec.ts`: 3 projects                         | 3/3 each (37.12–47.10)            |
 | `a11y/axe.spec.ts -g onboarding`: desktop-chromium / iphone      | 1/1 / 1/1 (47.55/43.84)           |
 | `a11y/keyboard.spec.ts -g onboarding`: desktop-chromium / iphone | 1/1 / 1/1 (47.55/43.84)           |
-| heavy.sh loop: `onboarding-flow.spec.ts:186` + footer spec, 2 webkit projects × 5 | queued (ticket 233, 06:19:48) |
+| heavy.sh loop: `onboarding-flow.spec.ts:186` + footer spec, 2 webkit projects × 5 | 30/30 in 1.6 m (19.74 → 13.54) |
+
+The heavy.sh loop (ticket 233, port 4962) waited from 06:19:48 and ran 06:39:15–06:40:50 on the fix build (the
+checkout was at the review commit, which differs from `ded4783d` only by this note): 10/10 `[ON-2]` and 20/20 footer
+tests across desktop-webkit and iphone-webkit, no flake.
 
 ## Recommended follow-ups
 
