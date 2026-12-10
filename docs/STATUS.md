@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-10 00:05 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-10 01:34 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Batch 17 merged (2026-12-09 22:00 UTC); the preview build stays `883c5d3`
@@ -34,8 +34,10 @@ flake that passed 3 of 3 alone. `npm audit` is as before (K20). Run 1 (18:17 to 
 - Interactions: report only, because another project's runs raised the load to 12 to 40 during the step. Saving a
   ticked set took 132.6 ms at p95 on desktop-chromium (final gate: 1,021.5), 228 on iphone-webkit (547) and 313 on
   desktop-webkit (533). Counted runs at a lower load by the author and the reviewers: 64.3 to 93.7 ms on
-  desktop-chromium, 31 to 38 ms on iphone-webkit and 28 ms on desktop-webkit (budget 100). A counted rerun of this
-  step waits for a quiet server.
+  desktop-chromium, 31 to 38 ms on iphone-webkit and 28 ms on desktop-webkit (budget 100), all on the 200-food
+  fixture build. The counted rerun on the full catalog (2026-12-10 01:24 to 01:28 UTC, load 3.4 to 4.4) gave
+  109.0 ms on desktop-chromium, 155 on iphone-webkit and 77 on desktop-webkit: far faster than the final gate, but
+  over the budget on two projects, so K96 is open again (KNOWN_ISSUES).
 
 **Server finding (K103).** systemd stops the user manager about 10 s after the last SSH login ends, and that kills
 every Playwright Chromium, which joins the user D-Bus session. Long Playwright and Lighthouse runs now go under
@@ -44,12 +46,15 @@ every Playwright Chromium, which joins the user D-Bus session. Long Playwright a
 **Coordinator, next steps:**
 1. Kavin: the iPhone check on the preview (`docs/qa/iphone-checklist.md`) and his OK; the real deploy only with it.
    The batch 16 UI follow-ups (`docs/notes/B16-FOLLOWUPS.md`) wait for his findings, so that they go in one round.
-2. Batch 18 runs on its own branches (rows in TASKS). TEST-RACES (K101, K102; claude-opus) passed its review, and
-   its note now says the desktop-webkit flake in `account-safety.spec.ts` stays open. PERF-HARNESS (the harness
-   follow-ups; claude-opus) and PERF-K99 (the catalog load in a worker; claude-opus) are in review. PERF-K100 (a
-   shallower chunk chain for the Today cards; gemini-4-neon) is being built. Then the CI and a gate.
+2. Batch 18 runs on its own branches (rows in TASKS). TEST-RACES (K101, K102; claude-opus) and PERF-HARNESS (the
+   harness follow-ups; claude-opus) passed their reviews; the TEST-RACES note says the desktop-webkit flake in
+   `account-safety.spec.ts` stays open. PERF-K99 (the catalog load in a worker; claude-opus) failed its review on
+   one major finding (no ready handshake or bounded wait), and PERF-K100 (a shallower chunk chain for the Today
+   cards; gemini-4-neon) failed the coordinator's pre-review (a chunk-failure test fails; two light chunks were
+   lost). Both are in fix rounds; then cross-family re-checks, the CI and a gate.
    The other open items are in `docs/notes/B17-FOLLOWUPS.md`.
-3. The counted interaction rerun on batch 17's code when the server is quiet; then K96 and K97 get its numbers.
+3. K96 is open again (above): the batch 18 gate measures the set saves on the full catalog with K99's worker; if
+   the tail stays, it becomes a batch 19 task.
 
 ## The final gate passed (2026-12-09 15:10 UTC); deploy-ready apart from Kavin's iPhone check and his OK
 The coordinator's detailed log is `scratch/coord-log.md` in its Antigravity brain folder

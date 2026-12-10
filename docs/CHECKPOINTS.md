@@ -2118,3 +2118,17 @@ Newest last. One entry per milestone: what changed, where, and verification.
   KNOWN_ISSUES marks K96 fixed in quiet runs and K98 fixed (measure), updates K97 and adds K99 to K103; AGENTS.md gets
   the `dbus-run-session` rule; `docs/notes/B17-FOLLOWUPS.md` lists what is left.
 - **Disk:** 17,333 MB free at 22:00.
+
+## 2026-12-10 01:28 UTC — counted interaction rerun on the full catalog: K96 open again
+- **Rerun** of the batch 17 gate's interaction step (`ci-batch-b` on `3e60438`, full catalog, through `heavy.sh`
+  and `dbus-run-session`, 01:24 to 01:28 UTC, every project counted at load 3.4 to 4.4). Set-save p95 at 1x:
+  109.0 ms on desktop-chromium (max 199.4), 155 on iphone-webkit, 77 on desktop-webkit (budget 100; final gate
+  1,021.5, 547 and 533). The batch 17 entry's "K96 fixed in quiet runs" rested on fixture-build runs; on the full
+  catalog it is much faster but not fixed. Other measures: Chromium in budget on all five (Event Timing; the
+  in-page tick 124.7 ms); iphone-webkit in budget apart from the tick (155 ms); desktop-webkit over on the tick
+  (110) and a recent food (128).
+- **Batch 18:** TEST-RACES and PERF-HARNESS passed their reviews; PERF-K99 failed its review (0/1/2/3) and
+  PERF-K100 the coordinator's pre-review; both have been in fix rounds since 01:24.
+- **Docs:** KNOWN_ISSUES marks K96 open again and gives K97 the counted numbers; TASKS updates GATE-B17 and the
+  batch 18 rows; STATUS next steps.
+- **Disk:** 17,495 MB free at 01:34.
