@@ -1,0 +1,241 @@
+# PERF-K99 review
+
+- Branch: `Kav1n/perf-k99` at `e547482` (base `892636f`, batch 17 merged).
+- Reviewer: Gemini (review branch `Kav1n/perf-k99-review`).
+- **Verdict: FAIL** (`0 blocking / 1 major / 2 minor / 3 nit`).
+- Summary: the off-main-thread catalog load works cleanly on both Chromium and WebKit, passes every security, SW,
+  bundle-budget and E2E check, merges cleanly with all three batch 18 sibling branches, and eliminates the catalog's
+  main-thread long tasks (counted full-catalog Lighthouse A-cold TBT 4,322.8 -> 332.0 ms, B-cold TBT 686.3 -> 0.0 ms,
+  no slow-4G Today-card regression). One major gap blocks landing as-is: `catalogWorker.ts` has no ready handshake or
+  bounded wait, so a silent worker-start/script-abort failure (K34) or scope mismatch permanently wedges
+  `loadCatalog()`, Diagnostics `reloadCatalog()`, and `boot.ts`'s `startSync()` and `housekeeping` idle steps.
+
+## Findings
+
+### Major (1)
+
+- **M1 — No ready handshake or bounded wait in worker client** (`apps/web/src/db/catalogWorker.ts:60-109`,
+  `apps/web/src/db/catalog.worker.ts:60-83`).
+  - **Evidence:** `runCatalogLoadInWorker()` resolves only on `done`, `error`, or `messageerror` with no startup
+    handshake or timeout. If the worker script fetch is aborted silently without an `error` event (the exact WebKit
+    failure fixed in `KNOWN_ISSUES` K34 for `crypto-client.ts`), if `isDedicatedWorkerScope()` returns `false` in some
+    engine, if the worker dies silently (e.g. iOS WebKit OOM kill on 13,390-row parse), or if
+    `handleCatalogWorkerMessage` rejects unexpectedly (unhandled worker rejections do not fire `Worker` `error`), the
+    promise never settles.
+  - **Blast radius:** `catalogStatus.ts:70-85` leaves `inflight` non-null and `loadState.running === true` forever with
+    no fallback; Diagnostics "Reload data bundles" (`reloadCatalog()`) joins the stuck `inflight` promise and cannot
+    retry; `useCatalogStatus()` stays `'loading'`; and `app/boot.ts:76-90, 252-260` awaits idle steps sequentially
+    (`catalog` -> `sync` -> `housekeeping`), so `startSync()` and `housekeeping` never run for the life of the tab.
+  - **Comparison with old in-process path:** in-process `loadCatalog()` had no worker-start/IPC boundary; a failed
+    chunk `import('./catalog.ts')` rejected into `loadCatalog`'s `.catch()` (`catalogStatus.ts:74-78`), resetting
+    `inflight` and letting `boot.ts` proceed to `startSync()` and `housekeeping`. Pre-existing hangs inside `fetch`,
+    `navigator.locks.request`, or IDB were identical, but the worker adds a K34-proven silent-hang class.
+  - **Suggested fix:** match `crypto.worker.ts:873-880` and `crypto-client.ts:39-43, 78-111`:
+    1. In `catalog.worker.ts`, check `typeof WorkerGlobalScope === 'function'` and
+       `globalThis instanceof WorkerGlobalScope` (no reliance on `importScripts`), post `{ type: 'ready' }` right
+       after attaching the `message` listener, and attach `.catch()` to `handleCatalogWorkerMessage` to post an
+       error/fallback reply.
+    2. In `catalogWorker.ts`, start a bounded `READY_TIMEOUT_MS` (e.g. 15–30 s, cleared on `{ type: 'ready' }`) so a
+       slow full-catalog download on slow 4G is never false-timed-out, plus a generous post-ready watchdog (e.g. 120 s)
+       so a silent mid-load worker death terminates the worker (releasing the Web Lock), logs `catalog/worker.failed`
+       with `reason: 'timeout'`, and resolves `null` for clean in-process fallback. Add unit tests for both timeouts.
+
+### Minor (2)
+
+- **m1 — Worker-scope environment failures collapse into final `'failed'` without fallback**
+  (`apps/web/src/db/catalog.worker.ts:46-58`, `apps/web/src/db/catalogStatus.ts:92-101`).
+  - **Evidence:** `catalog.ts` catches missing/restricted worker APIs (`indexedDB`, `crypto.subtle`,
+    `navigator.locks.request`) as `reason: 'lock'` (`catalog.ts:275`), `reason: 'unexpected'` (`catalog.ts:265`), or
+    `reason: 'write'` (`catalog.ts:216`) and returns `'failed'`. Because `catalogStatus.ts:97` treats every `'failed'`
+    as final, a worker-scope-only API failure never falls back to the main thread even though `boot()` already proved
+    IndexedDB works on the main thread. Data/network failures (`fetch`, `manifest.*`, `bundle.*`, `QuotaExceededError`)
+    should stay final so they are not run and logged twice.
+  - **Suggested fix:** check worker prerequisites (`typeof indexedDB !== 'undefined'` and
+    `typeof crypto?.subtle?.digest === 'function'`) in `catalog.worker.ts` before calling `runCatalogLoad`, posting a
+    distinct `{ type: 'unavailable' }` reply that `catalogWorker.ts` logs as `catalog/worker.failed` and maps to `null`
+    (fallback), while keeping genuine data/network `'failed'` results final.
+
+- **m2 — Worker path does not gate on `BroadcastChannel`** (`apps/web/src/db/catalogWorker.ts:63`).
+  - **Evidence:** `runCatalogLoadInWorker()` checks only `typeof Worker !== 'function'`. Both page live queries
+    (`dexie.mjs:6495` `x-storagemutated-1`) and search-worker invalidation (`lib/broadcast.ts:46` `castiron-data`) rely
+    on `BroadcastChannel`. In an environment with `Worker` but no `BroadcastChannel`, `useCatalogStatus()`'s
+    `useLiveQuery(..., [])` (`catalogStatus.ts:128`) would never re-run after the worker writes, staying `'loading'`
+    until remount or another local `meta` write (and mounted `useDerived` hooks would stay stale). All target browsers
+    (iOS Safari 18.4+, evergreen desktop) support `BroadcastChannel`, and Dexie's bfcache `pageshow` handler
+    (`dexie.mjs:6523-6530`) fires `propagateLocally({ all })`, so impact is limited to non-standard environments.
+  - **Suggested fix:** return `null` (in-process fallback) when
+    `factory === undefined && (typeof Worker !== 'function' || typeof BroadcastChannel !== 'function')`.
+
+### Nits (3)
+
+- **n1 — Silent fallback when dynamic `import('./catalogWorker.ts')` fails** (`apps/web/src/db/catalogStatus.ts:94-96`).
+  - `.catch(() => null)` records no `catalog/worker.failed` line, unlike `start`/`post`/`error`/`message`.
+  - **Suggested fix:** log `log('warn', 'catalog', 'worker.failed', { reason: 'import', error: errorCode(err) })`.
+- **n2 — Loose `entry.data` check in `isLogEntry`** (`apps/web/src/db/catalogWorker.ts:41`).
+  - `typeof entry.data === 'object'` accepts arrays (harmless because `log()` runs `sanitizeLogData()` which returns
+    `null` for arrays).
+  - **Suggested fix:** require `entry.data === null || (typeof entry.data === 'object' && !Array.isArray(entry.data))`.
+- **n3 — Cross-bundle validation-order test gap and `afterEach` log cleanup** (`apps/web/src/db/catalog.test.ts:335`,
+  `apps/web/src/db/catalog.worker.test.ts:51,89`).
+  - Both pre-existing `catalog.test.ts:335` and new `catalog.worker.test.ts:89` only corrupt `foods` (the first bundle
+    in `CATALOG_BUNDLES`), so Break Check 2 (writing `foods` before validating `exercises`) still passed all 26 tests.
+    Also `catalog.worker.test.ts` sets a global log sink without calling `resetLog()` in `afterEach`.
+  - **Suggested fix:** add a test with valid `foods` + invalid `exercises` asserting 0 foods written; call `resetLog()`
+    in `catalog.worker.test.ts`'s `afterEach`.
+
+## Specific review questions
+
+- **Timeout / ready handshake:** covered in **M1** above. Yes: `loadCatalog()` stays `running: true` forever on a
+  silent worker death/abort/scope mismatch, blocking `reloadCatalog()`, `startSync()`, and `housekeeping`. A ready
+  handshake with bounded startup timeout (matching `crypto-client.ts` / K34) plus a generous post-ready watchdog is
+  needed.
+- **Proof the worker path runs on `desktop-chromium` and `iphone-webkit` (not fallback):** verified with a Playwright
+  probe against the production build on `E2E_PORT=4945`:
+  - `desktop-chromium`: `page.on('worker')` observed `http://localhost:4945/assets/catalog.worker-CjEfpYsz.js`;
+    fallback chunk `assets/catalog-BWkjgIP0.js` (`db/catalog.ts`) was never requested; diagnostics had one
+    `catalog/updated` (`validated: 2, foods: 200, exercises: 142, deleted: 0`) and zero `catalog/worker.failed`;
+    `meta.tableVersions` = `{ catalogFoods: 1, catalogExercises: 1 }`; 0 page/console errors.
+  - `iphone-webkit`: `page.on('worker')` observed `http://localhost:4945/assets/catalog.worker-CjEfpYsz.js`;
+    fallback chunk `assets/catalog-BWkjgIP0.js` was never requested; diagnostics had one `catalog/updated`
+    (`validated: 2, foods: 200, exercises: 142, deleted: 0`) and zero `catalog/worker.failed`; 0 page/console errors.
+- **Worker-scope `'failed'` vs data `'failed'`:** covered in **m1** above.
+- **Lost `meta.catalog` or `meta.tableVersions` bumps?** Audited every non-test `setMeta`, `bumpTableVersions`,
+  `bumpLocalStores`, and `db.meta.*` site across `apps/web/src/`:
+  - `meta.catalog` is written only in `db/catalog.ts:236` inside `db.transaction('rw', 'meta', ...)` under the
+    `castiron-catalog` Web Lock.
+  - `meta.tableVersions` is written only by `bumpTableVersions()` (`db/meta.ts:96-104`), always inside a read-write
+    IndexedDB transaction that includes `'meta'`: `db/catalog.ts:235`, `db/write.ts:115,159`, `sync/pull.ts:51,128,186`
+    (`APPLY_LOCAL_STORES` includes `'meta'`), `sync/merge.ts:24,34`, `db/account.ts:108-115`, `db/housekeeping.ts:155`,
+    and `db/foodCache.ts:48,73,86,97`.
+  - No page code caches `meta.catalog` or `meta.tableVersions` in memory and writes it back outside a transaction;
+    IndexedDB serializes overlapping `rw` transactions on `meta` across worker and page connections, so worker bumps
+    cannot be lost.
+- **Does the idle worker chunk delay Today cards on slow 4G (K98)?** No. Counted full-catalog `perf:today-cards`
+  medians (`desktop-chromium`, 3 runs/case):
+  - Case A (4x CPU, slow 4G): before (`892636f`, load 8.22->25.81) title `h1` **6,998.8 ms** (FCP/LCP 7,012 ms),
+    `firstCard` **18,006.7 ms**, `allCards` **19,010.5 ms** (`nutrition` 18,524.4, `water` 18,006.7, `training`
+    18,081.1, `weightTrend` 19,010.5, `progress` 18,879.5); after (`e547482`, load 3.77->5.07) title `h1` **6,904.1 ms**
+    (FCP/LCP 6,912 ms), `firstCard` **18,254.6 ms**, `allCards` **18,553.0 ms** (`nutrition` 18,417.4, `water` 18,254.6,
+    `training` 18,309.9, `weightTrend` 18,553.0, `progress` 18,417.5).
+  - Case B (1x CPU, slow 4G): before title `h1` **6,527.8 ms** (FCP/LCP 6,548 ms), `firstCard` **17,457.0 ms**,
+    `allCards` **18,399.3 ms** (`nutrition` 17,692.0, `water` 17,457.0, `training` 17,475.9, `weightTrend` 18,282.9,
+    `progress` 18,399.3); after title `h1` **6,411.9 ms** (FCP/LCP 6,424 ms), `firstCard` **17,228.4 ms**, `allCards`
+    **18,107.7 ms** (`nutrition` 17,542.8, `water` 17,228.4, `training` 17,234.5, `weightTrend` 18,107.7, `progress`
+    18,100.7).
+- **ARCHITECTURE §2.1 proposal:** agree. Keeping `db/catalog.worker.ts` in `db/` (like
+  `features/settings/data/parse.worker.ts` lives in its owning feature) preserves the strict ESLint write-path ban on
+  `workers/` without special cases. At landing, amend both §2.1 (`web/db` row: note `db/catalog.worker.ts` and its lazy
+  client `db/catalogWorker.ts`) and §3.1 Threads table (add `catalog.worker`) so the runtime diagram/table stay
+  accurate.
+
+## Scope, correctness, security and shipping
+
+- **Step 1 (scope):** `git diff --stat 892636f..e547482` touches 7 files (`catalog.worker.ts`, `catalogWorker.ts`,
+  `catalogStatus.ts`, their 3 new test files, and `docs/notes/PERF-K99.md`, +827/-2). Lockfile unchanged; zero edits to
+  existing tests, `e2e/perf/*`, `scripts/perf/*`, budgets, or timers.
+- **Step 2 (correctness):**
+  - Web Lock: origin-wide `castiron-catalog` lock serializes two tabs and worker/page loads; within one tab,
+    `catalogWorker.ts:78-79` terminates the worker before resolving `null`, and `catalogStatus.ts:71` joins concurrent
+    calls via `inflight`, so worker and fallback never overlap.
+  - Failure rules: validation runs before writes; write errors stop before deletes and keep `meta.catalog` untouched;
+    tab close terminates the worker and releases the Web Lock; `deleteDatabase()` (`db/account.ts:139`) triggers
+    `versionchange` in `db/open.ts:59-65` inside the worker, closing its IDB handle so deletion is not blocked.
+  - Live updates & caches: Dexie's `x-storagemutated-1` BroadcastChannel refreshes `useCatalogStatus()` and
+    `useDerived()` hooks with catalog inputs; `bumpLocalStores` still posts `{ type: 'tables', tables }` on
+    `castiron-data` after commit for `search.worker.ts`; bfcache `pageshow` triggers `propagateLocally({ all })`.
+  - Meta swap order and side effects (`bumpLocalStores`, search worker refresh, derived caches, log relay) match the
+    in-process path.
+- **Step 3 (security & shipping):**
+  - CSP: `worker-src 'self'` and `script-src 'self' 'wasm-unsafe-eval'` unchanged; built `catalog.worker-CjEfpYsz.js`
+    retains Zod `jitless` (`z.config({ jitless: true })`). `e2e/db-csp.spec.ts` passes on Chromium and WebKit.
+  - Service worker: `dist/sw.js` precaches both `assets/catalog.worker-CjEfpYsz.js` (209 KiB raw, 63,374 B gzip) and
+    `assets/catalogWorker-3JJRWUXy.js` (1.4 KiB raw). `e2e/db-sw.spec.ts` and `e2e/about-diagnostics.spec.ts` (including
+    `[PL-4]` offline reload after precache and cache clear) pass on Chromium and WebKit.
+  - Bundle budget: `npm run check:bundle` PASS, initial route 193.28 KB gzip, **6.72 KB headroom** (batch 17: 6.80 KB,
+    delta +0.08 KB gzip).
+
+## Break checks (all reverted; `git diff HEAD` empty)
+
+- **Break 1 (invisible worker writes):** patched `BroadcastChannel.prototype.postMessage = () => {}` during
+  `runCatalogLoad` in `catalog.worker.ts`. `catalog.worker.test.ts` failed 2/6 (exit 1):
+  - `broadcasts its writes on Dexie's storage-mutated channel...`:
+    `expected [] to include 'idb://castiron/catalogFoods/'`.
+  - `posts castiron-data for the catalog stores after the swap...`:
+    `expected [] to deep equally contain { type: 'tables', tables: ['catalogFoods', 'catalogExercises'] }`.
+- **Break 2 (write before validating all changed bundles):** moved `writeBundle` inside the fetch loop in `catalog.ts`.
+  `catalog.test.ts` (20) + `catalog.worker.test.ts` (6) all passed (exit 0) — logged as **n3**.
+- **Break 2b (write before `parseBundle` validation):** put a dummy row into `catalogFoods` before `parseBundle` in
+  `catalog.ts`. `catalog.worker.test.ts` failed 2/6 (exit 1), including `posts done failed and writes nothing for an
+  invalid bundle` (`expected 1 to be +0` at line 92).
+- **Break 3a (custom — break `isDedicatedWorkerScope()` -> `false`):** all 21 tests in `catalog.worker.test.ts`,
+  `catalogWorker.test.ts`, and `catalogStatus.worker.test.ts` still passed (exit 0), confirming unit tests do not cover
+  the scope guard or a non-replying worker (**M1**).
+- **Break 3b (custom — fall back to in-process on worker `'failed'`):** changed `catalogStatus.ts:97` to skip returning
+  `'failed'`. `catalogStatus.worker.test.ts` failed 1/6 (exit 1): `does not run a failed worker load again in-process`
+  (`expected undefined to be 'failed'`).
+
+## Performance (Step 6, full catalog unless noted)
+
+### Lighthouse `perf:lcp` (full catalog, 5 runs/case, medians, both COUNTED at load <= 12)
+
+| Case | Before `892636f` (load 6.09->9.29, peak 9.29) | After `e547482` (load 11.84->3.38, peak 11.84) |
+|---|---|---|
+| A-cold LCP / TBT | 979.47 ms (p95 1,030.77) / 4,322.8 ms | 977.96 ms (p95 996.79) / **332.0 ms** (-92.3%) |
+| A-warm LCP / TBT | 515.37 ms (p95 609.12) / 258.51 ms | 519.12 ms (p95 594.64) / 195.08 ms |
+| B-cold LCP / TBT | 923.33 ms (p95 926.08) / 686.3 ms | 921.95 ms (p95 924.28) / **0.0 ms** (-100%) |
+| B-warm LCP / TBT | 158.40 ms (p95 191.40) / 0.0 ms | 146.14 ms (p95 167.47) / 0.0 ms |
+
+### Lighthouse long tasks over 50 ms with attribution (full catalog, single cold run each, counted)
+
+- **Before `892636f` A-cold** (load 8.79->8.73, LCP 993 ms, TBT 5,689 ms, 18 tasks; `open-*.js` bootup 5,489 ms):
+  - `Unattributable` 1,281 ms (@4,208); `/assets/open-BFKlGTVl.js` 687 (@7,541), 674 (@6,127), 632 (@5,495), 623
+    (@2,429), 577 (@6,964), 550 (@3,052), 453 (@8,228), 304 (@8,681), 67 (@3,786); `/assets/index-ldcSIZtv.js` 223
+    (@3,923), 184 (@3,602), 70 (@3,853), 62 (@4,146); `Unattributable` 163 (@6,801), 145 (@773), 85 (@604), 68 (@705).
+- **After `e547482` A-cold** (load 3.35->3.65, LCP 972 ms, TBT 338 ms, 8 tasks; `open-*.js` bootup 734 ms):
+  - `/assets/index-DtttnKSc.js` 185 ms (@3,222), 160 (@3,508), 63 (@3,668), 51 (@3,457); `Unattributable` 176 (@5,339),
+    67 (@602); `/assets/open-BFKlGTVl.js` 53 (@3,757), 50 (@3,407). Zero catalog-ingestion long tasks remain.
+- **Before `892636f` B-cold** (load 8.73->7.79, LCP 924 ms, TBT 605 ms, 9 tasks; `open-*.js` bootup 989 ms):
+  - `Unattributable` 281 ms (@3,476); `/assets/open-BFKlGTVl.js` 145 (@2,430), 120 (@2,669), 113 (@2,984), 101 (@2,883),
+    94 (@2,575), 94 (@2,789), 57 (@3,097), 50 (@3,154).
+- **After `e547482` B-cold** (load 3.65->3.92, LCP 924 ms, TBT 0 ms, **0 tasks**; `open-*.js` bootup 211 ms).
+
+### `perf:interactions` (fixture build, `desktop-chromium`, report only — load > 12)
+
+- 1x CPU (load 23.74): `tickSet (UI)` p95 40.0 ms (PASS), `tickSet (IDB persist)` p95 108.3 ms (p50 46.9 ms, OVER at
+  load 23.74), `logRecentFood` p95 56.0 ms (PASS), `switchTabs` p95 64.0 ms (PASS), `openAddFood` p95 88.0 ms (PASS),
+  `openNumberPad` p95 48.0 ms (PASS). 2/2 passed.
+- 4x CPU (informational, load 22.55): `tickSet (UI)` 64.0, `tickSet (IDB persist)` 186.7, `logRecentFood` 144.0,
+  `switchTabs` 144.0, `openAddFood` 208.0, `openNumberPad` 120.0 ms.
+
+## Merge fit (Step 8)
+
+- `git merge-tree --write-tree e547482 origin/Kav1n/perf-k100` (`ed0563ec`): **CLEAN** (`8d7b8f49`).
+- `git merge-tree --write-tree e547482 origin/Kav1n/test-races` (`5c0a533b`): **CLEAN** (`9035f6f1`).
+- `git merge-tree --write-tree e547482 origin/Kav1n/perf-harness` (`1f306c1c`): **CLEAN** (`cd0b4652`).
+
+## Commands run
+
+| Command | Result | Load at start |
+|---|---|---:|
+| `git diff --stat 892636f..e547482` + added lines > 120 chars check | 7 files, 0 lines > 120 | 20.78 |
+| `npx vitest run apps/web/src/db --maxWorkers=2` | 31 files, 469 passed | 20.78 |
+| `npm run typecheck` + `npx tsc -p e2e/tsconfig.json --noEmit` | exit 0 | 20.78 |
+| `LINT_BASE=892636f npm run lint:changed` | 6 files, exit 0 | 20.78 |
+| `npx prettier --check` on the 7 changed files | clean | 20.78 |
+| `npm run build` (fixtures) + `npm run check:bundle` | PASS (6.72 KB headroom) | 21.37 |
+| Break checks 1, 2, 2b, 3a, 3b (reverted; `git diff HEAD` empty) | exit 1, 0, 1, 0, 1 | 18.73 |
+| Worker proof probe (`desktop-chromium` + `iphone-webkit`, `dbus-run-session`) | worker spawned, no fallback | 18.08 |
+| `e2e/db-csp.spec.ts` (`desktop-chromium` / `iphone-webkit`, `--workers=1`) | 1 / 1 passed | 22.17 / 23.04 |
+| `e2e/db-sw.spec.ts` (`desktop-chromium` / `iphone-webkit`, `--workers=1`) | 2 / 2 passed | 23.35 / 22.36 |
+| `e2e/about-diagnostics.spec.ts` (`desktop-chromium` / `iphone-webkit`, `--workers=1`) | 5 / 5 passed | 21.68 / 22.26 |
+| `e2e/food-search-catalog-ready.spec.ts` (`desktop-chromium` / `iphone-webkit`) | 1 / 1 passed | 30.96 / 34.00 |
+| `e2e/db-liveupdate.spec.ts` (`desktop-chromium` / `iphone-webkit`) | 1 / 1 passed | 36.72 / 36.02 |
+| `e2e/nutrition-search.spec.ts` (`chromium` / `iphone-webkit`) | 6 passed / 3 passed + 3 skipped | 35.15 / 32.05 |
+| `heavy.sh` full-catalog after `perf:lcp` (5 runs/case) | PASS, counted | 11.84 |
+| `heavy.sh` full-catalog after long-tasks attribution (A/B cold) | counted | 3.35 / 3.65 |
+| `heavy.sh` full-catalog after `perf:today-cards -- --project=desktop-chromium` | 1 passed, counted | 3.77 |
+| `heavy.sh` full-catalog before `perf:lcp` (5 runs/case) | PASS, counted | 6.09 |
+| `heavy.sh` full-catalog before long-tasks attribution (A/B cold) | counted | 8.79 / 8.73 |
+| `heavy.sh` full-catalog before `perf:today-cards -- --project=desktop-chromium` | 1 passed (started counted) | 8.22 |
+| `heavy.sh` fixture after `perf:interactions -- --project=desktop-chromium` | 2 passed (report only) | 23.74 |
+| `git merge-tree --write-tree e547482` vs `perf-k100`, `test-races`, `perf-harness` | all 3 clean | - |
