@@ -7,7 +7,7 @@ import { Plus, ScanBarcode, X } from 'lucide-react';
 import { PORTIONS_MAX } from '@castiron/core/schema';
 import { Banner } from '@/ui/Banner';
 import { Button, IconButton } from '@/ui/Button';
-import { SegmentedControl } from '@/ui/RadioGroup';
+import { SegmentedControl, SegmentedControlRow } from '@/ui/RadioGroup';
 import { Select } from '@/ui/Select';
 import { TextAreaField, TextField } from '@/ui/TextField';
 import { LIBRARY_COPY, NUTRIENT_FIELD } from '../copy';
@@ -156,14 +156,14 @@ export function FoodFields({
       </div>
 
       <div className="flex flex-col gap-3">
-        <div className="flex flex-col">
+        <SegmentedControlRow>
           <SegmentedControl
             aria-label={LIBRARY_COPY.entryMode}
             options={MODE_OPTIONS}
             value={draft.mode}
             onChange={onModeChange}
           />
-        </div>
+        </SegmentedControlRow>
         <div className="grid grid-cols-1 gap-3 min-[560px]:grid-cols-2">
           {per100 ? null : (
             <TextField

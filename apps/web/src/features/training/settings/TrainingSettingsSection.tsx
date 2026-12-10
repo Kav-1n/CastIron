@@ -15,7 +15,7 @@ import {
 import { getSettings, put, useSettings } from '@/db';
 import { Card } from '@/ui/Card';
 import { NumberField } from '@/ui/NumberField';
-import { SegmentedControl, type SegmentedOption } from '@/ui/RadioGroup';
+import { SegmentedControl, SegmentedControlRow, type SegmentedOption } from '@/ui/RadioGroup';
 import { Switch } from '@/ui/Switch';
 import { REST_CLASS_LABELS } from '../copy';
 import { READINESS_COPY } from '../progression/copy';
@@ -100,7 +100,7 @@ export function TrainingSettingsSection() {
             Choose whether each set row tracks Reps in Reserve (RIR), RPE, or hides the effort
             column.
           </p>
-          <div className="flex flex-col">
+          <SegmentedControlRow>
             <SegmentedControl
               aria-label="Effort tracking mode"
               options={EFFORT_OPTIONS}
@@ -109,7 +109,7 @@ export function TrainingSettingsSection() {
                 void patchTraining({ effort });
               }}
             />
-          </div>
+          </SegmentedControlRow>
         </div>
       </Card>
 

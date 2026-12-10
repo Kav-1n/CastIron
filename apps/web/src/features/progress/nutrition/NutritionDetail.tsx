@@ -17,7 +17,7 @@ import { Banner } from '@/ui/Banner';
 import { Card } from '@/ui/Card';
 import { ChartContainer } from '@/ui/ChartContainer';
 import { EmptyState } from '@/ui/Feedback';
-import { SegmentedControl } from '@/ui/RadioGroup';
+import { SegmentedControl, SegmentedControlRow } from '@/ui/RadioGroup';
 import { DataTable } from '../DataTable';
 import {
   CardBoundary,
@@ -64,11 +64,7 @@ export function NutritionDetail({ range, onRangeChange }: NutritionDetailProps) 
   const targets = useLiveQuery(() => getTargetsRange(from, today), [from, today]);
   return (
     <div className="flex flex-col gap-5">
-      {/* The control re-checks its layout with a ResizeObserver on its parent. This wrapper keeps that
-          parent one row tall: on the page column, late page growth during a frame raised WebKit's
-          "ResizeObserver loop completed with undelivered notifications" (FIX-RO-LOOP). flex-col keeps
-          the control's layout as it was. */}
-      <div className="flex flex-col">
+      <SegmentedControlRow>
         <SegmentedControl
           aria-label={COPY.nutrition.rangeLabel}
           options={RANGE_OPTIONS}
@@ -78,7 +74,7 @@ export function NutritionDetail({ range, onRangeChange }: NutritionDetailProps) 
             if (next !== undefined) onRangeChange(next);
           }}
         />
-      </div>
+      </SegmentedControlRow>
       <DerivedGate state={daily} name={COPY.nav.nutrition}>
         {(days) => (
           <NutritionBody

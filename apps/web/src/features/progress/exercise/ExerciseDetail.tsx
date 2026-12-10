@@ -7,7 +7,7 @@ import { formatDistance, formatDuration, formatMass, formatNumber } from '@/lib/
 import { Card } from '@/ui/Card';
 import { ChartContainer } from '@/ui/ChartContainer';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
-import { SegmentedControl } from '@/ui/RadioGroup';
+import { SegmentedControl, SegmentedControlRow } from '@/ui/RadioGroup';
 import { DataTable } from '../DataTable';
 import {
   DerivedGate,
@@ -349,14 +349,14 @@ function MetricChart({
   return (
     <div className="flex flex-col gap-3">
       {timed ? null : (
-        <div className="flex flex-col">
+        <SegmentedControlRow>
           <SegmentedControl<ExerciseMetric>
             aria-label={COPY.exercise.metricLabel}
             options={METRIC_OPTIONS}
             value={metric}
             onChange={onMetricChange}
           />
-        </div>
+        </SegmentedControlRow>
       )}
       <ChartContainer<StrengthRange>
         title={COPY.exercise.chartTitle(metricName)}

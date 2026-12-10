@@ -7,7 +7,7 @@ import { Button } from '@/ui/Button';
 import { AlertDialog } from '@/ui/Dialog';
 import { EmptyState, LoadingSkeleton } from '@/ui/Feedback';
 import { PageHeader } from '@/ui/PageHeader';
-import { SegmentedControl } from '@/ui/RadioGroup';
+import { SegmentedControl, SegmentedControlRow } from '@/ui/RadioGroup';
 import { BodyErrorBoundary, openerOf } from '../chrome';
 import { useWeightTrendState } from '../data';
 import { deviceLocale } from '../locale';
@@ -178,14 +178,14 @@ function PhotosContent() {
       />
       <div className="flex flex-col gap-4 p-4 lg:p-6">
         <Banner variant="info">{COPY.photosPrivacy}</Banner>
-        <div className="flex flex-col">
+        <SegmentedControlRow>
           <SegmentedControl
             aria-label="Pose"
             options={FILTER_OPTIONS}
             value={filter}
             onChange={setFilter}
           />
-        </div>
+        </SegmentedControlRow>
         {showCompare ? (
           <ComparePanel
             photos={visible}

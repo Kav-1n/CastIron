@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Label, Slider, SliderOutput, SliderThumb, SliderTrack } from 'react-aria-components';
 import type { PhotoRow } from '@/db';
-import { SegmentedControl } from '@/ui/RadioGroup';
+import { SegmentedControl, SegmentedControlRow } from '@/ui/RadioGroup';
 import { Select } from '@/ui/Select';
 import type { TrendPoint } from '../data';
 import { POSE_LABELS, longDate, weightText, type MassUnit } from '../text';
@@ -92,7 +92,7 @@ export function ComparePanel({ photos, points, numbersLight, unit, locale }: Com
           onSelectionChange={setRightId}
         />
       </div>
-      <div className="flex flex-col">
+      <SegmentedControlRow>
         <SegmentedControl<CompareMode>
           aria-label="Compare layout"
           options={[
@@ -102,7 +102,7 @@ export function ComparePanel({ photos, points, numbersLight, unit, locale }: Com
           value={mode}
           onChange={setMode}
         />
-      </div>
+      </SegmentedControlRow>
       {mode === 'side' ? (
         <div className="grid grid-cols-2 gap-3">
           <ComparePhoto url={urls.get(left.id)} label={leftLabel} />
