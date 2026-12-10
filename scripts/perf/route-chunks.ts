@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import {
@@ -10,13 +10,27 @@ import {
 } from '../check-bundle.ts';
 
 /**
- * Q4 Deliverable 2 — Lazy JS chunk & WASM inventory (`npm run perf:chunks`).
+ * Q4 Deliverable 2 + K100 — Lazy JS chunk & WASM inventory plus Today-cards static chain guard
+ * (`npm run perf:chunks`).
  *
  * Scans `apps/web/dist/assets/` (and any `.wasm` emitted in `dist/`), separates initial-route JS
  * from lazy JS chunks using the same static-import traversal as `scripts/check-bundle.ts`, computes
  * raw and gzip-level-9 sizes, labels each chunk by route/feature from Vite's `chunk-modules.json`,
- * prints a summary table, and writes raw JSON to `test-results/q4/chunks.json`.
+ * verifies the K100 Today-cards static chunk graph budgets (chain depth, lazy fan-out, isolation
+ * from non-Today routes, acyclicity, and initial chunk count), prints a summary table, and writes
+ * raw JSON to `test-results/q4/chunks.json`.
  */
+
+/** Maximum static lazy import chain depth starting at `today-cards` (K100). */
+export const MAX_TODAY_CARDS_CHAIN_DEPTH = 4;
+
+/** Maximum unique lazy JS chunks statically reachable from `today-cards` (K100). */
+export const MAX_TODAY_CARDS_LAZY_CHUNKS = 8;
+
+/** Maximum initial-route JS chunks loaded before FCP (K100). */
+export const MAX_INITIAL_JS_CHUNKS = 16;
+
+const TODAY_CARDS_CHUNK_RE = /^assets\/today-cards-[^/]+\.js$/;
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const DIST_DIR = join(REPO_ROOT, 'apps', 'web', 'dist');
@@ -31,6 +45,165 @@ interface ChunkEntry {
   readonly rawBytes: number;
   readonly gzipBytes: number;
   readonly moduleCount: number;
+}
+
+export interface TodayCardChunkGraph {
+  readonly todayCardsChunk: string | null;
+  readonly inInitialRoute: boolean;
+  readonly staticImporters: readonly string[];
+  readonly lazyChunks: readonly string[];
+  readonly deepestChain: readonly string[];
+  readonly deepestChainDepth: number;
+  readonly cycles: readonly (readonly string[])[];
+}
+
+export interface TodayCardChunkGuardOptions {
+  readonly maxChainDepth?: number;
+  readonly maxLazyChunks?: number;
+  readonly maxInitialJsChunks?: number;
+}
+
+/** Resolves relative static imports for each JS chunk path into a directed adjacency list. */
+export function buildStaticImportGraph(
+  chunks: readonly { readonly file: string; readonly code: string }[],
+): ReadonlyMap<string, readonly string[]> {
+  const known = new Set(chunks.map((c) => c.file));
+  const edges = new Map<string, readonly string[]>();
+  for (const { file, code } of chunks) {
+    const dir = posix.dirname(file);
+    const deps: string[] = [];
+    const seen = new Set<string>();
+    for (const specifier of findStaticImports(code)) {
+      const target = posix.normalize(posix.join(dir, specifier));
+      if (!known.has(target) || seen.has(target)) continue;
+      seen.add(target);
+      deps.push(target);
+    }
+    edges.set(file, deps);
+  }
+  return edges;
+}
+
+/**
+ * Analyzes the `today-cards` chunk in a static import graph: verifies whether it is isolated from
+ * other routes, computes all lazy chunks statically reachable from it, finds the deepest lazy
+ * static chain, and detects any static import cycle reachable from `today-cards`.
+ */
+export function analyzeTodayCardChunkGraph(
+  edges: ReadonlyMap<string, readonly string[]>,
+  initialJs: ReadonlySet<string>,
+): TodayCardChunkGraph {
+  const allChunks = [...edges.keys()].sort();
+  const todayCardsChunk = allChunks.find((file) => TODAY_CARDS_CHUNK_RE.test(file)) ?? null;
+  if (todayCardsChunk === null) {
+    return {
+      todayCardsChunk: null,
+      inInitialRoute: false,
+      staticImporters: [],
+      lazyChunks: [],
+      deepestChain: [],
+      deepestChainDepth: 0,
+      cycles: [],
+    };
+  }
+
+  const inInitialRoute = initialJs.has(todayCardsChunk);
+  const staticImporters = allChunks.filter((file) =>
+    (edges.get(file) ?? []).includes(todayCardsChunk),
+  );
+
+  const lazySet = new Set<string>();
+  const cycles: string[][] = [];
+  const cycleKeys = new Set<string>();
+  let deepestChain: string[] = [];
+
+  function walk(node: string, path: readonly string[]): void {
+    if (path.length > deepestChain.length) {
+      deepestChain = [...path];
+    }
+    for (const dep of edges.get(node) ?? []) {
+      if (initialJs.has(dep)) continue;
+      const cycleStart = path.indexOf(dep);
+      if (cycleStart !== -1) {
+        const cycle = [...path.slice(cycleStart), dep];
+        const key = cycle.join(' -> ');
+        if (!cycleKeys.has(key)) {
+          cycleKeys.add(key);
+          cycles.push(cycle);
+        }
+        continue;
+      }
+      lazySet.add(dep);
+      walk(dep, [...path, dep]);
+    }
+  }
+
+  if (!inInitialRoute) {
+    lazySet.add(todayCardsChunk);
+    walk(todayCardsChunk, [todayCardsChunk]);
+  }
+
+  return {
+    todayCardsChunk,
+    inInitialRoute,
+    staticImporters,
+    lazyChunks: [...lazySet].sort(),
+    deepestChain,
+    deepestChainDepth: deepestChain.length,
+    cycles,
+  };
+}
+
+/** Returns human-readable failure lines when the Today-cards static graph regresses (K100). */
+export function checkTodayCardChunkGraph(
+  graph: TodayCardChunkGraph,
+  initialJsCount: number,
+  options: TodayCardChunkGuardOptions = {},
+): readonly string[] {
+  const maxDepth = options.maxChainDepth ?? MAX_TODAY_CARDS_CHAIN_DEPTH;
+  const maxLazy = options.maxLazyChunks ?? MAX_TODAY_CARDS_LAZY_CHUNKS;
+  const maxInitial = options.maxInitialJsChunks ?? MAX_INITIAL_JS_CHUNKS;
+  const failures: string[] = [];
+
+  if (initialJsCount > maxInitial) {
+    failures.push(
+      `FAIL: Initial JS chunk count is ${String(initialJsCount)} (budget: ${String(maxInitial)}; K100).`,
+    );
+  }
+  if (graph.todayCardsChunk === null) {
+    failures.push(
+      'FAIL: Missing dedicated `assets/today-cards-*.js` chunk (check codeSplitting.groups in vite.config.ts).',
+    );
+    return failures;
+  }
+  if (graph.inInitialRoute) {
+    failures.push(
+      `FAIL: ${graph.todayCardsChunk} leaked into the initial route (Today cards must stay lazy; K100).`,
+    );
+  }
+  if (graph.staticImporters.length > 0) {
+    failures.push(
+      `FAIL: ${graph.todayCardsChunk} is statically imported by other chunk(s): ` +
+        `${graph.staticImporters.join(', ')} (Today cards must only be loaded by /today; K100).`,
+    );
+  }
+  if (graph.cycles.length > 0) {
+    const formatted = graph.cycles.map((c) => c.join(' -> ')).join('; ');
+    failures.push(`FAIL: Today-cards static import graph has cycle(s): ${formatted} (K100).`);
+  }
+  if (graph.deepestChainDepth > maxDepth) {
+    failures.push(
+      `FAIL: Today-cards lazy static chain depth is ${String(graph.deepestChainDepth)} ` +
+        `(budget: ${String(maxDepth)}; chain: ${graph.deepestChain.join(' -> ')}; K100).`,
+    );
+  }
+  if (graph.lazyChunks.length > maxLazy) {
+    failures.push(
+      `FAIL: Today-cards reaches ${String(graph.lazyChunks.length)} lazy JS chunks ` +
+        `(budget: ${String(maxLazy)}; K100).`,
+    );
+  }
+  return failures;
 }
 
 function toDistPath(webPath: string): string {
@@ -169,9 +342,13 @@ function main(): void {
     .sort((a, b) => a.rel.localeCompare(b.rel));
 
   const lazyEntries: ChunkEntry[] = [];
+  const jsSources: { file: string; code: string }[] = [];
   for (const { abs, rel } of allFiles) {
-    if (initialSet.has(rel)) continue;
     const buf = readFileSync(abs);
+    if (!rel.endsWith('.wasm')) {
+      jsSources.push({ file: rel, code: buf.toString('utf8') });
+    }
+    if (initialSet.has(rel)) continue;
     const gzipBytes = gzipSync(buf, { level: 9 }).byteLength;
     const modules = report?.chunks[rel];
     lazyEntries.push({
@@ -183,6 +360,10 @@ function main(): void {
       moduleCount: modules ? Object.keys(modules).length : 0,
     });
   }
+
+  const staticGraph = buildStaticImportGraph(jsSources);
+  const todayCards = analyzeTodayCardChunkGraph(staticGraph, initialSet);
+  const todayCardFailures = checkTodayCardChunkGraph(todayCards, initialSet.size);
 
   lazyEntries.sort((a, b) => b.gzipBytes - a.gzipBytes || a.file.localeCompare(b.file));
 
@@ -209,6 +390,7 @@ function main(): void {
     wasmCount: wasm.length,
     wasmTotalRawBytes: totalWasmRaw,
     wasmTotalGzipBytes: totalWasmGzip,
+    todayCards,
     chunks: lazyEntries,
   };
   const outPath = join(OUT_DIR, 'chunks.json');
@@ -217,13 +399,26 @@ function main(): void {
   console.log(
     `Lazy JS chunks & WASM inventory (data source: ${dataSource}; report-only, no budget):`,
   );
-  console.log(`  Initial JS chunks: ${String(initialSet.size)} (checked by npm run check:bundle)`);
+  console.log(
+    `  Initial JS chunks: ${String(initialSet.size)} ` +
+      `(budget <= ${String(MAX_INITIAL_JS_CHUNKS)}; also checked by npm run check:bundle)`,
+  );
   console.log(
     `  Lazy JS chunks:    ${String(lazyJs.length)} | raw ${formatKb(totalLazyJsRaw)} | gzip ${formatKb(totalLazyJsGzip)}`,
   );
   console.log(
     `  WASM assets:       ${String(wasm.length)} | raw ${formatKb(totalWasmRaw)} | gzip ${formatKb(totalWasmGzip)}`,
   );
+  console.log(
+    `  Today-cards graph: ${todayCards.todayCardsChunk ?? 'missing'} | ` +
+      `lazy reachable ${String(todayCards.lazyChunks.length)}/${String(MAX_TODAY_CARDS_LAZY_CHUNKS)} | ` +
+      `depth ${String(todayCards.deepestChainDepth)}/${String(MAX_TODAY_CARDS_CHAIN_DEPTH)} | ` +
+      `static importers ${String(todayCards.staticImporters.length)} | ` +
+      `cycles ${String(todayCards.cycles.length)}`,
+  );
+  if (todayCards.deepestChain.length > 0) {
+    console.log(`  Deepest lazy path: ${todayCards.deepestChain.join(' -> ')}`);
+  }
   console.log('');
   console.log('Top 25 lazy JS chunks & all WASM assets by gzip size:');
   const shown = [...lazyEntries.filter((e) => e.kind === 'wasm'), ...lazyJs.slice(0, 25)].sort(
@@ -235,6 +430,17 @@ function main(): void {
     );
   }
   console.log(`\nWrote full inventory (${String(lazyEntries.length)} entries) to ${outPath}`);
+
+  if (todayCardFailures.length > 0) {
+    for (const line of todayCardFailures) {
+      console.error(line);
+    }
+    process.exit(1);
+  }
 }
 
-main();
+// Run only as a script (`node scripts/perf/route-chunks.ts`), not when tests import helpers.
+const invokedPath = process.argv[1];
+if (invokedPath !== undefined && resolve(invokedPath) === fileURLToPath(import.meta.url)) {
+  main();
+}
