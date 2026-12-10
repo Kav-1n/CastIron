@@ -1303,9 +1303,6 @@ describe('SegmentedControl layout stability and wrapped-label measurement (R2-m1
     const observed: Element[] = [];
     const originalRO = globalThis.ResizeObserver;
     class CaptureRO {
-      constructor(cb: ResizeObserverCallback) {
-        void cb;
-      }
       observe(el: Element) {
         observed.push(el);
       }
