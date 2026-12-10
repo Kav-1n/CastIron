@@ -3,6 +3,8 @@ import type { StepProps } from './UnitsStep';
 import { goalOf } from './draft';
 import { goalRestriction } from './goal';
 
+export const PROFILE_STEP_INTRO = 'Used only on your device to estimate starting energy targets.';
+
 export interface ProfileStepProps extends StepProps {
   /** `YYYY-MM-DD`, for the age checks. */
   readonly today: string;
@@ -12,9 +14,7 @@ export interface ProfileStepProps extends StepProps {
 export function ProfileStep({ draft, update, today }: ProfileStepProps) {
   return (
     <div className="flex flex-col gap-4">
-      <p className="m-0 text-[length:var(--text-base)] text-fg-muted">
-        Used only on your device to estimate starting energy targets.
-      </p>
+      <p className="m-0 text-[length:var(--text-base)] text-fg-muted">{PROFILE_STEP_INTRO}</p>
       <ProfileFields
         value={draft.profile}
         onChange={(profile) => {
