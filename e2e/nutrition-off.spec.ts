@@ -9,6 +9,7 @@ import {
 } from './fixtures/nutrition/off';
 import { localDay } from './fixtures/nutrition/records';
 import { toast } from './fixtures/nutrition/toast';
+import { waitForLocalFoodSearch } from './support/food-search';
 import { seedRecords } from './support/seed';
 import { expect, test } from './support/test';
 
@@ -47,16 +48,7 @@ async function openSearch(page: Page, q = ''): Promise<void> {
   await expect(page.getByRole('heading', { name: /^Add to / })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('searchbox', { name: 'Search foods' })).toBeVisible();
   if (q !== '') {
-    // Wait for local results (or the no-local-matches empty state) to replace the loading skeleton before pressing
-    // the Open Food Facts button underneath them. An answer given while the food database loads sits under the
-    // "Food database is loading…" banner and is replaced once it is ready, so only an answer without it is final
-    // (FIX-SEARCH-STALE).
-    await expect(page.getByText('Food database is loading')).toBeHidden({ timeout: 60_000 });
-    await expect(
-      page
-        .getByRole('list', { name: 'Search results' })
-        .or(page.getByRole('heading', { name: /^No local matches/ })),
-    ).toBeVisible({ timeout: 20_000 });
+    await waitForLocalFoodSearch(page);
   }
 }
 
@@ -73,6 +65,7 @@ test.describe('Open Food Facts name search', () => {
     await openSearch(page);
     const field = page.getByRole('searchbox', { name: 'Search foods' });
     await field.pressSequentially('oats', { delay: 40 });
+    await waitForLocalFoodSearch(page);
     const button = page.getByRole('button', { name: "Search Open Food Facts for 'oats'" });
     await expect(button).toBeVisible({ timeout: 20_000 });
     // Typing alone never reaches the network.
@@ -211,7 +204,12 @@ test.describe('Open Food Facts name search: failures and the shared throttle', (
     await page.clock.install();
     await seedRecords(page, { settings: [offSettings('allow')] });
     const off = await stubOff(context);
-    await page.goto(`/food/${today}/scan`);
+    // Let the food database finish loading before starting the 6 s throttle window on /scan so
+    // waiting for the final local answer on /add never races with the catalog banner or burns the
+    // throttle interval.
+    await openSearch(page);
+    await expect(page.getByText('Food database is loading')).toBeHidden({ timeout: 60_000 });
+    await page.getByRole('button', { name: 'Scan a barcode' }).click();
     await expect(page.getByRole('textbox', { name: 'Barcode number' })).toBeVisible({
       timeout: 20_000,
     });
@@ -223,12 +221,14 @@ test.describe('Open Food Facts name search: failures and the shared throttle', (
     });
     expect(off.products).toHaveLength(1);
 
-    // On to the name search inside the same page (the limiter lives in memory), and press the button at once.
+    // On to the name search inside the same page (the limiter lives in memory), and press the button once the
+    // final local answer has settled (well inside the 6 s throttle window).
     await page.getByRole('button', { name: 'Search foods' }).click();
     const box = page.getByRole('searchbox', { name: 'Search foods' });
     await expect(box).toBeVisible({ timeout: 20_000 });
     await box.fill('oats');
     await page.clock.runFor(1000);
+    await waitForLocalFoodSearch(page);
     const button = page.getByRole('button', { name: "Search Open Food Facts for 'oats'" });
     await expect(button).toBeVisible({ timeout: 20_000 });
     await button.click();
