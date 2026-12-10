@@ -185,3 +185,84 @@ report only (Batch 18 CI v2 / shared host activity); no `heavy.sh` run was queue
   Batch 18 CI v2 / gate holds the queue; counted verification happens in the batch gate / CI.
 - `ScrollAnchor` protects status lines inside `AddFoodPage` above the search field. Shell-level
   banners in `Shell.tsx` (`[data-shell-banners]`) were out of scope for this task.
+
+---
+
+## Fix round
+
+Addresses both minor findings (`M1`, `M2`) and all three nits (`N1`, `N2`, `N3`) from
+`docs/notes/FIX-ASKAI-SHIFT-review.md` (`47e5b7e9`, verdict `PASS WITH NITS`) on top of `803d3e99`.
+
+### What changed and why
+1. **Unmount-only snapshot & `window.scrollY` first (`M1`, `5aa8cba8`):**
+   - `apps/web/src/features/nutrition/add/ScrollAnchor.tsx` now gates `getSnapshotBeforeUpdate` on
+     `prevProps.children` transitioning from present to absent (`null` / `undefined` / `false`) and
+     checks `window.scrollY > 0` before walking ancestors with `findScrollContainer`.
+   - Kept the `ScrollAnchor` props API and `AddFoodPage.tsx` call site unchanged so
+     `origin/Kav1n/fix-search-stale` (`79b87f5e`) merges cleanly with zero conflicts.
+   - Updated the `ScrollAnchor.tsx` doc comment to say "unmounts" (matching the sole caller).
+   - Added a Vitest guard in `ScrollAnchor.test.tsx` asserting zero `getComputedStyle` /
+     `getBoundingClientRect` calls across non-unmount re-renders and zero `getComputedStyle` calls
+     on unmount when `window.scrollY > 0`.
+2. **Round compensated `scrollTop` (`N2`, `5aa8cba8`):**
+   - `computeAnchoredScrollTop` now rounds `before.scrollTop - docDelta` with `Math.round`, so
+     WebKit lands on `288` (`Ask AI` top `259`, `delta = 0 px`) and `635` (`Row 06` top `293`,
+     `delta = 0 px`), matching Chromium exactly. Updated `ScrollAnchor.test.tsx` with fractional
+     rounding assertions (`287.875 -> 288`, `634.8125 -> 635`).
+3. **E2E instant-scroll counter & unclamped scenario (`M2` & `N1`, `1422ea02`):**
+   - Updated `e2e/askai-shift.spec.ts` header comment (`N1`) to describe WebKit's clamp-induced
+     scroll-anchoring drop accurately.
+   - Added `installInstantScrollCounter` wrapping `window.scrollTo` for `behavior: 'instant'` calls
+     (nothing else in `AddFoodPage` calls `scrollTo` with `behavior: 'instant'` during unmount) and
+     asserted per-engine counts: `0` on `desktop-chromium` and `1` on WebKit across all 3 clamped
+     tests, plus a 4th unclamped `390x844` test (`28` seeded foods, `scrollY = 320`) asserting `0`
+     calls on all 3 engines and `<= 1 px` shift across all 4 tests.
+4. **Visual approval sheet updated (`N3`, `.shots/ASKAI-sheet/`, uncommitted):**
+   - Retook all 4 `after` shots on `5aa8cba8`, updated header to name both `587fd104` and
+     `5aa8cba8`, updated captions to the rounded `0 px` deltas (`Ask AI 259`, `scrollY 288`,
+     `delta 0 px`; `Row 06 293`, `scrollY 635`, `delta 0 px`), re-rendered `sheet.png` (`8/8`
+     images loaded, `0` broken), and visually inspected `sheet.png`. All other `.shots/` folders
+     (`B18-sheet`, `ON2-sheet`, `perf-k100`) were left untouched.
+
+### Targeted proofs (M1 & M2)
+- **M1 (`getComputedStyle` count while typing 10 chars `" oat bar 0"` scrolled at `390x844` on
+  `desktop-chromium`, 40 custom foods):**
+  - Before (`803d3e99`, load `39.49`): **`104`** `getComputedStyle` calls.
+  - After (`5aa8cba8`, load `28.89`): **`0`** `getComputedStyle` calls.
+- **M2 mutation (b) proof (dropping `if (viewportShift <= 0.5) return null;` in `ScrollAnchor.tsx`
+  and running `e2e/askai-shift.spec.ts` on `desktop-chromium`, load `25.98`):**
+  - **4/4 FAILED** (`Expected: 0, Received: 1` on every test), confirming the E2E spec now catches
+    any Chromium double-scroll regression directly. Restored and rebuilt cleanly afterward.
+
+### Checks (fix round)
+
+All browser runs ran single-spec with `nice -n 10 dbus-run-session -- npx playwright test <spec>
+--workers=1 --retries=0 --trace=off` (`E2E_PORT=4964`; all started above load `12` -> report only;
+no `heavy.sh` run).
+
+| Command | Load | Result |
+|---|---:|---|
+| `npx prettier --check` (3 changed files) | `28.76` | PASS (rc `0`) |
+| `npm run typecheck` | `28.76` | PASS (rc `0`) |
+| `LINT_BASE=587fd104 npm run lint:changed` (`4` files) | `30.02` | PASS (rc `0`) |
+| `nice -n 10 npx vitest run .../nutrition/add --maxWorkers=2` | `28.10` | PASS (`7/7`, `67/67`) |
+| `npm run build` (fixture build, `"source": "fixtures"`) | `28.10` | PASS (rc `0`) |
+| `npm run check:bundle` | `28.10` | PASS (`184.22 KB` gz, `15.78 KB` headroom) |
+| `npm run perf:chunks` | `28.10` | PASS (`11` init / `195` lazy `911.86 KB` gz) |
+| `e2e/askai-shift.spec.ts` (`desktop-chromium`) | `21.04` | PASS (`4/4`, `12.2 s`, report only) |
+| `e2e/askai-shift.spec.ts` (`iphone-webkit`) | `23.36` | PASS (`4/4`, `19.1 s`, report only) |
+| `e2e/askai-shift.spec.ts` (`desktop-webkit`) | `29.35` | PASS (`4/4`, `16.5 s`, report only) |
+| `e2e/nutrition-layout.spec.ts` (`desktop-chromium`) | `29.26` | PASS (`15/15`, `38.3 s`, report only) |
+| `e2e/nutrition-layout.spec.ts` (`iphone-webkit`) | `31.86` | PASS (`9` pass, `6` skip, `33.9 s`, report only) |
+| `e2e/nutrition-layout.spec.ts` (`desktop-webkit`) | `30.49` | PASS (`11` pass, `4` skip, `43.0 s`, report only) |
+
+### Merge fit (fix round, `git merge-tree --write-tree`)
+
+| Target ref | SHA | Result |
+|---|---|---|
+| `origin/Kav1n/fix-search-stale` | `79b87f5e` | CLEAN (rc `0`) |
+| `refs/coord/batch18` | `587fd104` | CLEAN (rc `0`) |
+| `origin/Kav1n/segctrl-ro` | `a139e4fd` | CLEAN (rc `0`) |
+| `origin/Kav1n/fix-onboarding-footer` | `82107e46` | CLEAN (rc `0`) |
+| `origin/Kav1n/test-as177` | `2ed8ae36` | CLEAN (rc `0`) |
+| `origin/Kav1n/sync-import-fail` | `df09b9cb` | CLEAN (rc `0`) |
