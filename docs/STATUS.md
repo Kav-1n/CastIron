@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-10 02:54 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-10 03:40 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Batch 17 merged (2026-12-09 22:00 UTC); the preview build stays `883c5d3`
@@ -46,13 +46,14 @@ every Playwright Chromium, which joins the user D-Bus session. Long Playwright a
 **Coordinator, next steps:**
 1. Kavin: the iPhone check on the preview (`docs/qa/iphone-checklist.md`) and his OK; the real deploy only with it.
    The batch 16 UI follow-ups (`docs/notes/B16-FOLLOWUPS.md`) wait for his findings, so that they go in one round.
-2. Batch 18 runs on its own branches (rows in TASKS). TEST-RACES (K101, K102; claude-opus) and PERF-HARNESS (the
-   harness follow-ups; claude-opus) passed their reviews; the TEST-RACES note says the desktop-webkit flake in
-   `account-safety.spec.ts` stays open. PERF-K99 (the catalog load in a worker; claude-opus) passed its re-check
-   after a fix round that added a ready handshake, a heartbeat and a bounded wait before the in-process fallback.
-   PERF-K100 (a shallower chunk chain for the Today cards; gemini-4-neon) fixed what the coordinator's pre-review
-   found (the shell's light chunks are back, with a guard in CI) and is in a claude-opus review; then the CI and a
-   gate. The other open items are in `docs/notes/B17-FOLLOWUPS.md`.
+2. Batch 18 runs on its own branches (rows in TASKS). TEST-RACES (K101, K102; claude-opus) and PERF-HARNESS (the harness
+   follow-ups; claude-opus) passed their reviews; the TEST-RACES note says the desktop-webkit flake in
+   `account-safety.spec.ts` stays open. PERF-K99 (the catalog load in a worker; claude-opus) passed its re-check after a
+   fix round that added a ready handshake, a heartbeat and a bounded wait before the in-process fallback. PERF-K100 (a
+   shallower chunk chain for the Today cards; gemini-4-neon) fixed what the coordinator's pre-review found; the
+   claude-opus review then passed it with fixes (one major: a failed chunk of the check-in bridge hides the whole
+   Training card; five minors), so a second fix round is under way, then a re-check, the CI and a gate. The other open
+   items are in `docs/notes/B17-FOLLOWUPS.md`.
 3. K96 is open again (above): every save over the budget is among the first five ticks, likely while the first
    boot's catalog load still writes. The batch 18 gate measures it on the full catalog with K99's worker; if the
    tail stays, it becomes a batch 19 task.
