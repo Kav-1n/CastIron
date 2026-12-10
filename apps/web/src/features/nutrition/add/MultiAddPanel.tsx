@@ -217,19 +217,29 @@ export function MultiAddReview({
   const { prepare } = useCatalogSearchGateFor(catalog);
   const status = catalogNoticeStatus(catalog);
   const awaiting = lines.filter(awaitsLoadedCatalog);
+  // The "Search again" box is open only on a live row that still shows it (not removed, not edited since). Remove and
+  // edit close it in their handlers; this also covers rows the parent replaces, so the notice follows live rows only.
+  const searchOpen =
+    searching !== null &&
+    lines.some(
+      (item) =>
+        item.key === searching && item.query !== undefined && item.text === item.resolvedText,
+    );
   // One notice for the whole list and the open "Search again" box, by Add Food's rule: while the catalog loads, and
   // once it is ready until the rows and the box answered while it loaded have their new answers.
   const notice =
     !pageNoticeShown &&
-    showCatalogLoadingNotice(
-      status,
-      awaiting.length > 0 || (searching !== null && rowSearchFromLoading),
-    );
+    showCatalogLoadingNotice(status, awaiting.length > 0 || (searchOpen && rowSearchFromLoading));
   const rematchKeys = status === 'ready' ? awaiting.map((line) => line.key).join(' ') : '';
 
   const openSearch = (key: string | null): void => {
     setSearching(key);
     setRowSearchFromLoading(false);
+  };
+  // Removing or editing the row whose "Search again" box is open closes the box for good: only a tap on "Search
+  // again" opens it, so an edited row that matches again does not reopen it by itself.
+  const closeSearchOf = (key: string): void => {
+    if (searching === key) openSearch(null);
   };
 
   // A re-match lands only on rows still waiting for it from the same text; edited, swapped and removed rows are left
@@ -320,6 +330,7 @@ export function MultiAddReview({
                 label={`Line ${String(index + 1)}`}
                 value={line.text}
                 onChange={(text) => {
+                  closeSearchOf(line.key);
                   onChange(lines.map((item) => (item.key === line.key ? { ...item, text } : item)));
                 }}
                 onBlur={() => {
@@ -399,6 +410,7 @@ export function MultiAddReview({
             <IconButton
               aria-label={`Remove line ${String(index + 1)}`}
               onPress={() => {
+                closeSearchOf(line.key);
                 onChange(lines.filter((item) => item.key !== line.key));
               }}
               className="mt-6"

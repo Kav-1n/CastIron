@@ -326,3 +326,38 @@ test('[CATALOG-NOTICE] the review notice covers the open "Search again" box unti
   await expect(box).toHaveValue('rolled oats');
   expect(await violations(page)).toEqual([]);
 });
+
+test('[CATALOG-NOTICE] removing the row with the open "Search again" box takes its part of the notice with it', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const bundle = await holdFoodsBundle(page);
+
+  await openMultiAddReview(page, '80 g oats\n1 banana');
+  await bundle.requested;
+  const rows = page.getByRole('list', { name: 'Foods to review' });
+  const notice = page.getByText(NOTICE);
+  await expect(rows.getByText(NO_MATCH)).toHaveCount(2, { timeout: 30_000 });
+
+  await page.getByRole('button', { name: 'Search again for line 1' }).click();
+  const box = page.getByRole('searchbox', { name: 'Search for line 1' });
+  await box.fill('rolled oats');
+  await expect(page.getByText("No match found for 'rolled oats'")).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole('button', { name: 'Remove line 1' }).click();
+  await expect(box).toBeHidden();
+  await expect(rows.getByRole('listitem')).toHaveCount(1);
+  // The banana row still waits for the loaded database.
+  await expect(notice).toHaveCount(1);
+
+  bundle.release();
+  await expect(page.getByRole('button', { name: /^Add all \(1\)/ })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(notice).toBeHidden();
+  // It does not come back, and the box stays closed.
+  await page.waitForTimeout(1000);
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByRole('searchbox', { name: /^Search for line/ })).toHaveCount(0);
+});

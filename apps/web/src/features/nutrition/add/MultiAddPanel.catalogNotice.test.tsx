@@ -330,6 +330,78 @@ describe('Multi-Add review: "Food database is loading…" (CATALOG-NOTICE)', () 
     expect(state.matchCalls.at(-1)).toEqual(['chicken']);
     expect(notices()).toHaveLength(0);
   });
+
+  /** Opens "Search again" on line 1 and waits for its answer, asked while the database loads. */
+  async function searchLineOneWhileLoading(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: 'Search again for line 1' }));
+    expect(
+      await screen.findByRole('button', { name: `Use ${RICE.name} for line 1` }),
+    ).toBeInTheDocument();
+  }
+
+  /** Lets the ready catalog's renders and any search debounce run out. */
+  async function settle() {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+  }
+
+  it('removing the row whose "Search again" box answered while loading drops the notice once ready', async () => {
+    const user = userEvent.setup();
+    installClient();
+    const view = renderMultiAdd();
+    await review(user, 'mystery{Enter}rice');
+    await searchLineOneWhileLoading(user);
+    await user.click(screen.getByRole('button', { name: 'Remove line 1' }));
+    expect(screen.getAllByTestId('multi-add-line')).toHaveLength(1);
+
+    view.setCatalog(READY);
+    await settle();
+    expect(notices()).toHaveLength(0);
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+  });
+
+  it('editing that row to text the parser rejects closes its search for good; the notice goes once ready', async () => {
+    const user = userEvent.setup();
+    installClient();
+    const view = renderMultiAdd();
+    await review(user, 'mystery{Enter}rice');
+    await searchLineOneWhileLoading(user);
+    const line = screen.getByRole('textbox', { name: 'Line 1' });
+    await user.clear(line);
+    await user.type(line, '200');
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+
+    view.setCatalog(READY);
+    await settle();
+    expect(notices()).toHaveLength(0);
+    await user.tab();
+    await settle();
+    expect(notices()).toHaveLength(0);
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+  });
+
+  it('editing that row to a valid food re-matches it without reopening "Search again"', async () => {
+    const user = userEvent.setup();
+    installClient();
+    const view = renderMultiAdd();
+    await review(user, 'mystery{Enter}rice');
+    await searchLineOneWhileLoading(user);
+    const line = screen.getByRole('textbox', { name: 'Line 1' });
+    await user.clear(line);
+    await user.type(line, 'rice');
+    await user.tab();
+    await waitFor(() => {
+      expect(screen.getAllByText(RICE.name)).toHaveLength(2);
+    });
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Search again for line 1' })).toBeInTheDocument();
+
+    view.setCatalog(READY);
+    await settle();
+    expect(notices()).toHaveLength(0);
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+  });
 });
 
 describe('Add Food Quick tab: never two loading notices (CATALOG-NOTICE)', () => {

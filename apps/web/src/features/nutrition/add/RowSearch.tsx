@@ -17,6 +17,7 @@ import { noMatchText } from './multiAdd';
 
 /** Most candidates offered for one row. */
 export const ROW_SEARCH_LIMIT = 5;
+/** Copied as `DEBOUNCE_MS` in `e2e/catalog-notice.spec.ts`, which holds this timer: change both. */
 const DEBOUNCE_MS = 150;
 export const ROW_SEARCH_UNAVAILABLE_TEXT =
   "Search isn't available right now. Edit the line's text, or remove the line.";
@@ -82,24 +83,32 @@ export function RowSearch({
       const whileLoading = catalogIsLoading();
       const client = getSearchClient();
       prepare(client);
-      void client.search(text, { limit: ROW_SEARCH_LIMIT * 2 }).then((result) => {
-        // null: a newer query replaced this one.
-        if (!live || result === null) return;
-        // A crashed or missing worker answers with no hits and sets `failed`; that is not "no match".
-        if (client.failed) {
+      client
+        .search(text, { limit: ROW_SEARCH_LIMIT * 2 })
+        .then((result) => {
+          // null: a newer query replaced this one.
+          if (!live || result === null) return;
+          // A crashed or missing worker answers with no hits and sets `failed`; that is not "no match".
+          if (client.failed) {
+            setFailed(true);
+            reportFromLoading(false);
+            return;
+          }
+          setFound({
+            text,
+            hits: result.hits
+              .filter((hit): hit is FoodHit => hit.kind !== 'meal')
+              .slice(0, ROW_SEARCH_LIMIT),
+            whileLoading,
+          });
+          reportFromLoading(whileLoading);
+        })
+        .catch(() => {
+          // A rejected search is a failed one too (as on Add Food), so the notice does not wait for it.
+          if (!live) return;
           setFailed(true);
           reportFromLoading(false);
-          return;
-        }
-        setFound({
-          text,
-          hits: result.hits
-            .filter((hit): hit is FoodHit => hit.kind !== 'meal')
-            .slice(0, ROW_SEARCH_LIMIT),
-          whileLoading,
         });
-        reportFromLoading(whileLoading);
-      });
     }, DEBOUNCE_MS);
     return () => {
       live = false;

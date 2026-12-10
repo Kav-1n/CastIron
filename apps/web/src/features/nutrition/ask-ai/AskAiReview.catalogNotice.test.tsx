@@ -10,7 +10,7 @@ import { extractAssistantFoodLines } from '@castiron/core/text';
 import { noMatchText } from '../add/multiAdd';
 import { CATALOG_LOADING_SHORT_TEXT } from '../search/catalogBanner';
 import { setSearchClientForTests, type SearchClient, type SearchHit } from '../search/client';
-import { AskAiReview } from './AskAiReview';
+import { AskAiReview, CATALOG_STATUS_WAIT_MS } from './AskAiReview';
 import type { FoundAnswer } from './PasteStep';
 import { CHICKEN, RICE } from './test/support';
 
@@ -172,5 +172,34 @@ describe('Ask your AI review: "Food database is loading…" (CATALOG-NOTICE)', (
     expect(state.matchCalls).toHaveLength(1);
     expect(screen.getByText(noMatchText('Roasted chicken breast'))).toBeInTheDocument();
     expect(notices()).toHaveLength(0);
+  });
+
+  it('matches without the status when its first read never answers, and re-matches once it is ready', async () => {
+    catalog = { ...UNKNOWN };
+    const state = installClient();
+    const view = renderReview();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(state.matchCalls).toEqual([]);
+
+    // The read hangs: after the wait the rows come anyway, with no notice while the status is unknown.
+    await waitFor(
+      () => {
+        expect(addAll()).toBe('Add all (1)');
+      },
+      { timeout: CATALOG_STATUS_WAIT_MS + 2000 },
+    );
+    expect(state.matchCalls).toHaveLength(1);
+    expect(screen.getByText(noMatchText('Roasted chicken breast'))).toBeInTheDocument();
+    expect(notices()).toHaveLength(0);
+
+    // The worker indexed the loaded database by itself; the row that found nothing is matched again.
+    state.indexed = true;
+    view.setCatalog(READY);
+    expect(await screen.findByText(CHICKEN.name)).toBeInTheDocument();
+    expect(state.matchCalls[1]).toEqual(['Roasted chicken breast']);
+    expect(notices()).toHaveLength(0);
+    expect(addAll()).toBe('Add all (2)');
   });
 });
