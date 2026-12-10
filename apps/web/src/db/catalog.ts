@@ -5,8 +5,9 @@
  *
  * One load, under the Web Lock `castiron-catalog` so two tabs never load at once (unlocked when the API is missing):
  * 1. Fetch `/data/manifest.json` and validate it (`CatalogManifest`).
- * 2. Compare each stored bundle's SHA-256 (`meta.catalog.hashes`) with the manifest. Unchanged bundles are never
- *    fetched. Only `foods` and `exercises` live in IndexedDB; the crypto worker reads `words` and `blocklist` itself.
+ * 2. Compare each stored bundle's SHA-256 (`meta.catalog.hashes`) with the manifest, and its store's row count with
+ *    the manifest's count. Unchanged bundles are never fetched. Only `foods` and `exercises` live in IndexedDB; the
+ *    crypto worker reads `words` and `blocklist` itself.
  * 3. Fetch every changed bundle, verify its SHA-256 against the manifest, parse it with B2's schema
  *    (`CatalogFoodsFile`, `CatalogExercisesFile`) and check its count. Any failure here writes nothing.
  * 4. Per changed bundle: bulk-put its rows in transactions of {@link CATALOG_CHUNK_SIZE} (yielding between them), then
@@ -204,11 +205,43 @@ async function writeBundle(
   return absent.length;
 }
 
+/** Why a bundle reloads: its hash changed, or its store holds a different number of rows than the manifest says. */
+type ReloadReason = 'hash' | 'count';
+
+/** The row count of each stored bundle whose hash matches the manifest (the others reload anyway). */
+type StoredCounts = Partial<Record<CatalogBundleName, number>>;
+
+/**
+ * Reads {@link StoredCounts}, none before the first load. The catalog writes are relaxed (`schema.ts`), so a crash can
+ * keep the `meta.catalog` swap and lose a chunk written before it; a count that differs from the manifest heals that
+ * on the next load instead of at the next data release.
+ */
+async function storedCounts(
+  db: CastironDb,
+  manifest: CatalogManifest,
+  current: CatalogMeta | null,
+): Promise<StoredCounts> {
+  const counts: StoredCounts = {};
+  if (current === null) return counts;
+  for (const name of CATALOG_BUNDLES) {
+    if (current.hashes[name] === manifest[name].sha256) {
+      counts[name] = await db.table(STORE_OF[name]).count();
+    }
+  }
+  return counts;
+}
+
 function changedBundles(
   manifest: CatalogManifest,
   current: CatalogMeta | null,
-): CatalogBundleName[] {
-  return CATALOG_BUNDLES.filter((name) => current?.hashes[name] !== manifest[name].sha256);
+  counts: StoredCounts,
+): { readonly name: CatalogBundleName; readonly reason: ReloadReason }[] {
+  const changed: { name: CatalogBundleName; reason: ReloadReason }[] = [];
+  for (const name of CATALOG_BUNDLES) {
+    if (current?.hashes[name] !== manifest[name].sha256) changed.push({ name, reason: 'hash' });
+    else if (counts[name] !== manifest[name].count) changed.push({ name, reason: 'count' });
+  }
+  return changed;
 }
 
 async function loadUnlocked(options: CatalogLoadOptions): Promise<CatalogLoadResult> {
@@ -220,7 +253,7 @@ async function loadUnlocked(options: CatalogLoadOptions): Promise<CatalogLoadRes
 
   const manifest = await fetchManifest(fetchFn);
   const current = (await getMeta(db, 'catalog')) ?? null;
-  const changed = changedBundles(manifest, current);
+  const changed = changedBundles(manifest, current, await storedCounts(db, manifest, current));
   const sameRelease =
     current !== null &&
     current.release === manifest.upc.release &&
@@ -232,9 +265,11 @@ async function loadUnlocked(options: CatalogLoadOptions): Promise<CatalogLoadRes
 
   // Validate every changed bundle before writing any, so an invalid one leaves everything as it was.
   const bundles: ParsedBundle[] = [];
-  for (const name of changed) bundles.push(await fetchBundle(fetchFn, manifest, name));
+  for (const { name } of changed) bundles.push(await fetchBundle(fetchFn, manifest, name));
 
   const counts: Record<string, number> = {};
+  const reasons: Record<string, ReloadReason> = {};
+  for (const { name, reason } of changed) reasons[`${name}Reason`] = reason;
   let deleted = 0;
   for (const bundle of bundles) {
     try {
@@ -267,6 +302,7 @@ async function loadUnlocked(options: CatalogLoadOptions): Promise<CatalogLoadRes
   log('info', 'catalog', 'updated', {
     validated: bundles.length,
     ...counts,
+    ...reasons,
     deleted,
     release: manifest.upc.release,
     ms: now() - started,
