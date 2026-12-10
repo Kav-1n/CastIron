@@ -41,15 +41,15 @@ export async function openAccount(page: Page): Promise<void> {
 
   if (await heading.isVisible()) return;
   if (await back.isVisible()) {
-    await back.click();
+    await back.click({ timeout: 10_000 });
   } else if (await bottomNav.isVisible()) {
-    await bottomNav.getByRole('link', { name: 'More', exact: true }).click();
+    await bottomNav.getByRole('link', { name: 'More', exact: true }).click({ timeout: 10_000 });
     await page
       .getByRole('main')
       .getByRole('link', { name: /Account & Sync/i })
-      .click();
+      .click({ timeout: 10_000 });
   } else {
-    await sidebar.getByRole('link', { name: 'Account & Sync', exact: true }).click();
+    await sidebar.getByRole('link', { name: 'Account', exact: true }).click({ timeout: 10_000 });
   }
   await expect(heading).toBeVisible({ timeout: 30_000 });
 }
@@ -79,9 +79,9 @@ export async function openToday(page: Page): Promise<void> {
   await expect(heading.or(bottomNav).or(sidebar).first()).toBeVisible({ timeout: 30_000 });
   if (await heading.isVisible()) return;
   if (await bottomNav.isVisible()) {
-    await bottomNav.getByRole('link', { name: 'Today', exact: true }).click();
+    await bottomNav.getByRole('link', { name: 'Today', exact: true }).click({ timeout: 10_000 });
   } else {
-    await sidebar.getByRole('link', { name: 'Today', exact: true }).click();
+    await sidebar.getByRole('link', { name: 'Today', exact: true }).click({ timeout: 10_000 });
   }
   await expect(heading).toBeVisible({ timeout: 30_000 });
 }
