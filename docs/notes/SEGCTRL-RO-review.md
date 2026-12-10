@@ -260,3 +260,157 @@ average at start.
 Scratch files (`e2e/zz-segro-shots.spec.ts`, `e2e/zz-segro-misc.spec.ts`, the mutation edits) were removed or
 restored before the static checks and are not committed. Shots and resize JSON are under `.shots/segctrl-ro-review/`
 (gitignored).
+
+## Fix round re-check
+
+**Verdict: FAIL** (0 blocking, 1 major, 0 minor, 1 nit). The one major finding fails the CI lint step and has a
+one-line fix; every other check passes.
+
+- Re-checked `origin/Kav1n/segctrl-ro` at `2fa3e1b2` (`750b19e3` refactor, `5a3ab643` tests, `2fa3e1b2` note)
+  against the first review's `d6af4722` and base `587fd104`. The review branch merges it as `e3ce1270`.
+- Reviewer: Antigravity (Orca task `task_db05b5ef97e3`), 2026-12-10 09:08–09:20 UTC, `ui-directions`, port 4966.
+  No `heavy.sh` runs. Every Playwright run was one spec file and one project, `nice -n 10 dbus-run-session`,
+  `--workers=1`. Load was 13–36 during browser runs, so all timings are report only.
+
+### Findings
+
+**Major 1 (new): the new unit test fails `npm run lint`.** `apps/web/src/ui/components.test.tsx:1307`
+`void cb;` in the `CaptureRO` constructor raises `@typescript-eslint/no-meaningless-void-operator` ("void operator
+is useless here; it should only discard a call's return value"). `LINT_BASE=587fd104 npm run lint:changed` exits 1
+(13 files, 1 error), and so does `npx eslint apps/web/src/ui/components.test.tsx`. `npm run ci` runs
+`npm run lint` (`eslint . --max-warnings 0`, `package.json:47`, `:53`), so the batch 19 gate would stop there. The
+line came with `750b19e3`. The author's note says lint was deferred by the gate pause, and this is the check that
+would have caught it.
+
+- **Fix, verified in scratch and restored:** delete the constructor (`:1306-1308`). `CaptureRO` still type-checks as
+  `typeof ResizeObserver`. With that change `eslint` exits 0 on the file, `npm run typecheck` exits 0, prettier is
+  clean, and the `SegmentedControlRow` unit test passes.
+
+**Nit 1 (new): the child-count assertion cannot be the failing one.** `e2e/support/segmentedRo.ts:163-167`. When
+the layout parent has more than one child, the walk at `:77-80` stops at the layout parent itself, so
+`watchedIsLayoutParent` is `true` (`:99`) and `:158-162` always fails first. A sibling injected into the `Diary view`
+wrapper fails with `SegmentedControl "Diary view" should not observe the multi-child column directly
+(layoutParent="flex flex-col")`. The new child-count message only appears when `:158-162` is removed in scratch (see
+Nit 1 below). The message that does show names the control and the wrapper class, so the original nit is resolved
+in practice. Report only: the redundant check can stay as a guard, or be dropped.
+
+| First-review finding | Status | Evidence |
+| --- | --- | --- |
+| Minor 1, anonymous wrappers | Fixed | See "Minor 1" below |
+| Nit 1, child-count message | Fixed (but see new Nit 1) | Message quoted below |
+| Nit 2, page-wide errors named per control | Fixed | Structural assertions now run first (`segmentedRo.ts:158-167`); error message says "on this page" (`:170`) |
+| Nit 3, `image/jpeg` for a PNG | Fixed | `segmented-ro.spec.ts:42-48` checks the PNG magic bytes; photo tests pass on both WebKit projects |
+| Nit 4, Vitest folders not listed | Fixed | `SEGCTRL-RO.md:136` lists the 7 folders; my run of them matches (see Commands) |
+
+### Minor 1: fixed
+
+- `SegmentedControlRow` (`apps/web/src/ui/RadioGroup.tsx:530-532`) returns exactly
+  `<div className="flex flex-col">{children}</div>`. `apps/web/src/ui/index.ts:13` has `export * from './RadioGroup'`,
+  so `@/ui` exports it, and the unit test imports it through `./index`.
+- JSDoc on `SegmentedControlRow` (`:521-529`) and on `SegmentedControl` (`:289-298`) name the WebKit error, the cause
+  (the ResizeObserver watches the layout parent, which must not be a growing column) and FIX-RO-LOOP / SEGCTRL-RO.
+  The `SegmentedControl` doc also says why the wrapper is not built in (`flex-wrap` toolbars). A later tidy-up
+  would understand both.
+- All 8 sites use it: `NutritionDetail.tsx:67`, `ExerciseDetail.tsx:352`, `PhotosPage.tsx:181`, `ComparePanel.tsx:95`,
+  `FoodFields.tsx:159`, `DiarySettingsSection.tsx:253`, `TrainingSettingsSection.tsx:103`, `AddFoodPage.tsx:513`.
+  Of the 22 `<SegmentedControl` uses in `apps/web/src`, none has a bare `<div className="flex flex-col">` as its
+  direct parent. The other parents are `flex-wrap` rows, labelled `gap-1.5` field groups, `ChartContainer` and
+  `MacroSummary`, none on the FIX-RO-LOOP ranked list.
+- The unit test (`components.test.tsx:1302-1347`) is real. Scratch mutations of `SegmentedControlRow`, each restored
+  with `git checkout`:
+
+| Mutation of `SegmentedControlRow` | Result |
+| --- | --- |
+| None | 1 passed |
+| Render a fragment `<>{children}</>` | Fails at `:1340`: `expected 'flex flex-col gap-5' to be 'flex flex-col'` |
+| Add `<span aria-hidden="true" />` after `children` | Fails at `:1341`: `to have a length of 1 but got 2` |
+| Class `flex flex-col gap-0` | Fails at `:1340`: `expected 'flex flex-col gap-0' to be 'flex flex-col'` |
+
+### Nit 1: forcing the child-count check to fail
+
+On the tip build (desktop-chromium), a scratch spec seeded `/settings/diary` and appended a `<span>` into the
+`Diary view` wrapper before calling `expectSegmentedControlIsolatedFromColumn`:
+
+- Real helper: fails at `:158-162` with `SegmentedControl "Diary view" should not observe the multi-child column
+  directly (layoutParent="flex flex-col")`.
+- Helper with `:158-162` removed in scratch: fails at `:163-167` with `SegmentedControl "Diary view" layoutParent
+  ("flex flex-col") should wrap only the control`, `Expected: 1`, `Received: 2`. Restored with `git checkout`.
+
+### The author's deferred checks
+
+- **Mutation:** `ExerciseDetail.tsx:352`/`:359` `<SegmentedControlRow>` → `<>` and rebuilt. `segmented-ro.spec.ts`
+  then fails only `ExerciseDetail: Chart metric` (`:115`) and passes the other 6 on iphone-webkit, desktop-webkit and
+  desktop-chromium. The message is `SegmentedControl "Chart metric" should not observe the multi-child column
+  directly (layoutParent="flex flex-col gap-3")`. On both WebKit projects the console guard also reports
+  `Unexpected console errors or page errors` (the real RO loop). Restored, rebuilt, and iphone-webkit passed 7/7.
+- **Static:** `npm run typecheck` exits 0. `npx prettier --check` on all 14 files in `587fd104..2fa3e1b2` is
+  clean (`docs/` is in `.prettierignore`). `lint:changed` fails: Major 1.
+- **Vitest**, the author's 8 folders with `--maxWorkers=2`: 32 files, 325 tests passed.
+- **Specs** on one build of the tip: all pass (table below).
+
+### Same layout
+
+On the tip build at desktop-chromium 1440×900, a scratch spec read each control's layout parent (skipping the
+`contents` div). For all 8 controls (`Chart metric`, `Pose`, `Compare layout`, `Entry mode`, `Diary view`,
+`Effort tracking mode`, `Show`, `Days shown`) it is `div`, class exactly `flex flex-col`, 1 child, raw parent
+`contents`. The outer columns are the same `flex flex-col gap-*` columns as before. This matches the author's
+`16/16` DOM result, so no pixel comparison was needed.
+
+### Merge fit
+
+`git merge-tree --write-tree 2fa3e1b2 <ref>`:
+
+| Ref | Tip | Result |
+| --- | --- | --- |
+| `refs/coord/batch18` | `587fd104` | clean, no shared files |
+| `origin/Kav1n/fix-askai-shift` | `803d3e99` | clean; both change `AddFoodPage.tsx` (other hunks), merged file keeps `SegmentedControlRow` at `:514` |
+| `origin/Kav1n/fix-onboarding-footer` | `9fad3199` | clean, no shared files |
+| `origin/Kav1n/test-as177` | `cd1d2ba1` | clean, no shared files |
+| `origin/Kav1n/sync-import-fail` | `3a14d96d` | clean, no shared files (newer than the note's `496eec7e`) |
+| `origin/Kav1n/fix-search-stale` | — | not on origin |
+
+### Scope
+
+- `git diff --stat d6af4722 2fa3e1b2` lists 13 files: the 8 sites, `RadioGroup.tsx`, `components.test.tsx`,
+  `e2e/segmented-ro.spec.ts`, `e2e/support/segmentedRo.ts` and the note. All are allowed. No console guard,
+  `allowedConsoleErrors`, timeout, retry, worker cap or `playwright.config.ts` change.
+- No added code line is over 120 characters, and the note's prose lines are all at most 120 characters. Only its
+  table rows are longer.
+
+### Commands (fix round re-check)
+
+Bash prefix from `AGENTS.md`, `E2E_PORT=4966`. Load is the 1-minute average at start.
+
+| Command | Start (UTC) | Load | Result |
+| --- | --- | --- | --- |
+| `git switch Kav1n/segctrl-ro-review`; `git merge --no-edit origin/Kav1n/segctrl-ro` | 09:08 | `9.25` | `e3ce1270`, clean |
+| `nice -n 10 npm run build` (tip) | 09:08:18 | `10.43` | exit 0 |
+| `segmented-ro.spec.ts` desktop-chromium | 09:08:39 | `12.92` | 7 passed (10.3s) |
+| `segmented-ro.spec.ts` iphone-webkit | 09:08:51 | `14.29` | 7 passed (18.0s) |
+| `segmented-ro.spec.ts` desktop-webkit | 09:09:10 | `18.91` | 7 passed (19.5s) |
+| `progress-nutrition.spec.ts` desktop-chromium | 09:09:31 | `19.15` | 14 passed (32.4s) |
+| `progress-nutrition.spec.ts` iphone-webkit | 09:10:05 | `23.01` | 14 passed (1.0m) |
+| `progress-nutrition.spec.ts` desktop-webkit | 09:11:07 | `29.74` | 14 passed (57.9s) |
+| `vitest run components.test.tsx -t "SegmentedControlRow renders"`, tip + 3 mutations | 09:08:50 | `14.29` | 1 passed; 3 × 1 failed |
+| `nice -n 10 npx vitest run <8 folders> --maxWorkers=2` | 09:10:16 | `22.44` | 32 files, 325 passed |
+| `nice -n 10 npx vitest run <7 folders> --maxWorkers=2` (nit 4) | 09:17:43 | `28.19` | 19 files, 229 passed (= note) |
+| Scratch DOM spec, desktop-chromium 1440×900 | 09:12:13 | `33.96` | 8 passed, 8 × `div.flex flex-col`, 1 child |
+| Scratch nit 1 spec, real helper / helper without `:158-162` | 09:12:26, 09:12:38 | `32.73`, `29.00` | 1 failed each, messages above |
+| Mutation `ExerciseDetail.tsx` unwrap, `npm run build` | 09:12:59 | `26.54` | exit 0 |
+| `segmented-ro.spec.ts` on mutation: iphone-webkit / desktop-webkit / desktop-chromium | 09:13:03 | `26.98`/`29.93`/`31.30` | 1 failed 6 passed each (`Chart metric`) |
+| Restore, `npm run build`; `segmented-ro.spec.ts` iphone-webkit | 09:14:18, 09:14:32 | `36.08`, `35.39` | exit 0; 7 passed (22.7s) |
+| `nice -n 10 npm run typecheck` | 09:14:56 | `38.41` | exit 0 |
+| `LINT_BASE=587fd104 nice -n 10 npm run lint:changed` | 09:15:40 | `32.09` | exit 1, 13 files, 1 error (Major 1) |
+| `npx prettier --check` (14 files of `587fd104..2fa3e1b2`) | 09:16:09 | `28.15` | clean |
+| `npx eslint apps/web/src/ui/components.test.tsx` | 09:16:24 | `27.70` | exit 1, same error |
+| Scratch fix (constructor removed): eslint, typecheck, prettier, unit test | 09:16:48 | `27.25` | 0; 0; clean; 1 passed (restored) |
+| `git merge-tree --write-tree`, 5 refs | 09:10 | — | 5 clean, 1 ref missing |
+
+Scratch specs (`e2e/zz-segro-dom.spec.ts`, `e2e/zz-segro-nit1.spec.ts`) and every mutation were removed or restored
+before the static checks. Playwright output went to `/tmp/sr-tr-*`, which has since been deleted.
+
+### Recommended follow-ups
+
+1. Required: delete the `CaptureRO` constructor at `components.test.tsx:1306-1308` (Major 1), then run
+   `LINT_BASE=587fd104 npm run lint:changed` and the `SegmentedControlRow` unit test. No other re-check is needed.
+2. Optional: drop or keep the redundant child-count assertion in `segmentedRo.ts:163-167` (new Nit 1).
