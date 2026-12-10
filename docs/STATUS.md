@@ -1,6 +1,6 @@
 # STATUS — resume here
 
-_Last updated: 2026-12-10 03:40 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
+_Last updated: 2026-12-10 04:31 UTC by the server coordinator (Claude Opus 5.5 via Antigravity on
 google-cloud-orca-server)._
 
 ## Batch 17 merged (2026-12-09 22:00 UTC); the preview build stays `883c5d3`
@@ -50,10 +50,12 @@ every Playwright Chromium, which joins the user D-Bus session. Long Playwright a
    follow-ups; claude-opus) passed their reviews; the TEST-RACES note says the desktop-webkit flake in
    `account-safety.spec.ts` stays open. PERF-K99 (the catalog load in a worker; claude-opus) passed its re-check after a
    fix round that added a ready handshake, a heartbeat and a bounded wait before the in-process fallback. PERF-K100 (a
-   shallower chunk chain for the Today cards; gemini-4-neon) fixed what the coordinator's pre-review found; the
-   claude-opus review then passed it with fixes (one major: a failed chunk of the check-in bridge hides the whole
-   Training card; five minors), so a second fix round is under way, then a re-check, the CI and a gate. The other open
-   items are in `docs/notes/B17-FOLLOWUPS.md`.
+   shallower chunk chain for the Today cards; gemini-4-neon) passed its re-check with nits after a second fix round; one
+   minor is left (Start shows no busy state for 3 to 4 s when the start options are not loaded yet), so a one-line third
+   fix round is under way, then a short re-check, the CI and a gate. Batch 18 adds small visible states (a busy spinner
+   on Start, Skip day, Start empty and Custom amount during a slow first tap, and two inline messages when a code chunk
+   fails), so it merges only after Kavin's OK on a before/after sheet. The other open items are in
+   `docs/notes/B17-FOLLOWUPS.md`.
 3. K96 is open again (above): every save over the budget is among the first five ticks, likely while the first
    boot's catalog load still writes. The batch 18 gate measures it on the full catalog with K99's worker; if the
    tail stays, it becomes a batch 19 task.
