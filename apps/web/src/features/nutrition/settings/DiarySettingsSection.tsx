@@ -15,7 +15,7 @@ import { mlToFlOz } from '@castiron/core/units';
 import { useSettings, type SettingsValue } from '@/db';
 import { formatVolume } from '@/lib/format';
 import { Button, IconButton } from '@/ui/Button';
-import { SegmentedControl } from '@/ui/RadioGroup';
+import { SegmentedControl, SegmentedControlRow } from '@/ui/RadioGroup';
 import { Checkbox, Switch } from '@/ui/Switch';
 import { TextField } from '@/ui/TextField';
 import { announcePolite } from '@/ui/Toast';
@@ -250,7 +250,7 @@ export function DiarySettingsSection() {
         <Heading id="diary-view" className="text-[length:var(--text-base)] font-semibold text-fg">
           View
         </Heading>
-        <div className="flex flex-col">
+        <SegmentedControlRow>
           <SegmentedControl<DiarySettings['mode']>
             aria-label="Diary view"
             options={[
@@ -262,7 +262,7 @@ export function DiarySettingsSection() {
               save({ mode });
             }}
           />
-        </div>
+        </SegmentedControlRow>
         <Switch
           isSelected={diary.showRemaining}
           onChange={(showRemaining) => {

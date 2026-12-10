@@ -155,11 +155,19 @@ export async function expectSegmentedControlIsolatedFromColumn(
 ): Promise<SegmentedRoProbeResult> {
   const result = await probeSegmentedControlParent(page, ariaLabel);
   expect(result.found, `SegmentedControl "${ariaLabel}" should be present`).toBe(true);
-  expect(result.errors, `ResizeObserver loop errors for "${ariaLabel}"`).toEqual([]);
   expect(
     result.watchedIsLayoutParent,
-    `SegmentedControl "${ariaLabel}" should not observe the multi-child column directly`,
+    `SegmentedControl "${ariaLabel}" should not observe the multi-child column directly ` +
+      `(layoutParent="${result.layoutParentClass ?? ''}")`,
   ).toBe(false);
-  expect(result.layoutParentChildCount).toBe(1);
+  expect(
+    result.layoutParentChildCount,
+    `SegmentedControl "${ariaLabel}" layoutParent ("${result.layoutParentClass ?? ''}") ` +
+      'should wrap only the control',
+  ).toBe(1);
+  expect(
+    result.errors,
+    `Unexpected ResizeObserver loop or page errors on this page while probing "${ariaLabel}"`,
+  ).toEqual([]);
   return result;
 }

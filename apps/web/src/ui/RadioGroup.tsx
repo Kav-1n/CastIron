@@ -286,6 +286,16 @@ function measureUnwrappedLabelWidth(btn: HTMLButtonElement): number {
   return btn.scrollWidth;
 }
 
+/**
+ * Segmented single-select control with automatic row -> two-col -> stack layout.
+ *
+ * Its ResizeObserver watches the resolved layout parent (skipping the internal `display: contents`
+ * wrapper) to measure available width. That parent must not be a tall column that grows as the page
+ * loads or WebKit can throw `ResizeObserver loop completed with undelivered notifications.`
+ * (FIX-RO-LOOP, SEGCTRL-RO). When placing this control directly inside a vertical page, section, or
+ * card column, wrap it in {@link SegmentedControlRow}. The wrapper stays at column call sites rather
+ * than inside `SegmentedControl` so `flex-wrap` toolbars still give the control its full row width.
+ */
 export function SegmentedControl<T extends string = string>({
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
@@ -502,4 +512,21 @@ export function SegmentedControl<T extends string = string>({
       </ToggleButtonGroup>
     </div>
   );
+}
+
+export interface SegmentedControlRowProps {
+  readonly children: ReactNode;
+}
+
+/**
+ * One-row layout wrapper for a {@link SegmentedControl} placed inside a vertical column.
+ *
+ * `SegmentedControl`'s ResizeObserver watches its layout parent. When that parent is a page,
+ * section, or card column that grows while ResizeObserver callbacks run, WebKit throws
+ * `ResizeObserver loop completed with undelivered notifications.` (FIX-RO-LOOP, SEGCTRL-RO).
+ * This `flex flex-col` wrapper keeps the observed parent one row tall while preserving the
+ * control's flex-item width and alignment.
+ */
+export function SegmentedControlRow({ children }: SegmentedControlRowProps) {
+  return <div className="flex flex-col">{children}</div>;
 }

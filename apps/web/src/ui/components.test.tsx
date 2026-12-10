@@ -31,6 +31,7 @@ import {
   ReadOnlyGuard,
   SearchInput,
   SegmentedControl,
+  SegmentedControlRow,
   Select,
   SetCompleteSwitch,
   Sheet,
@@ -1295,6 +1296,53 @@ describe('SegmentedControl layout stability and wrapped-label measurement (R2-m1
       expect(group).toHaveAttribute('data-layout', 'row');
     } finally {
       createRangeSpy.mockRestore();
+    }
+  });
+
+  it('SegmentedControlRow renders a one-child flex-col wrapper observed instead of an outer column', () => {
+    const observed: Element[] = [];
+    const originalRO = globalThis.ResizeObserver;
+    class CaptureRO {
+      constructor(cb: ResizeObserverCallback) {
+        void cb;
+      }
+      observe(el: Element) {
+        observed.push(el);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    globalThis.ResizeObserver = CaptureRO;
+
+    try {
+      render(
+        <div data-testid="outer-column" className="flex flex-col gap-5">
+          <SegmentedControlRow>
+            <SegmentedControl
+              aria-label="Days shown"
+              options={[
+                { value: '7', label: '7D' },
+                { value: '30', label: '30D' },
+              ]}
+              value="30"
+              onChange={vi.fn()}
+            />
+          </SegmentedControlRow>
+          <div>Sibling content</div>
+        </div>,
+      );
+
+      const outer = screen.getByTestId('outer-column');
+      const group = screen.getByRole('radiogroup', { name: 'Days shown' });
+      const row = group.parentElement?.parentElement;
+      expect(row).not.toBeNull();
+      expect(row?.tagName).toBe('DIV');
+      expect(row?.className).toBe('flex flex-col');
+      expect(row?.children).toHaveLength(1);
+      expect(observed).toContain(row);
+      expect(observed).not.toContain(outer);
+    } finally {
+      globalThis.ResizeObserver = originalRO;
     }
   });
 });
