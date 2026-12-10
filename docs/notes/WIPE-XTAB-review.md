@@ -257,3 +257,100 @@ The 1-minute load stayed between 20 and 72 because other projects' CI was runnin
 (up to 5 minutes) for a load under 35, and every result above came on the first attempt.
 
 [html-session-storage]: https://html.spec.whatwg.org/multipage/webstorage.html#the-sessionstorage-attribute
+
+## Fix round re-check (`a367fbbc`)
+
+**Verdict: PASS WITH NITS** — 0 blocking, 0 major, 0 minor, 3 nits (r-n1..r-n3). m-1, m-2, m-3, n-2, n-3 and n-4 are
+fixed; n-1 is left as briefed. The round is merge-ready; the nits can ride with F-1/F-2.
+
+Scope: `git diff --stat 612e39ac..a367fbbc` touches only `apps/web/src/lib/storage.test.ts` and
+`docs/notes/WIPE-XTAB.md` (commits `9c815488` tests, `a367fbbc` note). No app code, timeout, retry or worker-cap
+change, so browser runs were skipped: the E2E results above (`612e39ac`) still hold for unchanged app code.
+
+### Status of the first review's findings
+
+- **m-1: fixed.** `WIPE-XTAB.md:75-82` adds tabs that left the app. The HTML spec link is right (sessionStorage
+  belongs to the tab), and both line refs check out: `app/navStack.ts:456` is the `pagehide` listener and `:439-443`
+  is `createNavStack` with `storage: sessionStore()` and `restoreOnStart`.
+- **m-2: fixed.** The cross-tab test seeds every `DEVICE_KEYS` entry as `v-<index>`, snapshots them before and after,
+  and asserts `localStorage.length === DEVICE_KEYS.length`. (c1) and two new mutations now fail (table below).
+- **m-3: fixed.** The proposal names `docs/ARCHITECTURE.md:332-333`, the "Cross-tab signals" bullet under
+  `### 3.5 State` (`:325`), and `:750`, the "Sign out, remove data" row with "this tab's" under
+  `### 5.3 Account transitions` (`:737`). Both line refs and the wording match the file at `a367fbbc`.
+- **n-1: left as briefed.** `WIPE-XTAB.md:194` records "Left … the 2 s poll as-is (no E2E change)" but not why (r-n1).
+- **n-2: true.** `ManageFlows.tsx:679` `deleteAccount(passphrase, { keepLocalCopy })` then `:685-686`
+  `if (!keepLocalCopy) await clearDeviceAfterWipe();`; sign-out reaches the same call at `:851`.
+  `clearDeviceAfterWipe()` (`features/account/data.ts:114`) calls `removeDeviceSessionData()`, which posts the wipe.
+- **n-3: fixed.** The new test registers, unregisters, posts (owner not called), registers a second owner, posts
+  (called once, `SESSION_KEYS` null, first still not called). Mutation r1 below kills it.
+- **n-4: fixed.** `WIPE-XTAB.md:71-74` now marks the WebKit page-cache claim as unverified.
+
+### New nits
+
+- **r-n1.** `docs/notes/WIPE-XTAB.md:194`: n-1 says the poll was left as-is but gives no reason (for example, "the
+  coordinator chose to keep the E2E unchanged"). One clause would close it.
+- **r-n2.** `docs/notes/WIPE-XTAB.md:75` and `:82`: "the largest non-live group" is not backed by any data, and `F-1`
+  is defined only in this review (`WIPE-XTAB-review.md:213`), never in the author's note. Drop the claim and add a
+  one-line definition or link.
+- **r-n3.** `docs/notes/WIPE-XTAB.md:204-210`: the F-2 draft recommendation ("add it to `SESSION_KEYS`") is not
+  enough on its own. `OnboardingPage.tsx:267-270` writes the in-memory draft back on every change, so the key also
+  needs an owner (see the F-2 assessment below).
+
+### F-2 assessment
+
+- **`castiron.onboarding.draft`.** It holds every onboarding answer, including sex, birth year and month, height,
+  weight, activity level, life stage, goal, goal weight, rate, macro preset and slots (`features/onboarding/draft.ts:9`,
+  `:66-88`). On "Run setup again" it is seeded from the stored settings, targets and the latest logged weight
+  (`load.ts:56-73`), so it can also hold data read from the database. Today only Finish
+  (`OnboardingPage.tsx:332`) and Skip (`WelcomePage.tsx:35`) clear it. `clearDeviceAfterWipe()` does not, in any
+  tab, including the tab that runs the wipe.
+  - Exposure: tab B is mid-onboarding and tab A wipes. Tab B shows "Your data on this device was erased in another
+    window. Reload to continue." (`db/DbEventBanner.tsx:22`). After Reload, `loadOnboarding()` prefers the stored
+    draft (`load.ts:59`), so the pre-wipe profile and weight are shown again. Finish then writes them into the new,
+    empty database. The same happens in the wiping tab itself if it left onboarding unfinished. This is user health
+    data surviving a "remove data" choice.
+  - Recommendation: agree with the author, as a follow-up task. Add the key to `SESSION_KEYS` and register an owner
+    through `onDeviceSessionDataRemoved` in `OnboardingFlow`. The owner must reset or drop the in-memory draft;
+    otherwise the effect at `OnboardingPage.tsx:267-270` writes it back on the next change. A unit test should cover
+    the "wipe, then reload" read returning `null`.
+- **`castiron.signOutIntent`.** It holds only `'1'` (`features/account/signOutIntent.ts:12`, `:26`). It is set
+  after a sign-out that keeps data (`ManageFlows.tsx:855`) and cleared on `/account` once signed in or with no
+  account (`AccountPage.tsx:153`) and on account flow pages after sign-in (`AccountFlowPage.tsx:68`).
+  - Exposure: none. It holds no user data and changes only which signed-out card `/account` shows. After a wipe the
+    identity is `null`, so `/account` clears it once it renders with no identity.
+  - Recommendation: optional. Adding it to `SESSION_KEYS` with no owner is harmless and keeps the registry a complete
+    inventory, but it should not hold up anything.
+
+### Mutations
+
+Each mutation was applied to `apps/web/src/lib/storage.ts`, then the file was restored with `git checkout --` and
+`git diff --quiet` was checked. Command: `npx vitest run src/lib/storage.test.ts src/lib/broadcast.test.ts
+--maxWorkers=2` (17 tests).
+
+| ID  | Change                                                                       | Result                                          |
+| --- | ---------------------------------------------------------------------------- | ----------------------------------------------- |
+| c1  | receiver adds `removeStorage(DEVICE_KEYS[0]);`                               | killed: 1 failed (cross-tab test)               |
+| c2  | receiver adds `window.localStorage.clear();`                                 | killed: 1 failed (cross-tab test)               |
+| c3  | receiver adds `removeStorage(DEVICE_KEYS[DEVICE_KEYS.length - 1]);`          | killed: 1 failed (cross-tab test)               |
+| r1  | `onDeviceSessionDataRemoved` drops `unsubscribeSessionWipe = null;`          | killed: 2 failed (cross-tab and re-subscribe)   |
+| —   | restored file                                                                | 17 passed                                       |
+
+### Merge fit
+
+`git merge-tree --write-tree a367fbbc <ref>`: rc 0, no conflicts with `refs/coord/batch18` (`587fd104`),
+`refs/coord/batch19` (`c665230f`), `origin/Kav1n/clock-parse` (`df08b630`), `origin/Kav1n/pal-note` (`f2f850a0`),
+`origin/Kav1n/catalog-notice` (`2a956c02`), `origin/Kav1n/perf-k96c` (`46e80652`) or `origin/Kav1n/test-fd9-type`
+(`5239d2be`).
+
+### Commands (re-check)
+
+Load is the 1-minute average at the start. No `heavy.sh`, no build, no Playwright.
+
+| Time (UTC) | Load  | Command                                                                   | Result                  |
+| ---------- | ----- | ------------------------------------------------------------------------- | ----------------------- |
+| 12:42:58   | 21.19 | Vitest, mutations c1, c2, c3, r1 and restored (2 files, `--maxWorkers=2`) | all 4 killed; 17 passed |
+| 12:43:36   | 27.22 | `npx prettier --check` on `storage.test.ts` and `WIPE-XTAB.md`            | pass                    |
+| 12:43:37   | 27.52 | `npm run typecheck`                                                       | pass                    |
+| 12:44:35   | 30.22 | `LINT_BASE=869f8e0c npm run lint:changed`                                 | pass, 5 files           |
+| 12:45:00   | 31.18 | `npx vitest run apps/web/src/lib --maxWorkers=2`                          | 14 files, 93 passed     |
+| 12:44:10   | —     | `git merge-tree --write-tree a367fbbc <ref>` (7 refs)                     | 0 conflicts             |
