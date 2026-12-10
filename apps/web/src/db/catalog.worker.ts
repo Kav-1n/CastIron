@@ -8,24 +8,50 @@
  * `bumpLocalStores` posts `castiron-data` for the search worker. The worker has no log sink of its own, so it relays
  * each log line to the page, which records it in the diagnostics log.
  *
- * Protocol: the page posts `{ type: 'load' }`; the worker replies with any number of `{ type: 'log', entry }` and
- * then one `{ type: 'done', result }`. `handleCatalogWorkerMessage` runs in-process for tests; the listener is
- * installed only in a dedicated worker scope.
+ * Protocol (`catalogWorker.ts` is the other side):
+ * - `{ type: 'ready' }` once, right after the message listener is attached (the K34 handshake: a worker whose script
+ *   never ran never says it, and the page gives up on it).
+ * - The page posts `{ type: 'load' }`. The worker answers with `{ type: 'heartbeat' }` every `HEARTBEAT_MS` while
+ *   the load runs (also while it waits for another tab's Web Lock or a slow download), any number of
+ *   `{ type: 'log', entry }`, and then exactly one of:
+ *   - `{ type: 'done', result }`: the load's result; `failed` is a data or network failure and is final;
+ *   - `{ type: 'unavailable', missing }`: this worker scope lacks an API the load needs, so the page runs it;
+ *   - `{ type: 'error', error }`: the handler threw, so the page runs the load itself.
+ *
+ * `handleCatalogWorkerMessage` runs in-process for tests; the listener is installed only in a dedicated worker scope.
  *
  * It lives in `db/`, not `workers/`, because it runs `db/`'s own loader (ARCHITECTURE §2.1: `workers/` never imports
  * the write path). The loader writes only the local catalog stores and `meta`, never a synced table, the outbox or
  * the HLC clock, so moving it off the main thread changes no ordering the sync engine relies on.
  */
 import { runCatalogLoad, type CatalogLoadOptions, type CatalogLoadResult } from './catalog.ts';
-import { setLogSink, type LogEntry } from '../lib/log.ts';
+import { errorCode, setLogSink, type LogEntry } from '../lib/log.ts';
 
 export interface CatalogWorkerRequest {
   readonly type: 'load';
 }
 
 export type CatalogWorkerReply =
+  | { readonly type: 'ready' }
+  | { readonly type: 'heartbeat' }
   | { readonly type: 'log'; readonly entry: LogEntry }
-  | { readonly type: 'done'; readonly result: CatalogLoadResult };
+  | { readonly type: 'done'; readonly result: CatalogLoadResult }
+  | { readonly type: 'unavailable'; readonly missing: string }
+  | { readonly type: 'error'; readonly error: string };
+
+/**
+ * How often a running load tells the page it is alive. The page's watchdog (`catalogWorker.ts`) allows several
+ * missed beats, so only a dead or wedged worker is dropped.
+ */
+export const HEARTBEAT_MS = 5_000;
+
+export interface CatalogWorkerHandlerOptions {
+  /** Load options, for tests (a fake-indexeddb database, a fixtures fetch). */
+  readonly load?: CatalogLoadOptions;
+  readonly heartbeatMs?: number;
+  /** The scope whose APIs are checked before a load; the worker's own global scope by default. */
+  readonly scope?: unknown;
+}
 
 /** Yields to the worker's event loop between write transactions. Nothing here paints, so no idle wait is needed. */
 function yieldToEventLoop(): Promise<void> {
@@ -39,45 +65,74 @@ function isLoadRequest(value: unknown): value is CatalogWorkerRequest {
 }
 
 /**
- * Handles one message from the page. A `load` request runs the catalog load, relaying its log lines, and posts
- * `done` with the result; it resolves after posting. Any other message is ignored and resolves null at once.
- * `options` are for tests (a fake-indexeddb database, a fixtures fetch).
+ * The APIs the load needs that `scope` lacks, joined with `+` (a diagnostics-safe code); empty when all are there.
+ * The load needs IndexedDB for the writes and SubtleCrypto for the bundle digests. It also needs the Web Lock API
+ * here: an in-process load runs unlocked only where the page has no locks at all, but a worker without them could
+ * overlap a locked load in another tab, so a worker without locks hands the load back to the page.
+ */
+export function missingWorkerApis(scope: unknown = globalThis): string {
+  const s = (scope ?? {}) as {
+    indexedDB?: unknown;
+    crypto?: { subtle?: { digest?: unknown } };
+    navigator?: { locks?: { request?: unknown } };
+  };
+  const missing: string[] = [];
+  if (typeof s.indexedDB !== 'object' || s.indexedDB === null) missing.push('indexedDB');
+  if (typeof s.crypto?.subtle?.digest !== 'function') missing.push('crypto.subtle');
+  if (typeof s.navigator?.locks?.request !== 'function') missing.push('navigator.locks');
+  return missing.join('+');
+}
+
+/**
+ * Handles one message from the page. A `load` request checks the scope's APIs, runs the catalog load while posting
+ * heartbeats and relaying its log lines, and posts one final reply (`done`, `unavailable` or `error`). It resolves
+ * with the load's result after posting, or null when there was none. Any other message is ignored.
  */
 export async function handleCatalogWorkerMessage(
   data: unknown,
   post: (reply: CatalogWorkerReply) => void,
-  options: CatalogLoadOptions = {},
+  options: CatalogWorkerHandlerOptions = {},
 ): Promise<CatalogLoadResult | null> {
   if (!isLoadRequest(data)) return null;
-  setLogSink((entry) => {
-    post({ type: 'log', entry });
-  });
-  const result = await runCatalogLoad({ pause: yieldToEventLoop, ...options });
-  post({ type: 'done', result });
-  return result;
+  const missing = missingWorkerApis(options.scope);
+  if (missing !== '') {
+    post({ type: 'unavailable', missing });
+    return null;
+  }
+  const beat = setInterval(() => {
+    post({ type: 'heartbeat' });
+  }, options.heartbeatMs ?? HEARTBEAT_MS);
+  try {
+    setLogSink((entry) => {
+      post({ type: 'log', entry });
+    });
+    const result = await runCatalogLoad({ pause: yieldToEventLoop, ...options.load });
+    post({ type: 'done', result });
+    return result;
+  } catch (err) {
+    post({ type: 'error', error: errorCode(err) });
+    return null;
+  } finally {
+    clearInterval(beat);
+  }
 }
 
-function isDedicatedWorkerScope(): boolean {
-  const scope = globalThis as {
-    WorkerGlobalScope?: unknown;
-    importScripts?: unknown;
-    document?: unknown;
-  };
-  return (
-    typeof scope.WorkerGlobalScope === 'function' &&
-    typeof scope.importScripts === 'function' &&
-    scope.document === undefined
-  );
-}
-
-if (isDedicatedWorkerScope()) {
+// Install only inside a dedicated worker; importing this module elsewhere (tests) has no side effects. Like
+// crypto.worker.ts, it checks the scope class itself rather than `importScripts`, which a module worker may lack.
+const workerScope = (globalThis as { WorkerGlobalScope?: abstract new () => unknown })
+  .WorkerGlobalScope;
+if (workerScope !== undefined && globalThis instanceof workerScope) {
   const scope = globalThis as unknown as {
     postMessage(message: CatalogWorkerReply): void;
     addEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
   };
+  const post = (reply: CatalogWorkerReply): void => {
+    scope.postMessage(reply);
+  };
   scope.addEventListener('message', (event) => {
-    void handleCatalogWorkerMessage(event.data, (reply) => {
-      scope.postMessage(reply);
+    handleCatalogWorkerMessage(event.data, post).catch((err: unknown) => {
+      post({ type: 'error', error: errorCode(err) });
     });
   });
+  post({ type: 'ready' });
 }

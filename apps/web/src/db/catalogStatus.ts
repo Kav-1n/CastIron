@@ -87,13 +87,18 @@ export function loadCatalog(options: CatalogLoadOptions = {}): Promise<CatalogLo
 
 /**
  * Runs a default load in the catalog worker, falling back to an in-process load when the worker gives no result (no
- * `Worker`, a failed start or a worker error). A `failed` result from the worker is final: it is not run twice.
+ * `Worker` or `BroadcastChannel`, a failed start, a worker error, a timeout, a worker scope without the APIs the load
+ * needs, or a client chunk that failed to load). A `failed` result from the worker is a data or network failure and
+ * is final: it is not run twice.
  */
 async function runLoad(options: CatalogLoadOptions): Promise<CatalogLoadResult> {
   if (Object.keys(options).length === 0) {
     const result = await import('./catalogWorker.ts')
       .then((client) => client.runCatalogLoadInWorker())
-      .catch(() => null);
+      .catch((err: unknown) => {
+        log('warn', 'catalog', 'worker.failed', { reason: 'import', error: errorCode(err) });
+        return null;
+      });
     if (result !== null) return result;
   }
   const loader = await import('./catalog.ts');
