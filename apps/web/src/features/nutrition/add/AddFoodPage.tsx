@@ -27,7 +27,7 @@ import { formatEnergy } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
 import { Button, IconButton } from '@/ui/Button';
 import { EmptyState, ErrorState, LoadingSkeleton } from '@/ui/Feedback';
-import { SegmentedControl } from '@/ui/RadioGroup';
+import { SegmentedControl, SegmentedControlRow } from '@/ui/RadioGroup';
 import { Select } from '@/ui/Select';
 import { Tab, TabList, TabPanel, Tabs } from '@/ui/Tabs';
 import { SearchInput } from '@/ui/TextField';
@@ -510,17 +510,19 @@ function MineTab({ context }: { readonly context: ListContext }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <SegmentedControl<MineFilter>
-        aria-label="Show"
-        options={[
-          { value: 'all', label: 'All' },
-          { value: 'custom', label: 'Foods' },
-          { value: 'recipes', label: 'Recipes' },
-          { value: 'meals', label: 'Meals' },
-        ]}
-        value={filter}
-        onChange={setFilter}
-      />
+      <SegmentedControlRow>
+        <SegmentedControl<MineFilter>
+          aria-label="Show"
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'custom', label: 'Foods' },
+            { value: 'recipes', label: 'Recipes' },
+            { value: 'meals', label: 'Meals' },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
+      </SegmentedControlRow>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
