@@ -386,3 +386,91 @@
 | `e2e/db-liveupdate.spec.ts` (`desktop-chromium` / `iphone-webkit`) | 1 / 1 passed | 12.39 / 12.39 |
 | Unit break checks 3a, 3b, 3c (reverted; `git diff HEAD` empty) | exit 1 (3/20, 2/20, 1/11) | 13.93 |
 | Browser break 3a (no `ready`, 30 s) + 3b (held lock, 60 s), both engines | fallback ok, reverted | 19.95 / 17.52 |
+
+
+## CI fix round re-check
+
+- Fix tip: `Kav1n/perf-k99` at `171356e` (diff `7c5ece8..171356e`, merged into `Kav1n/perf-k99-review`).
+- **Verdict: PASS** (`0 blocking / 0 major / 0 minor / 0 nit`).
+- Summary: the four batch 18 CI v1 WebKit failures (FD-3 on iphone-webkit and desktop-webkit, `smoke.spec.ts:129` on
+  iphone-webkit, FD-4 `nutrition-library-layout.spec.ts:258` on desktop-webkit) are cleanly fixed in e2e code only,
+  with zero app-code changes, verified by probes, break checks, all 4 specs across all 3 projects, a 30/30 `heavy.sh`
+  repeat loop, static checks, and clean `git merge-tree` against all three sibling batch 18 branches.
+
+### Scope and static checks (Checks 1, 7, 8)
+
+- `git diff --stat 7c5ece8..171356e` touches 4 files (+219/-4), all allowed by the author's brief:
+  `e2e/nutrition-scan.spec.ts`, `e2e/support/test.ts`, `e2e/console-guard.spec.ts`, and `docs/notes/PERF-K99.md`.
+- Zero app-code edits, no `playwright.config.ts` change, no raised timeouts/retries/worker caps, no weakened existing
+  assertions, and the default `allowedConsoleErrors` remains `[]` (`e2e/support/test.ts:106`).
+- Prose lines in `docs/notes/PERF-K99.md` are all <= 120 characters (only three markdown table rows exceed 120 chars).
+- Static checks: `npm run typecheck`, `npx tsc -p e2e/tsconfig.json --noEmit`, `LINT_BASE=7c5ece8 npm run lint:changed`
+  (3 files), and `npx prettier --check` on all 4 changed files all passed.
+- Merge fit (`git merge-tree --write-tree 171356e`):
+  - `origin/Kav1n/test-races` (`5c0a533b`): **CLEAN** (`030a91c2`).
+  - `origin/Kav1n/perf-harness` (`1f306c1c`): **CLEAN** (`74f18ca6`).
+  - `origin/Kav1n/perf-k100` (`3e10e2ca`): **CLEAN** (`d62b3543`).
+
+### FD-3 interception and audit (Checks 2, 4)
+
+- **FD-3 fix (`e2e/nutrition-scan.spec.ts:253-288`):** keeps the page `window.fetch` patch (so the scan's own manifest
+  read rejects without a request), adds `context.route('**/data/manifest.json', ...)` aborting with
+  `internetdisconnected` (with file-level `serviceWorkers: 'block'` at line 30), and waits for
+  `workerManifestAborts > 0` before triggering lookup. Preserves the test's full intent: "You're offline", Try again
+  button visible, zero `off-consent` dialog, and `off.all() === 0`.
+- **Independent probe (with `context.route`):** on `desktop-chromium`, `iphone-webkit`, and `desktop-webkit`, the
+  route intercepted the worker's manifest fetch (`routeHits: 1`, `manifestResponses: []`), diagnostics logged
+  `catalog/failed { reason: 'fetch' }` with `metaStored: false`, `foods: 0`, and zero console/page errors.
+- **Break check (FD-3, page `window.fetch` patch only, without `context.route`):** on all three projects, the worker
+  bypassed the page patch (`manifestResponses: [200]`), logged `catalog/updated`, and stored `meta.catalog` and 200
+  foods — reproducing the exact bypass mechanism from CI traces `fd3-v1/` and `fd3-dw-v1/`. Reverted.
+- **Audit of `e2e/` fetch patches and `/data/` routes:** grepped `e2e/` for `window.fetch`, `globalThis.fetch`,
+  `self.fetch`, and `.route(`. Agree with the author's audit:
+  - Only remaining `window.fetch` patch is `e2e/sync.spec.ts:295` (`markKeepaliveFetches`, marks `keepalive: true`
+    `/api` fetches; the catalog worker never calls `/api` or uses `keepalive`).
+  - Only remaining `/data/` route is `e2e/food-search-catalog-ready.spec.ts:30` (`**/data/foods-generic.*.json`,
+    `serviceWorkers: 'block'`); the test awaits `bundleRequested` before proceeding, and only the catalog worker
+    fetches that bundle, so passing confirms interception.
+  - All other `.route(` calls target `/api/*`, `/assets/*.js`, Open Food Facts, seed helpers, or external origins.
+
+### Console guard, traces, and real worker failure probe (Check 3)
+
+- **Pattern review (`e2e/support/test.ts:37-38,133-136`):** `WEBKIT_CANCELLED_CATALOG_WORKER` is WebKit-only
+  (`browserName === 'webkit'`), `pageerror:` form only, same-origin `localhost` or `127.0.0.1` on any port,
+  `/assets/catalog.worker-[\w-]+\.js` only, exact wording, and anchored at both ends (`^...$`).
+- **Trace judgment (`smoke129-v1/trace.zip` and `fd4-dw-v1/trace.zip`):** both CI traces recorded the exact same
+  `pageError` (`pageerror: Cannot load http: /localhost:4926/assets/catalog.worker-Bv6MjlaB.js due to access control
+  checks.`, stack inside `catalogWorker-*.js` right after `goto`) with no `console.error` form. The author's
+  explanation (WebKit K24 navigation-cancelled `new Worker()` artefact) matches both traces, and the pattern is as
+  narrow as possible.
+- **Guard break checks (both reverted; `git diff HEAD` empty):**
+  - **Widen asset regex to `[\w.-]+\.js`:** `e2e/console-guard.spec.ts` on `desktop-chromium` failed 1/11 (exit 1):
+    `the built-in WebKit allowance for the catalog worker matches only its cancelled script load` (`search.worker-*.js`,
+    `app.js`, and `catalog-BWkjgIP0.js` wrongly allowed).
+  - **Apply `WEBKIT_CANCELLED_CATALOG_WORKER` on Chromium:** `e2e/console-guard.spec.ts` on `desktop-chromium` failed
+    1/11 (exit 1): `allows a cancelled catalog worker script page error in WebKit only` (`Expected to fail, but
+    passed`).
+- **Real worker failure probe (all 3 projects, `serviceWorkers: 'block'`):**
+  - **Routed 404 on `**/assets/catalog.worker-*.js`:** WebKit (`iphone-webkit` and `desktop-webkit`) logged
+    `console.error: Failed to load resource: the server responded with a status of 404 (Not Found)`; Chromium logged
+    nothing. `matchesPattern: false` on all 3 projects; all 3 logged `catalog/worker.failed { reason: 'error' }` and
+    completed `catalog/updated` (200 foods, 142 exercises) via the in-process fallback.
+  - **Throwing script (`throw new Error("castiron-worker-boom")`):** all 3 projects logged no console/page error
+    (`preventDefault()` in `catalogWorker.ts`), `matchesPattern: false`, and completed `catalog/updated` (200 foods,
+    142 exercises) via the in-process fallback. Matches the author's probe.
+
+### CI fix round re-check commands
+
+| Command | Result | Load at start |
+|---|---|---:|
+| `npm run typecheck` + `npx tsc -p e2e/tsconfig.json --noEmit` | exit 0 | 21.41 |
+| `LINT_BASE=7c5ece8 npm run lint:changed` + `prettier --check` (4 files) | 3 linted, clean | 21.41 |
+| `git merge-tree --write-tree 171356e` vs `test-races`, `perf-harness`, `perf-k100` | all 3 clean | 21.41 |
+| `npm run build` (fixtures) | `"source": "fixtures"` | 21.41 |
+| Probes 2a (FD-3 route), 2b (FD-3 break), 3c (404 & throw) on all 3 projects | all matched expected | 18.80 |
+| Guard break checks 3a (widen asset) & 3b (allow on Chromium), reverted | exit 1 / exit 1 | 18.80 |
+| `e2e/console-guard.spec.ts` (chromium / iphone-wk / desktop-wk) | 11 / 11 / 11 passed | 25.17 / 25.99 / 26.23 |
+| `e2e/smoke.spec.ts` (chromium / iphone-wk / desktop-wk) | 9 / 9 / 9 passed | 23.80 / 22.64 / 23.04 |
+| `e2e/nutrition-scan.spec.ts` (chromium / iphone-wk / desktop-wk) | 16 / 15+1s / 15+1s | 25.03 / 25.66 / 28.03 |
+| `e2e/nutrition-library-layout.spec.ts` (chr / iphone-wk / desktop-wk) | 12 / 7+5s / 7+5s | 29.92 / 19.85 / 24.91 |
+| `heavy.sh` `--repeat-each=5` (FD-3, smoke `:129`, FD-4; both WebKits) | 30/30 passed (1.6 m) | 15.70 (end 19.74) |
