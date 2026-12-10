@@ -31,9 +31,9 @@ causes the same vertical shift. `openSearch(page, q)` already waited for both co
   — updated:** In Playwright, `page.clock.install()` without `pauseAt` leaves the fake clock ticking in real time until
   `pauseAt` or `runFor` pauses/steps it. The test opens `/food/${today}/add?tab=search` via `openSearch(page)`, waits
   for `"Food database is loading"` to hide before clicking `"Scan a barcode"` (so the catalog is already `'ready'`
-  before the 6-second throttle window starts), then pins the fake clock with `page.clock.pauseAt(now + 100)` (`:222-223`)
-  right after the `scan-card` assertion so any real-time stall between `/scan` and the OFF press cannot burn the 6 s
-  throttle window. After navigating to Search foods, `box.fill('oats')`, and `page.clock.runFor(1000)`, it calls
+  before the 6-second throttle window starts), then pins the fake clock with `page.clock.pauseAt(now + 100)`
+  (`:222-223`) right after the `scan-card` assertion so any real-time stall between `/scan` and the OFF press cannot
+  burn the 6 s throttle window. After navigating to Search foods, `box.fill('oats')`, and `page.clock.runFor(1000)`, it calls
   `waitForLocalFoodSearch(page)` (`:233`) before clicking the OFF button (`:236`). The throttle assertion
   (`"Searching again in a moment"` and `off.searches === []`) and `page.clock.runFor(6000)` step remain unchanged.
 - **`e2e/nutrition-off.spec.ts:121, 137, 150, 173, 192` — already covered (shared helper):** All five call
