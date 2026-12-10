@@ -38,7 +38,14 @@ async function seedTwoPhotos(page: Page, browserName: string): Promise<void> {
       const origCreate = URL.createObjectURL.bind(URL);
       URL.createObjectURL = (obj: Blob | MediaSource): string => {
         if (obj instanceof ArrayBuffer) {
-          return origCreate(new Blob([obj], { type: 'image/jpeg' }));
+          const bytes = new Uint8Array(obj);
+          const isPng =
+            bytes.length >= 4 &&
+            bytes[0] === 0x89 &&
+            bytes[1] === 0x50 &&
+            bytes[2] === 0x4e &&
+            bytes[3] === 0x47;
+          return origCreate(new Blob([obj], { type: isPng ? 'image/png' : 'image/jpeg' }));
         }
         return origCreate(obj);
       };
