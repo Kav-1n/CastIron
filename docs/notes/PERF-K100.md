@@ -174,3 +174,157 @@ After: `Kav1n/perf-k100`, load `6.76 -> 4.15` (counted, all 4 `[PASS]`).
 - `today-shared` (`78.44 KB` gz) and `schema-zod` (`37.05 KB` gz) still transfer Zod + all table
   schemas on cold `/today` reads because `db/read/records.ts` uses `TABLES`/`applyDefaults`. A
   future read-only fast path without Zod could cut another ~37 KB gzip off cold Today transfer.
+
+---
+
+## Fix round
+
+### 1. Shell widgets light again
+- Removed `ActiveWorkoutSlot`, `SyncBadge`, `sync/status.ts`, and SyncBadge's 7 Lucide icons from
+  `today-shared` in `apps/web/vite.config.ts`.
+- Replaced `useMeta('restTimer')` (which lived in `db/hooks.ts` inside `today-shared`) in
+  `apps/web/src/features/training/components/ActiveWorkoutSlot.tsx` with
+  `useLiveQuery(() => getMeta(getDb(), 'restTimer'), [])` using `db-open` directly.
+- Initial-route gzip cost: `+0.01 KB` (`184.13 KB -> 184.14 KB`, `15.86 KB` headroom; nothing moved
+  into initial chunks).
+- Extra-closure gzip sizes (`slot_closure.py`, minus initial route, gzip -9; zero `today-shared` or
+  `schema-zod` in any widget):
+
+| Widget | Batch 17 | Old tip (`ed0563ec`) | Fixed tip | Cap | Extra chunks |
+|---|---:|---:|---:|---:|---|
+| `ActiveWorkoutSlot` | `43.4 KB` | `119.0 KB` (no chunk) | `0.74 KB` | `45.00 KB` | `ActiveWorkoutSlot` (1) |
+| `SyncBadge` | `2.55 KB` | `119.0 KB` (no chunk) | `2.49 KB` | `3.00 KB` | `SyncBadge`, `refresh-cw` (2) |
+| `SidebarSyncBadge` | `2.96 KB` | `119.3 KB` | `2.90 KB` | `3.50 KB` | `4` (`SyncBadge`, `refresh-cw`, `status`) |
+| `TodaySyncBadge` | `2.99 KB` | `119.3 KB` | `2.93 KB` | `3.50 KB` | `4` (`SyncBadge`, `refresh-cw`, `status`) |
+
+### 2. E2E-referenced chunks & assets in `apps/web/dist/assets/`
+Grep of `e2e/` (`page.route`, `chunk(...)`, `allowedConsoleErrors`, `request.url`) also surfaced
+`ReadinessPromptSheet` (`e2e/visual/train-states.visual.ts`), `DiaryPage`
+(`e2e/visual/food-states.visual.ts`), and `noticeHints` (`e2e/ui-refresh-today.spec.ts`). All 18
+exist in the built output:
+- `ActiveWorkoutSlot`: `ActiveWorkoutSlot-BndRAb6D.js` (`e2e/chunk-unload.spec.ts`)
+- `ActiveWorkoutBar`: `ActiveWorkoutBar-RvywdkVS.js` (`e2e/visual/q3-1-extra.visual.ts`)
+- `SyncBadge`: `SyncBadge-1lQNkSf3.js` (`e2e/shell.spec.ts`)
+- `SidebarSyncBadge`: `SidebarSyncBadge-CYbE0ReD.js` (`e2e/shell.spec.ts`)
+- `TodaySyncBadge`: `TodaySyncBadge-DPC3Ib39.js` (`e2e/shell.spec.ts`)
+- `engine`: `engine-Bf312ZQ7.js` (`e2e/sync.spec.ts`)
+- `NutritionCard`: `NutritionCard-mwqh74bg.js` (`e2e/chunk-recover.spec.ts`, `e2e/nutrition-today.spec.ts`)
+- `CheckInDueCard`: `CheckInDueCard-DXLLAsg0.js` (`e2e/visual/q3-1-extra.visual.ts`)
+- `ProfileFields`: `ProfileFields-D31DZqrL.js` (`e2e/onboarding-flow.spec.ts`)
+- `ProgramOnboardingStep`: `ProgramOnboardingStep-B1U4MBr6.js` (`e2e/visual/body-states.visual.ts`)
+- `WellbeingSettings`: `WellbeingSettings-DqHyWnk7.js` (`e2e/wellbeing-wellbeing.spec.ts`)
+- `MoreHub`: `MoreHub-Gmur7Kdr.js` (`e2e/route-error.spec.ts`, `e2e/shell.spec.ts`)
+- `MuscleMapCanvas`: `MuscleMapCanvas-BMRwvZsF.js` (`e2e/chunk-unload.spec.ts`, `e2e/muscle-map.spec.ts`)
+- `ReadinessPromptSheet`: `ReadinessPromptSheet-TtTwqjWN.js` (`e2e/visual/train-states.visual.ts`)
+- `DiaryPage`: `DiaryPage-BbvNo9gX.js` (`e2e/visual/food-states.visual.ts`)
+- `noticeHints`: `noticeHints-rBRVnk4Z.js` (`e2e/ui-refresh-today.spec.ts`)
+- `figtree`: `figtree-latin-ext-wght-normal-DCwSJGxG.woff2`, `figtree-latin-wght-normal-D_ZTVpCC.woff2`
+- `catalog`: `catalog-O4iH-vrR.js` (`e2e/chunk-recover.spec.ts`; regex also accepts `catalog.worker-*.js`)
+
+### 3. CI guard
+- Extended `scripts/perf/route-chunks.ts` with `checkRequiredE2eAssets`,
+  `analyzeShellWidgetClosures`, `checkShellWidgetClosures`, and `checkNoticeHintsIsolation`, and
+  added unit tests in `scripts/perf/route-chunks.test.ts` (13 tests; `npm run test:scripts` 45/45).
+- Updated `package.json` in exactly two lines:
+  - `test:scripts`: `node --test scripts/*.test.ts scripts/perf/*.test.ts`
+  - `ci`: runs `npm run perf:chunks` right after `npm run check:bundle`
+- Throwaway proof (putting `components/ActiveWorkoutSlot` back into `today-shared`): `npm run build`
+  followed by `npm run perf:chunks` exited `1` with:
+  `FAIL: Missing E2E-referenced asset ActiveWorkoutSlot (e2e/chunk-unload.spec.ts; K100).` and
+  `FAIL: Shell widget ActiveWorkoutSlot has no dedicated chunk (was it merged into today-shared?; K100).`
+  Reverted and confirmed `npm run perf:chunks` exited `0`.
+
+### 4. Other routes (cold visits, `892636f` vs fixed tip)
+Measured in one `scripts/heavy.sh` ticket (load `30.72 -> 15.50`, loaded/report-only; identical
+fixture data on both sides, gzip-enabled local server, slow 4G `562.5 ms` RTT / `1,474.56 Kbps`
+down, 4x CPU, SW blocked, 3 runs/route):
+
+| Route | JS reqs (Before -> After) | JS xfer gzip (Before -> After) | Depth | `h1` median (Before -> After) | Delta |
+|---|---:|---:|---:|---:|---:|
+| `/food` | `130 -> 53` | `414.7 -> 420.8 KB` | `6 -> 6` | `15,298 -> 8,135 ms` | `-46.8%` |
+| `/train` | `113 -> 43` | `373.9 -> 389.5 KB` | `6 -> 6` | `13,375 -> 7,055 ms` | `-47.3%` |
+| `/progress` | `123 -> 34` | `397.5 -> 380.3 KB` | `8 -> 7` | `15,100 -> 6,589 ms` | `-56.4%` |
+| `/body` | `114 -> 42` | `409.1 -> 426.2 KB` | `6 -> 6` | `13,989 -> 7,275 ms` | `-48.0%` |
+| `/more` | `64 -> 22` | `256.3 -> 317.4 KB` | `5 -> 5` | `8,786 -> 5,095 ms` | `-42.0%` |
+| `/settings` | `62 -> 19` | `255.4 -> 313.4 KB` | `6 -> 5` | `8,430 -> 5,154 ms` | `-38.9%` |
+
+- Every route is `39%–56%` faster to `h1` (zero regressions).
+- **HTTP/2 caveat:** Production runs on Cloudflare over HTTP/2 (multiplexed streams), which does not
+  incur the 6-connection HTTP/1.1 queueing seen on the local Node test server. On HTTP/2 the real
+  gain comes from fewer sequential dependency round trips (static depth `9 -> 3` on `/today`,
+  `8 -> 7` on `/progress`, `6 -> 5` on `/settings`), smaller initial gzip (`-9.06 KB`), and deferred
+  cold modals; `/more` and `/settings` trade ~58–61 KB extra `today-shared` transfer (~330 ms at
+  `1.47 Mbps`) for removing 1 static hop (`562.5 ms` on slow 4G).
+
+### 5. First taps, idle warm-up & pending screenshots
+- Added synchronous double-tap refs (`startingRef`, `skippingRef`, `readinessOpeningRef`,
+  `customOpeningRef`) plus immediate `isPending` + `isDisabled` (`disabled`, `aria-busy="true"`,
+  spinner, polite live announcement) on `Start <routine>`, `Start empty workout`, `Skip day`, and
+  `Custom amount` (`WaterPanel.tsx`, `TrainingTodayCard.tsx`).
+- Added `runWhenIdle` warm-up after the cards render (off the cold critical path): warms
+  `WaterCustomDialog`, `StartRoutineSheet`, workout start/skip modules, and (when readiness is on)
+  `ReadinessBridge` + `ReadinessPromptSheet`.
+- Measured tap-to-sheet after idle warm-up with readiness on: `221 ms` on `desktop-chromium` and
+  `272 ms` on `iphone-webkit` (both `< 300 ms`).
+- Pending-state screenshots saved (uncommitted) in `.shots/perf-k100/`:
+  - `.shots/perf-k100/water-before-390.png` / `.shots/perf-k100/water-pending-390.png`
+  - `.shots/perf-k100/water-before-1440.png` / `.shots/perf-k100/water-pending-1440.png`
+
+### 6. Dialogs (focus return & close animation)
+- Kept `WaterCustomDialog` (`customMounted`), `StartRoutineSheet` (`startSheetMounted`), and
+  `ReadinessBridge` (`readinessMounted`) mounted after first open so `ModalDialog` / `Sheet`
+  `useRestoreFocus(isOpen)` always observes `true -> false` and any close animation plays identically
+  to `892636f` (note: neither `ModalDialog` nor `Sheet` defines `data-[exiting]` CSS animations on
+  `892636f`).
+- Verified on both `desktop-chromium` and `iphone-webkit`:
+  - Custom water dialog: focus returns to `Custom amount` after Cancel, Escape, and Add water.
+  - Readiness prompt: focus returns to `Start empty workout` after Cancel/Close and Escape; rating
+    starts the workout and navigates to `/train/workout/$id`.
+  - `StartRoutineSheet`: focus returns to `Start Upper A` after Cancel and Escape; `Start as planned`
+    starts the workout and navigates to `/train/workout/$id`.
+
+### 7. Nits
+- `Skip day` label now uses `PROGRAM_COPY.skipDayLabel` directly (`PROGRAM_COPY` is already in
+  `today-shared`, 0 extra chunks/bytes; duplicate `SKIP_DAY_LABEL` removed).
+- `GymSwitcher` on `892636f` already returned `null` for `gyms.list.length < 2`
+  (`apps/web/src/features/training/components/GymSwitcher.tsx:31-33`); confirmed by unit test.
+- Added `apps/web/src/features/training/gyms.test.tsx` proving `useGyms().active` equals
+  `activeGym(settings.gyms)` on default and multi-gym settings.
+
+### 8. Merge fit with `perf-k99`
+- Merged `origin/Kav1n/perf-k99` (`7c5ece8d`) into throwaway branch `k100-merge-k99-test` cleanly
+  (0 conflicts):
+  - `npm run build`: rc `0`.
+  - `npm run check:bundle`: rc `0` (`184.21 KB` gzip, `15.79 KB` headroom).
+  - `npm run perf:chunks`: rc `0` (all guards pass).
+  - Emitted exactly 1 self-contained `catalog.worker-Bv6MjlaB.js` (`static imports: []`).
+  - `e2e/db-csp.spec.ts` (`desktop-chromium`): rc `0` (`1/1` passed).
+  - `e2e/db-sw.spec.ts` (`desktop-chromium`): rc `0` (`2/2` passed).
+- Switched back to `Kav1n/perf-k100` and deleted `k100-merge-k99-test` (never pushed).
+
+### Fix-round verification & full-catalog `perf:today-cards`
+- Full-catalog `npm run perf:today-cards -- --project=desktop-chromium` (`scripts/heavy.sh`,
+  `dbus-run-session`, 3 runs/case, load `10.98 -> 12.13`, **counted**):
+  - **Case A (`A-cold`):** FCP `3,564 ms`, `firstCard` `5,335.5 ms`, `allCards` **`5,731.5 ms`**
+    (`-69.9%` vs `892636f` counted `19,010.5 ms`), blocking `42 ms` (total `432 ms`), wall `6,403 ms`.
+  - **Case B (`B-cold`):** FCP `2,916 ms`, `firstCard` `4,716.4 ms`, `allCards` **`4,797.0 ms`**
+    (`-73.9%` vs `892636f` counted `18,399.3 ms`), blocking `0 ms` (total `5 ms`), wall `5,412 ms`.
+  - (Also ran at load `15.86 -> 12.26`, report-only: `allCards` `5,448.8 ms` Case A / `4,710.9 ms` Case B.)
+- Static & unit checks (fixture build restored, `"source": "fixtures"`):
+  - `npm run check:bundle`: rc `0` (`184.14 KB` gzip, `15.86 KB` headroom).
+  - `npm run perf:chunks`: rc `0` (`11/16` initial, `5/8` lazy, depth `3/4`, `0` importers, `0` cycles).
+  - `npm run test:scripts`: rc `0` (`45/45` passed).
+  - `npm run typecheck`: rc `0`.
+  - `LINT_BASE=892636f npm run lint:changed`: rc `0` (`13` files).
+  - `npx prettier --check` + `> 120` char diff check: rc `0` (`0` added lines `> 120` in code/note).
+  - `npx vitest run --maxWorkers=2` on touched features & new tests (`7` files): rc `0` (`67/67` passed).
+- Single-spec E2E (`dbus-run-session -- nice -n 10 --workers=1 --retries=0 --trace=off`, `E2E_PORT=4964`):
+  - `e2e/chunk-unload.spec.ts`: Chromium rc `0` (`5` passed, `1` skipped, load `8.15`);
+    WebKit rc `0` (`6/6`, load `5.58`).
+  - `e2e/chunk-recover.spec.ts`: Chromium rc `0` (`2/2`, load `4.85`);
+    WebKit rc `0` (`1` passed, `1` skipped, load `5.58`).
+  - `e2e/nutrition-today.spec.ts`: Chromium rc `0` (`3/3`, load `6.33`); WebKit rc `0` (`3/3`, load `6.89`).
+  - `e2e/db-sw.spec.ts`: Chromium rc `0` (`2/2`, load `10.35`); WebKit rc `0` (`2/2`, load `11.12`).
+  - `e2e/shell.spec.ts -g "SyncBadge"`: Chromium rc `0` (`3/3`, load `12.06`); WebKit rc `0` (`3/3`, load `11.50`).
+  - `e2e/ui-refresh-today.spec.ts`: Chromium rc `0` (`10/10`, strict CLS `<= 0.0202`, `0` fallbacks, load `14.79`);
+    WebKit rc `0` (`7` passed, `3` skipped, load `23.92`).
