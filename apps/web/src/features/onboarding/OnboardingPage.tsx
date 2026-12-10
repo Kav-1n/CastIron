@@ -253,7 +253,10 @@ function OnboardingFlow({ step, initial }: FlowProps) {
   const displayedStep = stepSync.urlStep === step ? stepSync.displayed : step;
   const pendingTargetRef = useRef<StepId | null>(null);
   const transitionTimerRef = useRef<number | null>(null);
+  const [pendingTrigger, setPendingTrigger] = useState<'next' | 'skip' | null>(null);
   const [isTransitionPending, startStepTransition] = useTransition();
+  const nextPending = isTransitionPending && pendingTrigger !== 'skip';
+  const skipPending = isTransitionPending && pendingTrigger === 'skip';
   const [stepSuspended, setStepSuspended] = useState(false);
   // Per-step state is keyed by the step it belongs to, so moving on resets it without an effect.
   const [slotState, setSlotState] = useState<{ step: StepId; valid: boolean } | null>(null);
@@ -327,6 +330,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
     if (pendingTargetRef.current !== null && pendingTargetRef.current !== step) {
       clearTransitionTimer();
       pendingTargetRef.current = null;
+      setPendingTrigger(null);
     }
   }, [step, clearTransitionTimer]);
 
@@ -335,6 +339,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
     if (pendingTargetRef.current === displayedStep) {
       clearTransitionTimer();
       pendingTargetRef.current = null;
+      setPendingTrigger(null);
       if (step !== displayedStep) {
         void navigate({ to: `/onboarding/${displayedStep}` });
       }
@@ -390,13 +395,15 @@ function OnboardingFlow({ step, initial }: FlowProps) {
   const goImmediate = (target: StepId) => {
     clearTransitionTimer();
     pendingTargetRef.current = null;
+    setPendingTrigger(null);
     setStepSync({ urlStep: step, displayed: target });
     void navigate({ to: `/onboarding/${target}` });
   };
 
-  const transitionTo = (target: StepId) => {
+  const transitionTo = (target: StepId, trigger: 'next' | 'skip') => {
     clearTransitionTimer();
     pendingTargetRef.current = target;
+    setPendingTrigger(trigger);
     transitionTimerRef.current = window.setTimeout(() => {
       transitionTimerRef.current = null;
       if (pendingTargetRef.current === target) {
@@ -455,7 +462,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
         const nextVal = slotFooter.onPrimary(draft.slots[activeSlot.id]);
         update({ slots: { ...draft.slots, [activeSlot.id]: nextVal } });
       }
-      if (next !== undefined) transitionTo(next);
+      if (next !== undefined) transitionTo(next, 'next');
     } catch {
       setFailedAt(displayedStep);
     } finally {
@@ -490,7 +497,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
     const after = displayedStep === 'profile' ? steps[steps.indexOf('goal') + 1] : next;
     if (after !== undefined) {
       if (stepSuspended || stepChunkFailed || isTransitionPending) goImmediate(after);
-      else transitionTo(after);
+      else transitionTo(after, 'skip');
     }
   };
 
@@ -537,6 +544,7 @@ function OnboardingFlow({ step, initial }: FlowProps) {
           )}
           <Button
             variant="ghost"
+            isPending={skipPending}
             isDisabled={busy}
             onPress={() => {
               void skip();
@@ -638,8 +646,8 @@ function OnboardingFlow({ step, initial }: FlowProps) {
               variant="primary"
               size="lg"
               fullWidth
-              isPending={busy || isTransitionPending}
-              isDisabled={!canContinue || stepSuspended}
+              isPending={busy || nextPending}
+              isDisabled={!canContinue || stepSuspended || skipPending}
             >
               {slotFooter.primaryLabel}
             </Button>
@@ -660,8 +668,8 @@ function OnboardingFlow({ step, initial }: FlowProps) {
             variant="primary"
             size="lg"
             fullWidth
-            isPending={busy || isTransitionPending}
-            isDisabled={!canContinue || stepSuspended}
+            isPending={busy || nextPending}
+            isDisabled={!canContinue || stepSuspended || skipPending}
           >
             {isSummary ? 'Start using Castiron' : 'Next'}
           </Button>
