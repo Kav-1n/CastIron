@@ -2,12 +2,48 @@ import type { Page, Route } from '@playwright/test';
 import { expect, test } from './support/test';
 
 /**
- * FIX-ONBOARDING-FOOTER: a tap or click on an onboarding footer button must not be lost when lazy
- * step content replaces its loading skeleton. Keeping the footer pinned at the same viewport
- * coordinates in both states guarantees a press that straddles the content commit still fires.
+ * FIX-ONBOARDING-FOOTER (round 2):
+ * - F2 (a): advancing via Next into a lazy step keeps the current step on screen with Next pending
+ *   until the chunk loads (no skeleton, Back still works, failed chunks land on StepChunkBoundary).
+ * - F2 (b) & F3: reloading or deep-linking into a lazy step disables all footer actions (including
+ *   "Use this program" and "Not now") while the skeleton shows, so no press straddles the commit
+ *   and unseen programs are never committed.
+ * - N2: covers summary's "Working out your targets" and the initial "Loading setup" state.
  */
 
 test.use({ serviceWorkers: 'block' });
+
+const VALID_DRAFT = {
+  units: { mass: 'kg', length: 'cm', volume: 'ml', energy: 'kcal' },
+  focus: 'both',
+  numbersLight: false,
+  profile: {
+    equationSex: 'female',
+    birthYear: 1994,
+    birthMonth: 3,
+    heightCm: 168,
+    weightKg: 70,
+    activityPal: 1.55,
+    lifeStage: 'none',
+    confirmedHeightCm: null,
+    confirmedWeightKg: null,
+  },
+  goal: 'maintain',
+  ratePctPerWeek: 0,
+  goalWeightKg: null,
+  macroPreset: 'balanced',
+  skippedProfile: false,
+  skippedGoal: false,
+  slots: {},
+};
+
+async function seedDraft(page: Page): Promise<void> {
+  await page.addInitScript((draft) => {
+    if (!window.sessionStorage.getItem('castiron.onboarding.draft')) {
+      window.sessionStorage.setItem('castiron.onboarding.draft', JSON.stringify(draft));
+    }
+  }, VALID_DRAFT);
+}
 
 async function holdChunk(page: Page, pattern: RegExp): Promise<() => void> {
   let release!: () => void;
@@ -21,8 +57,58 @@ async function holdChunk(page: Page, pattern: RegExp): Promise<() => void> {
   return release;
 }
 
-test.describe('onboarding footer stability across loading states', () => {
-  test('a press on "Not now" across ProgramOnboardingStep load still advances with 0 px footer jump', async ({
+test.describe('onboarding footer loading states (F2, F3, N2)', () => {
+  test('Next from step 4 stays on step 4 with Next pending while Program loads, then Not now works', async ({
+    page,
+  }) => {
+    await seedDraft(page);
+    const release = await holdChunk(page, /\/assets\/ProgramOnboardingStep-[^/]+\.js/);
+
+    await page.goto('/onboarding/goal');
+    await expect(page.getByRole('heading', { level: 1, name: 'Your goal' })).toBeVisible();
+
+    const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
+    await nextBtn.click();
+
+    // Next responds immediately with aria-busy while step 4 remains on screen (no skeleton).
+    await expect(nextBtn).toHaveAttribute('aria-busy', 'true');
+    await expect(page).toHaveURL(/\/onboarding\/goal$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Your goal' })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Loading' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeEnabled();
+
+    // Release the Program chunk: step 5 renders loaded content right away and Not now works.
+    release();
+    await expect(page).toHaveURL(/\/onboarding\/program$/, { timeout: 15_000 });
+    await expect(page.getByText('Recommended for you')).toBeVisible();
+    const notNow = page.getByRole('button', { name: 'Not now', exact: true });
+    await expect(notNow).toBeEnabled();
+    await notNow.click();
+    await expect(page).toHaveURL(/\/onboarding\/summary$/);
+  });
+
+  test('Back stays enabled and navigates to Profile while Next is pending on Program chunk', async ({
+    page,
+  }) => {
+    await seedDraft(page);
+    await holdChunk(page, /\/assets\/ProgramOnboardingStep-[^/]+\.js/);
+
+    await page.goto('/onboarding/goal');
+    await expect(page.getByRole('heading', { level: 1, name: 'Your goal' })).toBeVisible();
+
+    const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
+    await nextBtn.click();
+    await expect(nextBtn).toHaveAttribute('aria-busy', 'true');
+
+    const backBtn = page.getByRole('button', { name: 'Back', exact: true });
+    await expect(backBtn).toBeEnabled();
+    await backBtn.click();
+
+    await expect(page).toHaveURL(/\/onboarding\/profile$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'About you' })).toBeVisible();
+  });
+
+  test('reload on /onboarding/program disables footer during skeleton, blocks Use this program, then enables', async ({
     page,
   }) => {
     const release = await holdChunk(page, /\/assets\/ProgramOnboardingStep-[^/]+\.js/);
@@ -31,72 +117,155 @@ test.describe('onboarding footer stability across loading states', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Pick a starter program' }),
     ).toBeVisible();
-    // Confirm the step is still on its loading skeleton while the chunk is held.
+    await expect(page.getByRole('status', { name: 'Loading' })).toBeVisible();
     await expect(page.getByText('Recommended for you')).toHaveCount(0);
 
-    const footer = page.locator('form footer');
+    const useProgram = page.getByRole('button', { name: 'Use this program', exact: true });
     const notNow = page.getByRole('button', { name: 'Not now', exact: true });
-    await expect(notNow).toBeVisible();
+    await expect(useProgram).toBeDisabled();
+    await expect(notNow).toBeDisabled();
+    // Header Back and Skip remain enabled during the skeleton.
+    await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeEnabled();
 
-    const footerBefore = await footer.boundingBox();
-    const buttonBefore = await notNow.boundingBox();
-    expect(footerBefore).not.toBeNull();
-    expect(buttonBefore).not.toBeNull();
-    if (!footerBefore || !buttonBefore) return;
+    // Even a forced click on Use this program during the skeleton must not commit a program.
+    await useProgram.click({ force: true });
+    await expect(page).toHaveURL(/\/onboarding\/program$/);
+    const draftDuringLoad = await page.evaluate(() => {
+      const raw = window.sessionStorage.getItem('castiron.onboarding.draft');
+      return raw ? (JSON.parse(raw) as { slots?: Record<string, unknown> }) : null;
+    });
+    expect(draftDuringLoad?.slots?.['program']).toBeUndefined();
 
-    const clickX = buttonBefore.x + buttonBefore.width / 2;
-    const clickY = buttonBefore.y + buttonBefore.height / 2;
-
-    // Press pointer down while the loading skeleton is showing.
-    await page.mouse.move(clickX, clickY);
-    await page.mouse.down();
-
-    // Release the lazy chunk and wait for the real step content to commit.
+    // Once the chunk arrives, both footer actions enable and work.
     release();
     await expect(page.getByText('Recommended for you')).toBeVisible({ timeout: 15_000 });
-
-    const footerAfter = await footer.boundingBox();
-    expect(footerAfter).not.toBeNull();
-
-    // Release the pointer at the exact same coordinates where pointerdown happened.
-    await page.mouse.up();
-
-    // The press must still complete and advance to the summary step.
+    await expect(useProgram).toBeEnabled();
+    await expect(notNow).toBeEnabled();
+    await notNow.click();
     await expect(page).toHaveURL(/\/onboarding\/summary$/);
-
-    // Footer coordinates must not have jumped across the skeleton -> content commit.
-    if (footerAfter) {
-      expect(Math.abs(footerAfter.y - footerBefore.y)).toBeLessThanOrEqual(1);
-      expect(Math.abs(footerAfter.height - footerBefore.height)).toBeLessThanOrEqual(1);
-    }
   });
 
-  test('Profile step footer stays in the same viewport position when ProfileFields replaces its skeleton', async ({
+  test('summary disables Start using Castiron while Working out your targets loads, then enables it', async ({
     page,
   }) => {
-    const release = await holdChunk(page, /\/assets\/ProfileFields-[^/]+\.js/);
+    await seedDraft(page);
+    const release = await holdChunk(page, /\/assets\/kit-[^/]+\.js/);
 
-    await page.goto('/onboarding/profile');
-    await expect(page.getByRole('heading', { level: 1, name: 'About you' })).toBeVisible();
-    await expect(page.getByText('Sex used for the energy equation')).toHaveCount(0);
-
-    const footer = page.locator('form footer');
-    const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
-    await expect(nextBtn).toBeVisible();
-
-    const footerBefore = await footer.boundingBox();
-    expect(footerBefore).not.toBeNull();
-    if (!footerBefore) return;
+    await page.goto('/onboarding/summary');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Your starting targets' }),
+    ).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Working out your targets' })).toBeVisible();
+    const finishBtn = page.getByRole('button', { name: 'Start using Castiron', exact: true });
+    await expect(finishBtn).toBeDisabled();
 
     release();
-    await expect(page.getByText('Sex used for the energy equation')).toBeVisible({
-      timeout: 15_000,
+    await expect(page.getByTestId('summary-energy')).toContainText(/kcal/, { timeout: 15_000 });
+    await expect(finishBtn).toBeEnabled();
+  });
+
+  test('Loading setup shows no footer actions and opens Units once setup reads resolve', async ({
+    page,
+  }) => {
+    // Gate IndexedDB reads after /welcome boots so "Loading setup" stays visible on Get started.
+    await page.addInitScript(() => {
+      const origGet = Reflect.get<IDBObjectStore, 'get'>(IDBObjectStore.prototype, 'get');
+      const pending: (() => void)[] = [];
+      let armed = false;
+      const win = window as unknown as {
+        __armSetupGate?: () => void;
+        __releaseSetup?: () => void;
+      };
+      win.__armSetupGate = () => {
+        armed = true;
+      };
+      win.__releaseSetup = () => {
+        armed = false;
+        while (pending.length > 0) pending.shift()?.();
+      };
+      IDBObjectStore.prototype.get = function patchedGet(
+        this: IDBObjectStore,
+        query: IDBValidKey | IDBKeyRange,
+      ) {
+        const req = origGet.call(this, query);
+        if (!armed) return req;
+        let handler: ((this: IDBRequest, ev: Event) => unknown) | null = null;
+        let savedEvent: Event | null = null;
+        Object.defineProperty(req, 'onsuccess', {
+          configurable: true,
+          get: () => handler,
+          set: (fn: ((this: IDBRequest, ev: Event) => unknown) | null) => {
+            handler = fn;
+            if (!armed && savedEvent && fn) fn.call(req, savedEvent);
+          },
+        });
+        req.addEventListener('success', (ev) => {
+          if (!armed) {
+            handler?.call(req, ev);
+          } else {
+            savedEvent = ev;
+            pending.push(() => {
+              if (savedEvent) handler?.call(req, savedEvent);
+            });
+          }
+        });
+        return req;
+      };
     });
 
-    const footerAfter = await footer.boundingBox();
-    expect(footerAfter).not.toBeNull();
-    if (footerAfter) {
-      expect(Math.abs(footerAfter.y - footerBefore.y)).toBeLessThanOrEqual(1);
-    }
+    await page.goto('/welcome');
+    const getStarted = page.getByRole('button', { name: 'Get started', exact: true });
+    await expect(getStarted).toBeVisible({ timeout: 15_000 });
+    await page.evaluate(() => {
+      (window as unknown as { __armSetupGate?: () => void }).__armSetupGate?.();
+    });
+    await getStarted.click();
+
+    await expect(page.getByRole('status', { name: 'Loading setup' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator('form footer')).toHaveCount(0);
+
+    await page.evaluate(() => {
+      (window as unknown as { __releaseSetup?: () => void }).__releaseSetup?.();
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Units' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled();
+  });
+});
+
+test.describe('onboarding Next forward chunk failure (F2a)', () => {
+  test.use({
+    allowedConsoleErrors: [
+      new RegExp(
+        [
+          'Failed to load resource',
+          'Importing a module script failed',
+          'Failed to fetch dynamically imported module',
+          'error loading dynamically imported module',
+        ].join('|'),
+        'i',
+      ),
+    ],
+  });
+
+  test('Next from step 4 advances to step 5 error card when Program chunk aborts (no dead tap)', async ({
+    page,
+  }) => {
+    await seedDraft(page);
+    await page.route(/\/assets\/ProgramOnboardingStep-[^/]+\.js/, (route: Route) =>
+      route.abort('internetdisconnected'),
+    );
+
+    await page.goto('/onboarding/goal');
+    await expect(page.getByRole('heading', { level: 1, name: 'Your goal' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page).toHaveURL(/\/onboarding\/program$/, { timeout: 20_000 });
+    await expect(page.getByText("This step didn't load")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
   });
 });
