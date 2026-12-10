@@ -29,6 +29,7 @@ import { CatalogLoadingNotice } from '../search/CatalogLoadingNotice';
 import { useCatalogSearchGateFor } from '../search/useCatalogSearchGate';
 import { LIBRARY_COPY } from './copy';
 
+/** Copied as `DEBOUNCE_MS` in `e2e/catalog-notice.spec.ts`, which holds this timer: change both. */
 const DEBOUNCE_MS = 150;
 const RESULT_LIMIT = 8;
 
@@ -106,23 +107,30 @@ function Search({
       const whileLoading = catalogIsLoading();
       const client = getSearchClient();
       prepare(client);
-      void client.search(text, { limit: RESULT_LIMIT * 3 }).then((result) => {
-        // null: a newer query replaced this one.
-        if (!live || result === null) return;
-        if (client.failed) {
-          setFailed(true);
-          return;
-        }
-        setFound({
-          text,
-          hits: result.hits
-            .filter(
-              (hit): hit is FoodHit => hit.kind !== 'meal' && !excluded.split('|').includes(hit.id),
-            )
-            .slice(0, RESULT_LIMIT),
-          whileLoading,
+      client
+        .search(text, { limit: RESULT_LIMIT * 3 })
+        .then((result) => {
+          // null: a newer query replaced this one.
+          if (!live || result === null) return;
+          if (client.failed) {
+            setFailed(true);
+            return;
+          }
+          setFound({
+            text,
+            hits: result.hits
+              .filter(
+                (hit): hit is FoodHit =>
+                  hit.kind !== 'meal' && !excluded.split('|').includes(hit.id),
+              )
+              .slice(0, RESULT_LIMIT),
+            whileLoading,
+          });
+        })
+        .catch(() => {
+          // A rejected search is a failed one too (as on Add Food), so the notice does not wait for it.
+          if (live) setFailed(true);
         });
-      });
     }, DEBOUNCE_MS);
     return () => {
       live = false;

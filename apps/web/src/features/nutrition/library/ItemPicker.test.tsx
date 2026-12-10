@@ -120,13 +120,15 @@ describe('nutrition/ItemPicker "Food database is loading…" (CATALOG-NOTICE)', 
   function heldClient() {
     const calls: string[] = [];
     const held: ((answer: Answer) => void)[] = [];
+    const rejects: ((error: Error) => void)[] = [];
     const client: { -readonly [K in keyof SearchClient]: SearchClient[K] } = {
       ready: () => Promise.resolve(1),
       search: vi.fn((query: string) => {
         calls.push(`search ${query}`);
         if (calls.length === 1) return Promise.resolve({ query, hits: [], total: 0 });
-        return new Promise<Answer>((resolve) => {
+        return new Promise<Answer>((resolve, reject) => {
           held.push(resolve);
+          rejects.push(reject);
         });
       }),
       matchLines: () => Promise.resolve([]),
@@ -136,7 +138,7 @@ describe('nutrition/ItemPicker "Food database is loading…" (CATALOG-NOTICE)', 
       dispose: () => undefined,
     };
     setSearchClientForTests(client);
-    return { calls, held, client };
+    return { calls, held, rejects, client };
   }
   const ready = {
     status: 'ready' as const,
@@ -243,6 +245,25 @@ describe('nutrition/ItemPicker "Food database is loading…" (CATALOG-NOTICE)', 
     client.failed = true;
     act(() => {
       held[0]?.({ query: 'chicken', hits: [], total: 0 });
+    });
+    expect(await screen.findByText(LIBRARY_COPY.pickerFailed)).toBeInTheDocument();
+    expect(notice()).not.toBeInTheDocument();
+  });
+
+  it('drops the notice when the search is rejected, and shows the warning instead', async () => {
+    const { calls, rejects } = heldClient();
+    const { rerender } = renderWatched();
+    const input = await screen.findByRole('searchbox', { name: LIBRARY_COPY.pickerSearch });
+    await userEvent.type(input, 'chicken');
+    expect(await screen.findByText(LIBRARY_COPY.pickerNoResults)).toBeInTheDocument();
+    vi.mocked(useCatalogStatus).mockReturnValue(ready);
+    rerender();
+    await waitFor(() => {
+      expect(calls).toHaveLength(2);
+    });
+    expect(notice()).toBeInTheDocument();
+    act(() => {
+      rejects[0]?.(new Error('worker lost'));
     });
     expect(await screen.findByText(LIBRARY_COPY.pickerFailed)).toBeInTheDocument();
     expect(notice()).not.toBeInTheDocument();

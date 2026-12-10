@@ -116,13 +116,15 @@ describe('nutrition/RowSearch reports answers from loading (CATALOG-NOTICE)', ()
   function heldClient() {
     const calls: string[] = [];
     const held: ((answer: Answer) => void)[] = [];
+    const rejects: ((error: Error) => void)[] = [];
     const client: { -readonly [K in keyof SearchClient]: SearchClient[K] } = {
       ready: () => Promise.resolve(1),
       search: vi.fn((query: string) => {
         calls.push(`search ${query}`);
         if (calls.length === 1) return Promise.resolve({ query, hits: [], total: 0 });
-        return new Promise<Answer>((resolve) => {
+        return new Promise<Answer>((resolve, reject) => {
           held.push(resolve);
+          rejects.push(reject);
         });
       }),
       matchLines: () => Promise.resolve([]),
@@ -132,7 +134,7 @@ describe('nutrition/RowSearch reports answers from loading (CATALOG-NOTICE)', ()
       dispose: () => undefined,
     };
     setSearchClientForTests(client);
-    return { calls, held, client };
+    return { calls, held, rejects, client };
   }
   const ready = {
     status: 'ready' as const,
@@ -215,6 +217,24 @@ describe('nutrition/RowSearch reports answers from loading (CATALOG-NOTICE)', ()
     client.failed = true;
     act(() => {
       held[0]?.({ query: 'chicken', hits: [], total: 0 });
+    });
+    expect(await screen.findByText(ROW_SEARCH_UNAVAILABLE_TEXT)).toBeInTheDocument();
+    expect(onAnswerFromLoading).toHaveBeenLastCalledWith(false);
+  });
+
+  it('reports false when the search is rejected', async () => {
+    const { calls, rejects } = heldClient();
+    const onAnswerFromLoading = vi.fn();
+    const { rerender } = render(<RowSearch {...props} onAnswerFromLoading={onAnswerFromLoading} />);
+    expect(await screen.findByText(noMatchText('chicken'))).toBeInTheDocument();
+    expect(onAnswerFromLoading).toHaveBeenLastCalledWith(true);
+    vi.mocked(useCatalogStatus).mockReturnValue(ready);
+    rerender(<RowSearch {...props} onAnswerFromLoading={onAnswerFromLoading} />);
+    await waitFor(() => {
+      expect(calls).toHaveLength(2);
+    });
+    act(() => {
+      rejects[0]?.(new Error('worker lost'));
     });
     expect(await screen.findByText(ROW_SEARCH_UNAVAILABLE_TEXT)).toBeInTheDocument();
     expect(onAnswerFromLoading).toHaveBeenLastCalledWith(false);
