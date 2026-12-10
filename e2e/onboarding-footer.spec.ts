@@ -245,6 +245,7 @@ test.describe('onboarding footer loading states (F2, F3, N2)', () => {
 
     await page.goto('/onboarding/goal');
     await expect(page.getByRole('heading', { level: 1, name: 'Your goal' })).toBeVisible();
+    await page.clock.pauseAt(Date.now() + 1_000);
 
     const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
     await nextBtn.click();
@@ -281,7 +282,8 @@ test.describe('onboarding footer loading states (F2, F3, N2)', () => {
     await page.goto('/onboarding/goal');
     await expect(page.getByRole('heading', { level: 1, name: 'Your goal' })).toBeVisible();
 
-    // The installed clock only advances when told, so the 4 s fallback timer cannot fire; only Skip commits.
+    // Pause the clock after load so the 4 s fallback timer cannot fire; only Skip can commit step 5.
+    await page.clock.pauseAt(Date.now() + 1_000);
     const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
     await nextBtn.click();
     await expect(nextBtn).toHaveAttribute('aria-busy', 'true');
@@ -314,6 +316,7 @@ test.describe('onboarding footer loading states (F2, F3, N2)', () => {
     await expect(page.getByRole('status', { name: 'Loading questions' })).toBeHidden({
       timeout: 15_000,
     });
+    await page.clock.pauseAt(Date.now() + 1_000);
 
     const skipBtn = page.getByRole('button', { name: 'Skip', exact: true });
     const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
