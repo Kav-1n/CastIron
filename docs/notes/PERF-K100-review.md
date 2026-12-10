@@ -373,3 +373,96 @@ Reviewer: claude-opus, 2026-12-10 04:05–04:35 UTC, on Kav1n/perf-k100-review (
 - Merge-tree checks and the throwaway perf-k99 merge are listed under "Merge fit".
 - Clean-up: the probe file, the throwaway worktree and branch, and the /tmp logs were deleted. The worktree is back
   on Kav1n/perf-harness with the fixture build.
+
+## Re-check 2 (fix round 3, `9e0260f..3b84df3`)
+
+Reviewer: claude-opus, 2026-12-10 04:47–05:01 UTC, on Kav1n/perf-k100-review (merge of 3b84df3), fixture build.
+r2, the optional Q3 nit and r3 are out of scope (batch 18 follow-ups and the author's sheet).
+
+### Verdict
+
+- **PASS WITH NITS** — 0 blocking, 0 major, 0 minor, 1 nit (r4, new, optional; it can go to the batch 18
+  follow-ups).
+- **r1 — resolved.**
+- **Scope is clean.** 3 files: `TrainingTodayCard.tsx` (+1 line), `TrainingTodayCard.test.tsx` and
+  `docs/notes/PERF-K100.md`.
+- **No old test is weaker.** The m1 sheet test moved its seed into `seedUnfittingScheduledRoutine()` and was
+  renamed. It now also asserts no toast: no `couldNotStartWorkout` text, no `[data-ui="toast"]` and an empty
+  `alert` region. Its old assertions are all kept.
+
+### r1 — resolved
+
+- **Code.** `TrainingTodayCard.tsx:253` awaits `import('../programs/StartRoutineSheet').catch(() => {})` before
+  `setStartSheetErrorKey`.
+  - `starting` and `startingRef` stay set until that import settles; the guard is at `:239` and `finally` runs at
+    `:280-281`.
+  - A rejected import is swallowed there, so no toast is shown. The remounted boundary (`:364`) then shows the
+    inline error, because the lazy sheet fails again.
+  - No new dead path. A hung request keeps Start busy, the same as the other awaited imports in that function
+    (`gyms`, `adapt`, `actions`) and as at 98a439b. Start is usable again once the request settles.
+- **Unit tests.**
+  - `TrainingTodayCard.test.tsx:190`: a held import keeps `aria-busy` and `aria-disabled` (not native `disabled`)
+    with no dialog. After resolve, the dialog renders and `aria-busy` clears.
+  - `:225`: a rejected import shows the inline message, Try again and Skip day, with no toast.
+- **Probe b3** (two-gym seed, sheet chunk held about 3 s, sampled about every 170 ms):
+  - desktop-chromium: 17/17 samples `busy=true dlg=0` from 184 ms to 3,073 ms. Release, then the dialog at
+    3,460 ms, with `aria-busy` cleared once it was open.
+  - iphone-webkit: 15/15 samples `busy=true dlg=0` from 244 ms to 3,063 ms. Release, then the dialog at
+    3,529 ms.
+  - In review 1 this was `busy=null dlg=0` for the whole 3.2 s and 4.2 s.
+  - Focus returned to Start Upper Bench after each of 3 Escape and reopen cycles (`startFocused true`), and each
+    reopen opened the sheet, on both engines.
+- **Probe b2** (sheet chunk aborted), both engines:
+  - "Couldn't open the start options." shows with heading 1, Start 1 and Skip 1.
+  - Focus stays on Start, and 0 toasts appear.
+  - Try again opens the sheet once the chunk is allowed.
+- **Probe d sheet** (cold double tap on Start Upper Bench, chunk held, second = none, force-click or tap), both
+  engines:
+  - While pending: `aria-busy="true"`, `aria-disabled="true"`, `disabled=false`, focus kept.
+  - Then 1 dialog, focus back on Start after Escape, reopen `open,open,open`, and workouts 0→0 (no extra action).
+
+### New finding
+
+- **r4 (nit) — a short blank between the end of the spinner and the sheet (about 0.1–0.3 s).**
+  - Where: `TrainingTodayCard.tsx:253-281` and `:368`.
+  - Once the import resolves, `finally` clears `starting`. The sheet then mounts through a fresh
+    `retryableLazy` `lazy()` in `<Suspense fallback={null}>`, which suspends once. React 19.3.1 delays showing
+    the content after a fallback by up to 300 ms (`globalMostRecentFallbackTime + 300` in react-dom).
+  - Evidence (b3 rerun, fine sampling after the release, load 35–38, report only):
+    - desktop-chromium: release at about 3,205 ms. `busy=null` with no dialog in the DOM at 3,269 and
+      3,341 ms; dialog at 3,498 ms.
+    - iphone-webkit: release at about 3,166 ms. `busy=null` with no dialog at 3,221, 3,269 and 3,318 ms;
+      dialog at 3,437 ms.
+  - Impact: very small. The tap already got its response (the spinner). The same pattern existed at 98a439b.
+    It is not a regression from this round.
+  - Fix (optional, follow-up): keep `starting` true until the sheet reports that it has mounted (an `onReady`
+    prop, as `WaterCustomDialog` does). Or render the sheet from the module the await already loaded, so it
+    never suspends.
+
+### Commands and results (re-check 2)
+
+- Setup:
+  - `git status` was clean on Kav1n/perf-harness, and nothing of mine was running.
+  - ff-merge of origin/Kav1n/perf-k100-review, then `git merge --no-edit origin/Kav1n/perf-k100`. `HEAD^2` is
+    3b84df3.
+  - `npm run build`: rc 0, `"source": "fixtures"`, load 25.6.
+- `git diff --stat 9e0260f..3b84df3`: 3 files, +121/−5.
+- `npm run typecheck`: rc 0 (load 31.0→34.4).
+- `npx prettier --check` on the 3 changed files: rc 0.
+- Added lines over 120 chars: 0.
+- `npx vitest run apps/web/src/features/training --maxWorkers=2`: rc 0, 45 files, 390 tests passed (load
+  37.6→35.7).
+- `npm run check:bundle`: rc 0, "PASS … (15.85 KB headroom)" (load 35.7).
+- `npm run perf:chunks`: rc 0 (load 35.7). Initial 11/13; lazy 5/6, depth 3/4, static importers 0, initial
+  dyn 1, lazy dyn hops 0, cycles 0. Badges: 0.74/2.00, 2.50/2.90, 2.90/3.35, 2.93/3.40 KB.
+- `LINT_BASE=892636f npm run lint:changed`: rc 0, 17 files (load 36.6→43.9).
+- Throwaway probe `e2e/k100r2-probe.spec.ts` (deleted), `nice -n 10 dbus-run-session`, `--workers=1
+  --retries=0 --trace=off`. Every run is report only (load above 12):
+  - desktop-chromium: rc 0, 5 passed (load 31.4→32.7).
+  - iphone-webkit: rc 0, 5 passed (load 32.7→38.8).
+  - b3 fine-sampling rerun: Chromium rc 0, 1 passed (35.7→37.4); WebKit rc 0, 1 passed (37.4→38.1).
+- Single specs, same flags. Every run is report only (load 34.0–39.8). All rc 0:
+  - desktop-chromium: chunk-recover 2 passed (load 34.9); ui-refresh-today 10 passed (34.6).
+  - iphone-webkit: chunk-recover 1 passed, 1 skipped (34.0); ui-refresh-today 7 passed, 3 skipped (34.8).
+- Clean-up: the probe and the /tmp logs were deleted. The worktree is back on Kav1n/perf-harness with the fixture
+  build.
