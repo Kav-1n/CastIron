@@ -239,6 +239,7 @@ test.describe('onboarding footer loading states (F2, F3, N2)', () => {
   test('Next from step 4 falls through to step 5 disabled skeleton after pending timeout, and Skip moves on', async ({
     page,
   }) => {
+    await page.clock.install();
     await seedDraft(page);
     await holdChunk(page, /\/assets\/ProgramOnboardingStep-[^/]+\.js/);
 
@@ -250,8 +251,13 @@ test.describe('onboarding footer loading states (F2, F3, N2)', () => {
     await expect(nextBtn).toHaveAttribute('aria-busy', 'true');
     await expect(page).toHaveURL(/\/onboarding\/goal$/);
 
-    // After STEP_TRANSITION_TIMEOUT_MS (4 s), it commits to step 5 with disabled footer actions.
-    await expect(page).toHaveURL(/\/onboarding\/program$/, { timeout: 10_000 });
+    // Just before STEP_TRANSITION_TIMEOUT_MS (4 s), step 4 is still pending on screen.
+    await page.clock.runFor(3_900);
+    await expect(page).toHaveURL(/\/onboarding\/goal$/);
+
+    // Crossing 4 s commits to step 5 with disabled footer actions.
+    await page.clock.runFor(200);
+    await expect(page).toHaveURL(/\/onboarding\/program$/);
     await expect(page.getByRole('status', { name: 'Loading', exact: true })).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Use this program', exact: true }),
@@ -265,26 +271,26 @@ test.describe('onboarding footer loading states (F2, F3, N2)', () => {
     await expect(page).toHaveURL(/\/onboarding\/summary$/);
   });
 
-  test('header Skip while Next is pending on step 4 moves to step 5 at once without waiting for timeout', async ({
+  test('header Skip while Next is pending on step 4 moves to step 5 at once with clock paused', async ({
     page,
   }) => {
+    await page.clock.install();
     await seedDraft(page);
     await holdChunk(page, /\/assets\/ProgramOnboardingStep-[^/]+\.js/);
 
     await page.goto('/onboarding/goal');
     await expect(page.getByRole('heading', { level: 1, name: 'Your goal' })).toBeVisible();
 
+    // The installed clock only advances when told, so the 4 s fallback timer cannot fire; only Skip commits.
     const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
     await nextBtn.click();
     await expect(nextBtn).toHaveAttribute('aria-busy', 'true');
 
     const skipBtn = page.getByRole('button', { name: 'Skip', exact: true });
     await expect(skipBtn).toBeEnabled();
-    const t0 = Date.now();
     await skipBtn.click();
 
-    await expect(page).toHaveURL(/\/onboarding\/program$/, { timeout: 3_000 });
-    expect(Date.now() - t0).toBeLessThan(2_500);
+    await expect(page).toHaveURL(/\/onboarding\/program$/);
     await expect(page.getByRole('status', { name: 'Loading', exact: true })).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Use this program', exact: true }),
@@ -292,6 +298,47 @@ test.describe('onboarding footer loading states (F2, F3, N2)', () => {
     await expect(page.getByRole('button', { name: 'Not now', exact: true })).toBeDisabled();
 
     // A second tap on Skip leaves the stalled step for summary immediately.
+    await skipBtn.click();
+    await expect(page).toHaveURL(/\/onboarding\/summary$/);
+  });
+
+  test('header Skip on Profile with Program chunk held shows pending state on Skip (not Next) until timeout', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await seedDraft(page);
+    await holdChunk(page, /\/assets\/ProgramOnboardingStep-[^/]+\.js/);
+
+    await page.goto('/onboarding/profile');
+    await expect(page.getByRole('heading', { level: 1, name: 'About you' })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Loading questions' })).toBeHidden({
+      timeout: 15_000,
+    });
+
+    const skipBtn = page.getByRole('button', { name: 'Skip', exact: true });
+    const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
+    await expect(nextBtn).toBeEnabled();
+    await skipBtn.click();
+
+    // Pending state appears on the Skip button that was tapped, never on Next.
+    await expect(skipBtn).toHaveAttribute('aria-busy', 'true');
+    await expect(nextBtn).not.toHaveAttribute('aria-busy', 'true');
+    await expect(nextBtn).toBeDisabled();
+    await expect(page).toHaveURL(/\/onboarding\/profile$/);
+    await expect(page.getByRole('status', { name: 'Loading', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeEnabled();
+
+    // After the 4 s timeout, step 5 skeleton shows with disabled footer and enabled Skip.
+    await page.clock.runFor(4_100);
+    await expect(page).toHaveURL(/\/onboarding\/program$/);
+    await expect(page.getByRole('status', { name: 'Loading', exact: true })).toBeVisible();
+    await expect(skipBtn).not.toHaveAttribute('aria-busy', 'true');
+    await expect(skipBtn).toBeEnabled();
+    await expect(
+      page.getByRole('button', { name: 'Use this program', exact: true }),
+    ).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Not now', exact: true })).toBeDisabled();
+
     await skipBtn.click();
     await expect(page).toHaveURL(/\/onboarding\/summary$/);
   });
