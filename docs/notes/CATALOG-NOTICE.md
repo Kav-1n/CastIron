@@ -204,9 +204,128 @@ committed spec passes on WebKit.
   already move it the same way today. A fixed-height picker sheet would fix both; that is a separate task.
 
 - The E2E hold for the review depends on comlink's message shape (`type: 'APPLY'`, `path`). If comlink changes it,
-  the spec's hold stops holding and the "rows, notice and Add all in one commit" check would pass without testing
-  anything; the unit test `MultiAddPanel.catalogNotice.test.tsx` still covers it.
+  the spec fails loudly rather than passing untested: it polls `heldMatchCount > 0` (`e2e/catalog-notice.spec.ts`,
+  the review test) before it checks anything, and that poll times out when nothing is held (corrected in round 2).
 - Ask AI has no E2E test of its own here (the unit tests cover it; the sheet shows it). The flow is the same
   `MultiAddReview` component as Multi-Add.
 - The notice is the same info `Banner` as Add Food's, with its `role="status"`: screen readers hear it once when it
   appears, as on Add Food.
+
+## Round 2 (review fixes)
+
+The review (`docs/notes/CATALOG-NOTICE-review.md` on `Kav1n/catalog-notice-review`, f1d9115e) found 1 major, 2 minor
+and 2 nits. No copy, steps, taps, back links or key-action positions change; nothing on screen looks different
+outside the edge cases below, so the sheet in `.shots/CATALOG-NOTICE-sheet/` was not retaken.
+
+### Findings and what was done
+
+- **M1, the notice stuck after removing or editing the row whose "Search again" box was open.** Both approaches
+  together, neither with a state update during render:
+  - *Handler reset* (the fix that matters): the row's text `onChange` and its Remove button call `closeSearchOf(key)`
+    first, which closes the box (`openSearch(null)` also clears `rowSearchFromLoading`) only when it is that row's
+    box. Closing it for good is what stops the reopen: before, the box stayed open in state while it was merely
+    hidden, so a row edited back to valid text showed it again on blur without a tap. Now only a tap on "Search
+    again" opens it.
+  - *Derived from live rows* (a guard): the notice counts the box only while `searchOpen` holds, which is computed in
+    render from `lines` (a live row with that key that still shows its box, not edited since it resolved). So if the
+    parent ever replaces the rows by another path (both Multi-Add and Ask AI own the rows they pass in), a box
+    answer from loading cannot keep the notice up for a row that is gone. Deriving alone would not have fixed the
+    reopen, and resetting state from render to cover it would be a setState during render; the handler does the
+    reset instead.
+- **m1, a rejected search left the loading flags set.** `RowSearch.tsx` and `library/ItemPicker.tsx` now end
+  `client.search(...)` with `.catch`, like `AddFoodPage.tsx:825-827`: when still live it sets `failed` (the existing
+  "Search isn't available" text) and RowSearch reports `false` to the review, so the notice stops waiting.
+- **m2, Ask AI's review could wait on the skeleton forever.** Evidence first: `useCatalogStatus` reads
+  `meta.catalog` with dexie-react-hooks' `useLiveQuery`; in 4.4.0 a failed read is thrown during render
+  (`dexie-react-hooks.mjs:93-96`), so it reaches the error boundary and does not leave the skeleton up. Only a read
+  that never settles (for example an IndexedDB open blocked by another tab) keeps `resolved: false`, and the rest of
+  Ask AI renders through it (`useSettings` has a boot default). The smallest fix: after `CATALOG_STATUS_WAIT_MS`
+  (2 s) without a first read, matching starts as if the database were loading, so rows that find nothing are flagged
+  and matched again once the status reads ready. An unknown status shows no notice. A read that answers within 2 s
+  (every normal start) takes the old path, so "no flash when ready from the start" holds. In the slow path only, a
+  database that turns out ready shows the notice briefly over the flagged rows until their re-match lands.
+- **n1, the picker box moving about 50 px when the notice leaves an empty picker.** No change; it stays a follow-up
+  for Kavin (Open issues above).
+- **n2.** RowSearch's and ItemPicker's `DEBOUNCE_MS` now say they are copied in `e2e/catalog-notice.spec.ts:37`
+  (change both). The comlink bullet in Open issues is corrected: a message-shape change fails the spec loudly.
+
+### Files changed (round 2)
+
+| File | Change |
+|---|---|
+| `apps/web/src/features/nutrition/add/MultiAddPanel.tsx` | `closeSearchOf` in the row's edit and Remove handlers; derived `searchOpen` for the notice |
+| `apps/web/src/features/nutrition/add/MultiAddPanel.catalogNotice.test.tsx` | 3 tests: remove the row, edit it to rejected text, edit it to a valid food |
+| `apps/web/src/features/nutrition/add/RowSearch.tsx` | `.catch` on the search; `DEBOUNCE_MS` cross-reference |
+| `apps/web/src/features/nutrition/add/RowSearch.test.tsx` | rejected search reports `false` and shows the unavailable text |
+| `apps/web/src/features/nutrition/library/ItemPicker.tsx` | `.catch` on the search; `DEBOUNCE_MS` cross-reference |
+| `apps/web/src/features/nutrition/library/ItemPicker.test.tsx` | rejected search drops the notice and shows the warning |
+| `apps/web/src/features/nutrition/ask-ai/AskAiReview.tsx` | `CATALOG_STATUS_WAIT_MS` fallback; unknown status matches as loading |
+| `apps/web/src/features/nutrition/ask-ai/AskAiReview.catalogNotice.test.tsx` | status read that never answers |
+| `e2e/catalog-notice.spec.ts` | remove-row case |
+| `docs/notes/CATALOG-NOTICE.md` | this section; comlink bullet corrected |
+
+### Commands and results (round 2)
+
+Run in `ui-refresh-b`, same rules as round 1 (Vitest `--maxWorkers=2`; Playwright `--workers=1 --retries=0` under
+`nice -n 10 dbus-run-session --` and `timeout`, one production build; no heavy.sh). A full CI from another worker was
+running, so browser runs waited until the 1-minute load was under 30.
+
+| Command | Load at start | Result |
+|---|---|---|
+| `npx vitest run` on the 4 touched test files | 25.14 | 28/28 pass |
+| `npx vitest run` on 21 nearby files (round 1's list: catalogBanner, RowSearch, ItemPicker, AddFoodPage, AddFoodPage.library, MultiAddPanel.createFood, ScrollAnchor, ItemsSection, useCatalogSearchGate, all of `add/` and `ask-ai/`) | 54.47 | 273/273 pass |
+| `npm run typecheck` | 37.82 | pass |
+| `npx tsc -p e2e/tsconfig.json --noEmit` | — | pass |
+| `LINT_BASE=92bbf9c8 npm run lint:changed` | 37.82 | clean (13 files) |
+| `npx prettier --check` on the changed files | — | clean |
+| `npm run build` | 42.79 | OK |
+| `npm run check:bundle` | — | PASS, 15.78 KB headroom (unchanged) |
+| `npm run perf:chunks` | — | OK: MultiAddPanel 9.79 KB gz (+0.05), AddFoodPage 8.35 KB gz, AskAiPage 10.98 KB gz (+0.05) |
+
+#### Specs (tip build, `--workers=1 --retries=0`)
+
+| Spec | Project | Start (UTC) | Load | Result |
+|---|---|---|---|---|
+| `catalog-notice.spec.ts` | desktop-chromium | 12:20:28 | 24.76 | 4 passed |
+| `catalog-notice.spec.ts` | iphone-webkit | 12:20:36 | 23.09 | 4 passed |
+| `catalog-notice.spec.ts` | desktop-webkit | 12:20:47 | 20.58 | 4 passed |
+| `nutrition-add.spec.ts` | desktop-chromium | 12:18:29 | 25.32 | 6 passed |
+| `nutrition-ask-ai.spec.ts` | desktop-chromium | 12:18:45 | 25.08 | 17 passed |
+
+A first catalog-notice run (12:17-12:18, load 24.6-27.4) failed the new case on the tip at its last line only: it
+counted every search box on the page, and Add Food's own search box is one. The check now names the row's box
+(`Search for line …`); the notice checks before it had passed. The runs above are with the corrected spec.
+
+### Fail before, pass after (round 2)
+
+**Vitest.** The 4 round-2 test files copied into a worktree at e8d62b96 (the test importing `CATALOG_STATUS_WAIT_MS`
+given a local 2000 instead): **6 fail, 22 pass**; all 6 are the new tests. On the tip: 28/28 pass.
+
+| New test | Fails on e8d62b96 with |
+|---|---|
+| remove the row with the open box, then ready | the notice is still there (1 instead of 0) |
+| edit that row to rejected text, then ready | the notice is still there (1 instead of 0) |
+| edit that row to a valid food | the "Search for line 1" box is back without a tap |
+| RowSearch: rejected search | no "Search isn't available" text (unhandled rejection) |
+| ItemPicker: rejected search | no picker warning (unhandled rejection) |
+| Ask AI: status read never answers | matching never starts ("Add all (0)" instead of "Add all (1)") |
+
+**E2E.** The new remove-row case (`-g "removing the row"`), run against an e8d62b96 build with the round-2 spec:
+
+| Build | Project | Start (UTC) | Load | Result |
+|---|---|---|---|---|
+| e8d62b96 | desktop-chromium | 12:21:05 | 21.12 | 1 failed: the notice stays after ready (`expect(notice).toBeHidden()`) |
+| e8d62b96 | iphone-webkit | 12:21:20 | 18.68 | 1 failed: the same line |
+| tip | desktop-chromium | 12:20:28 | 24.76 | passed |
+| tip | iphone-webkit | 12:20:36 | 23.09 | passed |
+
+The case holds the database file, reviews "80 g oats" and "1 banana", opens "Search again" on line 1 and waits for
+its "No match" from loading, removes line 1, then releases the database: the notice must go once the banana row is
+matched and still be gone a second later, with no row search box open.
+
+### Merge fit (round 2)
+
+`git merge-tree --write-tree` of the round-2 code tip (8f6aa069; the later commits change only the spec's last line
+and this note) after `git fetch`: no conflicts with `refs/coord/batch18` (587fd104), `refs/coord/batch19`
+(225e1b91), `origin/Kav1n/clock-parse` (bfe62f82), `origin/Kav1n/pal-note` (f2f850a0), `origin/Kav1n/wipe-xtab`
+(612e39ac), `origin/Kav1n/perf-k96c` (46e80652) or `origin/Kav1n/test-fd9-type` (5239d2be).
