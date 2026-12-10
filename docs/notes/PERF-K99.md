@@ -413,3 +413,137 @@ Bundle: 6.70 KB headroom, down from 6.72 KB at e547482; the initial `catalogStat
 line. The client and the worker stay lazy.
 
 Shared files: none. ARCHITECTURE §2.1 is still a proposal for the coordinator (above).
+
+## CI fix round (batch 18 CI v1, `refs/coord/batch18` = bf267bad)
+
+Outcome: the four failures that are mine (FD-3 on iphone-webkit and desktop-webkit, `smoke.spec.ts:129` on
+iphone-webkit, FD-4 `nutrition-library-layout.spec.ts:258` on desktop-webkit) came from tests and the guard not
+accounting for the catalog worker; no app bug was found and no app code changed. Branch base 892636f (the docs-only
+be343c4 and later bases have the same app code); fix commits 64a0403b and a comment follow-up on top of 7c5ece8d.
+
+Files changed: `e2e/nutrition-scan.spec.ts` (FD-3 test), `e2e/support/test.ts` (one new WebKit pattern, wired into
+the guard next to K24), `e2e/console-guard.spec.ts` (two self-tests), this note. `smoke.spec.ts` is unchanged.
+
+### FD-3 (`nutrition-scan.spec.ts:253`): the worker read the manifest unpatched
+
+Root cause, from the CI trace (`1-trace.network`): the catalog worker script loaded, about 134 ms later
+`/data/manifest.json` answered 200 to the worker, then the bundles and `upc/2026-10-29/200.json` (200). The test's
+init script patches only the page's `window.fetch`, so the worker stored the catalog meta. The scan's manifest read
+then failed (`NO_CONNECTION`), `lookup.ts` fell back to `storedUpcBaseUrl()`, the shard missed and the Open Food
+Facts consent dialog opened instead of "You're offline". The desktop-webkit failure is the same: worker manifest 200
+about 88 ms after the worker script, `upc/2026-10-29/200.json` 200 right after Enter, consent dialog in the snapshot.
+
+Fix (test only): the page patch stays, and a `context.route('**/data/manifest.json')` aborts with
+`internetdisconnected`, which reaches the worker's request (service workers are blocked in this file). The test waits
+until the route has aborted at least once before it looks up the code, so the order is settled: the catalog load
+can no longer store a catalog first. The intent is unchanged: no consent dialog, no OFF request, "You're offline"
+with Try again.
+
+Proof (throwaway probe, deleted): on `/today` with service workers blocked and the same route, on desktop-chromium,
+iphone-webkit and desktop-webkit (load 11.7 / 12.2 / 12.0) the route was hit exactly once (the worker is the only
+manifest reader there), the catalog diagnostics logged `failed {reason: fetch}` and no `updated`, and there were no
+console errors or page errors on any engine. So no allowance was added for this test. `request.frame()` did not
+throw for the worker's request, so the probe could not tell frame from worker that way; the single hit plus the
+`failed` line are the evidence.
+
+### `smoke.spec.ts:129` (iphone-webkit): a cancelled worker script load
+
+Root cause, from the CI trace: the test visits `/today` twice (light, then dark). The second `goto` started 520 ms
+after the first; 37 ms later WebKit reported `Cannot load http://localhost:4926/assets/catalog.worker-Bv6MjlaB.js due
+to access control checks.` as a JavaScript error (Playwright: `pageError`, name `Cannot load http`, stack at the
+`new Worker()` call in `catalogWorker-DzdQ0rQH.js`). The first page's worker script request is not in the network log.
+FD-4 on desktop-webkit failed on the same line with the same stack: `goto /food/library/meals/new` started, the old
+page's loader chunk answered 16 ms later, the page error came 29 ms after the `goto`, and again the old page's worker
+script request is not in the network log. In the same FD-4 trace an earlier worker script load that was recorded and
+then "Load request cancelled" produced no error, which matches the local probes below. So the message comes from a
+`new Worker()` call made after the navigation started, not from cancelling a load in flight, and it can hit any spec
+that navigates soon after a page load; hence a guard-wide WebKit pattern, not a per-test change.
+The client handles the failure: its `error` listener calls `preventDefault()` and falls back. This is the K24
+artefact (a navigation cancels a same-origin load and WebKit words it as an access-control failure) for a worker
+script instead of a `/data/` fetch.
+
+Fix: `WEBKIT_CANCELLED_CATALOG_WORKER` in `e2e/support/test.ts`, WebKit only, page-error form only, localhost or
+127.0.0.1 on any port, `/assets/catalog.worker-<hash>.js`, that exact wording, anchored at both ends. The defaults,
+K24, `REVOKED_401` and `OFFLINE_FETCH` are unchanged. `console-guard.spec.ts` checks that the CI string and a
+127.0.0.1 string match, and that another worker, another asset, the loader chunk, another origin, the "Fetch API
+cannot load" wording, other endings, the console form and the 404 line do not. A live test throws the CI shape as a
+page error: allowed on WebKit, and `test.fail()` on Chromium proves the guard still fails it there.
+
+Local reproduction: not reproduced. 210 swept navigations on WebKit never produced the worker-script message:
+
+| Probe | Runs | Project, load | Result |
+|---|---:|---|---|
+| B2: smoke-like double visit, swept waits | 30 | iphone-webkit, 11.5 | no worker message; once the K24 manifest form |
+| C2: navigate 0 to 27 ms after the worker script request | 40 + 40 | iphone-webkit 15.7, desktop-webkit 23.9 | 25 cancelled loads, nothing logged |
+| D: navigate 0 to 54 ms after the loader chunk request | 40 | iphone-webkit, 13.8 | 6 cancelled loads, nothing; 4 times the K24 manifest form |
+| E: hold the old page's loader chunk until the next document responds, +0 to 27 ms | 30 + 30 | both WebKit, 20.4 | WebKit cancelled every held chunk, nothing |
+
+D shows the same kind of artefact from the worker side: when the navigation cancels the worker's manifest fetch,
+WebKit logs `console.error: Fetch API cannot load http://localhost:4945/data/manifest.json due to access control
+checks.`, which the existing K24 pattern already allows. B2, C2 and D ran with service workers allowed, as smoke
+does; A and C with them blocked, and those never logged anything. In CI the old page ran `new Worker()` in the few
+milliseconds after the navigation started and before WebKit cancelled its loads; E tried to force that by holding
+the loader chunk, but WebKit cancels a pending chunk as soon as the navigation starts, so the window needs CI-level
+timing that the sweeps did not hit. This is the best explanation I have, not a proven one.
+
+A worker that really fails does not match the pattern (probe C, service workers blocked, all 3 projects): a 404
+script logs `console.error: Failed to load resource: the server responded with a status of 404 (Not Found)` on WebKit
+and nothing on Chromium; a throwing script logs nothing. In both cases the app logged `worker.failed {reason: error}`
+and then `updated` from the in-process fallback, so the fallback works. No way to tell the two apart was needed.
+
+App-side option: none proposed. The client already calls `preventDefault()` on the worker's `error` event and falls
+back; WebKit logs the line anyway, and at `new Worker()` time the page cannot know that a navigation has started.
+
+### Audit: page-only patches and `/data/` routes the worker could bypass
+
+- Page-only fetch patches: `nutrition-scan.spec.ts` FD-3 (fixed above) and `sync.spec.ts:295`
+  (`markKeepaliveFetches`, marks keepalive `/api` fetches; the worker never calls `/api`). Not a bypass.
+- `page.route` on `/data/`: only `food-search-catalog-ready.spec.ts:30` (`**/data/foods-generic.*.json`, service
+  workers blocked). It can only pass if the route sees the worker's bundle request, since only the worker fetches it
+  and the test awaits that request; it passed on all three projects below.
+- Other `page.route`/`context.route` users target `/api`, `/assets` chunks or Open Food Facts hosts, or are
+  context-wide (`support/network.ts:59`, external origins only). Not affected.
+- `context.setOffline(true)` users (account-safety, nutrition-ask-ai, chunk-recover, nutrition-scan:165,
+  journeys/offline, journeys/barcode-scan, sync:281, about-diagnostics, account-flows, nutrition-off, visual) are
+  context-wide, not page-only patches. Whether `setOffline` covers dedicated workers on every engine was not probed.
+
+### CI fix round commands
+
+All from the repo root after the AGENTS.md environment line, port 4945, on the fixture build of 7c5ece8d (the fix
+touches tests only). Load is the 1-minute average at the start.
+
+| Command | Result | Load |
+|---|---|---:|
+| `npm run typecheck` | exit 0 | about 19 |
+| `LINT_BASE=7c5ece8d npm run lint:changed` | 3 files, exit 0 | about 19 |
+| `npx prettier --check` on the changed files | clean | - |
+
+| Single E2E spec | desktop-chromium | iphone-webkit | desktop-webkit | Load |
+|---|---|---|---|---:|
+| `console-guard.spec.ts` | 11 passed | 11 passed | 11 passed | 18.7 to 21.1 |
+| `nutrition-scan.spec.ts` | 16 passed | 15 passed, 1 skipped | 15 passed, 1 skipped | 18.9 to 21.3 |
+| `smoke.spec.ts` | 9 passed | 9 passed | 9 passed | 16.2 to 19.7 |
+| `food-search-catalog-ready.spec.ts` | 1 passed | 1 passed | 1 passed | 15.8 to 20.2 |
+| `nutrition-library-layout.spec.ts` (FD-4) | - | - | 7 passed, 5 skipped | 29.9 |
+
+The skipped tests are the Chromium-only screenshot and, in the layout spec, the phone widths that iphone-webkit
+already covers. The layout spec ran on port 4947 while the desktop-webkit loop waited in the queue. Each spec ran
+alone: `nice -n 10 timeout 900 dbus-run-session -- npx playwright test e2e/<spec> --project=<p> --workers=1
+--retries=0 --trace=off`.
+
+Repeat loops through `heavy.sh`: `timeout 2400 dbus-run-session -- npx playwright test e2e/nutrition-scan.spec.ts:253
+e2e/smoke.spec.ts:129 --project=<p> --repeat-each=10 --workers=1 --retries=0 --trace=off`.
+
+| Loop (FD-3 and smoke `:129`, 10 each) | Result | Load at start |
+|---|---|---:|
+| iphone-webkit | 20 passed (1.0 min) | 44.7 |
+| desktop-webkit | 20 passed (38 s) | 12.6 |
+
+Both loops started above load 12, so they are report-only by the brief; the line was long and I did not wait for a
+quieter slot.
+
+Merge-tree of the final tip: clean against `origin/Kav1n/test-races` (5c0a533b), `origin/Kav1n/perf-harness`
+(1f306c1c), `origin/Kav1n/perf-k100` (3e10e2ca) and `origin/Kav1n/feat-fitness-nutrition-app` (ffac5161).
+
+Open issues: the worker-script message was not reproduced locally, so the allowance rests on the CI trace and the
+K24 precedent. If it shows up for another worker or asset, the guard will still fail, by design.

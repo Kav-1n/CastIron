@@ -14,7 +14,7 @@ const WCAG_AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', '
 const CSP_CONSOLE_PATTERN = /content security policy|securitypolicyviolation/i;
 
 /**
- * The one built-in allowance, WebKit only (KNOWN_ISSUES K24). When a navigation cancels a same-origin fetch of a
+ * A built-in allowance, WebKit only (KNOWN_ISSUES K24). When a navigation cancels a same-origin fetch of a
  * `/data/` JSON file (the catalog's idle load, `db/catalog.ts`), WebKit logs "Fetch API cannot load <url> due to access
  * control checks." as a JavaScript error, and Playwright reports it as a page error even though the app handled the
  * rejection. Playwright splits that text at its first colon, so the URL reads `http: /localhost:…`. A CSP report never
@@ -22,6 +22,20 @@ const CSP_CONSOLE_PATTERN = /content security policy|securitypolicyviolation/i;
  */
 export const WEBKIT_CANCELLED_DATA_FETCH =
   /^(?:pageerror|console\.error): Fetch API cannot load https?:\s?\/{1,2}(?:localhost|127\.0\.0\.1):\d+\/data\/[\w.-]+\.json due to access control checks\./;
+
+/**
+ * The same WebKit artefact for the catalog worker's script (K24, extended for PERF-K99). The catalog load starts its
+ * module worker at idle after the first render; when the page calls `new Worker()` just after a navigation away has
+ * started, WebKit can log "Cannot load <url> due to access control checks." as a JavaScript error with that call
+ * stack, and Playwright reports it as a page error, though the client's `error` listener handles the failure and calls
+ * `preventDefault()` (batch 18 CI: `smoke.spec.ts:129` on iphone-webkit, the error 37 ms after the second `goto`;
+ * FD-4 in `nutrition-library-layout.spec.ts` on desktop-webkit, 29 ms after a `goto`; thrown at `catalogWorker-*.js`).
+ * Seen only in that page-error form, so only that form, and only a same-origin `/assets/catalog.worker-<hash>.js`.
+ * A worker script that really fails logs something else (a 404 logs "Failed to load resource", a throwing script
+ * nothing), so this does not hide one.
+ */
+export const WEBKIT_CANCELLED_CATALOG_WORKER =
+  /^pageerror: Cannot load https?:\s?\/{1,2}(?:localhost|127\.0\.0\.1):\d+\/assets\/catalog\.worker-[\w-]+\.js due to access control checks\.$/;
 
 export interface ConsoleWatch {
   readonly csp: string[];
@@ -76,7 +90,7 @@ export function unexpectedErrors(errors: readonly string[], allowed: readonly Re
  * To allow an expected error, declare a narrow pattern with a reason comment via
  * `test.use({ allowedConsoleErrors: [/…/] })` at file level or inside a `test.describe(() => { … })`
  * block for a single test. The default allowance list stays empty (`[]`); in WebKit the guard also
- * allows {@link WEBKIT_CANCELLED_DATA_FETCH}.
+ * allows {@link WEBKIT_CANCELLED_DATA_FETCH} and {@link WEBKIT_CANCELLED_CATALOG_WORKER}.
  *
  * Listeners and the `securitypolicyviolation` init script attach to the test's `BrowserContext`,
  * so pages opened with `context.newPage()` are covered automatically (`__cspViolations` is checked
@@ -118,7 +132,7 @@ export const test = base.extend<{
       expect(violations, 'securitypolicyviolation events detected').toEqual([]);
       const allowed =
         browserName === 'webkit'
-          ? [...allowedConsoleErrors, WEBKIT_CANCELLED_DATA_FETCH]
+          ? [...allowedConsoleErrors, WEBKIT_CANCELLED_DATA_FETCH, WEBKIT_CANCELLED_CATALOG_WORKER]
           : allowedConsoleErrors;
       expect(
         unexpectedErrors(watch.errors, allowed),
