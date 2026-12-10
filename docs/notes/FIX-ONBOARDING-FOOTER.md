@@ -462,6 +462,7 @@ only).
 | `e2e/onboarding-flow.spec.ts` (`desktop-chromium`) | `26.79` | PASS (`15/15`, `41.1 s`, report only) |
 | `e2e/onboarding-flow.spec.ts` (`iphone-webkit`) | `24.11` | PASS (`12` pass, `3` skip, `50.4 s`, report only) |
 | `e2e/onboarding-flow.spec.ts` (`desktop-webkit`) | `28.68` | PASS (`12` pass, `3` skip, `47.0 s`, report only) |
+| `heavy.sh` loop (`desktop-webkit` + `iphone-webkit`, `5x`) | `14.55` | PASS (`100/100`, `3.7 m`, end load `5.77`, report only) |
 
 ### Merge fit (Round 5, `git merge-tree --write-tree`)
 - `refs/coord/batch18` (`587fd104`): CLEAN (rc `0`).
@@ -469,10 +470,16 @@ only).
 - `origin/Kav1n/segctrl-ro` (`a139e4fd`): CLEAN (rc `0`).
 - `origin/Kav1n/sync-import-fail` (`df09b9cb`): CLEAN (rc `0`).
 - `origin/Kav1n/fix-askai-shift` (`03e041b1`): CLEAN (rc `0`).
-- `origin/Kav1n/fix-search-stale` (`79b87f5e`): CLEAN (rc `0`).
+- `origin/Kav1n/fix-search-stale` (`92bbf9c8`): CLEAN (rc `0`).
 
 ### Repeat loop (Item 7, detached merge with `refs/coord/batch18`)
-- Pending execution (queued via `heavy.sh` immediately after pushing this commit).
+- Detached merge `0ce778cf` (`fc5ebb02` + `refs/coord/batch18` `587fd104`, rebuilt with `npm run build`),
+  queued via `heavy.sh` (`ticket 249`, slot 2, `10:12:36–10:16:19 UTC`, log at `.shots/onb-r5/loop.log`,
+  `test-results-onb5` deleted after):
+  - `e2e/onboarding-flow.spec.ts:186` + `e2e/onboarding-footer.spec.ts` on `desktop-webkit` and
+    `iphone-webkit` with `--repeat-each=5 --workers=1`: **100/100 passed** in `3.7 m` (`50/50`
+    `iphone-webkit`, `50/50` `desktop-webkit`; host load `14.55` at start -> `5.77` at end, report
+    only due to start load > 12).
 
 ### Follow-ups & open issues (Round 5)
 - `R4-N3` (optional follow-up): reserving the spinner width on header `Skip` so its left edge does
