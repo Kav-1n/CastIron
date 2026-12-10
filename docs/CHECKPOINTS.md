@@ -2150,3 +2150,15 @@ Newest last. One entry per milestone: what changed, where, and verification.
   batch 18 sheet.
 - **Next:** CI v2 on the new assembly, then the gate; the merge waits for Kavin's OK on the sheet.
 - **Disk:** 14,765 MB free at 06:05.
+
+## 2026-12-10 06:55 UTC — batch 18 CI v2 on five branches; the onboarding fix moved to batch 19
+- **PERF-K99 CI fix round** (`171356e`, tests only): re-check by gemini-4-neon PASS (`58f51ef`, 0 findings).
+- **FIX-RO-LOOP** (`4695222`): review by gemini-4-neon PASS WITH NITS (0 blocking, 0 major, 0 minor, 2 nits); no visible
+  change (0 differing pixels in 4 before/after pairs) (`3387b0f`).
+- **FIX-ONBOARDING-FOOTER** (`ded4783`): review by claude-opus PASS WITH NITS with 3 minor findings (`0d3d3c3`): a 34 px
+  scroll on iPhones with a home-indicator inset, a desktop layout change that is a design call, and an older bug where
+  "Use this program" picks an unseen program during the skeleton. It moved to batch 19; round 2 keeps the desktop card,
+  loads the next step before leaving the current one and disables the footer while a step loads.
+- **CI v2** on the assembly of the five branches and their review notes (`ci-batch-b`) from about 07:05 UTC; then the
+  gate. The merge waits for Kavin's OK on the sheet.
+- **Disk:** 14,665 MB free at 06:55.
