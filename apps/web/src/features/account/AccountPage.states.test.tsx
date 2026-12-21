@@ -23,6 +23,14 @@ import { OFFLINE_FLOW_BANNER_COPY } from './errors';
 import { createAccountRoutes } from './routes';
 import { clearSignOutIntent, markSignOutIntent } from './signOutIntent';
 
+// `syncNow` as a plain function, not a spy: Vitest attaches handlers to every promise a spy returns, which would hide
+// the unhandled rejection the SYNC-IMPORT-FAIL test looks for. A test sets `syncNowOverride.current`; null passes on.
+const syncNowOverride = vi.hoisted(() => ({ current: null as (() => Promise<void>) | null }));
+vi.mock('@/sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/sync')>();
+  return { ...actual, syncNow: () => (syncNowOverride.current ?? actual.syncNow)() };
+});
+
 const USER_ID = '01950000-0000-7000-8000-0000000000aa';
 
 function createTestRouter(initialPath: string) {
@@ -88,6 +96,7 @@ describe('/account states (Q3-1s)', () => {
     resetDatabaseRemovedForTests();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    syncNowOverride.current = null;
   });
 
   it('Q3-1s-4: after a sign-out the user chose, shows calm news with one "Sign in", not the session-ended warning', async () => {
@@ -324,6 +333,50 @@ describe('/account states (Q3-1s)', () => {
       '/data',
     );
     expect(within(main).getByTestId('account-status-line')).toHaveTextContent(/^Sync paused · /);
+  }, 30_000);
+
+  it('SYNC-IMPORT-FAIL: a rejected Sync now gives the button back, fetches no new summary, and leaves nothing unhandled', async () => {
+    await seed(true);
+    mockSummary();
+    syncMod.setSyncStatus({ state: 'upToDate', pending: 0, lastSyncAt: Date.now(), message: null });
+    let calls = 0;
+    syncNowOverride.current = () => {
+      calls += 1;
+      return Promise.reject(new TypeError('Failed to fetch dynamically imported module'));
+    };
+    const unhandled: unknown[] = [];
+    const onNodeUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    const onDomUnhandled = (event: PromiseRejectionEvent) => {
+      unhandled.push(event.reason);
+    };
+    process.on('unhandledRejection', onNodeUnhandled);
+    window.addEventListener('unhandledrejection', onDomUnhandled);
+    try {
+      const user = userEvent.setup();
+      render(<RouterProvider router={createTestRouter('/account')} />);
+      expect(await screen.findByText('@lifter')).toBeInTheDocument();
+      const main = screen.getByRole('main');
+      await vi.waitFor(() => {
+        expect(syncMod.fetchAccountSummary).toHaveBeenCalledTimes(1);
+      });
+
+      await user.click(within(main).getByRole('button', { name: 'Sync now' }));
+
+      expect(calls).toBe(1);
+      const button = await within(main).findByRole('button', { name: 'Sync now' });
+      expect(button).toBeEnabled();
+      // Node dispatches `process.on('unhandledRejection')` on the next macrotask turn.
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      expect(unhandled).toEqual([]);
+      expect(syncMod.fetchAccountSummary).toHaveBeenCalledTimes(1);
+    } finally {
+      process.off('unhandledRejection', onNodeUnhandled);
+      window.removeEventListener('unhandledrejection', onDomUnhandled);
+    }
   }, 30_000);
 
   it('accountStatusLine follows the state', () => {

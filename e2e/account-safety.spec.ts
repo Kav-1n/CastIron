@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { openAccount, openAccountFlow, openToday } from './support/account-nav';
 import {
   confirmRecoveryKit,
   createAccountViaUi,
@@ -39,16 +40,6 @@ async function signUp(page: Page, info: Parameters<typeof uniqueCredentials>[0],
   await seedRecords(page, RETURNING);
   await createAccountViaUi(page, creds, { testInfo: info, ipSlot: 0 });
   return creds;
-}
-
-async function openFlow(page: Page, flow: string, heading: string): Promise<void> {
-  // Q3F-1s fix round: let the page finish loading (the sync engine starts its crypto worker after sign-up)
-  // before a full navigation tears it down mid-load.
-  await page.waitForLoadState('networkidle');
-  await page.goto(`/account/${flow}`);
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({
-    timeout: 30_000,
-  });
 }
 
 /**
@@ -131,7 +122,7 @@ async function deleteDialogOpen(
   creds: AccountCredentials,
   textScale = 1,
 ): Promise<void> {
-  await openFlow(page, 'delete', 'Delete Account');
+  await openAccountFlow(page, 'delete', 'Delete Account');
   // Q3F-1s fix round: scale the text before the dialog opens, as a user with large text would have it.
   if (textScale !== 1) await setTextScale(page, textScale);
   await page.getByLabel('Current passphrase', { exact: true }).fill(creds.passphrase);
@@ -148,7 +139,7 @@ test.describe('account safety (Q3F-1s)', () => {
     const creds = await signUp(page, info, 'del');
     await applyClientIp(page.context(), info, 1);
 
-    await openFlow(page, 'delete', 'Delete Account');
+    await openAccountFlow(page, 'delete', 'Delete Account');
     // A wrong passphrase is refused on the page; no dialog.
     await page.getByLabel('Current passphrase', { exact: true }).fill('not my passphrase at all');
     await page.getByLabel('Current passphrase', { exact: true }).press('Enter');
@@ -169,7 +160,7 @@ test.describe('account safety (Q3F-1s)', () => {
 
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
-    await page.goto('/account');
+    await openAccount(page);
     await expect(page.getByText(`@${creds.username}`)).toBeVisible({ timeout: 30_000 });
     await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
   });
@@ -192,23 +183,20 @@ test.describe('account safety (Q3F-1s)', () => {
         body: JSON.stringify({ error: { code: 'bad_request', message: 'Bad request' } }),
       }),
     );
-    // As in openFlow: the sync engine starts its crypto worker after sign-up, and a full navigation while that script
-    // is still loading makes WebKit report it as an access-control error (K42 family).
-    await page.waitForLoadState('networkidle');
-    await page.goto('/account');
-    await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
-    await seedRecords(page, {
-      waterLogs: [
-        {
-          id: '00000000-0000-4000-8000-0000000006a1',
-          day: '2026-12-06',
-          loggedAt: Date.parse('2026-12-06T12:00:00Z'),
-          amount: { value: 250, unit: 'ml' },
-        },
-      ],
-    });
+    // Log a real water change in-app (no `page.goto` or `seedRecords` reload) so the already-running sync engine tries
+    // to push it, hits the 400 route, and keeps 1 unsynced change queued without cancelling any lazy load on WebKit
+    // (TEST-AS177).
+    const pushRefused = page.waitForResponse(
+      (res) => res.url().includes('/api/sync/push') && res.status() === 400,
+      { timeout: 30_000 },
+    );
+    await openToday(page);
+    const addWater = page.getByRole('button', { name: /^Add .* water$/ }).first();
+    await expect(addWater).toBeVisible({ timeout: 30_000 });
+    await addWater.click();
+    await pushRefused;
 
-    await openFlow(page, 'signout', 'Sign Out');
+    await openAccountFlow(page, 'signout', 'Sign Out');
     await page
       .locator('label')
       .filter({ has: page.getByRole('radio', { name: /Remove all data from this device/i }) })
@@ -217,7 +205,7 @@ test.describe('account safety (Q3F-1s)', () => {
     const dialog = page.getByRole('alertdialog', { name: 'Remove all data from this device?' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('signout-pending')).toHaveText(
-      /^\d+ changes? (hasn't|haven't) synced yet and will be lost\.$/,
+      "1 change hasn't synced yet and will be lost.",
       { timeout: 30_000 },
     );
     await expect(dialog.getByRole('status')).toHaveText(
@@ -275,7 +263,7 @@ test.describe('account safety (Q3F-1s)', () => {
     const creds = await signUp(page, info, 'rst');
     await applyClientIp(page.context(), info, 1);
 
-    await openFlow(page, 'reset', 'Reset Account');
+    await openAccountFlow(page, 'reset', 'Reset Account');
     await page
       .getByLabel('New passphrase', { exact: true })
       .fill('velvet cedar marrow copper orbit');
@@ -319,7 +307,7 @@ test.describe('account safety (Q3F-1s)', () => {
       await page.setViewportSize(size);
 
       // Q3-1s-8: the reset page has no sideways scroll.
-      await openFlow(page, 'reset', 'Reset Account');
+      await openAccountFlow(page, 'reset', 'Reset Account');
       await setTextScale(page, 2);
       await expect(page.getByText(`RESET ${creds.username}`, { exact: true })).toBeVisible();
       const overflow = await page.evaluate(
@@ -328,7 +316,7 @@ test.describe('account safety (Q3F-1s)', () => {
       expect(overflow, `reset page overflow at ${String(size.width)} px`).toBeLessThanOrEqual(0);
 
       // Q3-1s-3: the remove-data dialog's buttons are on screen and Cancel works.
-      await openFlow(page, 'signout', 'Sign Out');
+      await openAccountFlow(page, 'signout', 'Sign Out');
       await setTextScale(page, 2);
       await page
         .locator('label')

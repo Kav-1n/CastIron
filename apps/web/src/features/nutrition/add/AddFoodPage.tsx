@@ -5,7 +5,16 @@
  * A row's `+` logs the food at its usual (or default) amount in one tap; tapping the row opens the serving picker in
  * place of the list. Every log is one write with one Undo toast (`logEntries`).
  */
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { ListPlus, ScanBarcode, Sparkles, X } from 'lucide-react';
 import {
@@ -27,7 +36,7 @@ import { formatEnergy } from '@/lib/format';
 import { Banner } from '@/ui/Banner';
 import { Button, IconButton } from '@/ui/Button';
 import { EmptyState, ErrorState, LoadingSkeleton } from '@/ui/Feedback';
-import { SegmentedControl } from '@/ui/RadioGroup';
+import { SegmentedControl, SegmentedControlRow } from '@/ui/RadioGroup';
 import { Select } from '@/ui/Select';
 import { Tab, TabList, TabPanel, Tabs } from '@/ui/Tabs';
 import { SearchInput } from '@/ui/TextField';
@@ -67,6 +76,8 @@ import { DiaryErrorBoundary } from '../diary/DiaryErrorBoundary';
 import { ASK_AI_BUTTON_NAME, ASK_AI_BUTTON_TEXT } from '../ask-ai/copy';
 import { MultiAdd } from './MultiAddPanel';
 import { QuickAddForm } from './QuickAddForm';
+import { showCatalogLoadingBanner } from './catalogBanner';
+import { ScrollAnchor } from './ScrollAnchor';
 import { ServingPicker } from './ServingPicker';
 
 /** The Open Food Facts name search (B5b-1): its own chunk, loaded when a search has text. */
@@ -74,6 +85,7 @@ const OffSearchChunk = retryableLazy(() => import('../off/OffSearch'));
 
 export const CATALOG_LOADING_TEXT =
   'Food database is loading… You can still quick add or create custom foods.';
+/** Copied as `SEARCH_DEBOUNCE_MS` in `e2e/food-search-catalog-ready.spec.ts`, which holds this timer: change both. */
 export const SEARCH_DEBOUNCE_MS = 120;
 /** How long the typed query waits before it is written to the URL's `q` (replace, so no history entry per key). */
 export const QUERY_URL_DELAY_MS = 300;
@@ -510,17 +522,19 @@ function MineTab({ context }: { readonly context: ListContext }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <SegmentedControl<MineFilter>
-        aria-label="Show"
-        options={[
-          { value: 'all', label: 'All' },
-          { value: 'custom', label: 'Foods' },
-          { value: 'recipes', label: 'Recipes' },
-          { value: 'meals', label: 'Meals' },
-        ]}
-        value={filter}
-        onChange={setFilter}
-      />
+      <SegmentedControlRow>
+        <SegmentedControl<MineFilter>
+          aria-label="Show"
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'custom', label: 'Foods' },
+            { value: 'recipes', label: 'Recipes' },
+            { value: 'meals', label: 'Meals' },
+          ]}
+          value={filter}
+          onChange={setFilter}
+        />
+      </SegmentedControlRow>
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
@@ -621,8 +635,19 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
     readonly query: string;
     readonly hits: SearchHit[];
     readonly total: number;
+    /** Asked while the catalog was loading: once it is ready, the loading banner stays until a newer answer lands. */
+    readonly whileLoading: boolean;
   } | null>(null);
   const [searchFailed, setSearchFailed] = useState(false);
+  // An answer asked while the catalog loaded never outlives the query it answered. Once the box is empty by any route
+  // (clearing it, Quick add, a tab change, a URL `q` cleared by Back or Forward), it is forgotten, so a later query
+  // neither brings the loading banner back nor replays the old "No local matches". Adjusting state while rendering
+  // re-renders before the commit, so no frame shows the old answer.
+  if (trimmed === '' && searchResult?.whileLoading === true) setSearchResult(null);
+  const catalogLoading = catalog.status === 'loading';
+  // Read when a search is sent, so the search does not run again when the catalog goes from loading to error. From
+  // loading to ready, `prepare` changes and runs it again (K65).
+  const catalogIsLoading = useEffectEvent((): boolean => catalogLoading);
 
   const [typedTab, setTypedTab] = useState<AddTab | null>(null);
   const baseTab: AddTab = embedded ? embeddedTab : (search.tab ?? 'search');
@@ -630,6 +655,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
   const [openPicker, setPicking] = useState<Picking | null>(null);
   const picking = openPicker?.sectionId === sectionId ? openPicker : null;
   const [pending, setPending] = useState(false);
+  const searchRowRef = useRef<HTMLDivElement | null>(null);
   const inputHost = useRef<HTMLDivElement | null>(null);
   const scanHost = useRef<HTMLSpanElement | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
@@ -776,6 +802,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
     if (trimmed === '') return;
     let live = true;
     const timer = window.setTimeout(() => {
+      const whileLoading = catalogIsLoading();
       const client = getSearchClient();
       prepare(client);
       client
@@ -790,7 +817,12 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
           }
           if (next.query !== trimmed) return;
           setSearchFailed(false);
-          setSearchResult({ query: next.query, hits: next.hits, total: next.total });
+          setSearchResult({
+            query: next.query,
+            hits: next.hits,
+            total: next.total,
+            whileLoading,
+          });
           announcePolite(next.total === 0 ? noMatchesText(trimmed) : foundText(next.total));
         })
         .catch(() => {
@@ -817,6 +849,13 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
   }, [trimmed, urlQuery, commitQuery, embedded]);
 
   const shownSearch = trimmed !== '' && searchResult?.query === trimmed ? searchResult : null;
+  const catalogBanner = showCatalogLoadingBanner({
+    status: catalog.status,
+    onSearchTab: tab === 'search',
+    query: trimmed,
+    answeredWhileLoading: searchResult === null ? null : searchResult.whileLoading,
+    searchFailed,
+  });
 
   useDiaryCommand((command) => {
     if (command !== 'focusSearch') return false;
@@ -946,10 +985,10 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
     const createCustomHref = `/food/library/foods/new?${createCustomParams.toString()}`;
     body = (
       <div className="flex flex-col gap-3">
-        {catalog.status === 'loading' && (tab === 'search' || trimmed !== '') ? (
-          <Banner variant="info">{CATALOG_LOADING_TEXT}</Banner>
-        ) : null}
-        <div className="flex flex-wrap items-end gap-2">
+        <ScrollAnchor anchorRef={searchRowRef}>
+          {catalogBanner ? <Banner variant="info">{CATALOG_LOADING_TEXT}</Banner> : null}
+        </ScrollAnchor>
+        <div ref={searchRowRef} className="flex flex-wrap items-end gap-2">
           <div
             ref={inputHost}
             data-food-search

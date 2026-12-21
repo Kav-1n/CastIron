@@ -15,6 +15,14 @@ import { ToastRegion, resetToastsForTests } from '@/ui/Toast';
 import { resetDatabaseRemovedForTests } from '../data';
 import { createAccountRoutes } from '../routes';
 
+// `syncNow` as a plain function, not a spy: Vitest attaches handlers to every promise a spy returns, which would hide
+// the unhandled rejection the SYNC-IMPORT-FAIL test looks for. A test sets `syncNowOverride.current`; null passes on.
+const syncNowOverride = vi.hoisted(() => ({ current: null as (() => Promise<void>) | null }));
+vi.mock('@/sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/sync')>();
+  return { ...actual, syncNow: () => (syncNowOverride.current ?? actual.syncNow)() };
+});
+
 // Q3F-1s: the account-safety fixes in ManageFlows (Q3-1s-2, -6, -7, -12, -13). Each test names its audit item.
 
 const PASSPHRASE = 'amber canyon velvet ribbon tide';
@@ -84,6 +92,7 @@ describe('account safety flows (Q3F-1s)', () => {
     resetToastsForTests();
     resetDatabaseRemovedForTests();
     vi.restoreAllMocks();
+    syncNowOverride.current = null;
   });
 
   it('[Q3-1s-2] Enter in the passphrase field only checks it; deletion waits for the dialog and Cancel keeps the account', async () => {
@@ -197,6 +206,44 @@ describe('account safety flows (Q3F-1s)', () => {
       syncMod.setSyncStatus({ state, pending, lastSyncAt: Date.now(), message });
     });
   }
+
+  it('[SYNC-IMPORT-FAIL] a rejected Sync now in the remove-data dialog leaves the dialog as it was and nothing unhandled', async () => {
+    let calls = 0;
+    syncNowOverride.current = () => {
+      calls += 1;
+      return Promise.reject(new TypeError('Failed to fetch dynamically imported module'));
+    };
+    setPending(2);
+    const unhandled: unknown[] = [];
+    const onNodeUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    const onDomUnhandled = (event: PromiseRejectionEvent) => {
+      unhandled.push(event.reason);
+    };
+    process.on('unhandledRejection', onNodeUnhandled);
+    window.addEventListener('unhandledrejection', onDomUnhandled);
+    try {
+      const user = userEvent.setup();
+      const dialog = await openRemoveDialog(user);
+
+      await user.click(within(dialog).getByRole('button', { name: 'Sync now' }));
+
+      expect(calls).toBe(1);
+      // Node dispatches `process.on('unhandledRejection')` on the next macrotask turn.
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      expect(unhandled).toEqual([]);
+      expect(within(dialog).getByRole('button', { name: 'Sync now' })).toBeEnabled();
+      expect(within(dialog).getByTestId('signout-pending')).toHaveTextContent(
+        "2 changes haven't synced yet and will be lost.",
+      );
+    } finally {
+      process.off('unhandledRejection', onNodeUnhandled);
+      window.removeEventListener('unhandledrejection', onDomUnhandled);
+    }
+  }, 20_000);
 
   it('[fix-1] says "backed up" only when nothing is pending and the last sync finished', async () => {
     const sync = vi.spyOn(syncMod, 'syncNow').mockResolvedValue();
