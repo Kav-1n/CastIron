@@ -1,8 +1,7 @@
 /** The catalog's anchor lifts (the exercises that feed the Strength Score), grouped by anchor. */
 import { useMemo } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import type { Anchor } from '@castiron/core/schema';
-import { listCatalogExercises, useCatalogStatus } from '@/db';
+import { useCatalogExercises } from '@/db';
 
 export interface AnchorExercise {
   readonly id: string;
@@ -13,8 +12,7 @@ export interface AnchorExercise {
 
 /** Catalog exercises with a positive `(anchor, kx)` mapping, by anchor. Empty until the catalog has loaded. */
 export function useAnchorExercises(): Readonly<Partial<Record<Anchor, readonly AnchorExercise[]>>> {
-  const status = useCatalogStatus();
-  const rows = useLiveQuery(() => listCatalogExercises(), [status.status]);
+  const rows = useCatalogExercises();
   return useMemo(() => {
     const out: Partial<Record<Anchor, AnchorExercise[]>> = {};
     for (const row of rows ?? []) {

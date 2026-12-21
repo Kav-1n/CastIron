@@ -467,7 +467,7 @@ describe('Training UI components & screens (B6a)', () => {
       );
 
       expect(await screen.findByText('Suggested for Dumbbells & bench')).toBeInTheDocument();
-      expect(screen.getAllByText('Dumbbell Bench Press').length).toBeGreaterThanOrEqual(1);
+      expect((await screen.findAllByText('Dumbbell Bench Press')).length).toBeGreaterThanOrEqual(1);
       // Barbell lift should not appear in suggestions before toggling Show all equipment
       expect(screen.queryByText(/Needs a barbell/i)).toBeNull();
 
