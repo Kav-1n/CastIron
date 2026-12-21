@@ -1,3 +1,5 @@
+import { installK96c } from '../zzK96cTrace.ts';
+installK96c();
 /**
  * The crypto worker (ARCHITECTURE §10, ADR-0005). Every key derivation, wrap, unwrap and record encryption runs here,
  * so raw key material (passphrase bytes, Argon2id output, HKDF outputs other than the auth keys the server needs, the

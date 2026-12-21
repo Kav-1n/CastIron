@@ -1,3 +1,5 @@
+import { installK96c } from '../zzK96cTrace.ts';
+installK96c();
 /**
  * The catalog worker (PERF-K99, ARCHITECTURE §3.2, §11). Runs the whole catalog load off the main thread: the fetches,
  * the SHA-256 digests, the JSON parse, the bundle validation, the chunked writes, the delete pass, the `meta` swap and
