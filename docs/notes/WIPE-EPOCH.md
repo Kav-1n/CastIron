@@ -12,8 +12,8 @@ Reload. A plain reload with no wipe keeps the navigation stack and the draft.
 Results: typecheck, lint:changed and 340 Vitest tests pass, including the document epoch regression. All three recheck mutations failed as intended; the bundle has 5.73 KB
 headroom (+0.65 KB against a367fbbc); the new E2E spec fails 2 of 3 before the change and passes 3 of 3 after it on
 desktop-chromium and iphone-webkit; wipe-xtab, sw-and-signout (SEC-15), nav-back and onboarding-flow pass on both
-(onboarding-flow after its [ON-2] fixture seeds the epoch). One merge conflict, with batch 19, in `OnboardingPage.tsx`
-(not resolved).
+(onboarding-flow after its [ON-2] fixture seeds the epoch). Batch 19 and the integration branch both conflict in
+`OnboardingPage.tsx`. Both conflicts remain unresolved.
 
 ## Design and why
 
@@ -196,7 +196,47 @@ Each mutation was applied to the committed code (762ba2bf). The four epoch test 
 
 With every file restored: 78 passed.
 
-## Commands and results
+## Independent recheck on Dec 21 at d3c0f1e1
+
+The recheck added a document epoch, a guard against showing the cached DOM before React commits,
+and a single onboarding load state that discards old answers even if a pending load finishes after a reset.
+The away-tab test now saves an answer before building its stack and verifies the draft is absent on return.
+
+- `npx prettier --check` on the diff from a367fbbc passed for all formatter-managed files. The repo ignores docs.
+- `npm run typecheck` and `LINT_BASE=869f8e0c npm run lint:changed` passed (14 lint files).
+- From apps/web, `npx vitest run src/lib src/app src/features/onboarding src/features/account --maxWorkers=2`
+  passed all 340 tests in 38 files. The first development run exposed duplicate pagehide handlers in the
+  multi-router test and an in-progress change to draft preservation. Both pass with the single guard.
+- Three independent mutations each ran the four files above under Mutations (79 tests), followed by
+  `git checkout -- <file>`. Skipping guard startup failed two navStack cases (load and restore).
+  Omitting the draft key failed nine tests across storage, load and pages. Omitting the document epoch on
+  restore failed the new same-tab cached owner test. All changes were restored.
+- Both queued `npm run build` runs and both `npm run check:bundle` runs passed. The a367fbbc app had
+  6.38 KB headroom and the final app had 5.73 KB (+0.65 KB gzip).
+- Every browser row used the shared queue, port 4959 and
+  `nice -n 10 timeout 900 dbus-run-session -- npx playwright test <spec> --project=<project> --workers=1 --retries=0`.
+  The baseline used a367fbbc app sources with the expanded spec. Both baseline failures were expected.
+  The away tab kept the stack label and the live tab retained the Strength training answer. Plain reload passed.
+  The first iPhone nav-back run was stopped for the server restart. The full rerun and both onboarding runs
+  used the saved production build. No browser test timed out. Final totals were 76 passed and 8 skipped.
+  Loads below are from /proc/loadavg at browser command start (1, 5 and 15 minutes).
+
+| Build | Spec | Project | Load | Result |
+|---|---|---|---|---|
+| baseline | wipe-epoch | desktop-chromium | 7.27 3.11 1.58 | 2 failed, 1 passed |
+| baseline | wipe-epoch | iphone-webkit | 5.17 3.96 2.14 | 2 failed, 1 passed |
+| after | wipe-epoch | desktop-chromium | 3.89 3.93 2.25 | 3 passed |
+| after | wipe-epoch | iphone-webkit | 3.76 3.88 2.31 | 3 passed |
+| after | wipe-xtab | desktop-chromium | 4.35 4.12 2.65 | 2 passed |
+| after | wipe-xtab | iphone-webkit | 4.21 4.08 2.70 | 2 passed |
+| after | sw-and-signout | desktop-chromium | 5.43 4.42 2.86 | 4 passed |
+| after | sw-and-signout | iphone-webkit | 4.90 4.35 2.89 | 4 passed |
+| after | nav-back | desktop-chromium | 5.58 4.53 2.99 | 4 skipped, 14 passed |
+| after | nav-back | iphone-webkit | 0.87 0.28 0.14 | 1 skipped, 17 passed |
+| after | onboarding-flow | desktop-chromium | 5.87 3.32 1.37 | 15 passed |
+| after | onboarding-flow | iphone-webkit | 5.31 3.61 1.56 | 3 skipped, 12 passed |
+
+## Earlier commands and results
 
 Loads are the 1, 5 and 15 minute averages at the start of each run. Dec 10 runs were at load 24-30, during other
 workers' runs; Dec 21 runs were after the outage, on a quiet host (load 0.5 before the first run).
@@ -229,12 +269,17 @@ workers' runs; Dec 21 runs were after the outage, on a quiet host (load 0.5 befo
 | Ref | SHA | Result |
 |---|---|---|
 | `refs/coord/batch18` | 587fd104 | clean |
-| `refs/coord/batch19` | c665230f | **conflict** in `apps/web/src/features/onboarding/OnboardingPage.tsx`: batch 19 adds `StepSuspenseFallback` and the step-transition state right where this task changes the `OnboardingFlow` signature (`writeInitial`). Textual: keep both (batch 19's helper and state, plus this task's `writeInitial` prop and the guard in the draft-write effect). Not resolved here |
+| `refs/coord/batch19` | c665230f | **Conflict** in `apps/web/src/features/onboarding/OnboardingPage.tsx` |
+| `Kav1n/feat-fitness-nutrition-app` | 90f587f0 | **Conflict** in the same file, at the imports and `OnboardingFlow` signature |
 | `origin/Kav1n/clock-parse` | df08b630 | clean |
 | `origin/Kav1n/pal-note` | f2f850a0 | clean |
 | `origin/Kav1n/catalog-notice` | 2a956c02 | clean |
 | `origin/Kav1n/perf-k96c` | f5995e97 (moved from 46e80652) | clean |
 | `origin/Kav1n/test-fd9-type` | 51ce6acc (moved from 5239d2be) | clean |
+
+Both conflicts remain unresolved. Integration uses `PROFILE_STEP_INTRO`, `StepSuspenseFallback` and step-transition
+state. This branch removes the unused `LoadedOnboarding` import and adds the `writeInitial` prop and draft-write guard.
+The coordinator should preserve both sets of behavior.
 
 ## Proposed `docs/ARCHITECTURE.md` text (not edited; the coordinator applies it)
 
@@ -268,11 +313,3 @@ workers' runs; Dec 21 runs were after the outage, on a quiet host (load 0.5 befo
 
 - Apply the two `docs/ARCHITECTURE.md` texts above.
 - Add `docs/KNOWN_ISSUES.md` lines for open issues 1 and 2 if the coordinator wants them tracked.
-
-## Paused for disk resize
-
-Recheck at d3c0f1e1 passed Prettier, typecheck, lint, 340 Vitest tests, both builds and bundle checks,
-three mutations (2, 9, 1 expected failures, all restored), both baseline reproductions and both final
-wipe-epoch, wipe-xtab and sw-and-signout runs. Desktop nav-back passed 14 with 4 skipped. Resume with
-iPhone nav-back and both onboarding-flow projects, then finalize this note with .shots/epoch-recheck/report.py
-and rerun .shots/epoch-recheck/merge on the final tip. Only batch 19 conflicted at d3c0f1e1.
