@@ -238,10 +238,15 @@ export function removeDeviceSessionData(): void {
  *   adopts an existing one, so a tab that removed the data leaves `localStorage` empty until it reloads (SEC-15).
  * @returns Whether the session data was dropped.
  */
-export function checkSessionEpoch(create: boolean): boolean {
+export function checkSessionEpoch(create: boolean, documentEpoch?: string | null): boolean {
   if (typeof window === 'undefined') return false;
   let device = readStorage(DATA_EPOCH_KEY);
-  if (device !== null && readSession(TAB_EPOCH_KEY) === device) return false;
+  if (device !== null && readSession(TAB_EPOCH_KEY) === device) {
+    if (documentEpoch === undefined || documentEpoch === device) return false;
+    // A newer document already cleared storage. Reset only the stale owners, keeping any new draft.
+    for (const listener of sessionWipeListeners) listener();
+    return true;
+  }
   clearLocalDeviceSessionData();
   if (device === null && create) {
     const made = createTabId();
@@ -257,18 +262,40 @@ export function checkSessionEpoch(create: boolean): boolean {
   return true;
 }
 
-let epochGuardStarted = false;
+// sessionStorage is shared with newer documents in the same tab. A cached document can still
+// hold pre-wipe data even when a newer document has already updated both storage markers.
+let documentEpoch: string | null | undefined;
 
 /**
  * Runs {@link checkSessionEpoch} for this page load and again whenever the page is restored from the back/forward
  * cache. Called once, by the app's browser router (`app/navStack.ts` `attachNavStack`), before the stack is read.
  */
-export function startSessionEpochGuard(): void {
+export function startSessionEpochGuard(
+  commit: (work: () => void) => void = (work) => {
+    work();
+  },
+): void {
   if (typeof window === 'undefined') return;
   checkSessionEpoch(true);
-  if (epochGuardStarted) return;
-  epochGuardStarted = true;
+  const started = documentEpoch !== undefined;
+  documentEpoch = readSession(TAB_EPOCH_KEY);
+  if (started) return;
+  // Keep the cached document hidden until the browser router has committed all owner resets.
+  let opacity: string | undefined;
+  window.addEventListener('pagehide', (event) => {
+    if (!event.persisted) return;
+    opacity = document.documentElement.style.opacity;
+    document.documentElement.style.opacity = '0';
+  });
   window.addEventListener('pageshow', (event: PageTransitionEvent) => {
-    if (event.persisted) checkSessionEpoch(false);
+    if (!event.persisted) return;
+    commit(() => {
+      checkSessionEpoch(false, documentEpoch);
+      documentEpoch = readSession(TAB_EPOCH_KEY);
+    });
+    if (opacity !== undefined) {
+      document.documentElement.style.opacity = opacity;
+      opacity = undefined;
+    }
   });
 }

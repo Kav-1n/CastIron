@@ -366,6 +366,19 @@ describe('lib/storage', () => {
       expect(window.sessionStorage.getItem('castiron.dataEpoch.tab')).toBe('e9');
     });
 
+    it('drops cached owners even if a newer document in this tab already adopted the new epoch', () => {
+      startSessionEpochGuard();
+      writeStorage('castiron.dataEpoch', 'new');
+      seedSession('new');
+      const owner = vi.fn();
+      const off = onDeviceSessionDataRemoved(owner);
+      pageshow(true);
+      pageshow(true);
+      expect(owner).toHaveBeenCalledTimes(1);
+      expect(sessionData()).toEqual([STACK, DRAFT, '1']);
+      off();
+    });
+
     it('a removal in this tab drops the tab epoch with the rest of the session data', () => {
       writeStorage('castiron.dataEpoch', 'e1');
       seedSession('e1');

@@ -114,8 +114,10 @@ test.describe('WIPE-EPOCH: no tab keeps session data from before a data wipe', (
     await signInAndOpenAccount(pageA, testInfo, 'wels', 2);
 
     const pageB = await context.newPage();
+    await startRerunWithOneAnswer(pageB);
     await buildStack(pageB);
     await expectStackBackLabel(pageB);
+    expect((await readDraft(pageB))?.focus).toBe('strength');
     // Marks this document, so the test can tell a back/forward cache restore from a new page load.
     await pageB.evaluate(() => {
       (window as unknown as { wipeEpochDocument?: boolean }).wipeEpochDocument = true;
@@ -139,6 +141,7 @@ test.describe('WIPE-EPOCH: no tab keeps session data from before a data wipe', (
 
     await expect(backControl(pageB)).toHaveAttribute('data-back-source', 'fallback');
     await expect(backControl(pageB)).toHaveAttribute('aria-label', 'Back to Progress');
+    expect(await readDraft(pageB)).toBeNull();
     const stack = (await readNavStack(pageB)) ?? [];
     expect(stack.map((entry) => entry.pathname)).not.toContain('/progress/volume');
     expect(stack.filter((entry) => entry.title !== null)).toEqual([]);

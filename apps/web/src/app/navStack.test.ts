@@ -297,10 +297,13 @@ describe('navStack', () => {
       stack.persist();
       expect(stack.getSnapshot().previous?.pathname).toBe('/train');
 
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      expect(document.documentElement.style.opacity).toBe('0');
       localStorage.removeItem('castiron.dataEpoch');
       const event = new Event('pageshow');
       Object.defineProperty(event, 'persisted', { value: true });
       window.dispatchEvent(event);
+      expect(document.documentElement.style.opacity).toBe('');
 
       expect(stack.getSnapshot().previous).toBeNull();
       expect(stack.entry(0)).toBeUndefined();

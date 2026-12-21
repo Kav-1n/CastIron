@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import type { AnyRouter, HistoryLocation, RouterHistory } from '@tanstack/react-router';
 import type { NavBackSnapshot, NavBackSource, NavPrevious } from '@/ui/PageHeader';
 import { onDeviceSessionDataRemoved, startSessionEpochGuard, type SessionKey } from '@/lib/storage';
@@ -439,7 +440,7 @@ export function attachNavStack(
   // This is the app's first read of session data on a page load (the router is created before the first render), so
   // session data from before a removal of this device's data is dropped here, and again on a back/forward cache
   // restore, through the owners registered below (WIPE-EPOCH).
-  if (options.persist) startSessionEpochGuard();
+  if (options.persist) startSessionEpochGuard(flushSync);
   const stack = createNavStack(router.history as RouterHistory, {
     storage: options.persist ? sessionStore() : null,
     // Back/Forward that reloaded the document: scroll and focus. A plain reload: the scroll position only (m-1).

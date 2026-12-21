@@ -28,7 +28,7 @@ import {
 } from './finish';
 import { FocusStep } from './FocusStep';
 import { GoalStep, isGoalWeightLowBmi } from './GoalStep';
-import { loadOnboarding, saveUnits, type LoadedOnboarding } from './load';
+import { loadOnboarding, saveUnits } from './load';
 import { ProfileStep } from './ProfileStep';
 import { onboardingSteps } from './slots';
 import { stepTitle, visibleSteps } from './stepList';
@@ -39,7 +39,7 @@ import { UnitsStep } from './UnitsStep';
 type Load =
   | { readonly status: 'loading' }
   | { readonly status: 'error' }
-  | { readonly status: 'ready'; readonly loaded: LoadedOnboarding };
+  | { readonly status: 'ready'; readonly draft: OnboardingDraft; readonly restart: number };
 
 type PlanResult =
   { readonly status: 'error' } | { readonly status: 'ready'; readonly plan: OnboardingPlan };
@@ -61,16 +61,16 @@ export function OnboardingPage() {
   const [attempt, setAttempt] = useState(0);
   // Removing this device's data (here or in another tab) starts the setup over: an empty draft on the first step,
   // never written back until the user answers again (WIPE-EPOCH). Each removal makes a new draft, so the flow remounts.
-  const [restart, setRestart] = useState<{
-    readonly draft: OnboardingDraft;
-    readonly count: number;
-  } | null>(null);
   const navigate = useNavigate();
 
   useEffect(
     () =>
       onDeviceSessionDataRemoved(() => {
-        setRestart((previous) => ({ draft: emptyDraft(), count: (previous?.count ?? 0) + 1 }));
+        setLoad((previous) => ({
+          status: 'ready',
+          draft: emptyDraft(),
+          restart: previous.status === 'ready' ? previous.restart + 1 : 1,
+        }));
         void navigate({ to: `/onboarding/${STEP_IDS[0]}`, replace: true });
       }),
     [navigate],
@@ -80,10 +80,16 @@ export function OnboardingPage() {
     let cancelled = false;
     loadOnboarding().then(
       (loaded) => {
-        if (!cancelled) setLoad({ status: 'ready', loaded });
+        if (!cancelled)
+          setLoad((current) =>
+            current.status === 'loading'
+              ? { status: 'ready', draft: loaded.draft, restart: 0 }
+              : current,
+          );
       },
       () => {
-        if (!cancelled) setLoad({ status: 'error' });
+        if (!cancelled)
+          setLoad((current) => (current.status === 'loading' ? { status: 'error' } : current));
       },
     );
     return () => {
@@ -116,10 +122,10 @@ export function OnboardingPage() {
   }
   return (
     <OnboardingFlow
-      key={restart === null ? attempt : `${String(attempt)}:restart${String(restart.count)}`}
+      key={load.restart}
       step={step}
-      initial={restart?.draft ?? load.loaded.draft}
-      writeInitial={restart === null}
+      initial={load.draft}
+      writeInitial={load.restart === 0}
     />
   );
 }
