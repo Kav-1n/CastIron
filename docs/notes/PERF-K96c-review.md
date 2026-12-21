@@ -208,3 +208,148 @@ All Playwright runs used `nice -n 10 timeout 600 dbus-run-session -- npx playwri
 --workers=1 --retries=0 --trace=off` with `E2E_PORT=4964`. Note: server load was 37–47 during most browser runs while
 both `heavy.sh` slots (including `ci-batch-b` full CI) and a 4-job line remained busy; every single spec passed on the
 first run.
+
+---
+
+## Fix round re-check (`origin/Kav1n/perf-k96c` at `f5995e97`)
+
+**Verdict: PASS** (0 blocking, 0 major, 0 minor, 0 nits)
+
+Re-checked `origin/Kav1n/perf-k96c` (`f5995e97`: `08d8e7d7`, `090644d1`, `f5995e97`), merged into
+`Kav1n/perf-k96c-review`, against `46e80652`. All four findings (M1, M2, N1, N2) and the stale comment are closed with
+zero new findings; ready to join batch 20.
+
+### 1. Scope
+
+`git diff --stat 46e80652..f5995e97` touches only 5 files (`266+ / 20-`):
+
+- `apps/web/src/db/catalog.ts` (+40/-8)
+- `apps/web/src/db/schema.ts` (+3/-2, doc comment only)
+- `apps/web/src/db/catalog.chunks.test.ts` (+90/-3, 4 → 8 tests)
+- `apps/web/src/db/housekeeping.paged.test.ts` (+1/-1, comment only)
+- `docs/notes/PERF-K96c.md` (+130/-8)
+
+Zero changes to perf budgets, timers, run counts, `scripts/perf/*`, or Playwright configs. The `meta.catalog` swap keeps
+default durability (no `durability: 'strict'`, matching the brief's reasoning).
+
+### 2. Status of M1, M2, N1, N2, and stale comment
+
+- **M1 (CLOSED) — Count check under lock & catalog invariants (`apps/web/src/db/catalog.ts:208-264, 302-309`):**
+  - `storedCounts(db, manifest, current)` runs inside `loadUnlocked()` (`catalog.ts:256`), strictly under
+    `locks.request(CATALOG_LOCK, run)` (`catalog.ts:337`). It returns `{}` immediately when `current === null` (no
+    `meta.catalog` → zero count reads on first boot, `:225`), and reads `db.table(STORE_OF[name]).count()` only for
+    bundles whose SHA-256 already matches (`:227-228`).
+  - `changedBundles()` (`:234-245`) stays pure, checks `counts[name] !== manifest[name].count` (both fewer and extra
+    rows), and reloads only the mismatched bundle.
+  - `catalog/updated` (`:302-309`) adds `foodsReason` / `exercisesReason` (`'hash'` or `'count'`) for reloaded bundles
+    only, carrying zero row data.
+  - **Single-writer & unique-key invariants verified:** outside tests, only `catalog.ts:184, 203` writes to
+    `catalogFoods` or `catalogExercises` (custom foods/exercises live in `customFoods` / `customExercises`; all other
+    production callers in `apps/web/src/` are read-only). At build time `tools/data/src/manifest.ts:70-75, 118, 123`
+    validates both bundles with `CatalogFoodsFile.parse` / `CatalogExercisesFile.parse` and writes `parsed.count` into
+    `manifest.json`. Both schemas (`packages/core/src/schema/catalog.ts:127-145, 325-343`) enforce
+    `bundle.count === rows.length` and strict ascending key order `prev < curr` (ruling out duplicate keys), and
+    `catalog.ts:169` re-checks `parsed.rows.length !== entry.count`. A healthy store therefore cannot loop-reload on
+    every boot.
+- **M2 (CLOSED) — Key-page spy and boundary key (`apps/web/src/db/catalog.chunks.test.ts:71-88, 109-127`):**
+  - `dropped` now includes `usda:100199` (last key of the first 200-key page), and `recordFoodKeyReads()` spies on
+    `primaryKeys` and asserts `keyReads.length >= 3`, `Math.max(...keyReads) <= 200`, and total keys read `=== 600`.
+    Mutations (e) and (f) both fail now (see table below).
+- **N1 (CLOSED) — Mixed-scope durability (`apps/web/src/db/catalog.chunks.test.ts:250-257`):**
+  - Added `keeps the default for a write transaction that mixes a catalog store with another store` covering
+    `['catalogFoods', 'meta']`. Mutation (c) fails now.
+- **N2 & stale comment (CLOSED):**
+  - `apps/web/src/db/housekeeping.paged.test.ts:13` updates only the stale comment (`PURGE_PAGE_SIZE`, 50 today) with no
+    code change.
+  - `docs/notes/PERF-K96c.md:387-391` matches the N2 wording verbatim plus the count-check clause.
+
+### 3. Fail-before and mutation results
+
+Executed on temporary working-tree edits against `catalog.chunks.test.ts` and `catalog.test.ts` (`--maxWorkers=2`, load
+`27.20`) and restored cleanly with `git checkout --`:
+
+| Check | Result (`catalog.chunks.test.ts` + `catalog.test.ts`) | Caught? |
+| --- | --- | --- |
+| Fail-before (`46e80652` `catalog.ts`) | 3 failed (lost-chunk, extra-rows, hash-reason), 26 passed | Expected |
+| M1-mut1: drop count check in `changedBundles` | 2 failed (lost-chunk, extra-rows) | Caught |
+| M1-mut2: compare with `<` only | 1 failed (extra-rows) | Caught |
+| M1-mut3: read counts outside Web Lock | 2/2 test files passed | Survived (note below) |
+| M2-mut(e): single `primaryKeys()` read | 1 failed (`expected 1 to be greater than or equal to 3`) | Caught |
+| M2-mut(f): `.above(after)` → `.aboveOrEqual(after)` | 1 failed (`expected 603 to be 600`) | Caught |
+| N1-mut(c): `stores.every` → `stores.some` | 1 failed (mixed-scope test saw `durability: 'relaxed'`) | Caught |
+
+Note on M1-mut3: `loadUnlocked` is private and only called inside `locks.request(CATALOG_LOCK, run)` (`catalog.ts:337`),
+so reading counts outside the lock required artificially refactoring `runCatalogLoad` to duplicate `getMeta` before the
+lock. No test explicitly asserts `table.count()` runs inside the lock callback, but the code structure already enforces
+it; not graded as a finding.
+
+### 4. Normal second boot, full-catalog count timings, and PERF-K96d assessment
+
+Built `f5995e97` with the full catalog (`npm run data:build`: `13,390` foods, `903` exercises, `source: "full"`) and ran
+an uncommitted scratch probe (`e2e/.tmp-k96c-boot2.spec.ts`, deleted right after running) with `serviceWorkers: 'block'`
+and a `page.route('**/assets/catalog.worker-*.js')` prelude wrapping `IDBObjectStore.prototype.count`,
+`IDBDatabase.prototype.transaction`, and `self.postMessage` (zero app code edits). Each browser ran Boot 1 (`/`) plus 6
+reloads (Boots 2–7):
+
+- **`desktop-chromium` (load `4.03`, `5.6s`):** Boot 1 logged `catalog/updated` (`foods: 13390`, `exercises: 903`,
+  `foodsReason: "hash"`, `exercisesReason: "hash"`, `ms: 1438`) with 0 `count()` calls. All 6 reloads returned
+  `'unchanged'`, logged `catalog/unchanged`, emitted 0 `catalog/updated` logs, ran 0 catalog `readwrite` transactions,
+  and counted `13390` / `903`.
+- **`iphone-webkit` (load `6.92`, `6.4s`):** Boot 1 logged `catalog/updated` (`foods: 13390`, `exercises: 903`,
+  `foodsReason: "hash"`, `exercisesReason: "hash"`, `ms: 1817`) with 0 `count()` calls. All 6 reloads returned
+  `'unchanged'`, logged `catalog/unchanged`, emitted 0 `catalog/updated` logs, ran 0 catalog `readwrite` transactions,
+  and counted `13390` / `903`.
+
+| Project | Author `storedCounts()` (6 boots, load ~15) | Reviewer `storedCounts()` (6 boots) | Reviewer `catalogFoods` / `catalogExercises` |
+| --- | --- | --- | --- |
+| `desktop-chromium` | `1.4, 1.6, 1.8, 1.4, 1.9, 1.7 ms` (`1.0–1.5` / `0.3–0.4`) | `1.2, 1.5, 1.5, 1.0, 1.3, 1.6 ms` (load `4.03`) | `0.6–1.0 ms` / `0.1–0.4 ms` |
+| `iphone-webkit` | `42, 44, 41, 55, 50, 46 ms` (`35–48` / `4–6`) | `39, 51, 36, 24, 26, 30 ms` (load `6.92`) | `21–43 ms` / `2–4 ms` |
+
+- **Does the boot cost matter?** Negligible on Chromium (`1–2 ms`). On WebKit (`24–55 ms`, once per app start at idle
+  after the manifest fetch), a set ticked in that exact ~30–50 ms window could queue behind `catalogFoods.count()` due
+  to WebKit's serialized origin IndexedDB scheduling, which is small and acceptable for batch 20 while PERF-K96d is
+  planned.
+- **PERF-K96d first-boot-only proposal (`CatalogMeta` flag):** **Sound**, with three guardrails for implementation:
+  1. Treat missing/false `countsVerified` on existing `CatalogMeta` rows as unverified so upgrades verify once with no
+     Dexie schema version bump.
+  2. When setting `countsVerified: true` on an `'unchanged'` boot, write only `meta.catalog` without bumping
+     `meta.tableVersions` or posting `castiron-data` (so live queries do not re-run), and check whether any unit test in
+     `catalog.test.ts` asserts zero writes on `'unchanged'`.
+  3. Note the narrow same-OS-boot rapid-reload window: reloading within seconds of first boot (before OS page-cache
+     writeback flushes relaxed chunks to disk) will observe the in-memory count and flip `countsVerified: true`, so a
+     power loss right after that reload would skip Boot 3's check unless flipping waits for a small `loadedAt` age floor
+     (or the narrow window is explicitly accepted).
+
+### 5. Static checks, bundle delta, regression E2E, and merge fit
+
+- **Bundle delta:** `npm run check:bundle` PASS with **`15.69 KB` headroom** (`184.31 KB` / `200 KB` gzip; delta
+  **`0.00 KB`** vs `46e80652`'s `15.69 KB`, because `catalog.ts` stays lazy-loaded outside the initial route).
+- **Merge fit (`git merge-tree --write-tree f5995e97 <ref>`):** **CLEAN** (0 conflicts) against all 7 refs:
+  `refs/coord/batch18` (`587fd104`), `refs/coord/batch19` (`c665230f`), `origin/Kav1n/clock-parse` (`df08b630`),
+  `origin/Kav1n/pal-note` (`f2f850a0`), `origin/Kav1n/catalog-notice` (`2a956c02`), `origin/Kav1n/wipe-xtab`
+  (`a367fbbc`), and `origin/Kav1n/test-fd9-type` (`51ce6acc`).
+
+| Command | Load (1m) | Result |
+| --- | --- | --- |
+| `npx prettier --check <4 changed source files + note>` | 15.83 | PASS |
+| `npm run typecheck` | 15.83 | PASS |
+| `LINT_BASE=587fd104 npm run lint:changed` | 15.83 | PASS (6 files, 0 issues) |
+| `npx vitest run apps/web/src/db --maxWorkers=2` | 15.83 | PASS (33 files, 496/496 tests) |
+| Fail-before (`46e80652`) + 6 mutation runs | 27.20 | PASS (see mutation table; restored clean) |
+| `nice -n 10 npm run data:build` + full-catalog `npm run build` | 14.70 / 29.67 | PASS (`13,390` foods, `903` exercises, `4319` modules) |
+| Scratch boot2/count probe (`desktop-chromium`, full catalog) | 4.03 | PASS (`1 passed`, 5.6s; scratch deleted) |
+| Scratch boot2/count probe (`iphone-webkit`, full catalog) | 6.92 | PASS (`1 passed`, 6.4s; scratch deleted) |
+| `rm -rf apps/web/public/data && nice -n 10 npm run build` (fixtures) | 9.24 | PASS (`4319` modules; manifest `fixtures`) |
+| `npm run check:bundle` | 11.62 | PASS (`15.69 KB` headroom; delta `0.00 KB`) |
+| `npm run perf:chunks` | 12.37 | PASS (`196` entries inventoried) |
+| `e2e/food-search-catalog-ready.spec.ts` (`desktop-chromium`) | 12.37 | PASS (`1 passed`, 5.2s) |
+| `e2e/food-search-catalog-ready.spec.ts` (`iphone-webkit`) | 12.66 | PASS (`1 passed`, 4.8s) |
+| `e2e/db-sw.spec.ts` (`desktop-chromium`) | 12.85 | PASS (`2 passed`, 7.0s) |
+| `e2e/db-sw.spec.ts` (`iphone-webkit`) | 15.03 | PASS (`2 passed`, 6.1s) |
+| `e2e/nutrition-search.spec.ts` (`desktop-chromium`) | 14.55 | PASS (`6 passed`, 21.7s) |
+| `e2e/training-logger.spec.ts` (`desktop-chromium`) | 15.80 | PASS (`17 passed, 7 skipped`, 1.7m; 1-tap `39.2 ms`) |
+| `e2e/training-logger.spec.ts` (`iphone-webkit`) | 17.72 | PASS (`21 passed, 3 skipped`, 2.6m; 1-tap `22.0 ms`) |
+
+All Playwright runs used `nice -n 10 timeout 900 dbus-run-session -- npx playwright test <spec> --project=<p>
+--workers=1 --retries=0 --trace=off` with `E2E_PORT=4964`. Fixture data (`source: "fixtures"`) restored before bundle
+checks, single-spec runs, and hand-off.
