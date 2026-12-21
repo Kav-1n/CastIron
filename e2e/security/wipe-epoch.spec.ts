@@ -171,7 +171,9 @@ test.describe('WIPE-EPOCH: no tab keeps session data from before a data wipe', (
     await expect(pageB.getByRole('radio', { name: /^Strength training/ })).not.toBeChecked();
   });
 
-  test('a plain reload with no wipe keeps the stack and the draft', async ({ page }) => {
+  test('a plain reload and a second tab, with no wipe, keep the stack and the draft', async ({
+    page,
+  }) => {
     test.setTimeout(120_000);
     await seedRecords(page, RETURNING_SETTINGS);
 
@@ -189,6 +191,19 @@ test.describe('WIPE-EPOCH: no tab keeps session data from before a data wipe', (
       timeout: 30_000,
     });
     await expect(page.getByRole('radio', { name: /^Strength training/ })).toBeChecked();
+    expect((await readDraft(page))?.focus).toBe('strength');
+
+    // A second tab that loads in the same epoch adopts it, so this tab keeps its draft at its next reload.
+    const second = await page.context().newPage();
+    await second.goto('/today');
+    await expect(second.getByRole('heading', { level: 1, name: /^Today/ })).toBeVisible({
+      timeout: 30_000,
+    });
+    await second.close();
+    await page.reload();
+    await expect(page.getByRole('radio', { name: /^Strength training/ })).toBeChecked({
+      timeout: 30_000,
+    });
     expect((await readDraft(page))?.focus).toBe('strength');
   });
 });

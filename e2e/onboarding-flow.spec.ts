@@ -596,6 +596,9 @@ test.describe('onboarding lazy step chunk failure (Q3-4-6)', () => {
 
     await page.addInitScript(() => {
       if (!window.sessionStorage.getItem('castiron.onboarding.draft')) {
+        // The seeded draft must look as if it was written in the current data epoch, or the boot check drops it.
+        window.localStorage.setItem('castiron.dataEpoch', 'e2e-epoch');
+        window.sessionStorage.setItem('castiron.dataEpoch.tab', 'e2e-epoch');
         window.sessionStorage.setItem(
           'castiron.onboarding.draft',
           JSON.stringify({
