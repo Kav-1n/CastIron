@@ -9,8 +9,8 @@ back with Back. The onboarding draft (`castiron.onboarding.draft`) is now sessio
 open in another tab starts over on the first step with an empty draft, and its pre-wipe draft is gone, also after
 Reload. A plain reload with no wipe keeps the navigation stack and the draft.
 
-Results: typecheck, lint:changed and 339 Vitest tests pass; 6 of 6 mutations are killed; the bundle has 6.20 KB
-headroom (+0.18 KB against a367fbbc); the new E2E spec fails 2 of 3 before the change and passes 3 of 3 after it on
+Results: typecheck, lint:changed and 340 Vitest tests pass, including the document epoch regression. All three recheck mutations failed as intended; the bundle has 5.73 KB
+headroom (+0.65 KB against a367fbbc); the new E2E spec fails 2 of 3 before the change and passes 3 of 3 after it on
 desktop-chromium and iphone-webkit; wipe-xtab, sw-and-signout (SEC-15), nav-back and onboarding-flow pass on both
 (onboarding-flow after its [ON-2] fixture seeds the epoch). One merge conflict, with batch 19, in `OnboardingPage.tsx`
 (not resolved).
@@ -30,8 +30,15 @@ session key, `castiron.dataEpoch.tab` (a `SESSION_KEYS` entry):
   runs the in-memory owners and removes every `SESSION_KEYS` entry (`clearLocalDeviceSessionData`, the WIPE-XTAB path),
   then adopts the current epoch, or, at a page load only, makes a new one.
 - `startSessionEpochGuard()` runs `checkSessionEpoch(true)` once per page load and adds one `pageshow` listener that
-  runs `checkSessionEpoch(false)` when `event.persisted` (a back/forward cache restore). A restore never creates the
+  runs `checkSessionEpoch(false, documentEpoch)` when `event.persisted` (a back/forward cache restore). A restore never creates the
   epoch, so a tab that removed the data and is restored leaves `localStorage` empty until it next loads (SEC-15).
+
+**Cached documents in the same tab.** A newer document can already have adopted a new epoch in the same
+`sessionStorage` while an older document remains cached. Each document now remembers its own epoch in memory.
+If only the document is stale, the guard resets its owners, preserving a newer stored draft. The stack owner also
+removes the saved stack because the restored document now owns navigation. On a persisted `pagehide` the guard
+hides the root with opacity zero. On `pageshow` the browser router uses React `flushSync` to commit the resets
+before restoring the original opacity. No first-load render waits for a database read.
 
 **Where the boot check runs.** `app/navStack.ts` `attachNavStack` calls `startSessionEpochGuard()` for the app's
 browser router (`persist: true`), just before `createNavStack` reads the stored stack. The browser router is created
@@ -53,7 +60,7 @@ load (two `getItem` calls).
 boot and restore checks) removes it. Its in-memory copy (the flow's React state) has an owner:
 `OnboardingPage` registers `onDeviceSessionDataRemoved`, which replaces the flow with a new one seeded with
 `emptyDraft()`, keyed by a restart counter so each removal remounts it, and navigates to `/onboarding/units` with
-`replace`. The new flow does not write its initial empty draft (`writeInitial: false`), so the old draft is never
+`replace`. The reset replaces the loaded draft in state and ignores late load results, including errors. The new flow does not write its initial empty draft (`writeInitial: false`), so the old draft is never
 written back and nothing is stored until the user answers again. A reload after the wipe finds no stored draft, so
 `loadOnboarding` seeds a fresh one from the new database. No new copy, screen or step (the coordinator's decision).
 
@@ -124,7 +131,7 @@ No copy, step or tap was added; every back link stays.
 | `apps/web/src/features/onboarding/draft.ts` | `DRAFT_KEY` typed as a `SessionKey` |
 | `apps/web/src/features/onboarding/OnboardingPage.tsx` | Draft owner: restart with an empty, unwritten draft on the first step |
 | `apps/web/src/features/account/signOutIntent.ts` | `KEY` typed as a `SessionKey`; doc |
-| `apps/web/src/lib/storage.test.ts` | Key lists; 8 epoch tests |
+| `apps/web/src/lib/storage.test.ts` | Key lists; 9 epoch tests |
 | `apps/web/src/app/navStack.test.ts` | 3 epoch tests on the persisted stack |
 | `apps/web/src/features/onboarding/pages.test.tsx` | Draft owner test |
 | `apps/web/src/features/onboarding/load.test.ts` | 3 tests: wipe then reload, first load after a removal, plain reload |
@@ -137,7 +144,7 @@ No copy, step or tap was added; every back link stays.
 Vitest (all new, all pass):
 
 - `lib/storage.test.ts`: `DEVICE_KEYS` now lists ten keys with `castiron.dataEpoch`; a new test enumerates
-  `SESSION_KEYS`. Describe "data epoch (WIPE-EPOCH)", 8 tests:
+  `SESSION_KEYS`. Describe "data epoch (WIPE-EPOCH)", 9 tests:
   - matching marker: a plain reload keeps the session data;
   - missing device marker (data removed): dropped, and a new epoch is made;
   - different marker (data removed, another tab loaded since): dropped;
@@ -145,6 +152,7 @@ Vitest (all new, all pass):
   - a new tab adopts the existing epoch and adds nothing else to `localStorage`;
   - bfcache restore after a removal: runs the owners, and `localStorage` stays at length 0 (SEC-15);
   - bfcache restore adopts an epoch another tab made after the removal;
+  - a cached document resets its owners even if a newer document in the same tab updated both markers,
   - a removal in this tab drops the tab epoch with the rest.
 - `app/navStack.test.ts`, describe "data epoch (WIPE-EPOCH)", on the persisted browser stack: a reload keeps the
   stack; a load after another tab's removal starts empty; a bfcache restore after a removal clears the live stack
@@ -158,9 +166,9 @@ Vitest (all new, all pass):
 
 E2E, `e2e/security/wipe-epoch.spec.ts`, 3 tests:
 
-1. A tab builds a stack (Progress → Volume & Freshness → Strength Score), leaves the app for `about:blank`, another
+1. A tab selects Strength training in setup, then builds a stack (Progress → Volume & Freshness → Strength Score), leaves the app for `about:blank`, another
    tab runs "Sign out, remove data", and the first tab comes back with Back. Strength Score shows "Back to Progress"
-   (fallback), and the stored stack has no `/progress/volume` and no title. The return path (bfcache restore or a new
+   (fallback), the draft is gone, and the stored stack has no `/progress/volume` and no title. The return path (bfcache restore or a new
    load) is recorded as an annotation.
 2. A tab on "Run setup again" with one answer changed (Strength training) during a wipe in another tab: with no tap,
    it is on `/onboarding/units` with no stored draft. After Reload it is still on Units with no pre-wipe answer, and
@@ -216,7 +224,7 @@ workers' runs; Dec 21 runs were after the outage, on a quiet host (load 0.5 befo
 | Dec 21 21:38 | wipe-epoch **after**, desktop-chromium / iphone-webkit (final spec) | 21.2 / 22.0 | 3 / 3 passed |
 | Dec 21 21:39 | `e2e/onboarding-flow.spec.ts`, desktop-chromium / iphone-webkit (with the seed) | 21.5 / 16.4 | 15 passed / 12 passed, 3 skipped |
 
-**Merge-tree** (`git merge-tree --write-tree <ref> <tip>`): tip 799a5381, refs as of Dec 21 after `git fetch`.
+**Merge-tree** (`git merge-tree --write-tree <ref> <tip>`) rechecked against the local refs on Dec 21 without fetching.
 
 | Ref | SHA | Result |
 |---|---|---|
@@ -240,7 +248,8 @@ workers' runs; Dec 21 runs were after the outage, on a quiet host (load 0.5 befo
 >   removed with the device's data, and the tab's copy `castiron.dataEpoch.tab` in `sessionStorage`. At every page
 >   load (`attachNavStack`, before the stack or the onboarding draft is read) and every back/forward cache restore
 >   (`pageshow`), a tab whose copy is missing or differs drops its session data the same way (`lib/storage.ts`
->   `checkSessionEpoch`).
+>   `checkSessionEpoch`). Each cached document also remembers its own epoch so that a newer document in the same
+>   tab cannot mask a wipe. Cached content stays hidden until the owners have reset.
 
 §5.3, replacing the "Sign out, remove data" row (line 750):
 
@@ -248,9 +257,8 @@ workers' runs; Dec 21 runs were after the outage, on a quiet host (load 0.5 befo
 
 ## Open issues
 
-1. **Back/forward cache paint timing is not asserted.** The `pageshow` handler clears the stack synchronously and
-   React re-renders the back control, but no test can show whether the browser paints one frame of the restored page
-   first. Chromium may not keep the page in the cache at all once its IndexedDB database is deleted (the E2E test
+1. **Native browser snapshots remain unverified.** Vitest checks that the document is hidden on persisted pagehide
+   and visible again after the restore. This does not test browser-managed screenshots during a Back gesture. Chromium may not keep the page in the cache at all once its IndexedDB database is deleted (the E2E test
    records which path it took as an annotation).
 2. **Blocked or full `localStorage`** means no epoch, so session data lasts only for the page load (privacy wins over
    convenience). No user-facing message; the app already treats storage failures as silent.
@@ -260,3 +268,11 @@ workers' runs; Dec 21 runs were after the outage, on a quiet host (load 0.5 befo
 
 - Apply the two `docs/ARCHITECTURE.md` texts above.
 - Add `docs/KNOWN_ISSUES.md` lines for open issues 1 and 2 if the coordinator wants them tracked.
+
+## Paused for disk resize
+
+Recheck at d3c0f1e1 passed Prettier, typecheck, lint, 340 Vitest tests, both builds and bundle checks,
+three mutations (2, 9, 1 expected failures, all restored), both baseline reproductions and both final
+wipe-epoch, wipe-xtab and sw-and-signout runs. Desktop nav-back passed 14 with 4 skipped. Resume with
+iPhone nav-back and both onboarding-flow projects, then finalize this note with .shots/epoch-recheck/report.py
+and rerun .shots/epoch-recheck/merge on the final tip. Only batch 19 conflicted at d3c0f1e1.
