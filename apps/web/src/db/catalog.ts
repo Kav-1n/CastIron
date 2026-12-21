@@ -5,9 +5,10 @@
  *
  * One load, under the Web Lock `castiron-catalog` so two tabs never load at once (unlocked when the API is missing):
  * 1. Fetch `/data/manifest.json` and validate it (`CatalogManifest`).
- * 2. Compare each stored bundle's SHA-256 (`meta.catalog.hashes`) with the manifest, and its store's row count with
- *    the manifest's count. Unchanged bundles are never fetched. Only `foods` and `exercises` live in IndexedDB; the
- *    crypto worker reads `words` and `blocklist` itself.
+ * 2. Compare each stored bundle's SHA-256 (`meta.catalog.hashes`) with the manifest, and, on the first start after a
+ *    load that wrote a bundle, its store's row count with the manifest's count (`meta.catalog.countsVerified` then
+ *    records a match, and later starts skip the counts). Unchanged bundles are never fetched. Only `foods` and
+ *    `exercises` live in IndexedDB; the crypto worker reads `words` and `blocklist` itself.
  * 3. Fetch every changed bundle, verify its SHA-256 against the manifest, parse it with B2's schema
  *    (`CatalogFoodsFile`, `CatalogExercisesFile`) and check its count. Any failure here writes nothing.
  * 4. Per changed bundle: bulk-put its rows in transactions of {@link CATALOG_CHUNK_SIZE} (yielding between them), then
@@ -208,21 +209,27 @@ async function writeBundle(
 /** Why a bundle reloads: its hash changed, or its store holds a different number of rows than the manifest says. */
 type ReloadReason = 'hash' | 'count';
 
-/** The row count of each stored bundle whose hash matches the manifest (the others reload anyway). */
-type StoredCounts = Partial<Record<CatalogBundleName, number>>;
+/**
+ * The row count of each stored bundle whose hash matches the manifest (the others reload anyway), or `null` when the
+ * counts were already verified after the last load and are not read again.
+ */
+type StoredCounts = Partial<Record<CatalogBundleName, number>> | null;
 
 /**
  * Reads {@link StoredCounts}, none before the first load. The catalog writes are relaxed (`schema.ts`), so a crash can
  * keep the `meta.catalog` swap and lose a chunk written before it; a count that differs from the manifest heals that
- * on the next load instead of at the next data release.
+ * on the next start instead of at the next data release. Once a start found every count matching
+ * (`countsVerified`), later starts skip the reads (41–55 ms on iphone-webkit with the full catalog, PERF-K96c) until
+ * the next load that writes a bundle.
  */
 async function storedCounts(
   db: CastironDb,
   manifest: CatalogManifest,
   current: CatalogMeta | null,
 ): Promise<StoredCounts> {
-  const counts: StoredCounts = {};
+  const counts: Partial<Record<CatalogBundleName, number>> = {};
   if (current === null) return counts;
+  if (current.countsVerified === true) return null;
   for (const name of CATALOG_BUNDLES) {
     if (current.hashes[name] === manifest[name].sha256) {
       counts[name] = await db.table(STORE_OF[name]).count();
@@ -239,7 +246,9 @@ function changedBundles(
   const changed: { name: CatalogBundleName; reason: ReloadReason }[] = [];
   for (const name of CATALOG_BUNDLES) {
     if (current?.hashes[name] !== manifest[name].sha256) changed.push({ name, reason: 'hash' });
-    else if (counts[name] !== manifest[name].count) changed.push({ name, reason: 'count' });
+    else if (counts !== null && counts[name] !== manifest[name].count) {
+      changed.push({ name, reason: 'count' });
+    }
   }
   return changed;
 }
@@ -253,12 +262,18 @@ async function loadUnlocked(options: CatalogLoadOptions): Promise<CatalogLoadRes
 
   const manifest = await fetchManifest(fetchFn);
   const current = (await getMeta(db, 'catalog')) ?? null;
-  const changed = changedBundles(manifest, current, await storedCounts(db, manifest, current));
+  const stored = await storedCounts(db, manifest, current);
+  const changed = changedBundles(manifest, current, stored);
   const sameRelease =
     current !== null &&
     current.release === manifest.upc.release &&
     current.source === manifest.source;
   if (changed.length === 0 && sameRelease) {
+    if (stored !== null) {
+      // Every count matched: record it so the next starts skip the reads. Default durability (`meta` is not a catalog
+      // store, so `relaxedCatalogWrites` leaves it alone).
+      await setMeta(db, 'catalog', { ...current, countsVerified: true });
+    }
     log('info', 'catalog', 'unchanged', { release: manifest.upc.release });
     return 'unchanged';
   }
@@ -293,6 +308,9 @@ async function loadUnlocked(options: CatalogLoadOptions): Promise<CatalogLoadRes
     release: manifest.upc.release,
     hashes,
     loadedAt: now(),
+    // A load that wrote a bundle leaves `countsVerified` out, so the next start reads the counts again. One that wrote
+    // none (only the release changed) found every count matching this start, or had them verified before.
+    ...(bundles.length === 0 ? { countsVerified: true } : {}),
   };
   const stores = bundles.map((bundle) => STORE_OF[bundle.name]);
   await db.transaction('rw', 'meta', async () => {
