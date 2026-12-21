@@ -89,7 +89,7 @@ react/dexie-react-hooks, so they are leaves above `schema-zod` and acyclic where
 `db/(?:catalogExerciseList|hooks|photos|versionedRead|write|read/(?:catalog|records))\.ts$`. Putting them in `today-shared`
 (as K96d did) is also acyclic, but then any light route that imports them would pull today-shared again, which the
 `/more` and `/settings` guards forbid. Do NOT paste K96d's old alternation back into `today-shared`, because
-`hooks|photos|write|read/...` there would shadow the `schema-zod` entries (first match wins). K96d also changes
+`hooks|photos|write|read/...` there would overlap the `schema-zod` entries (which group wins an overlapping module depends on Rolldown group order; not verified here). K96d also changes
 `db/meta.ts` and `db/schema.ts`, which are in the initial `db-open` chunk: after the merge rerun `check:bundle` (16.11 KB
 headroom now) and `perf:chunks` (dead-alternative and light-route checks) and confirm `/more` and `/settings` stay within
 caps. This combination was not built; it is a recommendation.
