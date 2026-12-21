@@ -2,7 +2,11 @@
 
 ## Outcome
 
-TBD-OUTCOME
+The logger now shares the exercise list and limits inspector reads to the selected exercise, its workouts and
+indexed body metrics. Today reuses unchanged history rows during the 60-second cache window. A cold cache or an
+expired entry still requires a read, including when a persisted derived result avoided the initial computation.
+The loader verifies counts once after a bundle write. The temporary trace and its four hooks were removed in
+`ded667c9`. K96 remains open pending a counted run on a quiet host.
 
 ## Map: what re-runs on each catalog-only change (f5995e97)
 
@@ -107,19 +111,15 @@ Committed separately (`perf(db): …`). `meta.catalog` gains an optional `counts
 - The flag is not part of `catalogVersionKey`, and the write bumps no table version, so it re-reads no catalog list
   and recomputes no derived value.
 
-**Durability.** The flag is a plain `setMeta`: a read-write transaction on `meta` alone, which the relaxed-writes
-middleware leaves at the default (tested: the verifying start makes exactly one read-write transaction, `['meta']`,
-durability `undefined`). Whether it makes the earlier relaxed catalog rows durable: on Chromium's LevelDB-backed
-IndexedDB a default-durability commit syncs the database's write-ahead log, which holds the earlier unsynced records
-too, so in practice it does (unverified against Chromium source; Chromium is moving IndexedDB to SQLite). Where it
-would not, the gap is small: the flag is written on a later start than the load, after the counts read in that start
-saw every row in the store, so only an OS crash or power loss that lands after the flag write and still within the
-writeback window of the load's rows (about 30 s on Linux; the user must have reloaded within it) could lose a chunk
-with the flag set. That chunk would then heal at the next data release instead of the next start. A crash between the
-load and that start leaves the flag absent, so the start counts and heals. WebKit has no relaxed mode, so every write
-there is already default.
+**Durability.** The flag uses a default-durability transaction on `meta` alone. The test observes no durability
+override. That transaction gives no portable guarantee that earlier relaxed catalog writes have reached disk.
+The flag records counts observed on a later start. If a crash loses a chunk before verification, the next start
+can detect the mismatch. If storage loses rows while retaining the flag, repair can wait until a changed bundle
+reloads. The catalog is downloadable and contains no user history.
 
-TBD-PART2-TIMING
+**iPhone WebKit timing.** Neither start was timed because the deleted probe supplied the IndexedDB trace.
+PERF-K96c reported 41–55 ms for the old check. Unit tests verify two count requests on the first unchanged start
+after a load and zero on the second.
 
 ## Files changed
 
@@ -136,10 +136,9 @@ Part 1 (`47ffee57`, `perf(db): …`; tests in `9eac2d05`, `test(db): …`):
 - `apps/web/src/features/training/stats.ts`: `readExerciseStats(id)` reads that exercise's rows only.
 - `apps/web/src/features/progress/derived.ts`: `readStrengthHistory`, `readWeeklyVolume` read through
   `listAllVersioned` and `listCatalogExercisesShared`.
-- `apps/web/src/features/training/training-ui.test.tsx` (existing test, one line): the PG-8 swap-sheet test now
-  waits for `Dumbbell Bench Press` with `findAllByText` instead of `getAllByText`. The suggestions need the catalog
-  list, which now lands one IndexedDB read after the `meta.catalog` read (it used to start together with
-  `useCatalogStatus`), so it can arrive after the heading the test waits for first. What the user sees is unchanged.
+- `apps/web/src/features/training/training-ui.test.tsx` waits for the Dumbbell Bench Press button within the
+  named gym suggestions region. Its heading can appear one IndexedDB read before the exercise list. Scoping the
+  query and click prevents a matching search result elsewhere in the sheet from satisfying the test.
 
 Part 2 (`b66a62a9`, `perf(db): …`, with its test): `apps/web/src/db/catalog.ts`, `apps/web/src/db/meta.ts`
 (`CatalogMeta.countsVerified?: boolean`), `apps/web/src/db/catalog.counts.test.ts` (new).
@@ -192,11 +191,26 @@ so the tests compile):
 
 ## Measurements
 
-TBD-MEASURE
+First-boot set persistence was not measured on either project. The per-tick probe depends on the deleted
+`zz-k96c.perf.ts` and `zzK96cTrace.ts` files. No probe runs or host load samples were taken. For context,
+[PERF-K96c](PERF-K96c.md) recorded desktop Chromium ticks 6 and 7 at 108.9 and 152.5 ms. The read-count tests
+do not establish a latency improvement.
 
 ## Commands and results
 
-Run on 2026-12-21 after the outage (the Dec 10 runs before 13:45 UTC were lost with `/tmp`). Load is the 1-minute
+### Completion checks on 2026-12-21
+
+After trace removal, Prettier, typecheck, changed lint against `587fd104`, and the four Vitest directories below
+passed (113 files, 1,150 tests). The tightened gym test also passed in a separate 13-test training UI run.
+The queued production build, bundle check and chunk inventory passed. Headroom was 15.69 KB gzip, up 0.01 KB
+from the recorded fix-round result. All ten queued single-spec runs matched the pass and skip counts below
+(70 passed, 14 project skips). The iPhone logger summary was truncated, so that spec ran separately again
+with 21 passes and 3 skips. The seven merge simulations below were clean. The remaining K96c references
+in app and E2E sources are historical comments and test descriptions. No trace code remains.
+
+### Earlier runs
+
+Earlier worker results on 2026-12-21 after the outage (the Dec 10 runs before 13:45 UTC were lost with `/tmp`). Load is the 1-minute
 average at the start of each run; the server was shared with the other project throughout.
 
 | Command | Result | Load |
@@ -234,8 +248,6 @@ Specs ran one at a time as `nice -n 10 timeout 900 dbus-run-session -- npx playw
   `catalogExercises`. The same `listAllVersioned` change applies to them if their pages show the stall.
 - `listAllVersioned` keeps up to one copy of each history table it serves for 60 s after a compute. On the two-year
   profile that is about the memory the compute already held while it ran.
-- The part 2 durability argument for Chromium (a default-durability commit also makes earlier relaxed records
-  durable) is not verified against Chromium source.
 - Git warns that `gc.log` in the shared repository's `worktrees/ch1-review` blocks automatic cleanup and that there
   are many unreachable loose objects; not touched (repository maintenance is the coordinator's).
 
