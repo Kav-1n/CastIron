@@ -192,6 +192,9 @@ test.describe('account safety (Q3F-1s)', () => {
         body: JSON.stringify({ error: { code: 'bad_request', message: 'Bad request' } }),
       }),
     );
+    // As in openFlow: the sync engine starts its crypto worker after sign-up, and a full navigation while that script
+    // is still loading makes WebKit report it as an access-control error (K42 family).
+    await page.waitForLoadState('networkidle');
     await page.goto('/account');
     await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
     await seedRecords(page, {

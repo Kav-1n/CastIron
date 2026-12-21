@@ -171,3 +171,66 @@ test('[PR-4] a hand-edited ?range= never crashes the page', async ({ page }) => 
     await expect(page.getByTestId('nutrition-days-logged')).toBeVisible({ timeout: 20_000 });
   }
 });
+
+/**
+ * FIX-RO-LOOP (CI 18 v1, theme.spec.ts axe [dark] on iphone-webkit): the "Days shown" control re-checks its layout with
+ * a ResizeObserver on its parent. When that parent was the whole page column, any change to the column's height while
+ * ResizeObserver callbacks ran (late content, a chart mounting) left the column's notification undelivered, and WebKit
+ * threw "ResizeObserver loop completed with undelivered notifications". This test grows the page column by 2 px from
+ * inside a ResizeObserver callback, which is the same situation made deterministic.
+ */
+test('the range control does not watch the page column, so a resize during layout raises no ResizeObserver loop', async ({
+  page,
+}) => {
+  test.slow();
+  await seedRecords(page, {
+    settings: [settingsRow({ sex: 'male', profile: FULL_PROFILE })],
+    diaryEntries: diaryDays(12, FOOD),
+  });
+  await page.goto('/progress/nutrition');
+  await expect(page.getByTestId('nutrition-days-logged')).toHaveText('11 of 29 days logged', {
+    timeout: 20_000,
+  });
+  await expect(page.locator('[data-ui="chart-canvas"] canvas').first()).toBeVisible();
+
+  const loopErrors = await page.evaluate(async () => {
+    const nextFrame = () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          resolve();
+        });
+      });
+    const column = document
+      .querySelector('[role="radiogroup"][aria-label="Days shown"]')
+      ?.closest<HTMLElement>('.flex.flex-col.gap-5');
+    if (!column) return ['page column not found'];
+    await nextFrame();
+    await nextFrame();
+    const errors: string[] = [];
+    const onError = (event: ErrorEvent) => {
+      errors.push(event.message);
+    };
+    window.addEventListener('error', onError);
+    const watched = document.createElement('div');
+    watched.style.height = '10px';
+    const grower = document.createElement('div');
+    grower.style.height = '0px';
+    column.append(watched, grower);
+    let grown = false;
+    const observer = new ResizeObserver(() => {
+      if (grown) return;
+      grown = true;
+      grower.style.height = '2px';
+    });
+    observer.observe(watched);
+    await nextFrame();
+    await nextFrame();
+    await nextFrame();
+    observer.disconnect();
+    watched.remove();
+    grower.remove();
+    window.removeEventListener('error', onError);
+    return errors;
+  });
+  expect(loopErrors).toEqual([]);
+});

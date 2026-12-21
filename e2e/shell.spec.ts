@@ -1165,6 +1165,8 @@ test.describe('shell fixes from the Q3-1 audit (Q3F-1)', () => {
     await expect(page).toHaveURL(/\/train\/workout\//);
     const tabs = page.getByRole('navigation', { name: 'Bottom navigation' });
     const bar = page.getByRole('region', { name: 'Active workout and rest timer' });
+    // LoadingSkeleton blocks (role="status" with no text). Real status messages carry text.
+    const skeletons = page.locator('main [role="status"]').filter({ hasNotText: /\S/ });
 
     // Each page's real last control: Today's comes from the lazy Progress card, so wait for it
     // before scrolling, or an earlier card above the loading skeleton would be measured instead.
@@ -1180,6 +1182,9 @@ test.describe('shell fixes from the Q3-1 audit (Q3F-1)', () => {
         }, zoom);
         await expect(bar).toBeVisible();
         await expect(route.last).toBeVisible({ timeout: 15_000 });
+        // "Open Progress" shows before the Weight trend and Progress card bodies load. Their skeletons are
+        // shorter than the loaded content (about 12 px on Today), so measure only once every skeleton is gone.
+        await expect(skeletons).toHaveCount(0, { timeout: 15_000 });
         const tag = `${route.tab} @ ${zoom}`;
         // Scroll to the end twice: late layout (charts, fonts) can still grow the page after the first.
         for (let pass = 0; pass < 2; pass += 1) {

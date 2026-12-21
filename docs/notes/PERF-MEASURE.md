@@ -331,7 +331,7 @@ Chromium primary verdict) stays a follow-up per brief.
 1. **Full-catalog K98 (`scripts/heavy.sh timeout 900 npm run perf:today-cards -- --project=desktop-chromium`):**
    - `rc=0`, total `1.9 m` (wall `2.0 m` vs `360 s` test / `600 s` step timeout -> >3x margin),
      load `6.94 -> 7.04` (**counted**), `manifest.source = "full"`, `nonHeadingLcpCount = 0`
-     (all 6 runs `fcpSource=paint-entry`, `lcpSource=lcp-entry`, `lcpIsH1=true`).
+     (all 6 runs `fcpSource=paint-entry`, `lcpSource=lcp-entry`, `lcpIsHeading=true`).
    - `A-cold` (wall med `19,449 ms/visit`; runs `19,449 / 19,390 / 19,558 ms`): FCP = LCP
      `7,024 ms`, `h1` `7,019.4 ms`, `firstCard` `17,883.9 ms` (p95 `18,428.0`), `allCards`
      `18,785.6 ms` (p95 `18,874.7`), cards med `nutrition 18,297.8`, `water 17,883.9`,

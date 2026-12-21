@@ -9,7 +9,7 @@
  */
 import { Suspense, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { getDb, getMeta, setMeta, useMeta } from '@/db';
+import { getDb, getMeta, setMeta } from '@/db';
 import { retryableLazy } from '@/lib/quietLazy';
 import { pushToast } from '@/ui/Toast';
 import { publishWorkoutActive } from '../quickActionLabel';
@@ -41,7 +41,7 @@ export function ActiveWorkoutSlot() {
         .count(),
     [],
   );
-  const restTimer = useMeta('restTimer');
+  const restTimer = useLiveQuery(() => getMeta(getDb(), 'restTimer'), []);
 
   // Today's quick action reads this to say "Resume workout" while one is active (Q3-1-9).
   useEffect(() => {

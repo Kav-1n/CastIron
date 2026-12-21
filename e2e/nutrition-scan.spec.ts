@@ -255,6 +255,7 @@ test.describe('Barcode scanner (manual entry)', () => {
     context,
   }) => {
     // A network failure of the manifest (offline before the files are cached): no consent dialog, no request.
+    // The page's own fetch is patched, so its manifest read rejects without a request.
     await page.addInitScript(() => {
       const original = window.fetch.bind(window);
       window.fetch = (input, init) => {
@@ -264,8 +265,20 @@ test.describe('Barcode scanner (manual entry)', () => {
         return original(input, init);
       };
     });
+    // The catalog load runs in a module worker (PERF-K99) with its own fetch, which the init script can't patch.
+    // Unless its manifest request fails too, it stores the catalog, and the scan then reads the shard folder from
+    // that stored copy and asks about Open Food Facts. The route aborts the worker's request like a dropped network;
+    // with service workers blocked it sees every request, on every project.
+    let workerManifestAborts = 0;
+    await context.route('**/data/manifest.json', async (route) => {
+      workerManifestAborts += 1;
+      await route.abort('internetdisconnected');
+    });
     const off = await stubOff(context);
     await openScanner(page);
+    // Only the worker's request reaches the route (the page's fetch never sends one). Waiting for it also settles
+    // the order: the catalog load can no longer store a catalog when the code is looked up.
+    await expect.poll(() => workerManifestAborts, { timeout: 20_000 }).toBeGreaterThan(0);
     await lookUp(page, OFF_FOUND_CODE);
     const card = page.getByTestId('scan-card');
     await expect(card).toContainText("You're offline", { timeout: 20_000 });

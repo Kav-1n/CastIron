@@ -5,7 +5,7 @@ import { setLogSink, type LogEntry } from '../lib/log.ts';
 import { CATALOG_LOCK, MANIFEST_URL, runCatalogLoad, type CatalogLoadOptions } from './catalog.ts';
 import { getDerived } from './derived.ts';
 import { getMeta, getTableVersions } from './meta.ts';
-import type { CastironDb, CatalogFoodRow } from './schema.ts';
+import type { CastironDb, CatalogExerciseRow, CatalogFoodRow } from './schema.ts';
 import {
   EXERCISES_V1,
   makeRelease as release,
@@ -338,6 +338,18 @@ describe('runCatalogLoad', () => {
     expect(await db.catalogFoods.count()).toBe(0);
     expect(await db.catalogExercises.count()).toBe(0);
     expect(await getMeta(db, 'catalog')).toBeUndefined();
+  });
+
+  // Foods come first in CATALOG_BUNDLES, so only an invalid later bundle catches foods written before exercises
+  // were validated (PERF-K99 review n3).
+  it('writes no foods when the foods bundle is valid but the exercises bundle is not', async () => {
+    const invalid = { ...catalogExercise('fx:Broken'), name: 42 } as unknown as CatalogExerciseRow;
+    const served = await release({ exercises: [invalid] });
+    expect(await load(served).result).toBe('failed');
+    expect(await db.catalogFoods.count()).toBe(0);
+    expect(await db.catalogExercises.count()).toBe(0);
+    expect(await getMeta(db, 'catalog')).toBeUndefined();
+    expect(catalogLogs('failed')[0]?.data).toMatchObject({ bundle: 'exercises' });
   });
 
   it('fails on a manifest that is not JSON or cannot be fetched', async () => {

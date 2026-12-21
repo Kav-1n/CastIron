@@ -1,8 +1,8 @@
 import { createElement, type FunctionComponent } from 'react';
 import { errorCode, log } from '@/lib/log';
+import { isChunkLoadError } from '@/lib/quietLazy';
 
-const CHUNK_ERROR_RE =
-  /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS/;
+export { isChunkLoadError };
 
 let unloading = false;
 let listening = false;
@@ -30,11 +30,6 @@ function initListeners(): void {
 export function isPageUnloading(): boolean {
   initListeners();
   return unloading;
-}
-
-/** Matches browser dynamic-import / Vite preload failures across Chromium, Firefox, and WebKit. */
-export function isChunkLoadError(error: unknown): boolean {
-  return error instanceof Error && CHUNK_ERROR_RE.test(error.message);
 }
 
 /** Ensures `pagehide`, `pageshow`, and `vite:preloadError` listeners are attached once. */

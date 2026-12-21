@@ -31,10 +31,11 @@ import { bundleQ4QueriesEntry } from './queries-bundle';
  *   matching frame's main-thread rendering work (`rAF` + `MessageChannel` task), before off-thread
  *   presentation on screen, excluding Playwright IPC and `expect` polling. Fails loudly if the
  *   predicate never matches (no silent fallback to `legacyMs`).
- * - WebKit: reports the in-page number as the primary metric and records `legacyMs` (2nd rAF after
- *   Playwright `expect` resolves) alongside it.
- * - Chromium: keeps Event Timing `duration` (`PerformanceObserver({ type: 'event' })`) as the
- *   primary metric and records `inPageMs` alongside it.
+ * - Every engine reports the in-page number as the verdict (top-level `p50Ms`/`p95Ms`; PERF-HARNESS
+ *   m5). A slow interaction gives a slow sample: the probe waits as long as the spec's own waits.
+ * - WebKit: records `legacyMs` (2nd rAF after Playwright `expect` resolves) alongside it.
+ * - Chromium: records `inPageMs` (same numbers as the verdict) and, as a companion only, Event
+ *   Timing `duration` (`PerformanceObserver({ type: 'event' })`) in `eventTimingMs`.
  *
  * Also runs on Chromium with 4x CPU throttling via CDP (informational, report-only).
  */
@@ -256,6 +257,8 @@ type SampleBlock = ReturnType<typeof summarizeSamples> & {
 type InteractionMetricResult = SampleBlock & {
   readonly inPageMs?: SampleBlock;
   readonly legacyMs?: SampleBlock;
+  /** Chromium companion; `missingCount` = samples without an Event Timing entry. */
+  readonly eventTimingMs?: SampleBlock & { readonly missingCount: number };
 };
 
 interface InteractionSuiteResult {
@@ -279,7 +282,7 @@ function requireInPageSample(interaction: string, sample: ProbeSample): Resolved
     throw new Error(`in-page predicate ${sample.conditionKind} never matched for ${interaction}`);
   }
   return {
-    reportedMs: sample.reportedMs ?? sample.inPageMs,
+    reportedMs: sample.inPageMs,
     inPageMs: sample.inPageMs,
     legacyMs: sample.legacyMs,
     eventTimingMs: sample.eventTimingMs,
@@ -293,10 +296,16 @@ function summarizeProbeSamples(
   const reported = samples.map((s) => s.reportedMs);
   if (browserName === 'chromium') {
     const inPage = samples.map((s) => s.inPageMs);
+    const eventTiming = samples.flatMap((s) => (s.eventTimingMs === null ? [] : [s.eventTimingMs]));
     return {
       ...summarizeSamples(reported),
       samplesMs: reported,
       inPageMs: { ...summarizeSamples(inPage), samplesMs: inPage },
+      eventTimingMs: {
+        ...summarizeSamples(eventTiming),
+        samplesMs: eventTiming,
+        missingCount: samples.length - eventTiming.length,
+      },
     };
   }
   const legacy = samples.map((s) => s.legacyMs);
@@ -510,10 +519,11 @@ function logSummary(
   ];
   for (const [name, stats] of rows) {
     const tag = stats.p95Ms < BUDGET_P95_MS ? 'PASS' : 'OVER';
-    const inPage = 'inPageMs' in stats ? stats.inPageMs : undefined;
+    const eventTiming = 'eventTimingMs' in stats ? stats.eventTimingMs : undefined;
     const legacy = 'legacyMs' in stats ? stats.legacyMs : undefined;
-    const alt = inPage
-      ? ` | inPage p50=${inPage.p50Ms.toFixed(2)} p95=${inPage.p95Ms.toFixed(2)}`
+    const alt = eventTiming
+      ? ` | eventTiming p50=${eventTiming.p50Ms.toFixed(2)} p95=${eventTiming.p95Ms.toFixed(2)}` +
+        (eventTiming.missingCount > 0 ? ` (${String(eventTiming.missingCount)} missing)` : '')
       : legacy
         ? ` | legacy p50=${legacy.p50Ms.toFixed(2)} p95=${legacy.p95Ms.toFixed(2)}`
         : '';
@@ -560,8 +570,8 @@ test.describe('Q4 Interaction latencies on heavy profile', () => {
       cpuThrottleRate: 1,
       timingMethod:
         browserName === 'chromium'
-          ? 'Event Timing duration (PerformanceObserver); inPageMs = end of matching frame ' +
-            'main-thread rendering work (rAF + MessageChannel), before presentation'
+          ? 'end of matching frame main-thread rendering work (rAF + MessageChannel), before ' +
+            'presentation (inPageMs = same; eventTimingMs = Event Timing duration, companion only)'
           : 'end of matching frame main-thread rendering work (rAF + MessageChannel), ' +
             'before presentation (legacyMs = event.timeStamp to 2nd rAF after Playwright expect)',
       manifest: readDistManifestInfo(),
@@ -607,8 +617,9 @@ test.describe('Q4 Interaction latencies on heavy profile', () => {
       cpuThrottleRate: 4,
       reportOnly: true,
       timingMethod:
-        'Event Timing duration (PerformanceObserver) @ CDP 4x CPU throttle; inPageMs = end of ' +
-        'matching frame main-thread rendering work (rAF + MessageChannel), before presentation',
+        'end of matching frame main-thread rendering work (rAF + MessageChannel), before ' +
+        'presentation @ CDP 4x CPU throttle (inPageMs = same; eventTimingMs = Event Timing ' +
+        'duration, companion only)',
       manifest: readDistManifestInfo(),
       runsPerInteraction: RUNS,
       budgetP95Ms: BUDGET_P95_MS,
