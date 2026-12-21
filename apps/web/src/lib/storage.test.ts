@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeChannels, DEVICE_CHANNEL, subscribeDevice, type DeviceMessage } from './broadcast';
 import {
+  accountRenderedAfterWipe,
+  resumeAfterLocalWipe,
   checkSessionEpoch,
   DEVICE_KEYS,
   onDeviceSessionDataRemoved,
@@ -164,6 +166,9 @@ describe('lib/storage', () => {
     await new Promise((resolve) => setTimeout(resolve, 25));
 
     for (const key of SESSION_KEYS) expect(window.sessionStorage.getItem(key)).toBeNull();
+    accountRenderedAfterWipe();
+    resumeAfterLocalWipe();
+    expect(window.sessionStorage.getItem('castiron.dataEpoch.tab')).toBeNull();
     // Receiving tab must not remove any device localStorage key or re-broadcast.
     const localAfter = Object.fromEntries(
       DEVICE_KEYS.map((key) => [key, window.localStorage.getItem(key)]),
@@ -377,6 +382,98 @@ describe('lib/storage', () => {
       expect(owner).toHaveBeenCalledTimes(1);
       expect(sessionData()).toEqual([STACK, DRAFT, '1']);
       off();
+    });
+
+    function localRemoval(): void {
+      removeStorage('castiron.dataEpoch');
+      removeDeviceSessionData();
+      // The flow's own redirect cannot create an epoch.
+      resumeAfterLocalWipe();
+      accountRenderedAfterWipe();
+      expect(localStorage.length).toBe(0);
+      expect(sessionData()).toEqual([null, null, null]);
+    }
+
+    it('keeps only post-wipe answers through restore and reload, then drops them on a second local wipe', () => {
+      startSessionEpochGuard();
+      seedSession(readStorage('castiron.dataEpoch'));
+      localRemoval();
+      sessionStorage.setItem('castiron.navStack.v1', 'sign-out pages');
+      resumeAfterLocalWipe();
+      expect(sessionData()).toEqual([null, null, null]);
+      const epoch = readStorage('castiron.dataEpoch');
+      expect(epoch).toBeTruthy();
+      expect(sessionStorage.getItem('castiron.dataEpoch.tab')).toBe(epoch);
+      seedSession(null);
+      pageshow(true);
+      expect(sessionData()).toEqual([STACK, DRAFT, '1']);
+      startSessionEpochGuard();
+      expect(sessionData()).toEqual([STACK, DRAFT, '1']);
+      localRemoval();
+      resumeAfterLocalWipe();
+      expect(readStorage('castiron.dataEpoch')).not.toBe(epoch);
+      expect(sessionData()).toEqual([null, null, null]);
+    });
+
+    it('adopts an intervening boot and forgets answers after a missed remote wipe', () => {
+      startSessionEpochGuard();
+      localRemoval();
+      writeStorage('castiron.dataEpoch', 'another');
+      resumeAfterLocalWipe();
+      expect(readStorage('castiron.dataEpoch')).toBe('another');
+      expect(sessionStorage.getItem('castiron.dataEpoch.tab')).toBe('another');
+      seedSession(null);
+      // Away while another tab wipes. No broadcast arrives.
+      removeStorage('castiron.dataEpoch');
+      pageshow(true);
+      expect(sessionData()).toEqual([null, null, null]);
+      expect(localStorage.length).toBe(0);
+    });
+
+    it.each(['localStorage', 'sessionStorage'] as const)(
+      'fails closed if %s cannot store the post-wipe epoch',
+      (name) => {
+        startSessionEpochGuard();
+        localRemoval();
+        const allowed = name === 'localStorage' ? sessionStorage : localStorage;
+        const original = allowed.setItem.bind(allowed);
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+          this: Storage,
+          key: string,
+          value: string,
+        ) {
+          if (this === window[name]) throw new Error('blocked');
+          original(key, value);
+        });
+        resumeAfterLocalWipe();
+        vi.restoreAllMocks();
+        seedSession(null);
+        startSessionEpochGuard();
+        expect(sessionData()).toEqual([null, null, null]);
+      },
+    );
+
+    it('restores visibility even if a cached document owner throws', () => {
+      startSessionEpochGuard();
+      const error = new Error('owner failed');
+      const off = onDeviceSessionDataRemoved(() => {
+        throw error;
+      });
+      const handle = (event: ErrorEvent) => {
+        if (event.error === error) event.preventDefault();
+      };
+      window.addEventListener('error', handle);
+      try {
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        expect(document.documentElement.style.opacity).toBe('0');
+        removeStorage('castiron.dataEpoch');
+        pageshow(true);
+        expect(document.documentElement.style.opacity).toBe('');
+      } finally {
+        off();
+        window.removeEventListener('error', handle);
+        document.documentElement.style.opacity = '';
+      }
     });
 
     it('a removal in this tab drops the tab epoch with the rest of the session data', () => {

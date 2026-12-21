@@ -53,6 +53,10 @@ async function expectStackBackLabel(page: Page): Promise<void> {
 /** "Run setup again" from the wellbeing settings, then "Strength training" on the focus step. */
 async function startRerunWithOneAnswer(page: Page): Promise<void> {
   await page.goto('/settings/wellbeing');
+  await answerSetup(page);
+}
+
+async function answerSetup(page: Page): Promise<void> {
   await page.getByRole('link', { name: 'Run setup again' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Units' })).toBeVisible({
     timeout: 20_000,
@@ -172,6 +176,57 @@ test.describe('WIPE-EPOCH: no tab keeps session data from before a data wipe', (
     await pageB.getByRole('button', { name: 'Next', exact: true }).click();
     await expect(pageB.getByRole('heading', { level: 1, name: 'Your focus' })).toBeVisible();
     await expect(pageB.getByRole('radio', { name: /^Strength training/ })).not.toBeChecked();
+  });
+
+  test('the wiping tab keeps a new stack and answer, then loses both after a missed second wipe', async ({
+    page,
+    context,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await signInAndOpenAccount(page, testInfo, 'wepost', 4);
+    await signOutRemovingData(page);
+    expect(await page.evaluate(() => localStorage.length)).toBe(0);
+    const sidebar = page.getByRole('complementary', { name: 'Sidebar navigation' });
+    if (await sidebar.isVisible()) {
+      await sidebar.getByRole('link', { name: 'Settings', exact: true }).click();
+    } else {
+      await page
+        .getByRole('navigation', { name: 'Bottom navigation' })
+        .getByRole('link', { name: 'More', exact: true })
+        .click();
+      await page
+        .getByRole('main')
+        .getByRole('link', { name: 'Settings Units, diary and training' })
+        .click();
+    }
+    await page
+      .getByRole('navigation', { name: 'Settings sections' })
+      .getByRole('link', { name: /^Wellbeing/ })
+      .click();
+    await answerSetup(page);
+    await page.reload();
+    await expect(page.getByRole('radio', { name: /^Strength training/ })).toBeChecked();
+    expect((await readDraft(page))?.focus).toBe('strength');
+    const paths = (await readNavStack(page))?.map((entry) => entry.pathname);
+    expect(paths).toContain('/settings/wellbeing');
+    expect(paths).not.toContain('/account/signout');
+
+    await page.goto('about:blank');
+    const other = await context.newPage();
+    await signInAndOpenAccount(other, testInfo, 'wesecond', 5);
+    await signOutRemovingData(other);
+    await page.goBack();
+    await expect(
+      page.getByRole('heading', { level: 1, name: /^(Units|Your focus)$/ }),
+    ).toBeVisible();
+    expect((await readDraft(page))?.focus).not.toBe('strength');
+    expect((await readNavStack(page))?.map((entry) => entry.pathname) ?? []).not.toContain(
+      '/settings/wellbeing',
+    );
+    if (await page.getByRole('heading', { name: 'Units' }).isVisible()) {
+      await page.getByRole('button', { name: 'Next', exact: true }).click();
+    }
+    await expect(page.getByRole('radio', { name: /^Strength training/ })).not.toBeChecked();
   });
 
   test('a plain reload and a second tab, with no wipe, keep the stack and the draft', async ({

@@ -5,7 +5,9 @@ import {
   type RouterHistory,
 } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { removeDeviceSessionData } from '@/lib/storage';
+import { act, render } from '@testing-library/react';
+import { createElement, useLayoutEffect, useState } from 'react';
+import { onDeviceSessionDataRemoved, removeDeviceSessionData } from '@/lib/storage';
 import { runRestore } from './navRestore';
 import {
   attachNavStack,
@@ -287,6 +289,39 @@ describe('navStack', () => {
       second.persist();
       expect(sessionStorage.getItem(NAV_STACK_STORAGE_KEY)).not.toContain('Secret squat');
       second.detach();
+    });
+
+    it('commits owner updates while the restored document is still hidden', () => {
+      const stack = load(createMemoryHistory({ initialEntries: ['/train'] }));
+      const committed = vi.fn();
+      function Owner() {
+        const [title, setTitle] = useState('Secret squat');
+        useLayoutEffect(
+          () =>
+            onDeviceSessionDataRemoved(() => {
+              setTitle('');
+            }),
+          [],
+        );
+        useLayoutEffect(() => {
+          if (!title) committed(document.documentElement.style.opacity);
+        }, [title]);
+        return createElement('span', null, title);
+      }
+      const view = render(createElement(Owner));
+      try {
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        localStorage.removeItem('castiron.dataEpoch');
+        act(() => {
+          window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        });
+        expect(committed).toHaveBeenCalledWith('0');
+        expect(document.documentElement.style.opacity).toBe('');
+        expect(view.container.textContent).toBe('');
+      } finally {
+        view.unmount();
+        stack.detach();
+      }
     });
 
     it('a back/forward cache restore after a removal clears the live stack before it is shown', () => {

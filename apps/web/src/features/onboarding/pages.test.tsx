@@ -16,6 +16,7 @@ import { formatEnergy } from '@/lib/format';
 import { removeDeviceSessionData } from '@/lib/storage';
 import { clearDraft, emptyDraft, readDraft, writeDraft } from './draft';
 import { finishOnboarding, planOnboarding } from './finish';
+import * as loading from './load';
 import { onboardingSteps } from './slots';
 import { visibleSteps } from './stepList';
 
@@ -287,6 +288,51 @@ describe('OnboardingPage', () => {
       expect(readDraft()?.focus).toBe('nutrition');
     });
     expect(readDraft()?.profile).toEqual(empty.profile);
+  });
+
+  it('remounts the flow on a second wipe and forgets the intervening answer', async () => {
+    const user = userEvent.setup();
+    await renderAt('/onboarding/focus');
+    await screen.findByRole('heading', { name: 'Your focus' });
+    act(() => {
+      removeDeviceSessionData();
+    });
+    await screen.findByRole('heading', { name: 'Units' });
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('radio', { name: /^Strength training/ }));
+    expect(readDraft()?.focus).toBe('strength');
+    act(() => {
+      removeDeviceSessionData();
+    });
+    await screen.findByRole('heading', { name: 'Units' });
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('radio', { name: /^Strength training/ })).not.toBeChecked();
+    expect(readDraft()).toBeNull();
+  });
+
+  it('ignores a pre-wipe load that resolves after the reset', async () => {
+    const pending = Promise.withResolvers<loading.LoadedOnboarding>();
+    const old = await loading.loadOnboarding();
+    const spy = vi.spyOn(loading, 'loadOnboarding').mockReturnValueOnce(pending.promise);
+    try {
+      await renderAt('/onboarding/focus');
+      await waitFor(() => {
+        expect(spy).toHaveBeenCalled();
+      });
+      act(() => {
+        removeDeviceSessionData();
+      });
+      await screen.findByRole('heading', { name: 'Units' });
+      await act(async () => {
+        pending.resolve({ ...old, draft: { ...old.draft, focus: 'strength' } });
+        await pending.promise;
+      });
+      expect(readDraft()).toBeNull();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Next' }));
+      expect(await screen.findByRole('radio', { name: /^Strength training/ })).not.toBeChecked();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('the Numbers-light checkbox is part of the focus step', async () => {

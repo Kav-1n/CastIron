@@ -14,7 +14,7 @@ export const DEVICE_KEYS = [
   'castiron.askAi.noticeSeen',
   'castiron.kitCheck.snoozedUntil',
   'castiron.theme',
-  // The device's data epoch: a random value made at boot and removed with this device's data. A tab keeps its session
+  // The device's data epoch: a random value made at boot or on navigation after a local wipe and removed with this device's data. A tab keeps its session
   // data only while it was written under the current value ({@link checkSessionEpoch}). Holds nothing about the user.
   'castiron.dataEpoch',
 ] as const;
@@ -155,6 +155,10 @@ export type SessionKey = (typeof SESSION_KEYS)[number];
 const DATA_EPOCH_KEY: DeviceKey = 'castiron.dataEpoch';
 const TAB_EPOCH_KEY: SessionKey = 'castiron.dataEpoch.tab';
 
+// Only the document that actually wiped may resume persistence without reloading.
+// No durable exception to the epoch check can survive a missed second wipe.
+let localWipe: 'removing' | 'ready' | null = null;
+
 const sessionWipeListeners = new Set<() => void>();
 let unsubscribeSessionWipe: (() => void) | null = null;
 
@@ -178,6 +182,7 @@ function readSession(key: SessionKey): string | null {
 
 /** Runs registered owners and removes `SESSION_KEYS` in this tab only (never re-broadcasts). */
 function clearLocalDeviceSessionData(): void {
+  localWipe = null;
   for (const listener of sessionWipeListeners) listener();
   for (const key of SESSION_KEYS) {
     try {
@@ -219,7 +224,26 @@ export function onDeviceSessionDataRemoved(listener: () => void): () => void {
  */
 export function removeDeviceSessionData(): void {
   clearLocalDeviceSessionData();
+  localWipe = 'removing';
   postDevice({ type: 'sessionWipe', source: SESSION_WIPE_SOURCE });
+}
+
+/** The account flow renders its destination only after device and cache cleanup finish. */
+export function accountRenderedAfterWipe(): void {
+  if (localWipe === 'removing') localWipe = 'ready';
+}
+
+/** First navigation away from the signed-out account. Forget the sign-out pages before saving new data. */
+export function resumeAfterLocalWipe(): void {
+  if (localWipe !== 'ready') return;
+  clearLocalDeviceSessionData();
+  try {
+    // A failed read is not evidence that the device needs a new epoch.
+    adoptEpoch(window.localStorage.getItem(DATA_EPOCH_KEY), true);
+  } catch {
+    // Leave the tab unmarked, so a reload or restore drops the session.
+  }
+  documentEpoch = readSession(TAB_EPOCH_KEY);
 }
 
 /**
@@ -230,24 +254,30 @@ export function removeDeviceSessionData(): void {
  * Every removal deletes `castiron.dataEpoch` from `localStorage` (it is a {@link DEVICE_KEYS} entry) and every tab
  * records the value its session data was written under in `castiron.dataEpoch.tab`. Session data is kept only when
  * both are present and equal; otherwise this runs the in-memory owners and removes {@link SESSION_KEYS}. That also
- * drops, once, session data written by a build without the epoch and data a tab wrote after a removal but before its
+ * drops, once, session data written by a build without the epoch and data a receiving tab wrote after a removal but before its
  * next load (such a tab shows the reload banner). Synchronous, so it runs before the first render and the stack or
  * the onboarding draft is never read from stale data.
  *
  * @param create At a page load (`true`) a missing epoch is created; a back/forward cache restore (`false`) only
- *   adopts an existing one, so a tab that removed the data leaves `localStorage` empty until it reloads (SEC-15).
+ *   adopts an existing one, so an idle wiping tab leaves `localStorage` empty (SEC-15).
  * @returns Whether the session data was dropped.
  */
 export function checkSessionEpoch(create: boolean, documentEpoch?: string | null): boolean {
   if (typeof window === 'undefined') return false;
-  let device = readStorage(DATA_EPOCH_KEY);
+  const device = readStorage(DATA_EPOCH_KEY);
   if (device !== null && readSession(TAB_EPOCH_KEY) === device) {
     if (documentEpoch === undefined || documentEpoch === device) return false;
     // A newer document already cleared storage. Reset only the stale owners, keeping any new draft.
+    localWipe = null;
     for (const listener of sessionWipeListeners) listener();
     return true;
   }
   clearLocalDeviceSessionData();
+  adoptEpoch(device, create);
+  return true;
+}
+
+function adoptEpoch(device: string | null, create: boolean): void {
   if (device === null && create) {
     const made = createTabId();
     if (writeStorage(DATA_EPOCH_KEY, made)) device = made;
@@ -259,7 +289,6 @@ export function checkSessionEpoch(create: boolean, documentEpoch?: string | null
       // Blocked storage: no session data is kept either.
     }
   }
-  return true;
 }
 
 // sessionStorage is shared with newer documents in the same tab. A cached document can still
@@ -289,13 +318,16 @@ export function startSessionEpochGuard(
   });
   window.addEventListener('pageshow', (event: PageTransitionEvent) => {
     if (!event.persisted) return;
-    commit(() => {
-      checkSessionEpoch(false, documentEpoch);
-      documentEpoch = readSession(TAB_EPOCH_KEY);
-    });
-    if (opacity !== undefined) {
-      document.documentElement.style.opacity = opacity;
-      opacity = undefined;
+    try {
+      commit(() => {
+        checkSessionEpoch(false, documentEpoch);
+        documentEpoch = readSession(TAB_EPOCH_KEY);
+      });
+    } finally {
+      if (opacity !== undefined) {
+        document.documentElement.style.opacity = opacity;
+        opacity = undefined;
+      }
     }
   });
 }
