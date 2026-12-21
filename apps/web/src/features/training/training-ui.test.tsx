@@ -466,8 +466,12 @@ describe('Training UI components & screens (B6a)', () => {
         />,
       );
 
-      expect(await screen.findByText('Suggested for Dumbbells & bench')).toBeInTheDocument();
-      expect((await screen.findAllByText('Dumbbell Bench Press')).length).toBeGreaterThanOrEqual(1);
+      const suggestions = within(
+        await screen.findByRole('region', { name: 'Suggested for Dumbbells & bench' }),
+      );
+      // The gym heading can render before the catalog lookup finishes.
+      const bench = { name: /Dumbbell Bench Press/i };
+      expect(await suggestions.findByRole('button', bench)).toBeInTheDocument();
       // Barbell lift should not appear in suggestions before toggling Show all equipment
       expect(screen.queryByText(/Needs a barbell/i)).toBeNull();
 
@@ -476,10 +480,7 @@ describe('Training UI components & screens (B6a)', () => {
       await user.click(showAllBtn);
       expect(showAllBtn).toHaveAttribute('aria-pressed', 'true');
 
-      const dbButtons = screen.getAllByRole('button', { name: /Dumbbell Bench Press/i });
-      const firstDbBtn = dbButtons[0];
-      expect(firstDbBtn).toBeDefined();
-      if (firstDbBtn) await user.click(firstDbBtn);
+      await user.click(suggestions.getByRole('button', bench));
       expect(onPick).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'fx:Dumbbell_Bench_Press' }),
       );
