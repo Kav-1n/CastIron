@@ -1,5 +1,3 @@
-import { installK96c } from './zzK96cTrace.ts';
-installK96c();
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from '@tanstack/react-router';

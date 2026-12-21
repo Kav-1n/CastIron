@@ -1,5 +1,3 @@
-import { installK96c } from '../zzK96cTrace.ts';
-installK96c();
 /**
  * Food search worker (ADR-0006 §2, ARCHITECTURE §11.2, B5a spec "Search worker").
  *
