@@ -353,3 +353,65 @@ reloads (Boots 2–7):
 All Playwright runs used `nice -n 10 timeout 900 dbus-run-session -- npx playwright test <spec> --project=<p>
 --workers=1 --retries=0 --trace=off` with `E2E_PORT=4964`. Fixture data (`source: "fixtures"`) restored before bundle
 checks, single-spec runs, and hand-off.
+
+## Claude confirmation, 2026-12-21 (`f5995e97`)
+
+**Verdict: PASS** (0 blocking, 0 major, 0 minor, 0 nits). I agree with the Antigravity PASS above.
+
+I read `git diff 46e80652..f5995e97` and formed my own view of M1, M2, N1 and N2 before reading the re-check.
+
+- **M1 closed.** `storedCounts()` (`catalog.ts:208-228`) is called only from `loadUnlocked()` (`:256`), which runs
+  under `locks.request(CATALOG_LOCK, run)`. It returns `{}` when `meta.catalog` is null, and counts only bundles whose
+  hash already matches. `changedBundles()` stays pure and uses `!==`, so fewer and extra rows both reload only that
+  bundle. The `catalog/updated` log carries `foodsReason` / `exercisesReason` (`'hash'` or `'count'`), no row data.
+  The `meta.catalog` swap has no `durability: 'strict'`. Duplicate keys and foreign writers cannot make the count
+  drift: the re-check's references (`CatalogFoodsFile` / `CatalogExercisesFile` enforce `count === rows.length` and
+  strictly ascending keys; `catalog.ts:169` re-checks the count; the loader is the only writer of the two stores) are
+  consistent with the diff. I did not re-audit every writer in the repo.
+- **M2, N1 closed.** The boundary key and the page assertion are in `catalog.chunks.test.ts`; I did not rerun
+  mutations (c), (e) and (f) myself, so I rely on the Antigravity table for them (see below).
+- **N2 and stale comment closed.** `housekeeping.paged.test.ts:13` is a comment-only change. The note's ARCHITECTURE
+  §3.2 proposal (`PERF-K96c.md:387-391`) is the N2 wording plus a count-check clause.
+- **Scope.** 5 files: `catalog.ts`, `schema.ts` (doc comment), two db tests, the note. No perf, script or config change.
+
+### Mutations I ran (`catalog.chunks.test.ts` + `catalog.test.ts`, 29 tests, restored with `git checkout --`)
+
+| Change | Result |
+| --- | --- |
+| `f5995e97` as is | 29 passed |
+| `46e80652` `catalog.ts` (fail-before) | 3 failed: lost chunk, extra rows, hash reason |
+| Drop the count check | 2 failed: lost chunk, extra rows |
+| Compare with `<` only | 1 failed: extra rows |
+| Compare with `>` only | 1 failed: lost chunk |
+
+Reading the counts outside the lock: not mutated. `loadUnlocked` is private and only reached through the lock, so
+this needs a refactor rather than a one-line mutation; the structure already enforces it (agree with the earlier note).
+
+### Results I relied on without rerunning
+
+Second boot on both browsers (zero reloads after boot 1, `catalog/unchanged`, counts 13390 / 903), count-read timings,
+bundle delta (15.69 KB headroom, 0.00 KB), `perf:chunks`, and the 7 single-spec runs are recorded in the section
+above, with load shown per run. I ran no browser spec, build, or perf script, to leave the browser queue to the batch
+19 gate. Timings: Chromium 1.0-1.9 ms, WebKit 24-55 ms per start (author and Antigravity agree). Not a boot problem; a
+set ticked inside that WebKit window could wait briefly.
+
+**PERF-K96d first-boot-only flag: sound.** A `countsVerified` flag defaults to unverified on existing rows, so there is
+no schema bump. Two points to keep: write only `meta.catalog` when setting it (no `tableVersions` bump, no
+`castiron-data` post), and verify after a short age so a power loss right after the first reload cannot slip past.
+Cost: a loss after the verifying boot is no longer detected until the next data release.
+
+### Merge fit
+
+`git merge-tree --write-tree f5995e97` against `refs/coord/batch18`, `refs/coord/batch19` and the `origin/Kav1n/`
+tips of `clock-parse`, `pal-note`, `catalog-notice`, `wipe-xtab`, `test-fd9-type`: all 7 clean.
+
+### Commands (load average at start)
+
+| Command | Load | Result |
+| --- | --- | --- |
+| `npm run typecheck` | 4.3 | PASS |
+| `LINT_BASE=587fd104 npm run lint:changed` | 4.3 | PASS (6 files) |
+| `npx prettier --check` on the 5 changed files | 4.3 | PASS |
+| `npx vitest run apps/web/src/db --maxWorkers=2` | 4.4 | PASS (33 files, 496/496) |
+| Fail-before and 3 mutation runs (table above) | 4.8 | as tabled |
+| `git merge-tree --write-tree` x7 | 5.2 | 7 clean |
