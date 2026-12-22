@@ -6,6 +6,7 @@
  * never from UTC strings, with no external date library.
  */
 import type { Day } from '@castiron/core/schema';
+import { formatClock, parseClock } from '@/lib/clock';
 import { addDays, dayFromDate, isDay } from '@/lib/dates';
 import { HISTORY_COPY } from './copy';
 
@@ -112,33 +113,13 @@ export interface ParsedClockTime {
 }
 
 /**
- * Parses a clock field (`HH:MM`, `H:MM`, `HH.MM`, `H.MM`, or 3–4 bare digits like `730` -> `07:30`).
+ * Parses a clock field via the shared parser: 24-hour separated (`HH:MM`, `H:MM`, `HH.MM`, `H.MM`),
+ * 3–4 bare digits (`730` -> `07:30`), or 12-hour AM/PM (`7pm`, `1:30 p.m.`, `730pm`, `1130 am`).
  */
 export function parseClockTime(raw: string): ParsedClockTime | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  const sepMatch = /^(\d{1,2})[:.](\d{2})$/.exec(trimmed);
-  if (sepMatch) {
-    const hh = Number(sepMatch[1]);
-    const mm = Number(sepMatch[2]);
-    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
-      return { hh, mm, normalized: `${pad2(hh)}:${pad2(mm)}` };
-    }
-    return null;
-  }
-
-  const bareMatch = /^(\d{3,4})$/.exec(trimmed);
-  if (bareMatch) {
-    const digits = bareMatch[1] ?? '';
-    const hh = Number(digits.slice(0, digits.length - 2));
-    const mm = Number(digits.slice(-2));
-    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
-      return { hh, mm, normalized: `${pad2(hh)}:${pad2(mm)}` };
-    }
-  }
-
-  return null;
+  const parsed = parseClock(raw);
+  if (!parsed) return null;
+  return { hh: parsed.hours, mm: parsed.minutes, normalized: formatClock(parsed) };
 }
 
 function parseDayParts(day: string): [number, number, number] | null {

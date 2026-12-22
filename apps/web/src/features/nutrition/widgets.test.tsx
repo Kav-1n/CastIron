@@ -256,6 +256,22 @@ describe('nutrition/DiarySettingsSection', () => {
     expect(vi.mocked(put).mock.calls.length).toBe(writes);
   });
 
+  it('accepts 12-hour "1:30 p.m." in Starts at without truncating and saves 13:30', async () => {
+    const user = userEvent.setup();
+    render(<DiarySettingsSection />);
+    const [row] = screen.getAllByTestId('diary-section-row');
+    if (!row) throw new Error('no section rows');
+    const time = within(row).getByRole('textbox', { name: 'Starts at' });
+    await user.clear(time);
+    await user.type(time, '1:30 p.m.');
+    expect(time).toHaveValue('1:30 p.m.');
+    await user.tab();
+    expect(time).toHaveValue('13:30');
+    await waitFor(() => {
+      expect(lastDiary()?.sections[0]?.startsAt).toBe('13:30');
+    });
+  });
+
   it('adds and removes water presets', async () => {
     const user = userEvent.setup();
     render(<DiarySettingsSection />);
