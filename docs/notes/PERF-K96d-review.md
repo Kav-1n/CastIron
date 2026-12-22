@@ -213,3 +213,101 @@ The baseline also passes that p95 here, so this run does not show that the chang
 left open.
 
 Raw results, logs, load records and both builds are in the git-ignored `.shots/perf-k96d-review/`.
+
+## Re-check 1
+
+2026-12-22. Reviewed `8139c8d2..a5e0633a` (`7983a00c`, `39429629`, `a5e0633a`). No product code or test was changed.
+No speed measurement.
+
+### Verdict
+
+**PASS WITH NITS**: 0 blocking, 0 major, 0 minor, 3 nits. All five findings are fixed; finding 4 has the small
+remainder in nit 2.
+
+| Finding | State |
+|---|---|
+| 1 manual reload does not repair | fixed |
+| 2 failed list read is silent | fixed |
+| 3 untested behaviour (N2, N3, N4) | fixed, all three now killed |
+| 4 history kept after a wipe | fixed in the wiping tab |
+| 5 "every write bumps the version" | fixed (`versionedRead.ts:12-13` and the author's note) |
+
+### New nits
+
+1. **A manual repair that fails is forgotten.** `apps/web/src/db/catalog.ts:233-250`. The reload finds the missing
+   rows, the bundle fetch fails, and `countsVerified` stays true, so later ordinary starts do not count. Throwaway
+   test: 600 foods, verify, delete 200, reload with the foods fetch failing: `failed`, flag `true`, next start
+   `unchanged`, 400 rows. Another press (or a changed bundle) repairs it. `DiagnosticsPage.tsx:390` also says "Data
+   bundles reloaded." on `failed`, which is older than this branch. Possible fix: clear the flag on a mismatch before
+   fetching.
+2. **Other open tabs keep history until the timer.** `resetVersionedReads` runs only in the tab that wipes or deletes.
+   Another tab keeps its rows for up to 60 s. They are not served: after a wipe the version differs, and after a
+   deletion its connection is closed (`open.ts`, `versionchange`), so the version read fails first.
+3. **Two timer cancels have no test.** Removing `clearTimeout` on replacement (`versionedRead.ts:50`) or on a failed
+   read (`:60`) passes all tests. Only memory retention would change; `forget` checks the entry's identity.
+
+### Cases checked
+
+- **Manual reload during a running load:** it waits, then runs its own counting load. `loadCatalog` and two reloads
+  started together gave `unchanged`, `updated`, `unchanged` and 600 rows, with no loop. A load in another tab holds
+  the Web Lock, so the reload runs after it.
+- **Manual reload offline:** with every fetch failing it returns `failed` and changes nothing. In the installed app
+  the service worker precaches the manifest and the food and exercise bundles (`sw.ts`), so a repair can work
+  offline; that path was read, not run.
+- **Ordinary start:** no count reads once verified (the author's test, and `verifyCounts` is sent only by
+  `reloadCatalog`).
+- **Failed first read:** it throws to the boundary; a remount reads again, because a failed read is not kept. No loop:
+  no boundary resets by itself. A new catalog version does not reach an errored component; the user needs "Try again"
+  or a remount. The route boundary does not reset on navigation, which is older than this branch.
+- **Failed later read:** mounted rows stay and `exercises.read.failed` is logged; a new version reads again. A sheet
+  that mounts while the current version's read is failing can still throw, as the old `useLiveQuery` did. If the only
+  earlier read was the empty pre-load one, the empty list stays until the next version or mount.
+- **Read in flight during a wipe:** throwaway test: the entry is dropped at commit, the waiting caller gets its rows,
+  nothing is kept afterwards and the next call returns the wiped table.
+
+### History filter wait (`39429629`)
+
+A real timing fix, not a weaker check: `findByRole` still fails if the Program button never appears, and no assertion
+changed. The button comes from the `programs` query, which is independent of the rows the test waited for. With the
+old line, the test run alone failed 8 of 8 on this tip, and 8 of 8 with `data.ts`, `gyms.ts` and `stats.ts` put back
+to f5995e97, so the race predates the branch. The branch changes no file under `history/`; History's only changed
+input is `useAllExercises`, which now reads `meta.catalog` and then the list once, where the old hook could read the
+whole list twice (on mount and when the status became ready). From the code, no added flicker and no meaningful
+slowdown; History was not timed.
+
+### Mutations
+
+Run over seven test files (71 tests), each restored with `git checkout -- <file>`.
+
+| Mutation | Result |
+|---|---|
+| N2 superseded read applied | killed |
+| N3 kept array returned without a copy | killed |
+| N4 version taken after the rows | killed |
+| R1 throw on a failure even with rows mounted | killed |
+| R2 manual reload joins the running load | killed |
+| R3 replaced entry's timer not cancelled | **survived** (nit 3) |
+| R4 reset leaves the timers | killed (2) |
+| R5 failed read's timer not cancelled | **survived** (nit 3) |
+
+### Checks
+
+| Command | Result |
+|---|---|
+| Prettier on the changed files | clean |
+| `npm run typecheck` | exit 0 |
+| `LINT_BASE=587fd104 npm run lint:changed` | exit 0, 29 files |
+| Vitest, repo root: db, training, today, progress, settings/diagnostics, `--maxWorkers=2` | 114 files, 1163/1163 |
+| `npm run build` (heavy.sh) | exit 0 |
+| `npm run check:bundle` | PASS, 15.66 KB headroom |
+| `npm run perf:chunks` | exit 0, Today cards 5/6 lazy, depth 3/4, 0 cycles |
+| `training-logger.spec.ts` desktop-chromium (heavy.sh) | 17 passed, 7 skipped |
+| `training-logger.spec.ts` iphone-webkit (heavy.sh) | 21 passed, 3 skipped |
+
+### Merge check (`git merge-tree --write-tree a5e0633a <branch>`, nothing resolved)
+
+| Branch (`Kav1n/`) | Tip | Result |
+|---|---|---|
+| feat-fitness-nutrition-app | 90f587f0 | clean |
+| perf-chunks-review | 5ff5e27a | **conflict** in `apps/web/vite.config.ts` |
+| wipe-epoch-review | 66d1d43e | clean |
