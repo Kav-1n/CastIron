@@ -234,10 +234,22 @@ sequenceDiagram
 - **Catalog load:** only `catalogFoods` and `catalogExercises` are Dexie stores; the EFF word list and passphrase
   blocklist are fetched through `/data/manifest.json` by B4b's `db/keys.ts` (`crypto.worker`, §10). At idle, the
   loader fetches `/data/manifest.json`; if the `foods` or `exercises` hash differs from `meta.catalog`, it fetches the
-  changed bundle, verifies SHA-256, validates with `core/schema/catalog.ts`, bulk-puts in transactions of 2,000, and
-  deletes store rows missing from the new bundle before swapping `meta.catalog`, bumping `meta.tableVersions` and
-  posting `tables` on `castiron-data`. The UI stays usable meanwhile: search shows "Food database is loading" until
+  changed bundle, verifies SHA-256, validates with `core/schema/catalog.ts`,
+  bulk-puts in transactions of 400 (`foods`) or 2,000 (`exercises`, one transaction at current size) with relaxed
+  durability for catalog-only writes, reads stored keys in pages to delete rows missing from the new bundle, and swaps
+  `meta.catalog` last with default durability. On the first start after a load that wrote a bundle, the loader also
+  reads each stored bundle's row count, and a bundle reloads when its count differs from the manifest's; once every
+  count matches, `meta.catalog.countsVerified` records it (default durability) and later starts skip the counts until
+  the next load that writes a bundle, whose swap leaves the flag out. Diagnostics always checks the counts on manual reload.
+  The swap bumps `meta.tableVersions` and posts `tables` on `castiron-data`. The UI stays usable meanwhile.
+  Search shows "Food database is loading" until
   the first load completes.
+- **Reading the catalog on screens:** the exercise list is read once per catalog version and shared
+  (`db/catalogExerciseList.ts`). `useCatalogExercises()` follows `meta.catalog` (source, release, hashes and
+  `loadedAt` form the version; `countsVerified` does not) and never subscribes to the catalog stores, so the loader's
+  chunk commits re-run no screen query; after the swap one read serves every screen (`useAllExercises`, the
+  substitution lookup, the Strength anchors) and derived computes (`listCatalogExercisesShared`). Point lookups
+  (`useExercise(id)`) stay live queries on their key.
 - Call `navigator.storage.persist()` after the first meaningful write and store the result in `meta.storagePersisted`
   (ADR-0001).
 - **Sync startup (`app/boot.ts`):** B4b adds an optional `startSync` hook in `app/boot.ts`, run as the idle step after
@@ -329,8 +341,17 @@ the accessible not-found page owned by U1.
 - **Ephemeral UI state** uses React state and context.
 - **Settings and targets** come from `useSettings()` / `useTargets()`, with defaults applied at read time.
 - **Theme** is dark only: no setting, no `localStorage` key. Increased contrast and forced colours adapt it (§16).
-- **Cross-tab signals** go over `BroadcastChannel('castiron-sync')` (dirty, status) and `BroadcastChannel('castiron-data')`
-  (tables changed). `liveQuery` is expected to refresh across tabs by itself (§19 #6).
+- **Cross-tab signals** go over `BroadcastChannel('castiron-sync')` (dirty, status), `BroadcastChannel('castiron-data')`
+  (tables changed) and `BroadcastChannel('castiron-device')` (`sessionWipe`: another tab removed this device's data,
+  so each tab runs its session-data owners and removes its `SESSION_KEYS`). `liveQuery` is expected to refresh across
+  tabs by itself (§19 #6). Tabs that miss the message (restored from the back/forward cache, discarded, or away from
+  the app) are covered by the device data epoch: `castiron.dataEpoch` in `localStorage`, made at a page load or on
+  deliberate navigation after a local wipe and
+  removed with the device's data, and the tab's copy `castiron.dataEpoch.tab` in `sessionStorage`. At every page
+  load (`attachNavStack`, before the stack or the onboarding draft is read) and every back/forward cache restore
+  (`pageshow`), a tab whose copy is missing or differs drops its session data the same way (`lib/storage.ts`
+  `checkSessionEpoch`). Each cached document also remembers its own epoch so that a newer document in the same
+  tab cannot mask a wipe. Cached content stays hidden until the owners have reset.
 
 ### 3.6 Timers, wake lock and feedback
 - **Rest timer** state lives in `meta.restTimer`:
@@ -747,7 +768,7 @@ Every account transition below except re-signing in with the same `userId` and `
 | Different user, or `dekGen` changed (account reset elsewhere) | Clear `pendingBatch`. Ask: merge this device's data into the account (clear `recordSeq`, `cursor` and `foreign`, then the Merge flow) or discard it |
 | Reset account on this device | Server wipes records and increments `dek_gen` (§9.5); clear `pendingBatch`, `recordSeq`, `cursor` and `foreign`, store the new DEK and `dekGen`, then re-enqueue every local synced record |
 | Sign out, keep data | Clear `keys` and `pendingBatch` and call the crypto worker's `forget()`. Keep `identity` (with `signedIn: false`), the cursor, `recordSeq` and the outbox, and keep enqueueing writes, so the next sign-in pushes them |
-| Sign out, remove data | Delete the whole database (including photos, `foodCache`, `derived`, `diagnostics` and `keys`), every registered `castiron.*` device key (`lib/storage.ts`), and every `upc-*` Cache Storage cache (keeping the Workbox precache so the app still loads offline), and this tab's `castiron.*` sessionStorage keys (`SESSION_KEYS` in `lib/storage.ts`: the navigation stack `castiron.navStack.v1`, with page titles, focus marks and page state) and the in-memory stack in `app/navStack.ts`. The next start creates a new `nodeId` |
+| Sign out, remove data | Delete the whole database (including photos, `foodCache`, `derived`, `diagnostics` and `keys`), every registered `castiron.*` device key (`lib/storage.ts`, including the data epoch `castiron.dataEpoch`), and every `upc-*` Cache Storage cache (keeping the Workbox precache so the app still loads offline). In every open tab, remove the `castiron.*` sessionStorage keys (`SESSION_KEYS` in `lib/storage.ts`: the navigation stack `castiron.navStack.v1`, with page titles, focus marks and page state; the onboarding draft `castiron.onboarding.draft`; the sign-out mark `castiron.signOutIntent`; and the tab's epoch copy `castiron.dataEpoch.tab`) and their in-memory copies (the stack in `app/navStack.ts`; an open onboarding starts over on its first step). A tab restored from the back/forward cache, discarded or away from the app drops them at its next load or restore, because its epoch copy no longer matches. The next start creates a new `nodeId` and a new data epoch |
 
 ### 5.4 Housekeeping
 Daily, at idle, in one tab (Web Lock `castiron-housekeeping`):
@@ -786,6 +807,15 @@ Derived values are recomputed on each device and never synced (principle 5).
   `calcVersion` and the input tables' `meta.tableVersions` match; otherwise it computes, stores and returns.
 - `useDerived(…)` is **stale-while-revalidate**: it renders the stored value at once, then recomputes at idle
   (`requestIdleCallback`, with a `setTimeout` fallback) when it is stale.
+- A catalog load bumps `catalogExercises` in `meta.tableVersions`, so every value with that input recomputes once
+  with no user write. Computes that join the history with the catalog read their whole history tables through
+  `listAllVersioned(table)` (`db/versionedRead.ts`), which keeps a table's rows for 60 s keyed by (database handle,
+  the table's version, read before the rows): that recompute joins the new catalog with the kept rows in memory, and
+  a change to live rows bumps the version and makes the next compute read again. Purging tombstones leaves the
+  version unchanged because the live list already excludes them. Wipes and database deletion clear the cache.
+  Per-exercise
+  values read only that exercise's rows by index and key (`readExerciseStats(id)`: sets by
+  `[exerciseId+completedAt]`, its catalog or custom row, the workouts of its sets by id).
 - Every algorithm change bumps its `calcVersion`. The math lives in `packages/core` (B1b); the cache only stores
   results.
 
