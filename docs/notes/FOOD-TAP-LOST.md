@@ -79,3 +79,17 @@ skeleton still shows before the first result.
   silent (the toast names the food and offers Undo), and this change does not alter the ranking.
 - During the short refresh the old row stays tappable and logs the amount it shows.
 - The speed test itself needs no change.
+
+## Fix round 1 (after `FOOD-TAP-LOST-review.md`)
+
+- Finding 1: when the rows become `undefined` again (the derived cache is wiped), `useResolvedUsage` now drops the
+  kept list, so the old one cannot come back. New unit test `drops the kept list when the rows go away`: failed before,
+  passes after. The keep-the-list test still passes.
+- Finding 4: the held-press browser test now runs on the Frequent tab, which shows each food's log count. It releases
+  the mouse only after the pressed tab shows `Logged 2 times`, in place of the fixed 1.5 s wait. Recent and Frequent
+  use the same hook and list. The test is now named `logs a + press that is held while the list refreshes`. Against a
+  build without the keep-list fix it failed on all three projects; with it, it passes on all three.
+- Finding 2: not fixed; recorded as K112 in `docs/KNOWN_ISSUES.md`. Finding 3: unchanged.
+- Checks: `usage.test.ts` and `features/nutrition/add` 9 files, 103 tests passed; typecheck,
+  `LINT_BASE=90f587f0 npm run lint:changed` and Prettier passed; `e2e/nutrition-add.spec.ts` on all three projects, 21
+  passed. Full CI was not run.
