@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { deleteDatabase, ensureMeta, getSettings, getTargets, openDb, put } from '@/db';
-import { emptyDraft } from './draft';
+import { checkSessionEpoch, removeDeviceSessionData } from '@/lib/storage';
+import { emptyDraft, readDraft, writeDraft } from './draft';
 import { loadOnboarding, saveUnits, seedDraft } from './load';
 
 beforeEach(async () => {
@@ -70,5 +71,55 @@ describe('saveUnits', () => {
     });
     const after = await getSettings();
     expect(after).toEqual(before);
+  });
+});
+
+describe('loadOnboarding after a removal of the device data (WIPE-EPOCH)', () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  async function seedRerun(): Promise<void> {
+    const settings = await getSettings();
+    await put('settings', { ...settings, onboardingCompletedAt: 1_700_000_000_000 });
+    const empty = emptyDraft();
+    writeDraft({ ...empty, focus: 'strength', profile: { ...empty.profile, weightKg: 93.4 } });
+  }
+
+  it('wipe, then reload: no stored draft, so a fresh draft is seeded from the new database', async () => {
+    await seedRerun();
+    expect((await loadOnboarding()).draft.focus).toBe('strength');
+
+    removeDeviceSessionData();
+    await deleteDatabase();
+    await openDb();
+    await ensureMeta();
+
+    expect(readDraft()).toBeNull();
+    expect((await loadOnboarding()).draft).toEqual(emptyDraft());
+  });
+
+  it("a tab's first load after another tab removed the data drops its draft before it is read", async () => {
+    window.localStorage.setItem('castiron.dataEpoch', 'e1');
+    window.sessionStorage.setItem('castiron.dataEpoch.tab', 'e1');
+    await seedRerun();
+    // The other tab's removal deletes the device epoch; this tab was discarded or away from the app.
+    window.localStorage.removeItem('castiron.dataEpoch');
+
+    checkSessionEpoch(true);
+
+    expect(readDraft()).toBeNull();
+    expect((await loadOnboarding()).draft.focus).not.toBe('strength');
+  });
+
+  it('a plain reload keeps the draft', async () => {
+    window.localStorage.setItem('castiron.dataEpoch', 'e1');
+    window.sessionStorage.setItem('castiron.dataEpoch.tab', 'e1');
+    await seedRerun();
+
+    checkSessionEpoch(true);
+
+    expect((await loadOnboarding()).draft.focus).toBe('strength');
+    expect(readDraft()?.profile.weightKg).toBe(93.4);
   });
 });
