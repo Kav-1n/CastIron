@@ -52,22 +52,23 @@ test.describe('Add food', () => {
     ).toBeVisible();
   });
 
-  // A log recomputes the Recent rows. A press that is down while that happens must still log: the list used to be
-  // swapped for a skeleton, which removed the pressed button and dropped the tap with no toast and no error.
-  test('logs a + press that is held while Recent refreshes', async ({ page, context }) => {
+  // A log recomputes the Recent and Frequent rows. A press that is down while that happens must still log: the list
+  // used to be swapped for a skeleton, which removed the pressed button and dropped the tap with no toast and no error.
+  test('logs a + press that is held while the list refreshes', async ({ page, context }) => {
     await seedRecords(page, {
       diaryEntries: [diaryEntry(OATS, { day: shiftDay(today, -1), grams: 60 })],
     });
-    const url = `/food/${today}/add?tab=recent`;
+    // Frequent shows each food's log count, so the screen itself says when the new rows are in.
+    const url = `/food/${today}/add?tab=frequent`;
     const plusName = new RegExp(`^Log 60 grams ${OATS.name}`);
     await page.goto(url);
-    const plus = page.getByRole('list', { name: 'Recent foods' }).getByRole('button', {
-      name: plusName,
-    });
+    const list = page.getByRole('list', { name: 'Frequent foods' });
+    const plus = list.getByRole('button', { name: plusName });
     await expect(plus).toBeVisible({ timeout: 15_000 });
+    await expect(list).toContainText('Logged 1 time');
     const other = await context.newPage();
     await other.goto(url);
-    const otherList = other.getByRole('list', { name: 'Recent foods' });
+    const otherList = other.getByRole('list', { name: 'Frequent foods' });
     await expect(otherList).toBeVisible({ timeout: 15_000 });
 
     await page.bringToFront();
@@ -77,8 +78,8 @@ test.describe('Add food', () => {
     // The other tab logs the same food, so this tab's rows are recomputed under the press.
     await otherList.getByRole('button', { name: plusName }).click();
     await expect(toast(other, new RegExp(`^Added ${OATS.name} to `))).toBeVisible();
-    // The recompute runs at idle; this is far longer than it takes with two entries.
-    await page.waitForTimeout(1_500);
+    // Still pressed: wait until this tab shows the recomputed rows.
+    await expect(list).toContainText('Logged 2 times');
     expect(await pressed.evaluate((node) => node.isConnected)).toBe(true);
     await page.mouse.up();
     await expect(toast(page, new RegExp(`^Added ${OATS.name} to `))).toBeVisible();
