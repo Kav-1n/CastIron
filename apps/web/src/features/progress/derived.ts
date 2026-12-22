@@ -1,14 +1,16 @@
 /**
  * The two derived caches B7b owns (ARCHITECTURE §6): `strengthHistory` and `weeklyVolume`. Both read every input
  * table in its own parallel transaction (K25). Inputs include `catalogExercises`, so they recompute when B4a D6 bumps
- * its table version as the catalog loads, with no set write.
+ * its table version as the catalog loads, with no set write. The history tables are read through `listAllVersioned`,
+ * so that recompute (a catalog-only change) joins the new catalog with the rows read for the same table versions
+ * instead of reading the whole history again (PERF-K96d).
  */
 import {
   getDb,
   getDerived,
   getSettings,
-  listAll,
-  listCatalogExercises,
+  listAllVersioned,
+  listCatalogExercisesShared,
   useDerived,
   type CastironDb,
   type DerivedState,
@@ -44,23 +46,23 @@ export const WEEKLY_VOLUME_CALC_VERSION = TRAINING_CALC_VERSION * 1000 + 1;
 
 export async function readStrengthHistory(db: CastironDb = getDb()): Promise<StrengthHistoryValue> {
   const [sets, workouts, settings, bodyMetrics, prefs, custom, catalog] = await Promise.all([
-    listAll('sets', db),
-    listAll('workouts', db),
+    listAllVersioned('sets', db),
+    listAllVersioned('workouts', db),
     getSettings(db),
-    listAll('bodyMetrics', db),
-    listAll('exercisePrefs', db),
-    listAll('customExercises', db),
-    listCatalogExercises(db),
+    listAllVersioned('bodyMetrics', db),
+    listAllVersioned('exercisePrefs', db),
+    listAllVersioned('customExercises', db),
+    listCatalogExercisesShared(db),
   ]);
   return computeStrengthHistory({ sets, workouts, settings, bodyMetrics, prefs, custom, catalog });
 }
 
 export async function readWeeklyVolume(db: CastironDb = getDb()): Promise<WeeklyVolumeValue> {
   const [sets, workouts, custom, catalog, settings] = await Promise.all([
-    listAll('sets', db),
-    listAll('workouts', db),
-    listAll('customExercises', db),
-    listCatalogExercises(db),
+    listAllVersioned('sets', db),
+    listAllVersioned('workouts', db),
+    listAllVersioned('customExercises', db),
+    listCatalogExercisesShared(db),
     getSettings(db),
   ]);
   return computeWeeklyVolume({ sets, workouts, custom, catalog, settings });

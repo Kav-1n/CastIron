@@ -5,6 +5,7 @@ import {
   installNetworkGuard,
   installResourceOriginTracker,
 } from '../support/network';
+import { waitForLocalFoodSearch } from '../support/food-search';
 import { installClock } from '../support/records';
 import { finishWorkout } from '../support/finish';
 
@@ -192,9 +193,10 @@ test('[FD-3] [FD-9] consented Open Food Facts lookups contact only the two stubb
   await page.waitForLoadState('networkidle');
   await recordOrigins();
 
-  // Consented OFF branded name search (wait for local search list to settle before clicking OFF button)
+  // Consented OFF branded name search (wait for the final local answer without the catalog banner before clicking)
   await page.goto(`/food/${today}/add?tab=search`);
   await page.getByRole('searchbox', { name: 'Search foods' }).fill('oats');
+  await waitForLocalFoodSearch(page);
   await expect(page.getByRole('list', { name: 'Search results' })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: "Search Open Food Facts for 'oats'" }).click();
   await expect(page.getByText(/Open Database License \(ODbL\)/).first()).toBeVisible({

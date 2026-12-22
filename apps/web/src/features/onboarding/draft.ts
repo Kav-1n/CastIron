@@ -1,12 +1,14 @@
 /**
  * The onboarding draft: every answer so far, kept in `sessionStorage` (`castiron.onboarding.draft`) so a reload keeps it
- * and cleared on finish. Only the units choices reach IndexedDB before the finish (at the units step).
+ * and cleared on finish. Only the units choices reach IndexedDB before the finish (at the units step). It is a
+ * `lib/storage` `SESSION_KEYS` entry, so removing this device's data removes it in every tab (WIPE-EPOCH).
  */
 import { EquationSex, LifeStage, UnitPrefs, z, type SettingsFields } from '@castiron/core/schema';
 import type { OnboardingMacroPreset, ProfileDraft } from '@/features/targets';
 import { emptyProfileDraft } from '@/features/targets';
+import type { SessionKey } from '@/lib/storage';
 
-export const DRAFT_KEY = 'castiron.onboarding.draft';
+export const DRAFT_KEY: SessionKey = 'castiron.onboarding.draft';
 
 export type Focus = 'both' | 'strength' | 'nutrition';
 export type OnboardingGoal = 'lose' | 'maintain' | 'gain' | 'track';

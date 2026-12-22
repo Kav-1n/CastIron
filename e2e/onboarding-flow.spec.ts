@@ -140,6 +140,9 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'About you' })).toBeFocused();
     await expect(page.getByRole('progressbar', { name: 'Step 3 of 6' })).toBeVisible();
     expect(await page.locator('[data-required-question]').count()).toBeLessThanOrEqual(4);
+    await expect(
+      page.getByRole('radiogroup', { name: 'Activity level' }),
+    ).toHaveAccessibleDescription('Includes your normal daily movement and planned workouts.');
     await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
     await answerProfileByKeyboard(page);
     await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled();
@@ -596,6 +599,9 @@ test.describe('onboarding lazy step chunk failure (Q3-4-6)', () => {
 
     await page.addInitScript(() => {
       if (!window.sessionStorage.getItem('castiron.onboarding.draft')) {
+        // The seeded draft must look as if it was written in the current data epoch, or the boot check drops it.
+        window.localStorage.setItem('castiron.dataEpoch', 'e2e-epoch');
+        window.sessionStorage.setItem('castiron.dataEpoch.tab', 'e2e-epoch');
         window.sessionStorage.setItem(
           'castiron.onboarding.draft',
           JSON.stringify({

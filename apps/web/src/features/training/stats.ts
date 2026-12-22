@@ -26,8 +26,11 @@ import {
 } from '@castiron/core/training';
 import { lbToKg } from '@castiron/core/units';
 import {
+  getCatalogExercise,
   getDb,
   getDerived,
+  getRecord,
+  getRecords,
   listAll,
   listAllPaged,
   listByIndex,
@@ -40,6 +43,7 @@ import {
 import {
   buildTrendWeightLookup,
   catalogRowToExercise,
+  customRecordIdFromExerciseId,
   customRowToExercise,
   exerciseToInfo,
   type ExerciseRecord,
@@ -249,14 +253,16 @@ export async function readAllExerciseStats(db: CastironDb = getDb()): Promise<Ex
 /**
  * The stats of one exercise, read through the `[exerciseId+completedAt]` index (an unfinished set has no key) instead
  * of the whole `sets` table. Equal to `readAllExerciseStats()[exerciseId] ?? null` for the same data: the computation
- * groups by exercise, and the sets are put in the same id order as `listAll` (PERF-K96b round 2).
+ * groups by exercise, and the sets are put in the same id order as `listAll` (PERF-K96b round 2). It reads only this
+ * exercise's catalog or custom row and the workouts of its sets, so the recompute that a catalog swap starts (the
+ * logger's inspector) reads neither the whole catalog nor the whole `workouts` table (PERF-K96d).
  */
 export async function readExerciseStats(
   exerciseId: string,
   db: CastironDb = getDb(),
 ): Promise<ExerciseStatsRecord | null> {
-  const [workouts, sets, catalog, custom, bodyMetrics] = await Promise.all([
-    listAll('workouts', db),
+  const customId = customRecordIdFromExerciseId(exerciseId);
+  const [sets, exercise, bodyMetrics] = await Promise.all([
     listByIndex(
       'sets',
       '[exerciseId+completedAt]',
@@ -269,8 +275,15 @@ export async function readExerciseStats(
       {},
       db,
     ),
-    listCatalogExercises(db),
-    listAll('customExercises', db),
+    // Only this exercise's row: a catalog swap re-runs this compute, and it must not read the whole catalog or the
+    // whole history (PERF-K96d).
+    customId === null
+      ? getCatalogExercise(exerciseId, db).then((row) =>
+          row === undefined ? undefined : catalogRowToExercise(row),
+        )
+      : getRecord('customExercises', customId, db).then((row) =>
+          row === undefined ? undefined : customRowToExercise(row),
+        ),
     listByIndex(
       'bodyMetrics',
       '[kind+loggedAt]',
@@ -285,13 +298,14 @@ export async function readExerciseStats(
     ),
   ]);
   sets.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  // The workouts of these sets only, by id, instead of the whole `workouts` table.
+  const workoutIds = [...new Set(sets.map((s) => s.workoutId))];
+  const workouts = (await getRecords('workouts', workoutIds, db)).filter(
+    (w): w is TableRecord<'workouts'> => w !== undefined,
+  );
 
   const exercises = new Map<string, ExerciseRecord>();
-  for (const row of catalog) exercises.set(row.id, catalogRowToExercise(row));
-  for (const row of custom) {
-    const ex = customRowToExercise(row);
-    exercises.set(ex.id, ex);
-  }
+  if (exercise !== undefined) exercises.set(exercise.id, exercise);
 
   const all = computeAllExerciseStats({ workouts, sets, exercises, bodyMetrics });
   return Object.hasOwn(all, exerciseId) ? (all[exerciseId] ?? null) : null;

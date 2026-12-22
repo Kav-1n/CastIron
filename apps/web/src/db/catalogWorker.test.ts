@@ -84,6 +84,16 @@ const ENTRY: LogEntry = {
 };
 
 describe('runCatalogLoadInWorker', () => {
+  it('forwards the Diagnostics count check to the worker', async () => {
+    const worker = new FakeWorker((w) => {
+      queueMicrotask(() => {
+        w.reply({ type: 'done', result: 'unchanged' });
+      });
+    });
+    expect(await runCatalogLoadInWorker(() => worker, true)).toBe('unchanged');
+    expect(worker.posted).toEqual([{ type: 'load', verifyCounts: true }]);
+  });
+
   it('posts one load request and resolves with the worker result, then terminates it', async () => {
     const worker = new FakeWorker((w) => {
       queueMicrotask(() => {
@@ -334,6 +344,40 @@ describe('runCatalogLoadInWorker timeouts', () => {
     worker.reply({ type: 'heartbeat' });
     worker.reply({ type: 'done', result: 'unchanged' });
     expect(await run.promise).toBe('unchanged');
+  });
+
+  it('gives a fresh ready window when the ready timer fires late, because the page was suspended (K99-READY)', async () => {
+    const worker = new FakeWorker();
+    const run = start(worker);
+    // Page suspended before the worker could post ready: clock jumps past due + WATCHDOG_LATE_MS.
+    vi.setSystemTime(Date.now() + READY_TIMEOUT_MS + WATCHDOG_LATE_MS + 60_000);
+    await vi.advanceTimersByTimeAsync(READY_TIMEOUT_MS);
+    expect(run.value()).toBe('pending');
+    expect(worker.terminated).toBe(0);
+    worker.reply({ type: 'ready' });
+    worker.reply({ type: 'done', result: 'updated' });
+    expect(await run.promise).toBe('updated');
+    expect(logs).toEqual([]);
+  });
+
+  it('drops a worker that still never posts ready after a late ready re-arm, after a fresh READY_TIMEOUT_MS window (K99-READY)', async () => {
+    const worker = new FakeWorker();
+    const run = start(worker);
+    vi.setSystemTime(Date.now() + READY_TIMEOUT_MS + WATCHDOG_LATE_MS + 60_000);
+    await vi.advanceTimersByTimeAsync(READY_TIMEOUT_MS);
+    expect(run.value()).toBe('pending');
+    expect(worker.terminated).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(READY_TIMEOUT_MS - 1);
+    expect(run.value()).toBe('pending');
+    expect(worker.terminated).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run.value()).toBeNull();
+    expect(order).toEqual(['terminate', 'settled']);
+    expect(logs).toMatchObject([
+      { level: 'warn', code: 'worker.failed', data: { reason: 'timeout', phase: 'ready' } },
+    ]);
   });
 
   it('never lets the fallback run beside a live worker: the worker is terminated before null', async () => {

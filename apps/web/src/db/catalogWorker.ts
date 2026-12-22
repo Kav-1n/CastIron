@@ -13,6 +13,7 @@
  * - then `WATCHDOG_MS` of silence: every message from the worker (a heartbeat every `HEARTBEAT_MS`, a log line)
  *   re-arms it, so a slow download or a wait for another tab's load is never cut off; only a worker that stopped
  *   answering (killed, wedged) is dropped.
+ * Both timers re-arm a fresh window when they fire more than `WATCHDOG_LATE_MS` past due (page suspension).
  */
 import { LOG_LEVELS, log, type LogEntry, type LogLevel } from '../lib/log.ts';
 import type { CatalogWorkerReply, CatalogWorkerRequest } from './catalog.worker.ts';
@@ -45,8 +46,8 @@ export const READY_TIMEOUT_MS = 30_000;
 export const WATCHDOG_MS = 60_000;
 
 /**
- * A watchdog that fires this much later than due means the page was suspended (a background tab, a locked phone),
- * and the worker with it, so it starts a fresh window instead of dropping the worker.
+ * A timer (ready or watchdog) that fires this much later than due means the page was suspended (a background tab, a
+ * locked phone), and the worker with it, so it starts a fresh window instead of dropping the worker.
  */
 export const WATCHDOG_LATE_MS = 10_000;
 
@@ -115,6 +116,7 @@ function workerPathAvailable(): boolean {
  */
 export function runCatalogLoadInWorker(
   factory?: CatalogWorkerFactory,
+  verifyCounts = false,
 ): Promise<CatalogLoadResult | null> {
   if (factory === undefined && !workerPathAvailable()) return Promise.resolve(null);
   const make = factory ?? defaultFactory;
@@ -146,13 +148,16 @@ export function runCatalogLoadInWorker(
       log('warn', 'catalog', 'worker.failed', data);
       finish(null);
     };
-    const armWatchdog = (): void => {
+    const armTimer = (waitMs: number, phase: 'ready' | 'load'): void => {
       clearTimer();
-      const due = Date.now() + WATCHDOG_MS;
+      const due = Date.now() + waitMs;
       timer = setTimeout(() => {
-        if (Date.now() - due > WATCHDOG_LATE_MS) armWatchdog();
-        else fail({ reason: 'timeout', phase: 'load' });
-      }, WATCHDOG_MS);
+        if (Date.now() - due > WATCHDOG_LATE_MS) armTimer(waitMs, phase);
+        else fail({ reason: 'timeout', phase });
+      }, waitMs);
+    };
+    const armWatchdog = (): void => {
+      armTimer(WATCHDOG_MS, 'load');
     };
 
     worker.addEventListener('message', (event) => {
@@ -190,11 +195,9 @@ export function runCatalogLoadInWorker(
     worker.addEventListener('messageerror', () => {
       fail({ reason: 'message' });
     });
-    timer = setTimeout(() => {
-      fail({ reason: 'timeout', phase: 'ready' });
-    }, READY_TIMEOUT_MS);
+    armTimer(READY_TIMEOUT_MS, 'ready');
     try {
-      worker.postMessage({ type: 'load' });
+      worker.postMessage(verifyCounts ? { type: 'load', verifyCounts } : { type: 'load' });
     } catch {
       fail({ reason: 'post' });
     }

@@ -26,7 +26,7 @@ vi.mock('./save', async (importOriginal) => {
 const { TargetsPage } = await import('./TargetsPage');
 const { SAVE_FAILED_NOTICE, BELOW_FLOOR_ACK_LABEL, NUMBERS_LIGHT_TARGETS_NOTICE } =
   await import('./TargetsEditor');
-const { NUMBERS_LIGHT_GOAL_NOTICE } = await import('./copy');
+const { ACTIVITY_LEVEL_UNUSED_NOTE, NUMBERS_LIGHT_GOAL_NOTICE } = await import('./copy');
 
 async function seed(birthYearMonth = '1990-06'): Promise<void> {
   const settings = await getSettings();
@@ -470,5 +470,45 @@ describe('TargetsEditor', () => {
     expect(within(nlPreviewCard).queryByTestId('targets-preview-energy')).toBeNull();
     expect(within(nlPreviewCard).queryByText(/Formula estimate|Estimate \(±|kcal|kJ/)).toBeNull();
     expect(within(screen.getByTestId('targets-mobile-summary')).queryByText(/kcal|kJ/i)).toBeNull();
+  });
+
+  it('(K120) swaps the Activity level description in Static Low PAL + 50% mode only, following guards before Save', async () => {
+    await seed();
+    const user = await renderEditor();
+    const defaultDesc = 'Includes your normal daily movement and planned workouts.';
+    const activityGroup = screen.getByRole('radiogroup', { name: 'Activity level' });
+    const lightlyActive = within(activityGroup).getByRole('radio', { name: /^Lightly active/ });
+
+    expect(activityGroup).toHaveAccessibleDescription(defaultDesc);
+    expect(lightlyActive).toBeChecked();
+    expect(lightlyActive).toBeEnabled();
+
+    await user.click(screen.getByRole('radio', { name: /^Static/ }));
+    expect(activityGroup).toHaveAccessibleDescription(defaultDesc);
+
+    await user.click(
+      await screen.findByRole('radio', { name: /^Low PAL \+ 50% of logged exercise/ }),
+    );
+    expect(activityGroup).toHaveAccessibleDescription(ACTIVITY_LEVEL_UNUSED_NOTE);
+    expect(lightlyActive).toBeChecked();
+    expect(lightlyActive).toBeEnabled();
+
+    await user.click(screen.getByRole('radio', { name: /^PAL includes exercise \(default\)/ }));
+    expect(activityGroup).toHaveAccessibleDescription(defaultDesc);
+    expect(lightlyActive).toBeChecked();
+
+    await user.click(screen.getByRole('radio', { name: /^Low PAL \+ 50% of logged exercise/ }));
+    expect(activityGroup).toHaveAccessibleDescription(ACTIVITY_LEVEL_UNUSED_NOTE);
+
+    // Leaving Static restores the default note; returning to Static restores the unused note.
+    await user.click(screen.getByRole('radio', { name: /^Adaptive/ }));
+    expect(activityGroup).toHaveAccessibleDescription(defaultDesc);
+    await user.click(screen.getByRole('radio', { name: /^Static/ }));
+    expect(activityGroup).toHaveAccessibleDescription(ACTIVITY_LEVEL_UNUSED_NOTE);
+
+    // Guard check: under 18 forces effective mode to Off, so the default note returns before Save.
+    await replaceText(user, /^Year/, '2014');
+    expect(activityGroup).toHaveAccessibleDescription(defaultDesc);
+    expect(lightlyActive).toBeChecked();
   });
 });

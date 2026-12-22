@@ -29,6 +29,7 @@ import { errorCode, setLogSink, type LogEntry } from '../lib/log.ts';
 
 export interface CatalogWorkerRequest {
   readonly type: 'load';
+  readonly verifyCounts?: boolean;
 }
 
 export type CatalogWorkerReply =
@@ -106,7 +107,11 @@ export async function handleCatalogWorkerMessage(
     setLogSink((entry) => {
       post({ type: 'log', entry });
     });
-    const result = await runCatalogLoad({ pause: yieldToEventLoop, ...options.load });
+    const result = await runCatalogLoad({
+      pause: yieldToEventLoop,
+      ...options.load,
+      verifyCounts: data.verifyCounts === true,
+    });
     post({ type: 'done', result });
     return result;
   } catch (err) {

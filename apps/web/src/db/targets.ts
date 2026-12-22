@@ -25,6 +25,7 @@ import {
 } from '@castiron/core/schema';
 import { GOAL_RULE, trainingDayMacros } from '@castiron/core/nutrition';
 import Dexie from 'dexie';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { getDb } from './open.ts';
 import {
   settingsFrom,
@@ -180,4 +181,9 @@ export async function getDayTargets(
 ): Promise<DayTargets | null> {
   const [entry] = await getTargetsRange(day, day, db);
   return entry?.value ?? null;
+}
+
+/** The targets of a day (`undefined` while loading, `null` when none apply). See `getDayTargets`. */
+export function useDayTargets(day: string): DayTargets | null | undefined {
+  return useLiveQuery(() => getDayTargets(day), [day]);
 }

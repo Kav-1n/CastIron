@@ -153,6 +153,11 @@ interface ContainerMetrics {
   readonly rootFontPx: number;
 }
 
+/**
+ * `ref` is the chart's zero-height probe, not the chart itself: the measured width changes the column labels and so the
+ * chart's height, and a ResizeObserver watching that height raised "ResizeObserver loop completed with undelivered
+ * notifications" on desktop WebKit.
+ */
 function useContainerMetrics(ref: React.RefObject<HTMLDivElement | null>): ContainerMetrics {
   const [metrics, setMetrics] = useState<ContainerMetrics>({ width: 0, rootFontPx: 16 });
 
@@ -454,9 +459,9 @@ export function MiniBarChart(props: MiniBarChartProps) {
   const tableId = useId();
   const [showTable, setShowTable] = useState(false);
   const [tableOverflows, setTableOverflows] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
+  const widthProbeRef = useRef<HTMLDivElement | null>(null);
   const tableWrapRef = useRef<HTMLDivElement | null>(null);
-  const { width: containerWidth, rootFontPx } = useContainerMetrics(rootRef);
+  const { width: containerWidth, rootFontPx } = useContainerMetrics(widthProbeRef);
 
   // Make the table scroll container keyboard-reachable only while it actually overflows (B16 B1, WCAG 2.1.1).
   useEffect(() => {
@@ -759,10 +764,15 @@ export function MiniBarChart(props: MiniBarChartProps) {
 
   return (
     <div
-      ref={rootRef}
       data-testid={testId}
-      className={`flex min-w-0 flex-col ${compact ? 'gap-1' : 'gap-2.5'} ${className}`.trim()}
+      className={`relative flex min-w-0 flex-col ${compact ? 'gap-1' : 'gap-2.5'} ${className}`.trim()}
     >
+      {/* As wide as the chart and never taller than 0; out of flow, so it takes no gap. */}
+      <div
+        ref={widthProbeRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-0"
+      />
       {compact ? (
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5">
           <div className="min-w-0 flex-1 basis-[11rem]">

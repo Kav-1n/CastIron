@@ -52,6 +52,39 @@ test.describe('Add food', () => {
     ).toBeVisible();
   });
 
+  // A log recomputes the Recent and Frequent rows. A press that is down while that happens must still log: the list
+  // used to be swapped for a skeleton, which removed the pressed button and dropped the tap with no toast and no error.
+  test('logs a + press that is held while the list refreshes', async ({ page, context }) => {
+    await seedRecords(page, {
+      diaryEntries: [diaryEntry(OATS, { day: shiftDay(today, -1), grams: 60 })],
+    });
+    // Frequent shows each food's log count, so the screen itself says when the new rows are in.
+    const url = `/food/${today}/add?tab=frequent`;
+    const plusName = new RegExp(`^Log 60 grams ${OATS.name}`);
+    await page.goto(url);
+    const list = page.getByRole('list', { name: 'Frequent foods' });
+    const plus = list.getByRole('button', { name: plusName });
+    await expect(plus).toBeVisible({ timeout: 15_000 });
+    await expect(list).toContainText('Logged 1 time');
+    const other = await context.newPage();
+    await other.goto(url);
+    const otherList = other.getByRole('list', { name: 'Frequent foods' });
+    await expect(otherList).toBeVisible({ timeout: 15_000 });
+
+    await page.bringToFront();
+    const pressed = await plus.elementHandle();
+    await plus.hover();
+    await page.mouse.down();
+    // The other tab logs the same food, so this tab's rows are recomputed under the press.
+    await otherList.getByRole('button', { name: plusName }).click();
+    await expect(toast(other, new RegExp(`^Added ${OATS.name} to `))).toBeVisible();
+    // Still pressed: wait until this tab shows the recomputed rows.
+    await expect(list).toContainText('Logged 2 times');
+    expect(await pressed.evaluate((node) => node.isConnected)).toBe(true);
+    await page.mouse.up();
+    await expect(toast(page, new RegExp(`^Added ${OATS.name} to `))).toBeVisible();
+  });
+
   test('[FD-8] multi-add matches typed lines and takes a correction', async ({ page }) => {
     await page.goto(`/food/${today}/add`);
     await expect(page.getByRole('searchbox', { name: 'Search foods' })).toBeVisible({

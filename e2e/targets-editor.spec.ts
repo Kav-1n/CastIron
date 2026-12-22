@@ -875,4 +875,40 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
     const afterScrollY = await page.evaluate(() => Math.round(window.scrollY));
     expect(afterScrollY).toBe(beforeScrollY);
   });
+
+  test('[K120] Activity level description notes when Low PAL + 50% of logged exercise ignores it, keeping the choice', async ({
+    page,
+  }) => {
+    const defaultNote = 'Includes your normal daily movement and planned workouts.';
+    const unusedNote = 'Not used while Low PAL + 50% of logged exercise is on.';
+    await seedRecords(page, returningUser());
+    await openTargets(page);
+
+    const activityGroup = page.getByRole('radiogroup', { name: 'Activity level' });
+    const lightlyActive = activityGroup.getByRole('radio', { name: /^Lightly active/ });
+    const describedByText = () =>
+      activityGroup.evaluate((el) => {
+        const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+        return ids.map((id) => document.getElementById(id)?.textContent.trim() ?? '').join(' ');
+      });
+
+    await expect(lightlyActive).toBeChecked();
+    await expect(lightlyActive).toBeEnabled();
+    await expect.poll(describedByText).toBe(defaultNote);
+
+    await choose(page, 'Static');
+    await expect.poll(describedByText).toBe(defaultNote);
+
+    await choose(page, 'Low PAL \\+ 50% of logged exercise');
+    await expect.poll(describedByText).toBe(unusedNote);
+    await expect(activityGroup.getByText(defaultNote)).toBeHidden();
+    await expect(lightlyActive).toBeChecked();
+    await expect(lightlyActive).toBeEnabled();
+
+    await choose(page, 'PAL includes exercise \\(default\\)');
+    await expect.poll(describedByText).toBe(defaultNote);
+    await expect(activityGroup.getByText(unusedNote)).toBeHidden();
+    await expect(lightlyActive).toBeChecked();
+    await expect(lightlyActive).toBeEnabled();
+  });
 });

@@ -13,7 +13,7 @@ import {
   customExerciseCandidate,
   type SubstitutionCandidate,
 } from '@castiron/core/training';
-import { listAll, listCatalogExercises, useCatalogStatus, useSettings } from '@/db';
+import { listAll, listCatalogExercises, useCatalogExercises, useSettings } from '@/db';
 
 export interface UseGymsResult {
   readonly gyms: GymSettings;
@@ -82,8 +82,7 @@ export async function getSubstitutionLookup(): Promise<ReadonlyMap<string, Subst
  * Separate transactions per store (K25) inside live queries.
  */
 export function useSubstitutionLookup(): ReadonlyMap<string, SubstitutionCandidate> {
-  const catalogStatus = useCatalogStatus();
-  const catalog = useLiveQuery(() => listCatalogExercises(), [catalogStatus.status]);
+  const catalog = useCatalogExercises();
   const custom = useLiveQuery(() => listAll('customExercises'), []);
   return useMemo(() => buildLookupMap(catalog ?? [], custom ?? []), [catalog, custom]);
 }

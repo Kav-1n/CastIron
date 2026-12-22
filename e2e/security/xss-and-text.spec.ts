@@ -9,6 +9,7 @@ import {
   snapshotItem,
 } from '../nutrition-library-records';
 import { clientIpHeaders } from '../support/client-ip';
+import { waitForLocalFoodSearch } from '../support/food-search';
 import { seedRecords } from '../support/seed';
 import { assertNoCspViolations, expect, test } from '../support/test';
 
@@ -182,6 +183,7 @@ test.describe('stored, imported, and remote text XSS & 390px layout safety', () 
 
     // Search Zorblat to display custom food + recipe + Open Food Facts hostile results together!
     await searchBox.fill('Zorblat');
+    await waitForLocalFoodSearch(page);
     const localResults = page.getByRole('list', { name: 'Search results' });
     await expect(localResults).toBeVisible({ timeout: 30_000 });
     await expect(localResults).toContainText('<img src="/__q2_xss_canary_img"');

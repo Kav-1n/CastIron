@@ -31,7 +31,11 @@ export interface ProfileFieldsProps {
   readonly idPrefix?: string;
   /** Mark the required questions with `data-required-question` (the onboarding test hook). */
   readonly markRequired?: boolean;
+  /** Overrides the Activity level description (for example when Static addBack50 ignores PAL). */
+  readonly activityDescription?: string;
 }
+
+const DEFAULT_ACTIVITY_DESCRIPTION = 'Includes your normal daily movement and planned workouts.';
 
 const SEX_OPTIONS: readonly {
   readonly id: EquationSex;
@@ -182,6 +186,7 @@ export function ProfileFields({
   isDisabled = false,
   idPrefix,
   markRequired = false,
+  activityDescription,
 }: ProfileFieldsProps) {
   const generated = useId();
   const prefix = idPrefix ?? `profile${generated.replace(/:/g, '')}`;
@@ -375,7 +380,7 @@ export function ProfileFields({
 
       <RadioGroup
         label="Activity level"
-        description="Includes your normal daily movement and planned workouts."
+        description={activityDescription ?? DEFAULT_ACTIVITY_DESCRIPTION}
         value={String(value.activityPal ?? '')}
         isDisabled={isDisabled}
         onChange={(next) => {

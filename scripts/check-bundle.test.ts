@@ -51,6 +51,28 @@ void describe('parseChunkModulesReport', () => {
       /no valid length/,
     );
   });
+
+  void it('parses optional codeSplitting groups and rejects malformed ones', () => {
+    const parsed = parseChunkModulesReport({
+      chunks: { 'assets/ui-surfaces-a.js': { 'apps/web/src/ui/Card.tsx': 500 } },
+      groups: [{ name: 'ui-surfaces', patterns: ['apps/web/src/ui/Card\\.tsx$'] }],
+    });
+    assert.deepEqual(parsed.groups, [
+      { name: 'ui-surfaces', patterns: ['apps/web/src/ui/Card\\.tsx$'] },
+    ]);
+    assert.throws(
+      () => parseChunkModulesReport({ chunks: {}, groups: 'bad' }),
+      /"groups" is not an array/,
+    );
+    assert.throws(
+      () => parseChunkModulesReport({ chunks: {}, groups: [{ name: '', patterns: ['a'] }] }),
+      /no valid name/,
+    );
+    assert.throws(
+      () => parseChunkModulesReport({ chunks: {}, groups: [{ name: 'g', patterns: [] }] }),
+      /no valid patterns array/,
+    );
+  });
 });
 
 void describe('initialModules', () => {

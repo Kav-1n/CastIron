@@ -77,6 +77,16 @@ afterEach(async () => {
 });
 
 describe('handleCatalogWorkerMessage', () => {
+  it('honours a manual count check after verification', async () => {
+    const served = await makeRelease();
+    await run(served);
+    await run(served);
+    await db.catalogFoods.clear();
+    expect(await run(served)).toBe('unchanged');
+    expect(await run(served, { type: 'load', verifyCounts: true })).toBe('updated');
+    expect(await db.catalogFoods.count()).toBe(3);
+  });
+
   it('runs the load, relays its log lines, then posts done', async () => {
     const served = await makeRelease();
     expect(await run(served)).toBe('updated');

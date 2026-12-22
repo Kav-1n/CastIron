@@ -3,11 +3,11 @@
  * `terminateCrypto()` (sign-out with data removal terminates it before deleting the database). Only the lazily loaded
  * engine and account modules import this file, so a signed-out visit never downloads the worker or hash-wasm.
  *
- * A worker that fails (an `error` or `messageerror` event, or no ready handshake within `READY_TIMEOUT_MS`, e.g. an
- * aborted script load) is dropped: every call in flight on it rejects with `CryptoWorkerError` (so do calls in flight
- * at `terminateCrypto()`), and the next `getCrypto()` starts a fresh worker. Without this, a Comlink call to a dead
- * worker waits forever and wedges the sync engine's run promise (K34); with it, the engine's catch logs the failure
- * and retries with backoff.
+ * A worker that fails (an `error` or `messageerror` event, or no ready handshake within `READY_TIMEOUT_MS` on an
+ * unsuspended page, e.g. an aborted script load) is dropped: every call in flight on it rejects with
+ * `CryptoWorkerError` (so do calls in flight at `terminateCrypto()`), and the next `getCrypto()` starts a fresh
+ * worker. Without this, a Comlink call to a dead worker waits forever and wedges the sync engine's run promise (K34);
+ * with it, the engine's catch logs the failure and retries with backoff.
  *
  * Tests install an in-process API (`createCryptoApi()` from the worker module) with `setCryptoForTests`.
  */
@@ -41,6 +41,12 @@ export class CryptoWorkerError extends Error {
  * chunk and compiles hash-wasm first. A worker that misses it is replaced, and the caller's retry starts a new one.
  */
 export const READY_TIMEOUT_MS = 30_000;
+
+/**
+ * A ready timer that fires this much later than due means the page was suspended (a background tab, a locked phone),
+ * and the worker with it, so it starts a fresh ready window instead of dropping a healthy worker (K99-READY).
+ */
+export const READY_LATE_MS = 10_000;
 
 type Running = {
   readonly worker: Worker;
@@ -103,12 +109,19 @@ function start(): Running {
     reject(new CryptoWorkerError(reason));
   }
 
+  const armReadyTimer = (): void => {
+    if (readyTimer !== null) clearTimeout(readyTimer);
+    const due = Date.now() + READY_TIMEOUT_MS;
+    readyTimer = setTimeout(() => {
+      if (Date.now() - due > READY_LATE_MS) armReadyTimer();
+      else stop('readyTimeout');
+    }, READY_TIMEOUT_MS);
+  };
+
   worker.addEventListener('message', onMessage);
   worker.addEventListener('error', onError);
   worker.addEventListener('messageerror', onMessageError);
-  readyTimer = setTimeout(() => {
-    stop('readyTimeout');
-  }, READY_TIMEOUT_MS);
+  armReadyTimer();
 
   // Every method races the worker's end, so a call in flight when the worker dies rejects instead of hanging, and a
   // call on a stale client rejects at once. `then` reads as undefined, so awaiting the client is not a thenable trap.

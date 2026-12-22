@@ -1,6 +1,13 @@
+import { flushSync } from 'react-dom';
 import type { AnyRouter, HistoryLocation, RouterHistory } from '@tanstack/react-router';
 import type { NavBackSnapshot, NavBackSource, NavPrevious } from '@/ui/PageHeader';
-import { onDeviceSessionDataRemoved, type SessionKey } from '@/lib/storage';
+import {
+  accountRenderedAfterWipe,
+  resumeAfterLocalWipe,
+  onDeviceSessionDataRemoved,
+  startSessionEpochGuard,
+  type SessionKey,
+} from '@/lib/storage';
 import { isCuratedTitle, sectionTitle } from './routeTitles';
 
 /**
@@ -62,6 +69,7 @@ export interface PageReader {
 export interface NavStackOptions {
   /** Where the stack is kept between reloads (null: memory only). */
   readonly storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
+  readonly beforeNavigation?: (push: boolean) => void;
   readonly page?: PageReader;
   readonly now?: () => number;
   /**
@@ -280,6 +288,8 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
   };
 
   const sync = ({ location, action }: Parameters<Parameters<RouterHistory['subscribe']>[0]>[0]) => {
+    // Redirects replace the current entry. The wipe's own push to /account precedes onRendered.
+    if (action.type !== 'REPLACE') options.beforeNavigation?.(action.type === 'PUSH');
     const key = entryKey(location);
     const nextIndex = entryIndex(location);
     switch (action.type) {
@@ -355,7 +365,9 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
     clear: () => {
       const current = entries.get(index);
       entries = new Map();
-      if (current) entries.set(index, { ...freshEntry(history.location), key: current.key });
+      // During a history notification history.location already points at the destination.
+      if (current)
+        entries.set(index, { ...current, title: null, scrollY: 0, focus: null, state: {} });
       lastActivation = null;
       restore = null;
       try {
@@ -436,7 +448,23 @@ export function attachNavStack(
     typeof performance === 'undefined' || typeof performance.getEntriesByType !== 'function'
       ? undefined
       : (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined);
+  // This is the app's first read of session data on a page load (the router is created before the first render), so
+  // session data from before a removal of this device's data is dropped here, and again on a back/forward cache
+  // restore, through the owners registered below (WIPE-EPOCH).
+  if (options.persist) startSessionEpochGuard(flushSync);
+  // A redirect is not an interaction. Only accept a push from a user event, or a history traversal.
+  let interacting = false;
+  const noteInteraction = (event: Event) => {
+    if (!event.isTrusted) return;
+    interacting = true;
+    window.setTimeout(() => {
+      interacting = false;
+    }, 0);
+  };
   const stack = createNavStack(router.history as RouterHistory, {
+    beforeNavigation: (push) => {
+      if (options.persist && (!push || interacting)) resumeAfterLocalWipe();
+    },
     storage: options.persist ? sessionStore() : null,
     // Back/Forward that reloaded the document: scroll and focus. A plain reload: the scroll position only (m-1).
     restoreOnStart: options.persist ? startRestore(navigation?.type) : false,
@@ -450,6 +478,8 @@ export function attachNavStack(
   if (typeof window === 'undefined' || typeof document === 'undefined') return stack;
 
   if (options.persist) {
+    window.addEventListener('click', noteInteraction, true);
+    window.addEventListener('keydown', noteInteraction, true);
     // The stack restores the scroll position itself, after the data loads; the browser's own restore would jump
     // to a position the page is not yet tall enough for.
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
@@ -469,6 +499,7 @@ export function attachNavStack(
 
   let renderedKey = '';
   router.subscribe('onRendered', (event) => {
+    if (options.persist && event.toLocation.pathname === '/account') accountRenderedAfterWipe();
     renderedKey = entryKey(event.toLocation);
     const pending = stack.pendingRestore();
     if (pending && pending.key === renderedKey) {

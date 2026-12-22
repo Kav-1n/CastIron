@@ -1,4 +1,4 @@
-import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import {
@@ -13,8 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deleteDatabase, ensureMeta, getSettings, getTargets, listAll, openDb, put } from '@/db';
 import { addDays, todayDay } from '@/lib/dates';
 import { formatEnergy } from '@/lib/format';
+import { removeDeviceSessionData } from '@/lib/storage';
 import { clearDraft, emptyDraft, readDraft, writeDraft } from './draft';
 import { finishOnboarding, planOnboarding } from './finish';
+import * as loading from './load';
 import { onboardingSteps } from './slots';
 import { visibleSteps } from './stepList';
 
@@ -255,6 +257,84 @@ describe('OnboardingPage', () => {
     expect(await screen.findByRole('radio', { name: /^Strength training/ })).toBeChecked();
   });
 
+  it('(WIPE-EPOCH) removing the device data starts setup over and never writes the old draft back', async () => {
+    const user = userEvent.setup();
+    const empty = emptyDraft();
+    writeDraft({
+      ...empty,
+      focus: 'strength',
+      profile: { ...empty.profile, heightCm: 181, weightKg: 93.4 },
+    });
+    const { history } = await renderAt('/onboarding/focus');
+    expect(await screen.findByRole('radio', { name: /^Strength training/ })).toBeChecked();
+
+    // "Sign out, remove data" (here it runs in this tab; another tab's runs the same owners).
+    act(() => {
+      removeDeviceSessionData();
+    });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Units' })).toBeInTheDocument();
+    expect(history.location.pathname).toBe('/onboarding/units');
+    expect(screen.getByRole('progressbar', { name: 'Step 1 of 6' })).toBeInTheDocument();
+    expect(readDraft()).toBeNull();
+
+    // Moving on writes nothing; the first answer writes only what follows the removal.
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    const strength = await screen.findByRole('radio', { name: /^Strength training/ });
+    expect(strength).not.toBeChecked();
+    expect(readDraft()).toBeNull();
+    await user.click(screen.getByRole('radio', { name: /^Nutrition tracking/ }));
+    await waitFor(() => {
+      expect(readDraft()?.focus).toBe('nutrition');
+    });
+    expect(readDraft()?.profile).toEqual(empty.profile);
+  });
+
+  it('remounts the flow on a second wipe and forgets the intervening answer', async () => {
+    const user = userEvent.setup();
+    await renderAt('/onboarding/focus');
+    await screen.findByRole('heading', { name: 'Your focus' });
+    act(() => {
+      removeDeviceSessionData();
+    });
+    await screen.findByRole('heading', { name: 'Units' });
+    await user.click(await screen.findByRole('button', { name: 'Next' }));
+    await user.click(await screen.findByRole('radio', { name: /^Strength training/ }));
+    expect(readDraft()?.focus).toBe('strength');
+    act(() => {
+      removeDeviceSessionData();
+    });
+    await screen.findByRole('heading', { name: 'Units' });
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('radio', { name: /^Strength training/ })).not.toBeChecked();
+    expect(readDraft()).toBeNull();
+  });
+
+  it('ignores a pre-wipe load that resolves after the reset', async () => {
+    const pending = Promise.withResolvers<loading.LoadedOnboarding>();
+    const old = await loading.loadOnboarding();
+    const spy = vi.spyOn(loading, 'loadOnboarding').mockReturnValueOnce(pending.promise);
+    try {
+      await renderAt('/onboarding/focus');
+      await waitFor(() => {
+        expect(spy).toHaveBeenCalled();
+      });
+      act(() => {
+        removeDeviceSessionData();
+      });
+      await screen.findByRole('heading', { name: 'Units' });
+      await act(async () => {
+        pending.resolve({ ...old, draft: { ...old.draft, focus: 'strength' } });
+        await pending.promise;
+      });
+      expect(readDraft()).toBeNull();
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Next' }));
+      expect(await screen.findByRole('radio', { name: /^Strength training/ })).not.toBeChecked();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('the Numbers-light checkbox is part of the focus step', async () => {
     const user = userEvent.setup();
     await renderAt('/onboarding/focus');
@@ -281,6 +361,14 @@ describe('OnboardingPage', () => {
     expect(form).not.toBeNull();
     expect(within(form as HTMLElement).getByRole('button', { name: 'Next' })).toBeDisabled();
     await expectNoAxe();
+  });
+
+  it('(K120) keeps the default Activity level description on the profile step', async () => {
+    await renderAt('/onboarding/profile');
+    const group = await screen.findByRole('radiogroup', { name: 'Activity level' });
+    expect(group).toHaveAccessibleDescription(
+      'Includes your normal daily movement and planned workouts.',
+    );
   });
 
   it('the goal step opens with the goal choices', async () => {
