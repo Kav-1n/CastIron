@@ -419,9 +419,18 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
       const today = localDay();
       await seedJourney(page, buildLoadedA11yDataset(today, { includeActiveWorkout: false }));
 
-      const formRoutes = [`/food/${today}/add?tab=quick`, '/body', '/targets', '/account/signup'];
-      for (const route of formRoutes) {
+      // On desktop the diary h1 can appear before the Add Food pane loads.
+      const quickRoute = `/food/${today}/add?tab=quick`;
+      const quickAdd = page.getByRole('form', { name: 'Quick add' });
+      const formRoutes = [
+        [quickRoute, quickAdd],
+        ['/body', page.getByRole('heading', { name: 'Recent weigh-ins', exact: true })],
+        ['/targets', page.getByRole('heading', { name: 'Target mode', exact: true })],
+        ['/account/signup', page.locator('main input').nth(1)],
+      ] as const;
+      for (const [route, ready] of formRoutes) {
         await gotoAndWaitForHeading(page, route);
+        await expect(ready).toBeVisible();
         const unlabeled = await page.evaluate(() => {
           const bad: string[] = [];
           const fields = Array.from(
@@ -448,15 +457,15 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
       }
 
       // Verify numeric fields in Quick Add carry inputMode="decimal"
-      await gotoAndWaitForHeading(page, `/food/${today}/add?tab=quick`);
-      const decimalCount = await page.locator('main input[inputmode="decimal"]').count();
-      expect(
-        decimalCount,
-        'Quick Add numeric inputs must set inputMode="decimal"',
-      ).toBeGreaterThanOrEqual(4);
+      await gotoAndWaitForHeading(page, quickRoute);
+      await expect(quickAdd).toBeVisible();
+      const decimals = page.locator('main input[inputmode="decimal"]');
+      await expect
+        .poll(() => decimals.count(), 'Quick Add numeric inputs must set inputMode="decimal"')
+        .toBeGreaterThanOrEqual(4);
 
       // Verify invalid input wires aria-describedby to its error message
-      const energyInput = page.locator('main input[inputmode="decimal"]').first();
+      const energyInput = decimals.first();
       const quickForm = energyInput.locator('xpath=ancestor::form').first();
       await energyInput.fill('abc');
       await quickForm
@@ -561,6 +570,7 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
 
     for (const item of checks) {
       await gotoAndWaitForHeading(page, item.route);
+      await expect(page.locator('main input').nth(1)).toBeAttached();
       const inputs = await page.evaluate(() => {
         return Array.from(document.querySelectorAll<HTMLInputElement>('main input')).map(
           (input) => {
@@ -635,6 +645,8 @@ test.describe('Q4 semantics — charts, live regions, forms, names, auth, landma
     const titles = new Set<string>();
     for (const route of routes) {
       await gotoAndWaitForHeading(page, route);
+      await expect(page.locator('main')).toHaveCount(1);
+      await expect(page.locator('nav').first()).toBeAttached();
       const structure = await page.evaluate(() => {
         const visibleH1s = Array.from(document.querySelectorAll('h1')).filter((el) => {
           const st = getComputedStyle(el);
