@@ -244,7 +244,7 @@ remainder in nit 2.
    Another tab keeps its rows for up to 60 s. They are not served: after a wipe the version differs, and after a
    deletion its connection is closed (`open.ts`, `versionchange`), so the version read fails first.
 3. **Two timer cancels have no test.** Removing `clearTimeout` on replacement (`versionedRead.ts:50`) or on a failed
-   read (`:60`) passes all tests. Only memory retention would change; `forget` checks the entry's identity.
+   read (`:59`) passes all tests. Only memory retention would change; `forget` checks the entry's identity.
 
 ### Cases checked
 
