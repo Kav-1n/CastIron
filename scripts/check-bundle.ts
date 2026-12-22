@@ -142,9 +142,16 @@ function collectInitialJsFiles(): string[] {
   return [...visited].sort();
 }
 
+/** One Rolldown `codeSplitting.groups` entry recorded in `chunk-modules.json` (PERF-CHUNKS). */
+export interface ChunkGroupSpec {
+  readonly name: string;
+  readonly patterns: readonly string[];
+}
+
 /** `chunk-modules.json`: chunk file name (relative to `dist/`) → module id → rendered length. */
 export interface ChunkModulesReport {
   readonly chunks: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  readonly groups?: readonly ChunkGroupSpec[];
 }
 
 /** One module of an initial-route chunk. */
@@ -156,7 +163,8 @@ export interface InitialModule {
 
 /** Checks the shape of a parsed `chunk-modules.json`. Throws on anything else. */
 export function parseChunkModulesReport(value: unknown): ChunkModulesReport {
-  const chunks = (value as { chunks?: unknown } | null)?.chunks;
+  const obj = value as { chunks?: unknown; groups?: unknown } | null;
+  const chunks = obj?.chunks;
   if (typeof chunks !== 'object' || chunks === null || Array.isArray(chunks)) {
     throw new Error('chunk-modules.json has no "chunks" object');
   }
@@ -170,7 +178,32 @@ export function parseChunkModulesReport(value: unknown): ChunkModulesReport {
       }
     }
   }
-  return { chunks: chunks as ChunkModulesReport['chunks'] };
+  const rawGroups = obj?.groups;
+  if (rawGroups === undefined) {
+    return { chunks: chunks as ChunkModulesReport['chunks'] };
+  }
+  if (!Array.isArray(rawGroups)) {
+    throw new Error('chunk-modules.json: "groups" is not an array');
+  }
+  const groups: ChunkGroupSpec[] = [];
+  for (const entry of rawGroups) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      throw new Error('chunk-modules.json: invalid group entry');
+    }
+    const { name, patterns } = entry as { name?: unknown; patterns?: unknown };
+    if (typeof name !== 'string' || name.length === 0) {
+      throw new Error('chunk-modules.json: group entry has no valid name');
+    }
+    if (
+      !Array.isArray(patterns) ||
+      patterns.length === 0 ||
+      !patterns.every((p) => typeof p === 'string' && p.length > 0)
+    ) {
+      throw new Error(`chunk-modules.json: group "${name}" has no valid patterns array`);
+    }
+    groups.push({ name, patterns: patterns as string[] });
+  }
+  return { chunks: chunks as ChunkModulesReport['chunks'], groups };
 }
 
 /**

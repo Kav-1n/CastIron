@@ -62,13 +62,190 @@ function buildHash(): string {
   }
 }
 
+export interface CodeSplittingGroupSpec {
+  readonly name: string;
+  readonly patterns: readonly string[];
+}
+
+/**
+ * Acyclic Rolldown `codeSplitting.groups` (K32, K100, PERF-CHUNKS).
+ *
+ * Layering (strictly top-to-bottom, zero cycles, `includeDependenciesRecursively: false`):
+ * - Initial route: `app-shell` -> `db-open` -> `shell-shared` (no Zod or table schemas).
+ * - Lazy leaves (0 lazy deps): `ui-surfaces` (Card/Banner + 3 icons, ~2.8 KB gz), `ui-controls`
+ *   (Progress/RadioGroup/ToggleButton + shared React Aria primitives, ~24 KB gz), and `schema-zod`
+ *   (Zod, table schemas, core units/sync, DB CRUD/hooks, `lib/format` + `lib/install`, ~45 KB gz).
+ * - Lazy Today/feature domain: `today-cards` -> `today-shared` -> (`ui-surfaces`, `ui-controls`,
+ *   `schema-zod`). Light routes (`/more`, `/settings` mobile, `/about`) stop at `ui-surfaces`;
+ *   settings sections, `/about/licenses`, `/data`, and background `sync/engine` never pull
+ *   `today-shared`.
+ *
+ * Emitted into `chunk-modules.json` so `scripts/perf/route-chunks.ts` verifies that every regex
+ * alternative still matches at least one module in its target chunk (catches silent renames).
+ */
+export const CODE_SPLITTING_GROUPS: readonly CodeSplittingGroupSpec[] = [
+  {
+    // K32 + K100: keep already-initial leaf shell/ui/lib/router/icon modules in one `shell-shared`
+    // chunk so cold loads do not pay dozens of HTTP/1.1 round trips for sub-kilobyte shared initial
+    // chunks. `includeDependenciesRecursively: false` keeps Zod and table schemas out of initial.
+    name: 'shell-shared',
+    patterns: [
+      'node_modules/@tanstack/(?:react-router|router-core|react-store|store|history)/',
+      'node_modules/use-sync-external-store/',
+      'node_modules/lucide-react/dist/esm/icons/(?:activity|book-open|circle-check|' +
+        'circle-question-mark|download|dumbbell|glass-water|info|keyboard|' +
+        'loader-circle|menu|plus|scale|scan-barcode|settings|stethoscope|sun|target|' +
+        'trending-up|triangle-exclamation-point|user|utensils|x|zap)\\.mjs$',
+      'packages/core/src/schema/(?:defaults|values)\\.ts$',
+      'apps/web/src/ui/(?:BrandMark|Button|controlClasses|Feedback|' +
+        'focusRestore|PageHeader|PhoneAddSlot|Toast)\\.[tj]sx?$',
+      'apps/web/src/lib/(?:broadcast|caughtErrors|dates|idle|installPrompt|log|' +
+        'quietLazy|storage|theme|updateStatus|useCurrentDay|useIsDesktop)\\.ts$',
+      'apps/web/src/sync/shared\\.ts$',
+      'apps/web/src/features/(?:today/todayCardsStorage|progress/copy\\.nav|' +
+        'training/(?:chunkCopy|logger/commands)|nutrition/returnTo|body/search|' +
+        'targets/checkin/handlers)\\.ts$',
+    ],
+  },
+  {
+    // K100: group Dexie DB opener + initial-route DB helpers into one initial chunk (strictly above
+    // `shell-shared`, so `shell-shared` stays acyclic).
+    name: 'db-open',
+    patterns: [
+      'node_modules/dexie/',
+      'node_modules/dexie-react-hooks/',
+      'packages/core/src/schema/tableNames\\.ts$',
+      'packages/core/src/sync/hlc\\.ts$',
+      'apps/web/src/db/(?:open|schema|meta|bootSnapshot|catalogStatus|diagnostics|' +
+        'read/settings)\\.ts$',
+      'apps/web/src/features/training/quickActionLabel\\.ts$',
+    ],
+  },
+  {
+    // K100: group already-initial shell, nav, route-table, and lazy-host wrappers into one initial
+    // chunk so cold FCP avoids dozens of tiny HTTP/1.1 requests.
+    name: 'app-shell',
+    patterns: [
+      'node_modules/workbox-window/',
+      'apps/web/src/app/(?:ErrorBoundary|Shell|PhoneAddMenu|commands|contributions|' +
+        'morePaths|navStack|pwa|registry|routeTitles)\\.[tj]sx?$',
+      'apps/web/src/features/(?:account|body|nutrition|onboarding|progress|settings|' +
+        'targets|today|training)/index\\.[tj]sx?$',
+      'apps/web/src/features/(?:account|settings)/routes\\.ts$',
+      'apps/web/src/features/settings/diagnosticsSearch\\.ts$',
+      'apps/web/src/features/(?:body|progress)/routes\\.tsx$',
+      'apps/web/src/features/(?:account|settings)/hosts\\.tsx$',
+      'apps/web/src/features/(?:body|progress)/TodayCardEntry\\.tsx$',
+      'apps/web/src/features/training/(?:routes|hosts|components/ChunkCardBoundary)\\.tsx$',
+      'apps/web/src/features/nutrition/(?:commands\\.ts|lazy\\.tsx|routes\\.tsx|' +
+        'ask-ai/routes\\.tsx|library/(?:routes\\.tsx|contributions\\.ts)|' +
+        'scan/(?:contributions|eagerCopy)\\.ts)$',
+      'apps/web/src/features/targets/(?:lazyParts\\.tsx|' +
+        'checkin/(?:lazyParts\\.tsx|commands\\.ts|routes\\.tsx))$',
+      'apps/web/src/features/onboarding/steps\\.ts$',
+    ],
+  },
+  {
+    // K100: group Today-only card modules into one lazy chunk loaded exclusively by `/today` (never
+    // statically imported by other routes). Keep `noticeHints.ts` out so it stays a zero-lazy-dep
+    // boot chunk, and keep `NutritionCard`, `CheckInDueCard`, and `TodaySyncBadge` as their own
+    // chunks so per-card chunk-failure boundaries and desktop skip rules remain intact.
+    name: 'today-cards',
+    patterns: [
+      'apps/web/src/features/nutrition/today/WaterCard\\.tsx$',
+      'apps/web/src/features/training/today/TrainingTodayCard\\.tsx$',
+      'apps/web/src/features/body/TodayWeightCard\\.tsx$',
+      'apps/web/src/features/progress/(?:TodayCard\\.tsx|today/weekTrainingBars\\.ts)$',
+      'apps/web/src/features/targets/TodayCards\\.tsx$',
+      'apps/web/src/features/settings/today/InstallTodayCard\\.tsx$',
+    ],
+  },
+  {
+    // PERF-CHUNKS: tiny leaf surface primitives shared by `/more`, `/settings`, `/about`, Today
+    // cards, and feature pages (0 lazy deps, ~2.8 KB gzip). Keeps light hub/settings/about routes
+    // off `today-shared`, `ui-controls`, and `schema-zod`.
+    name: 'ui-surfaces',
+    patterns: [
+      'apps/web/src/ui/(?:Card|Banner)\\.tsx$',
+      'node_modules/lucide-react/dist/esm/icons/(?:chevron-right|lock|' +
+        'shield-exclamation-point)\\.mjs$',
+    ],
+  },
+  {
+    // PERF-CHUNKS: shared lazy React Aria form/radio/meter/toggle primitives (0 lazy deps). Keeps
+    // settings sections, `/about/licenses`, dialogs, and form inputs off `today-shared` domain code
+    // while folding stray `Form` and `ShadowTreeWalker` micro-chunks so `/today` stays at 5 lazy
+    // chunks and depth 3.
+    name: 'ui-controls',
+    patterns: [
+      'apps/web/src/ui/(?:Progress|RadioGroup|ToggleButton)\\.tsx$',
+      'node_modules/lucide-react/dist/esm/icons/(?:circle-exclamation-point|external-link)\\.mjs$',
+      'node_modules/@internationalized/number/dist/private/NumberFormatter\\.mjs$',
+      'node_modules/react-aria/dist/private/(?:button/useToggleButton|button/useToggleButtonGroup|' +
+        'focus/FocusScope|form/|i18n/(?:I18nProvider|useDefaultLocale|useNumberFormatter|utils)|' +
+        'label/|meter/|progress/|radio/|toolbar/|utils/(?:shadowdom/ShadowTreeWalker|' +
+        'getScrollParents|isScrollable|scrollIntoView|useFormReset|useLabels|useSlot)|' +
+        'visually-hidden/)',
+      'node_modules/react-aria-components/dist/private/(?:FieldError|Form|Label|Meter|RadioGroup|' +
+        'SelectionIndicator|SharedElementTransition|Text|ToggleButton|ToggleButtonGroup)\\.mjs$',
+      'node_modules/react-stately/dist/private/(?:form/|radio/|toggle/|' +
+        'utils/(?:number|useControlledState))',
+    ],
+  },
+  {
+    // K100 + PERF-CHUNKS: shared domain helpers, derived stores, and Today-card feature utilities.
+    // Strictly above `ui-surfaces`, `ui-controls`, and `schema-zod`; never imported by `/more`,
+    // `/settings`, `/about`, `/about/licenses`, `/data`, or `sync/engine`. Keep shell widgets
+    // (`ActiveWorkoutSlot`, `SyncBadge`, `sync/status`, and SyncBadge icons) out so every route's
+    // shell stays light.
+    name: 'today-shared',
+    patterns: [
+      'apps/web/src/ui/MiniBarChart\\.tsx$',
+      'apps/web/src/db/(?:derived|targets|derived/.*)\\.ts$',
+      'apps/web/src/features/account/(?:data|kitCheck|today/KitCheckTodayCard)\\.[tj]sx?$',
+      'apps/web/src/features/nutrition/(?:components/(?:MacroSummary|NoBreakUnits)|' +
+        'diary/WaterPanel|data|format|numbers)\\.[tj]sx?$',
+      'apps/web/src/features/training/(?:copy|data|sizeGuards|strength|' +
+        'programs/schedule|progression/(?:copy|readinessCopy)|' +
+        'routines/(?:data|sizeGuard))\\.[tj]sx?$',
+      'apps/web/src/features/body/(?:Sparkline|chrome|data|entry|locale|text|' +
+        'trendCompute)\\.[tj]sx?$',
+      'apps/web/src/features/progress/(?:chrome|copy|dates|derived|' +
+        'strength/(?:strengthHistory|strengthView)|' +
+        'volume/(?:buckets|volumeView|weeklyVolumeCompute))\\.[tj]sx?$',
+      'apps/web/src/features/targets/(?:checkInInput|nav|' +
+        'wellbeing/(?:LowIntakeCard|lowIntake|resources|floor)|' +
+        'checkin/(?:due|schedule|tdee-cache))\\.[tj]sx?$',
+      'packages/core/src/(?:nutrition/(?:checkin|completeness|energy|exercise-energy|' +
+        'goals|macros|tdee|totals)|body/.*|text/decimal|training/.*)\\.ts$',
+      'node_modules/lucide-react/dist/esm/icons/(?:play|skip-forward|table)\\.mjs$',
+    ],
+  },
+  {
+    // K100 + PERF-CHUNKS: acyclic leaf for Zod, table schemas, core units/sync, DB CRUD/hooks, and
+    // formatting/install helpers (0 lazy deps, strictly below `today-shared`, excluded from initial
+    // route by `scripts/check-bundle.ts`). Keeps settings sections, `/data`, and `sync/engine` off
+    // `today-shared` without adding a static hop to `/today`.
+    name: 'schema-zod',
+    patterns: [
+      'node_modules/zod/',
+      'packages/core/src/units/',
+      'packages/core/src/schema/(?!base\\.ts$|defaults\\.ts$|tableNames\\.ts$|values\\.ts$)',
+      'packages/core/src/sync/(?:canonical|merge|stamp|upcast)\\.ts$',
+      'apps/web/src/db/(?:catalogExerciseList|hooks|photos|versionedRead|write|read/(?:catalog|records))\\.ts$',
+      'apps/web/src/lib/(?:format|install)\\.ts$',
+    ],
+  },
+];
+
 /**
  * Writes `apps/web/node_modules/.vite/chunk-modules.json`: for every JS chunk (by file name, relative to `dist/`), the
- * modules Rolldown put in it and the rendered length of each (before minification). `npm run check:bundle` uses it to
- * fail when Zod or a table schema reaches the initial route, and to list what the initial route costs (B4c). Module
- * ids are relative to the repo root with `/` separators (virtual modules keep their id), so the file names no local
- * path. Rolldown 1.3.4's `OutputChunk` has `moduleIds` and `modules[id].renderedLength`. The report is collected in
- * `generateBundle` and written in `writeBundle`, so a build that writes nothing writes no report either.
+ * modules Rolldown put in it and the rendered length of each (before minification), plus `groups` from
+ * {@link CODE_SPLITTING_GROUPS}. `npm run check:bundle` uses it to fail when Zod or a table schema reaches the initial
+ * route, and `npm run perf:chunks` checks that every chunk-group regex alternative still matches a module in its target
+ * chunk. Module ids are relative to the repo root with `/` separators (virtual modules keep their id), so the file
+ * names no local path. Rolldown 1.3.4's `OutputChunk` has `moduleIds` and `modules[id].renderedLength`. The report is
+ * collected in `generateBundle` and written in `writeBundle`, so a build that writes nothing writes no report either.
  */
 function chunkModules(): Plugin {
   let report: string | undefined;
@@ -98,7 +275,7 @@ function chunkModules(): Plugin {
         );
       }
       chunks['theme-init.js'] = { 'apps/web/public/theme-init.js': themeInitBytes };
-      report = `${JSON.stringify({ chunks }, null, 1)}\n`;
+      report = `${JSON.stringify({ chunks, groups: CODE_SPLITTING_GROUPS }, null, 1)}\n`;
     },
     writeBundle() {
       if (report === undefined) return;
@@ -195,153 +372,10 @@ export default defineConfig(({ command }) => ({
         // pull Zod or table schemas into the initial route (see docs/notes/BND-preload.md §3).
         codeSplitting: {
           includeDependenciesRecursively: false,
-          groups: [
-            {
-              // K32 + K100: keep already-initial leaf shell/ui/lib/router/icon modules in one
-              // `shell-shared` chunk so cold loads do not pay dozens of HTTP/1.1 round trips for
-              // sub-kilobyte shared initial chunks. `includeDependenciesRecursively: false` keeps
-              // Zod and table schemas out of the initial route (`scripts/check-bundle.ts`).
-              name: 'shell-shared',
-              test: new RegExp(
-                [
-                  'node_modules/@tanstack/(?:react-router|router-core|react-store|store|history)/',
-                  'node_modules/use-sync-external-store/',
-                  'node_modules/lucide-react/dist/esm/icons/(?:activity|book-open|circle-check|' +
-                    'circle-question-mark|download|dumbbell|glass-water|info|keyboard|' +
-                    'loader-circle|menu|plus|scale|scan-barcode|settings|stethoscope|sun|target|' +
-                    'trending-up|triangle-exclamation-point|user|utensils|x|zap)\\.mjs$',
-                  'packages/core/src/schema/(?:defaults|values)\\.ts$',
-                  'apps/web/src/ui/(?:BrandMark|Button|ErrorBoundary|controlClasses|Feedback|' +
-                    'focusRestore|PageHeader|PhoneAddSlot|Toast)\\.[tj]sx?$',
-                  'apps/web/src/lib/(?:broadcast|caughtErrors|dates|idle|installPrompt|log|' +
-                    'quietLazy|storage|theme|updateStatus|useCurrentDay|useIsDesktop)\\.ts$',
-                  'apps/web/src/sync/shared\\.ts$',
-                  'apps/web/src/features/(?:today/todayCardsStorage|progress/copy\\.nav|' +
-                    'training/(?:chunkCopy|logger/commands)|nutrition/returnTo|body/search|' +
-                    'targets/checkin/handlers)\\.ts$',
-                ].join('|'),
-              ),
-            },
-            {
-              // K100: group Dexie DB opener + initial-route DB helpers into one initial chunk
-              // (strictly above `shell-shared`, so `shell-shared` stays acyclic).
-              name: 'db-open',
-              test: new RegExp(
-                [
-                  'node_modules/dexie/',
-                  'node_modules/dexie-react-hooks/',
-                  'packages/core/src/schema/tableNames\\.ts$',
-                  'packages/core/src/sync/hlc\\.ts$',
-                  'apps/web/src/db/(?:open|schema|meta|bootSnapshot|catalogStatus|diagnostics|' +
-                    'read/settings)\\.ts$',
-                  'apps/web/src/features/training/quickActionLabel\\.ts$',
-                ].join('|'),
-              ),
-            },
-            {
-              // K100: group already-initial shell, nav, route-table, and lazy-host wrappers into
-              // one initial chunk so cold FCP avoids dozens of tiny HTTP/1.1 requests.
-              name: 'app-shell',
-              test: new RegExp(
-                [
-                  'node_modules/workbox-window/',
-                  'apps/web/src/app/(?:ErrorBoundary|Shell|PhoneAddMenu|commands|contributions|' +
-                    'morePaths|navStack|pwa|registry|routeTitles)\\.[tj]sx?$',
-                  'apps/web/src/features/(?:account|body|nutrition|onboarding|progress|settings|' +
-                    'targets|today|training)/index\\.[tj]sx?$',
-                  'apps/web/src/features/(?:account|body|progress|settings)/routes\\.tsx$',
-                  'apps/web/src/features/(?:account|settings)/hosts\\.tsx$',
-                  'apps/web/src/features/(?:body|progress)/TodayCardEntry\\.tsx$',
-                  'apps/web/src/features/training/(?:routes|hosts|' +
-                    'components/ChunkCardBoundary)\\.tsx$',
-                  'apps/web/src/features/nutrition/(?:commands\\.ts|lazy\\.tsx|routes\\.tsx|' +
-                    'ask-ai/routes\\.tsx|library/(?:routes\\.tsx|contributions\\.ts)|' +
-                    'scan/contributions\\.ts)$',
-                  'apps/web/src/features/targets/(?:lazyParts\\.tsx|' +
-                    'checkin/(?:lazyParts\\.tsx|commands\\.ts|routes\\.tsx))$',
-                  'apps/web/src/features/onboarding/steps\\.ts$',
-                ].join('|'),
-              ),
-            },
-            {
-              // K100: group Today-only card modules into one lazy chunk loaded exclusively by
-              // `/today` (never statically imported by other routes). Keep `noticeHints.ts` out
-              // so it stays a zero-lazy-dep boot chunk, and keep `NutritionCard`, `CheckInDueCard`,
-              // and `TodaySyncBadge` as their own chunks so per-card chunk-failure boundaries and
-              // desktop skip rules remain intact (fetched in parallel with `today-cards`).
-              name: 'today-cards',
-              test: new RegExp(
-                [
-                  'apps/web/src/features/nutrition/today/WaterCard\\.tsx$',
-                  'apps/web/src/features/training/today/TrainingTodayCard\\.tsx$',
-                  'apps/web/src/features/body/TodayWeightCard\\.tsx$',
-                  'apps/web/src/features/progress/(?:TodayCard\\.tsx|today/weekTrainingBars\\.ts)$',
-                  'apps/web/src/features/targets/TodayCards\\.tsx$',
-                  'apps/web/src/features/settings/today/InstallTodayCard\\.tsx$',
-                ].join('|'),
-              ),
-            },
-            {
-              // K100: group shared lazy UI, DB read hooks, derived stores, and domain helpers used
-              // by Today cards and feature routes so they load in one round trip instead of dozens
-              // of tiny micro-chunks. Keep shell widgets (`ActiveWorkoutSlot`, `SyncBadge`,
-              // `sync/status`, and SyncBadge icons) out so every route's shell stays light.
-              name: 'today-shared',
-              test: new RegExp(
-                [
-                  'apps/web/src/ui/(?:Card|Banner|Progress|MiniBarChart|RadioGroup|' +
-                    'ToggleButton)\\.tsx$',
-                  'apps/web/src/lib/(?:format|install)\\.ts$',
-                  'apps/web/src/db/(?:catalogExerciseList|derived|hooks|photos|readOnly|targets|' +
-                    'versionedRead|write|read/(?:catalog|records)|derived/.*)\\.ts$',
-                  'apps/web/src/features/account/(?:data|kitCheck|' +
-                    'today/KitCheckTodayCard)\\.[tj]sx?$',
-                  'apps/web/src/features/nutrition/(?:components/(?:MacroSummary|NoBreakUnits)|' +
-                    'diary/WaterPanel|data|format|numbers|useCurrentDay)\\.[tj]sx?$',
-                  'apps/web/src/features/training/(?:copy|data|sizeGuards|strength|' +
-                    'programs/schedule|progression/(?:copy|readinessCopy)|' +
-                    'routines/(?:data|sizeGuard))\\.[tj]sx?$',
-                  'apps/web/src/features/body/(?:Sparkline|chrome|data|entry|locale|text|' +
-                    'trendCompute)\\.[tj]sx?$',
-                  'apps/web/src/features/progress/(?:chrome|copy|dates|derived|' +
-                    'strength/(?:strengthHistory|strengthView)|' +
-                    'volume/(?:buckets|volumeView|weeklyVolumeCompute))\\.[tj]sx?$',
-                  'apps/web/src/features/targets/(?:checkInInput|nav|' +
-                    'wellbeing/(?:LowIntakeCard|lowIntake|resources|floor)|' +
-                    'checkin/(?:due|schedule|tdee-cache))\\.[tj]sx?$',
-                  'packages/core/src/(?:nutrition/(?:checkin|completeness|energy|exercise-energy|' +
-                    'goals|macros|tdee|totals)|body/.*|sync/(?:canonical|merge|stamp|upcast)|' +
-                    'text/decimal|training/.*)\\.ts$',
-                  'node_modules/lucide-react/dist/esm/icons/(?:chevron-right|' +
-                    'circle-exclamation-point|external-link|lock|play|shield-exclamation-point|' +
-                    'skip-forward|table|wifi-off)\\.mjs$',
-                  'node_modules/@internationalized/number/dist/private/NumberFormatter\\.mjs$',
-                  'node_modules/react-aria/dist/private/(?:button/useToggleButton|' +
-                    'focus/FocusScope|form/|i18n/(?:I18nProvider|useDefaultLocale|' +
-                    'useNumberFormatter|utils)|label/|meter/|progress/|radio/|toolbar/|' +
-                    'utils/(?:ShadowTreeWalker|getScrollParents|isScrollable|scrollIntoView|' +
-                    'useFormReset|useLabels|useSlot)|visually-hidden/)',
-                  'node_modules/react-aria-components/dist/private/(?:FieldError|Label|Text|' +
-                    'ToggleButton|ToggleButtonGroup|Meter|RadioGroup)\\.mjs$',
-                  'node_modules/react-stately/dist/private/(?:form/|radio/|toggle/|' +
-                    'utils/(?:number|useControlledState))',
-                ].join('|'),
-              ),
-            },
-            {
-              // K100: keep lazy Zod, table schemas, and core unit helpers in one acyclic leaf
-              // chunk (strictly below `today-shared` and excluded from initial route by
-              // `scripts/check-bundle.ts`).
-              name: 'schema-zod',
-              test: new RegExp(
-                [
-                  'node_modules/zod/',
-                  'packages/core/src/(?:units/|' +
-                    'schema/(?!base\\.ts$|defaults\\.ts$|tableNames\\.ts$|values\\.ts$))',
-                ].join('|'),
-              ),
-            },
-          ],
+          groups: CODE_SPLITTING_GROUPS.map(({ name, patterns }) => ({
+            name,
+            test: new RegExp(patterns.join('|')),
+          })),
         },
       },
     },

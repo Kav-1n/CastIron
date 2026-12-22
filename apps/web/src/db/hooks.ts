@@ -24,7 +24,6 @@ import {
   type SettingsValue,
   type TargetsValue,
 } from './read/settings.ts';
-import { getDayTargets, type DayTargets } from './targets.ts';
 import { getMeta, type MetaKey, type MetaValues } from './meta.ts';
 import { listPhotos, type ListPhotosOptions } from './photos.ts';
 import type { PhotoRow } from './schema.ts';
@@ -102,11 +101,6 @@ export function useSettings(): SettingsValue {
 export function useTargets(): TargetsValue {
   const [initial] = useState(defaultTargets);
   return useLiveQuery(() => getTargets(), [], initial);
-}
-
-/** The targets of a day (`undefined` while loading, `null` when none apply). See `getDayTargets`. */
-export function useDayTargets(day: string): DayTargets | null | undefined {
-  return useLiveQuery(() => getDayTargets(day), [day]);
 }
 
 /** One `meta` value, live (`undefined` while loading or unset). */
