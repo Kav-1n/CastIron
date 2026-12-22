@@ -8,6 +8,40 @@ expired entry still requires a read, including when a persisted derived result a
 The loader verifies counts once after a bundle write. The temporary trace and its four hooks were removed in
 `ded667c9`. K96 remains open pending a counted run on a quiet host.
 
+## Review fix round (2026-12-22)
+
+[Review findings and measurements](PERF-K96d-review.md) apply to the earlier tip. Commit `7983a00c` addresses
+all five findings. The review measured a median 30.5 ms for the first iPhone WebKit count check and zero count
+requests on the next start. Those results predate this round and do not close K96.
+
+- Diagnostics waits for an in-flight startup load and requests verification through `catalogStatus.ts`,
+  `catalogWorker.ts`, `catalog.worker.ts` and the in-process fallback. `catalog.ts` checks both stores on manual
+  reload. A test verifies the counts, removes 200 of 600 foods, observes no count reads on ordinary startup and
+  confirms that a concurrent manual request repairs the store. Worker request, handler and fallback tests cover
+  the production path.
+- `catalogExerciseList.ts` raises an initial failure during render so the boundary can recover. A failed refresh
+  keeps the mounted list and logs a sanitized error code. Tests cover remount and the next catalog version.
+- `account.ts` clears versioned reads after the wipe commits and before closing the database for deletion.
+  `versionedRead.ts` cancels eviction timers on replacement, failure and reset so their closures release the rows.
+  Tests check cache size and timer cancellation for both removal paths. The comment and proposed §6 text explain
+  why purging tombstones needs no version bump.
+- Reapplied each review mutation separately to `7983a00c`, ran its targeted test in `catalogExerciseList.test.tsx`
+  and restored the source with `git checkout -- <file>`. Each failed once as intended. N2 allowed an older read
+  to overwrite the newer exercise. N3 exposed the cached array, so popping an item emptied the next result.
+  N4 tagged a snapshot with a later version and returned one row instead of two after an intervening write.
+
+The manifest already used fixtures. Typecheck and changed lint against `587fd104` passed after correcting five
+test callback style errors. The queued build, bundle and chunk checks passed with 15.66 KB gzip headroom
+(0.03 KB less than before), Today lazy chunks 5/6, depth 3/4 and zero cycles.
+
+The first five-folder Vitest run passed 1,162 tests and missed the History Program button. Workout rows can
+appear before the independent programs query supplies the filter. Commit `39429629` waits for that button in
+`hub-history-q3f3d.test.tsx`. The full rerun from the root with `--maxWorkers=2` passed 1,163/1,163 in 114 files
+(db, training, Today, progress and settings/diagnostics). Changed-file Prettier, typecheck and lint all passed.
+Queued single-spec Playwright runs on port 4967 used one worker and no retries. The logger passed 17 desktop
+Chromium tests (7 skipped) and 21 iPhone WebKit tests (3 skipped). Food-search catalog readiness passed once
+on each project. No UI, budget or tracked sample data changed.
+
 ## Map: what re-runs on each catalog-only change (f5995e97)
 
 Sources: the PERF-K96c fix-round probe traces (an IndexedDB transaction tracer in the page and the catalog, search and
@@ -74,9 +108,9 @@ Three small changes, one per kind of re-read in the map:
    version) or reads and keeps them for `VERSIONED_READ_TTL_MS` (60 s). `readStrengthHistory` and `readWeeklyVolume`
    read their history tables through it and the catalog through `listCatalogExercisesShared` (the read of item 1).
    The swap's recompute then joins the new catalog with the kept history rows in memory (this is the in-memory join),
-   so it reads no history table. Every write to a synced table bumps its version in the same transaction (`write.ts`,
-   which import also uses; sync `pull.ts`/`merge.ts`; `account.ts`; the housekeeping purge), so a user write makes the
-   next compute read again; the version is read before the rows,
+   so it reads no history table on a cache hit. Changes to live rows bump the table version in the same transaction
+   (local writes, import, sync and account wipe). Housekeeping purges tombstones without a bump because
+   `listAll` already excludes them. The version is read before the rows,
    so rows can only be newer than their version, never older. A wipe that deletes the database also opens a new
    handle, and the key includes the handle.
 
@@ -114,8 +148,7 @@ Committed separately (`perf(db): …`). `meta.catalog` gains an optional `counts
 **Durability.** The flag uses a default-durability transaction on `meta` alone. The test observes no durability
 override. That transaction gives no portable guarantee that earlier relaxed catalog writes have reached disk.
 The flag records counts observed on a later start. If a crash loses a chunk before verification, the next start
-can detect the mismatch. If storage loses rows while retaining the flag, repair can wait until a changed bundle
-reloads. The catalog is downloadable and contains no user history.
+can detect the mismatch. If storage loses rows while retaining the flag, the Diagnostics reload action or a changed bundle can repair the missing rows. The catalog is downloadable and contains no user history.
 
 **iPhone WebKit timing.** Neither start was timed because the deleted probe supplied the IndexedDB trace.
 PERF-K96c reported 41–55 ms for the old check. Unit tests verify two count requests on the first unchanged start
@@ -128,7 +161,7 @@ Part 1 (`47ffee57`, `perf(db): …`; tests in `9eac2d05`, `test(db): …`):
 - `apps/web/src/db/catalogExerciseList.ts` (new): `catalogVersionKey`, `readCatalogExerciseList`,
   `listCatalogExercisesShared`, `useCatalogExercises`, `resetCatalogExerciseList` (tests only, not exported).
 - `apps/web/src/db/versionedRead.ts` (new): `listAllVersioned`, `VERSIONED_READ_TTL_MS`, `resetVersionedReads`
-  (tests only). It sits in `db/`, not `db/read/`, because it imports `meta.ts`, which `db/read/*` may not
+  (account wipe, database deletion and tests). It sits in `db/`, not `db/read/`, because it imports `meta.ts`, which `db/read/*` may not
   (ARCHITECTURE §2.1 lint rule: workers import `db/read`).
 - `apps/web/src/db/index.ts`: exports the new functions.
 - `apps/web/src/features/training/data.ts` (`useAllExercises`), `features/training/gyms.ts`
@@ -261,7 +294,7 @@ bullet as it stands):
 > `meta.catalog` last with default durability. On the first start after a load that wrote a bundle, the loader also
 > reads each stored bundle's row count, and a bundle reloads when its count differs from the manifest's; once every
 > count matches, `meta.catalog.countsVerified` records it (default durability) and later starts skip the counts until
-> the next load that writes a bundle, whose swap leaves the flag out.
+> the next load that writes a bundle, whose swap leaves the flag out. Diagnostics always checks the counts on manual reload.
 
 **§6 Derived data and caches**, a new bullet after the `useDerived` bullet:
 
@@ -269,7 +302,9 @@ bullet as it stands):
 >   with no user write. Computes that join the history with the catalog read their whole history tables through
 >   `listAllVersioned(table)` (`db/versionedRead.ts`), which keeps a table's rows for 60 s keyed by (database handle,
 >   the table's version, read before the rows): that recompute joins the new catalog with the kept rows in memory, and
->   any write, which bumps the table's version in its transaction, makes the next compute read again. Per-exercise
+>   a change to live rows bumps the version and makes the next compute read again. Purging tombstones leaves the
+>   version unchanged because the live list already excludes them. Wipes and database deletion clear the cache.
+>   Per-exercise
 >   values read only that exercise's rows by index and key (`readExerciseStats(id)`: sets by
 >   `[exerciseId+completedAt]`, its catalog or custom row, the workouts of its sets by id).
 
