@@ -199,4 +199,61 @@ describe('nutrition/usage', () => {
       expect(result.current).toEqual([]);
     });
   });
+
+  // A logged food changes the usage rows. While they resolve again the list must stay on screen: swapping it for the
+  // skeleton remounts every + button, and a tap in that moment is lost without a message.
+  it('keeps the last list while changed rows resolve', async () => {
+    vi.mocked(getCatalogFoods).mockResolvedValue([{ id: 'usda:1' }] as never);
+    const { result, rerender } = renderHook(
+      ({ input }: { input: readonly FoodUsage[] }) => useResolvedUsage(input),
+      { initialProps: { input: [row('usda:1')] as readonly FoodUsage[] } },
+    );
+    await waitFor(() => {
+      expect(result.current?.map((item) => item.food.name)).toEqual(['catalog usda:1']);
+    });
+
+    let finish: (value: never) => void = () => {};
+    vi.mocked(getCatalogFoods).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    rerender({ input: [row('usda:2')] });
+    expect(result.current?.map((item) => item.food.name)).toEqual(['catalog usda:1']);
+
+    finish([{ id: 'usda:2' }] as never);
+    await waitFor(() => {
+      expect(result.current?.map((item) => item.food.name)).toEqual(['catalog usda:2']);
+    });
+  });
+
+  // Rows go back to `undefined` when the derived cache is wiped. The list kept from before the wipe must not return
+  // while the new rows resolve: a tap on it would log a wiped food.
+  it('drops the kept list when the rows go away', async () => {
+    vi.mocked(getCatalogFoods).mockResolvedValue([{ id: 'usda:1' }] as never);
+    const { result, rerender } = renderHook(
+      ({ input }: { input: readonly FoodUsage[] | undefined }) => useResolvedUsage(input),
+      { initialProps: { input: [row('usda:1')] as readonly FoodUsage[] | undefined } },
+    );
+    await waitFor(() => {
+      expect(result.current?.map((item) => item.food.name)).toEqual(['catalog usda:1']);
+    });
+
+    rerender({ input: undefined });
+    expect(result.current).toBeUndefined();
+
+    let finish: (value: never) => void = () => {};
+    vi.mocked(getCatalogFoods).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    rerender({ input: [row('usda:2')] });
+    expect(result.current).toBeUndefined();
+
+    finish([{ id: 'usda:2' }] as never);
+    await waitFor(() => {
+      expect(result.current?.map((item) => item.food.name)).toEqual(['catalog usda:2']);
+    });
+  });
 });
