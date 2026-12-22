@@ -9,11 +9,60 @@ back with Back. The onboarding draft (`castiron.onboarding.draft`) is now sessio
 open in another tab starts over on the first step with an empty draft, and its pre-wipe draft is gone, also after
 Reload. A plain reload with no wipe keeps the navigation stack and the draft.
 
-Results: typecheck, lint:changed and 340 Vitest tests pass, including the document epoch regression. All three recheck mutations failed as intended; the bundle has 5.73 KB
-headroom (+0.65 KB against a367fbbc); the new E2E spec fails 2 of 3 before the change and passes 3 of 3 after it on
-desktop-chromium and iphone-webkit; wipe-xtab, sw-and-signout (SEC-15), nav-back and onboarding-flow pass on both
-(onboarding-flow after its [ON-2] fixture seeds the epoch). Batch 19 and the integration branch both conflict in
-`OnboardingPage.tsx`. Both conflicts remain unresolved.
+The initial review found that the wiping tab also lost new data on reload. The fix below preserves that
+data after deliberate navigation. Batch 19 and the integration branch both conflict in `OnboardingPage.tsx`.
+Those conflicts remain unresolved.
+
+## Fix round after Claude review
+
+**F-1.** A session-only cleared mark would survive a second wipe while the tab is away. Instead the wiping
+document keeps a one-use flag in memory. The automatic navigation to `/account` does not start an epoch.
+Rendering that destination after cleanup arms the flag. The next user push (a trusted click or key event)
+or history traversal clears the owners and sign-out pages before the stack captures the new entry. Redirect
+replacements do not count. The guard adopts any epoch already created by another tab, or creates the same
+random device epoch as at boot. It records the tab and document copies immediately. No cookie or new key
+is needed. A remote wipe cancels the flag. Missing storage markers still cause a reset on load and restore.
+The browser test goes through More on iPhone and the sidebar on desktop. It checks an idle wipe, an answer
+and stack surviving reload, then a second tab wiping while the first tab is away.
+
+**N-1.** The persisted pageshow handler restores opacity in a finally block even if a session owner throws.
+The React test observes opacity in a layout effect during the actual owner update. The onboarding tests
+exercise a second wipe and resolve a deferred pre-wipe load after the reset. See open issue 3 for N-2.
+
+### Verification on 0589d20c, Dec 21–22
+
+- `npx prettier --check` on the changed files, `npm run typecheck` and
+  `LINT_BASE=587fd104 npm run lint:changed` (14 files) passed. The first lint run caught an unbound
+  storage method in a mock. Binding the allowed storage instance fixed it.
+- From the repo root, `npx vitest run apps/web/src/lib apps/web/src/app apps/web/src/features/onboarding apps/web/src/features/account --maxWorkers=2`
+  passed 348 tests in 38 files.
+- `npm run build` and `npm run check:bundle` both passed through the shared queue. The 200 KB gzip
+  budget has 5.54 KB remaining, down 0.19 KB from before this round.
+- Each mutation ran the four test files for storage, navStack, onboarding load and onboarding pages with
+  `--maxWorkers=2`. Each was restored with `git checkout -- <file>`. All 87 tests passed after restoration.
+
+| Mutation | Failing regression tests |
+|---|---|
+| A, keep restart at 1 | T-1, second wipe kept the intervening answer |
+| B, accept a late successful load unconditionally | T-2, stale answer returned after reset |
+| C, omit flushSync | T-3, owner committed after the document was visible |
+| F-1, return immediately from resumeAfterLocalWipe | Two failures covering reload, restore, repeated removal and adopting another tab's epoch |
+| N-1, move opacity restoration outside finally | Throwing owner left the page hidden |
+
+The interrupted Chromium run was restarted in full. The following runs used the saved production build,
+port 4959, one worker, zero retries, a private D-Bus session and the shared queue for each spec.
+Load averages are for 1, 5 and 15 minutes at the start of each run.
+
+| Spec | Project | Load | Result |
+|---|---|---|---|
+| wipe-epoch | desktop-chromium | 0.55 0.77 0.97 | 4 passed |
+| wipe-epoch | iphone-webkit | 4.58 1.73 1.28 | 4 passed |
+| wipe-xtab | desktop-chromium | 4.36 2.03 1.40 | 2 passed |
+| wipe-xtab | iphone-webkit | 3.60 1.98 1.40 | 2 passed |
+| sw-and-signout | desktop-chromium | 4.23 2.22 1.49 | 4 passed |
+| sw-and-signout | iphone-webkit | 3.96 2.31 1.53 | 4 passed |
+
+All 20 tests passed, including unchanged SEC-15 on both projects.
 
 ## Design and why
 
@@ -28,10 +77,10 @@ session key, `castiron.dataEpoch.tab` (a `SESSION_KEYS` entry):
   `castiron.dataEpoch.tab` with the other `SESSION_KEYS` in every live tab.
 - `checkSessionEpoch(create)` keeps the tab's session data only when both values are present and equal. Otherwise it
   runs the in-memory owners and removes every `SESSION_KEYS` entry (`clearLocalDeviceSessionData`, the WIPE-XTAB path),
-  then adopts the current epoch, or, at a page load only, makes a new one.
+  then adopts the current epoch or makes a new one at boot. The local navigation path above uses the same helper.
 - `startSessionEpochGuard()` runs `checkSessionEpoch(true)` once per page load and adds one `pageshow` listener that
   runs `checkSessionEpoch(false, documentEpoch)` when `event.persisted` (a back/forward cache restore). A restore never creates the
-  epoch, so a tab that removed the data and is restored leaves `localStorage` empty until it next loads (SEC-15).
+  epoch. If the wiping tab stays idle, `localStorage` stays empty until a new load (SEC-15).
 
 **Cached documents in the same tab.** A newer document can already have adopted a new epoch in the same
 `sessionStorage` while an older document remains cached. Each document now remembers its own epoch in memory.
@@ -104,10 +153,10 @@ load creates the epoch; later tabs adopt it. From then on session data is kept a
 
 ## Other costs (accepted)
 
-- Session data a tab writes after a wipe but before its next page load is dropped at that load. Live tabs show the
-  DbEventBanner ("Your data on this device was erased in another window. Reload to continue.",
-  `db/DbEventBanner.tsx`), and the wiping tab itself writes only the sign-out flow's pages (`/account/signout`,
-  `/account`) before it next loads, so the cost is the back label of one or two pages.
+- A tab receiving the wipe still drops any session data written before it reloads. It shows the reload banner and
+  could otherwise preserve a title from the pre-wipe screen. The wiping tab can continue using the app immediately.
+  Its sign-out pages alone are forgotten at reload or restore if it stays idle. Once it navigates deliberately,
+  the new stack and setup answers survive reload and restore under the new epoch.
 - Two tabs that load at the same moment with no epoch can both make one; the later write wins and the other tab drops
   its session data once at its next load.
 - If `localStorage` writes fail (quota full or blocked), no epoch exists, so session data is dropped at every page
@@ -289,7 +338,8 @@ The coordinator should preserve both sets of behavior.
 >   (tables changed) and `BroadcastChannel('castiron-device')` (`sessionWipe`: another tab removed this device's data,
 >   so each tab runs its session-data owners and removes its `SESSION_KEYS`). `liveQuery` is expected to refresh across
 >   tabs by itself (§19 #6). Tabs that miss the message (restored from the back/forward cache, discarded, or away from
->   the app) are covered by the device data epoch: `castiron.dataEpoch` in `localStorage`, made at a page load and
+>   the app) are covered by the device data epoch: `castiron.dataEpoch` in `localStorage`, made at a page load or on
+>   deliberate navigation after a local wipe and
 >   removed with the device's data, and the tab's copy `castiron.dataEpoch.tab` in `sessionStorage`. At every page
 >   load (`attachNavStack`, before the stack or the onboarding draft is read) and every back/forward cache restore
 >   (`pageshow`), a tab whose copy is missing or differs drops its session data the same way (`lib/storage.ts`
@@ -307,7 +357,10 @@ The coordinator should preserve both sets of behavior.
    records which path it took as an annotation).
 2. **Blocked or full `localStorage`** means no epoch, so session data lasts only for the page load (privacy wins over
    convenience). No user-facing message; the app already treats storage failures as silent.
-3. Leftover WIPE-XTAB nits from the re-check are the WIPE-XTAB author's and are not in this task's scope.
+3. **N-2 remains open.** If two documents in the same tab both have setup open, restoring the older cached
+   document resets its flow. The newer stored draft survives that reset, but the first answer in the restored
+   flow overwrites it. This review round deliberately leaves that behavior unchanged.
+4. Leftover WIPE-XTAB nits from the re-check are the WIPE-XTAB author's and are not in this task's scope.
 
 ## Recommended follow-ups
 
