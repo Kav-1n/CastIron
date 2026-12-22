@@ -10,7 +10,7 @@ import { freshDb, resetDatabase, water } from './test/helpers.ts';
 const DAY = 86_400_000;
 const T0 = Date.parse('2026-06-01T12:00:00Z');
 const NOW = T0 + TOMBSTONE_TTL_MS + DAY;
-/** More than four pages of the purge's read-only scan (it reads 250 rows per page). */
+/** Many pages of the purge's read-only scan (it reads `PURGE_PAGE_SIZE` rows per page, 50 today). */
 const EXPIRED = 1_200;
 
 let db: CastironDb;

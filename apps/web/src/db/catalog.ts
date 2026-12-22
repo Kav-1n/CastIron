@@ -5,12 +5,14 @@
  *
  * One load, under the Web Lock `castiron-catalog` so two tabs never load at once (unlocked when the API is missing):
  * 1. Fetch `/data/manifest.json` and validate it (`CatalogManifest`).
- * 2. Compare each stored bundle's SHA-256 (`meta.catalog.hashes`) with the manifest. Unchanged bundles are never
- *    fetched. Only `foods` and `exercises` live in IndexedDB; the crypto worker reads `words` and `blocklist` itself.
+ * 2. Compare each stored bundle's SHA-256 (`meta.catalog.hashes`) with the manifest, and its store's row count with
+ *    the manifest's count. Unchanged bundles are never fetched. Only `foods` and `exercises` live in IndexedDB; the
+ *    crypto worker reads `words` and `blocklist` itself.
  * 3. Fetch every changed bundle, verify its SHA-256 against the manifest, parse it with B2's schema
  *    (`CatalogFoodsFile`, `CatalogExercisesFile`) and check its count. Any failure here writes nothing.
- * 4. Per changed bundle: bulk-put its rows in transactions of 2,000 (yielding at idle between them), then delete the
- *    rows whose keys are absent from the new bundle (B2's ETL can drop items). A failure stops before any delete.
+ * 4. Per changed bundle: bulk-put its rows in transactions of {@link CATALOG_CHUNK_SIZE} (yielding between them), then
+ *    delete the rows whose keys are absent from the new bundle (B2's ETL can drop items), reading the stored keys in
+ *    pages. A failure stops before any delete.
  * 5. Swap `meta.catalog` last, in one transaction that also bumps `meta.tableVersions` of every store the load
  *    changed; after it commits, `{type: 'tables', tables}` goes out on `castiron-data`, so derived caches with a
  *    catalog input and the search worker recompute without waiting for a user write.
@@ -27,8 +29,25 @@ import { getDb } from './open.ts';
 import type { CastironDb, LocalStoreName } from './schema.ts';
 
 export const MANIFEST_URL = '/data/manifest.json';
-/** Rows per write transaction (§3.2). */
-export const CATALOG_CHUNK_SIZE = 2000;
+/**
+ * Rows per write transaction, per bundle (§3.2). IndexedDB runs one origin's requests one after another, so a set the
+ * user ticks while the first-boot load runs waits for the chunk ahead of it (PERF-K96c): 2,000 food rows held a tick
+ * for about 100 ms on Chromium and 200 ms on WebKit, 400 hold it for a fifth of that. Each commit costs WebKit a few
+ * milliseconds, so much smaller chunks would slow the load; on Chromium the catalog writes' relaxed durability
+ * (`schema.ts`) removes the flush that made every commit cost about 20 ms. The exercises stay in one transaction: the
+ * logger's live queries read that whole store again after every commit to it, and each re-read holds IndexedDB longer
+ * than the write does.
+ */
+export const CATALOG_CHUNK_SIZE: Readonly<Record<CatalogBundleName, number>> = {
+  foods: 400,
+  exercises: 2000,
+};
+/**
+ * Keys per read of the delete pass, as a multiple of the chunk size: a key is a few bytes and a row about a kilobyte,
+ * so a page of keys holds IndexedDB no longer than a chunk write, and reading the whole store at once held a tick for
+ * about 100 ms.
+ */
+const KEY_PAGE_CHUNKS = 8;
 export const CATALOG_LOCK = 'castiron-catalog';
 
 /** What a load did: nothing to do, a new catalog swapped in, or the previous catalog kept. */
@@ -38,7 +57,7 @@ export interface CatalogLoadOptions {
   readonly db?: CastironDb;
   /** Fetches a same-origin URL. Default: the global `fetch`. */
   readonly fetch?: (url: string) => Promise<Response>;
-  /** Rows per write transaction. Default {@link CATALOG_CHUNK_SIZE}. */
+  /** Rows per write transaction, for every bundle. Default: {@link CATALOG_CHUNK_SIZE} of the bundle. */
   readonly chunkSize?: number;
   /** Awaited between write transactions so the UI stays responsive. Default: the next idle period. */
   readonly pause?: () => Promise<void>;
@@ -165,10 +184,20 @@ async function writeBundle(
     await db.transaction('rw', store, () => table.bulkPut(chunk));
     await pause();
   }
-  // Only after every row is in: an interrupted load may leave extra rows, never a missing one.
+  // Only after every row is in: an interrupted load may leave extra rows, never a missing one. The stored keys are
+  // read in pages, in key order, so no single read holds IndexedDB for the whole store either.
   const keep = new Set(bundle.keys);
-  const stored = await table.toCollection().primaryKeys();
-  const absent = stored.filter((key) => !keep.has(key));
+  const absent: string[] = [];
+  const keyPage = chunkSize * KEY_PAGE_CHUNKS;
+  let after: string | null = null;
+  for (;;) {
+    const range = after === null ? table.orderBy(':id') : table.where(':id').above(after);
+    const page: string[] = await range.limit(keyPage).primaryKeys();
+    for (const key of page) if (!keep.has(key)) absent.push(key);
+    const last = page.at(-1);
+    if (last === undefined || page.length < keyPage) break;
+    after = last;
+  }
   for (let i = 0; i < absent.length; i += chunkSize) {
     const chunk = absent.slice(i, i + chunkSize);
     await db.transaction('rw', store, () => table.bulkDelete(chunk));
@@ -176,24 +205,55 @@ async function writeBundle(
   return absent.length;
 }
 
+/** Why a bundle reloads: its hash changed, or its store holds a different number of rows than the manifest says. */
+type ReloadReason = 'hash' | 'count';
+
+/** The row count of each stored bundle whose hash matches the manifest (the others reload anyway). */
+type StoredCounts = Partial<Record<CatalogBundleName, number>>;
+
+/**
+ * Reads {@link StoredCounts}, none before the first load. The catalog writes are relaxed (`schema.ts`), so a crash can
+ * keep the `meta.catalog` swap and lose a chunk written before it; a count that differs from the manifest heals that
+ * on the next load instead of at the next data release.
+ */
+async function storedCounts(
+  db: CastironDb,
+  manifest: CatalogManifest,
+  current: CatalogMeta | null,
+): Promise<StoredCounts> {
+  const counts: StoredCounts = {};
+  if (current === null) return counts;
+  for (const name of CATALOG_BUNDLES) {
+    if (current.hashes[name] === manifest[name].sha256) {
+      counts[name] = await db.table(STORE_OF[name]).count();
+    }
+  }
+  return counts;
+}
+
 function changedBundles(
   manifest: CatalogManifest,
   current: CatalogMeta | null,
-): CatalogBundleName[] {
-  return CATALOG_BUNDLES.filter((name) => current?.hashes[name] !== manifest[name].sha256);
+  counts: StoredCounts,
+): { readonly name: CatalogBundleName; readonly reason: ReloadReason }[] {
+  const changed: { name: CatalogBundleName; reason: ReloadReason }[] = [];
+  for (const name of CATALOG_BUNDLES) {
+    if (current?.hashes[name] !== manifest[name].sha256) changed.push({ name, reason: 'hash' });
+    else if (counts[name] !== manifest[name].count) changed.push({ name, reason: 'count' });
+  }
+  return changed;
 }
 
 async function loadUnlocked(options: CatalogLoadOptions): Promise<CatalogLoadResult> {
   const db = options.db ?? getDb();
   const fetchFn = options.fetch ?? ((url: string) => fetch(url));
-  const chunkSize = Math.max(1, options.chunkSize ?? CATALOG_CHUNK_SIZE);
   const pause = options.pause ?? (() => idle({ timeout: 1000 }));
   const now = options.now ?? Date.now;
   const started = now();
 
   const manifest = await fetchManifest(fetchFn);
   const current = (await getMeta(db, 'catalog')) ?? null;
-  const changed = changedBundles(manifest, current);
+  const changed = changedBundles(manifest, current, await storedCounts(db, manifest, current));
   const sameRelease =
     current !== null &&
     current.release === manifest.upc.release &&
@@ -205,12 +265,15 @@ async function loadUnlocked(options: CatalogLoadOptions): Promise<CatalogLoadRes
 
   // Validate every changed bundle before writing any, so an invalid one leaves everything as it was.
   const bundles: ParsedBundle[] = [];
-  for (const name of changed) bundles.push(await fetchBundle(fetchFn, manifest, name));
+  for (const { name } of changed) bundles.push(await fetchBundle(fetchFn, manifest, name));
 
   const counts: Record<string, number> = {};
+  const reasons: Record<string, ReloadReason> = {};
+  for (const { name, reason } of changed) reasons[`${name}Reason`] = reason;
   let deleted = 0;
   for (const bundle of bundles) {
     try {
+      const chunkSize = Math.max(1, options.chunkSize ?? CATALOG_CHUNK_SIZE[bundle.name]);
       deleted += await writeBundle(db, bundle, chunkSize, pause);
     } catch (err) {
       log('error', 'catalog', 'failed', {
@@ -239,6 +302,7 @@ async function loadUnlocked(options: CatalogLoadOptions): Promise<CatalogLoadRes
   log('info', 'catalog', 'updated', {
     validated: bundles.length,
     ...counts,
+    ...reasons,
     deleted,
     release: manifest.upc.release,
     ms: now() - started,
