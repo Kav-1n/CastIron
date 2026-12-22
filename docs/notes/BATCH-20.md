@@ -24,3 +24,175 @@ Local merges on `Kav1n/batch-20` from `90f587f0`. All ten author tips were ances
 Port 4964. Logs in the worktree under `.shots/b20/`.
 
 Changed-file Prettier passed after excluding deleted paths (the first invocation included two deleted catalogBanner files). Incremental typecheck and LINT_BASE=90f587f0 npm run lint:changed passed (83 files).
+
+### Full checks, 2026-12-22 UTC
+
+Each CI step ran separately through the shared queue, under timeout and private D-Bus. Full format:check, check:case,
+lint and typecheck passed. test:coverage passed (355 files, 5,252 passed, 3 skipped by the suite). test:scripts
+passed 54/54. Build, check:bundle and perf:chunks passed. Audit passed at the configured high threshold with four
+moderate findings (glob, minimatch and the workbox-build/vite-plugin-pwa chain). No dependency changes.
+
+The three full Playwright runs used one fixture production build at 6f7dbcc1, two workers, zero retries and no test
+filters beyond project selection. Counts below are the original runs, including the suite's own skips. All exited 1.
+
+| Project | Passed | Skipped | Failed | Time |
+|---|---:|---:|---:|---:|
+| desktop-chromium | 720 | 13 | 4 | 25.8 min |
+| iphone-webkit | 644 | 91 | 2 | 36.0 min |
+| desktop-webkit | 638 | 96 | 3 | 33.0 min |
+
+### Failure investigation
+
+Each isolated run used the whole spec. Base comparisons used a fresh production build detached at 90f587f0.
+Commit c44aad37 changed only the two affected test fixtures/selectors. The corrected specs ran against a fresh
+batch build. Full project counts above have not been adjusted or replaced by isolated results.
+
+- onboarding-footer:149,307 failed on all three projects and repeated alone (7 passed, 2 failed each).
+  Base passed 9/9 on each. Boot discarded the seeded draft without matching epochs, removing the target calculation
+  and leaving Next disabled. Seed both epoch keys as in onboarding-flow. All three projects then passed 9/9.
+- nav-back:213 on Chromium opened routines instead of history, repeated alone (13 passed, 4 skipped, 1 failed).
+  Base passed 14 with 4 skipped. Two links say See all. Require the History href alongside the accessible name
+  instead of choosing the first match. Corrected spec passed 14 with 4 skipped.
+- nutrition-layout:435 Chromium F3 measured a 536 px skeleton against a 942 px loaded card at 200% text
+  (43.1% difference, limit 15%). Three isolated runs each passed 15/15. Timing flake. B16-FOOD documents the
+  assertion, but no prior record of this exact flake was found. K104 concerns a different test.
+- a11y/reflow:447 desktop WebKit reported a ResizeObserver loop with undelivered notifications. Alone the same
+  page error moved to :251 (7 passed, 1 failed). Base passed 8/8. Two further isolated runs each passed 8/8
+  with unchanged app code. Intermittent, still unresolved. SEGCTRL-RO covers related errors, without establishing
+  the cause here. Capture the route and observer on recurrence. The page-error guard remains intact.
+
+After the test changes, Prettier, lint:changed (85 files) and typecheck passed. After the detached comparisons
+the original ignored data was restored and the final fixture build, check:bundle and perf:chunks passed again.
+A separate traversal of static relative imports using es-module-lexer found no cycles across 206 built JS assets.
+
+## Strict performance
+
+The single-slot queue was empty and the worktree clean. Ran heavy.sh timeout 7200 dbus-run-session --
+scripts/perf/strict-run.sh on the merged build at 02:51 UTC (load 1.70) and once on detached 90f587f0 at
+03:20 (load 1.30). Both built 13,390 foods, passed data:check-dist and restored fixtures. Base exited 0.
+Batch exited 1 in step 6 when Chromium 1× waited 5 seconds for the Added toast (interactions.perf.ts:390).
+The 4× case completed. Preserved its result and the timeout trace. With the queue empty at load 1.60, rebuilt
+the full catalog and resumed only the missing perf:interactions cases under strict mode and private D-Bus,
+using the original 600 s timeouts, 20 samples and budgets. Chromium 1× and both WebKit runs completed.
+The toast timeout did not repeat. This is a combined measurement, not an uninterrupted green script run.
+Logs and JSON are under .shots/b20/{batch-strict,batch-resume,base-strict,batch-q4,base-q4,toast-failure}.
+
+### Bundle
+
+Initial gzip was 185.03 KB vs base 184.23 (cap 200), preload lists 0.11 KB on both (cap 1), 11 initial
+chunks on both (caps 12 and 13 respectively). Today cards had 5/6 reachable lazy chunks, depth 3/4, zero
+static importers or cycles, one initial dynamic import and zero lazy dynamic hops. The reviewed grouping passed.
+
+| Batch closure | Gzip KB | Cap KB |
+|---|---:|---:|
+| ActiveWorkoutSlot | 0.74 | 2.00 |
+| SyncBadge | 2.49 | 2.90 |
+| SidebarSyncBadge | 2.90 | 3.35 |
+| TodaySyncBadge | 2.93 | 3.40 |
+| MoreHub | 7.08 | 8.50 |
+| SettingsHost | 3.78 | 4.80 |
+| AboutPage | 4.72 | 6.00 |
+| GeneralSettingsSection | 68.02 | 78.00 |
+| PrivacySettingsSection | 63.47 | 73.00 |
+| StorageSettingsSection | 63.21 | 73.00 |
+| LicensesPage | 73.54 | 85.00 |
+| DiagnosticsPage | 138.46 | 158.00 |
+| engine | 60.76 | 70.00 |
+
+### Full-catalog timings in milliseconds
+
+LCP is the median of five runs per case in each pass. Search uses 240 queries. Other budgeted latencies are p95.
+C = desktop Chromium, I = iPhone WebKit, W = desktop WebKit. The 4× and startup rows are informational.
+
+| Measurement | Batch | Base | Target |
+|---|---:|---:|---|
+| lcp A-cold | 971.92 | 959.44 | < 2000 |
+| lcp A-warm | 402.48 | 450.04 | < 2000 |
+| lcp B-cold | 921.62 | 918.92 | < 2000 |
+| lcp B-warm | 139.24 | 146.54 | < 2000 |
+| lcp-run2 A-cold | 947.51 | 965.72 | < 2000 |
+| lcp-run2 A-warm | 465.51 | 413.44 | < 2000 |
+| lcp-run2 B-cold | 922.09 | 920.04 | < 2000 |
+| lcp-run2 B-warm | 129.54 | 150.04 | < 2000 |
+| C search | 6.2 | 6.8 | < 50 |
+| C diaryOfDay | 1.2 | 1.4 | < 50 |
+| C setsOfWorkout | 2.3 | 2.6 | < 50 |
+| C diaryLast7Days | 6.6 | 7.6 | < 50 |
+| C latestBodyMetric | 0.4 | 0.6 | < 50 |
+| C setsOfExerciseByDate | 9.1 | 10.4 | < 50 |
+| C todayWaterLogs | 0.4 | 0.4 | < 50 |
+| C todayDayStatus | 0.3 | 0.3 | < 50 |
+| C todayDayTargets | 0.8 | 0.9 | < 50 |
+| C todayNutritionDailyCached | 0.7 | 0.7 | < 50 |
+| C todayActiveWorkouts | 0.3 | 0.4 | < 50 |
+| C todaySettingsAndTargets | 0.3 | 0.3 | < 50 |
+| C setsOfExerciseAllTime | 74.3 | 79.7 | reference |
+| C tickSet | 75.3 | 136 | < 100 |
+| C tickSetPersistIdb | 54.8 | 118.5 | < 100 |
+| C logRecentFood | 80.7 | 69 | < 100 |
+| C switchTabs | 24.9 | 27.3 | < 100 |
+| C openAddFood | 31.1 | 66.1 | < 100 |
+| C openNumberPad | 22.2 | 24.1 | < 100 |
+| C-4x tickSet | 254.3 | 372.1 | info, < 100 |
+| C-4x tickSetPersistIdb | 141.7 | 289.6 | info, < 100 |
+| C-4x logRecentFood | 348.2 | 545.5 | info, < 100 |
+| C-4x switchTabs | 110.2 | 178.9 | info, < 100 |
+| C-4x openAddFood | 124.6 | 142.2 | info, < 100 |
+| C-4x openNumberPad | 96.4 | 128.5 | info, < 100 |
+| C cold startup | 1142.1 | 1130 | report only |
+| C warm startup | 526.3 | 563.1 | flag > 1000 |
+| I search | 6 | 8 | < 50 |
+| I diaryOfDay | 2 | 2 | < 50 |
+| I setsOfWorkout | 3 | 4 | < 50 |
+| I diaryLast7Days | 7 | 8 | < 50 |
+| I latestBodyMetric | 1 | 1 | < 50 |
+| I setsOfExerciseByDate | 12 | 12 | < 50 |
+| I todayWaterLogs | 1 | 1 | < 50 |
+| I todayDayStatus | 1 | 1 | < 50 |
+| I todayDayTargets | 1 | 1 | < 50 |
+| I todayNutritionDailyCached | 1 | 1 | < 50 |
+| I todayActiveWorkouts | 1 | 1 | < 50 |
+| I todaySettingsAndTargets | 1 | 1 | < 50 |
+| I setsOfExerciseAllTime | 70 | 73 | reference |
+| I tickSet | 82 | 153 | < 100 |
+| I tickSetPersistIdb | 39 | 120 | < 100 |
+| I logRecentFood | 78 | 84 | < 100 |
+| I switchTabs | 52 | 88 | < 100 |
+| I openAddFood | 80 | 68 | < 100 |
+| I openNumberPad | 46 | 50 | < 100 |
+| I cold startup | 1804 | 1920 | report only |
+| I warm startup | 1236 | 1288 | flag > 1000 |
+| W diaryOfDay | 2 | 2 | < 50 |
+| W setsOfWorkout | 3 | 3 | < 50 |
+| W diaryLast7Days | 7 | 8 | < 50 |
+| W latestBodyMetric | 1 | 1 | < 50 |
+| W setsOfExerciseByDate | 11 | 11 | < 50 |
+| W todayWaterLogs | 1 | 1 | < 50 |
+| W todayDayStatus | 1 | 1 | < 50 |
+| W todayDayTargets | 1 | 1 | < 50 |
+| W todayNutritionDailyCached | 1 | 2 | < 50 |
+| W todayActiveWorkouts | 1 | 1 | < 50 |
+| W todaySettingsAndTargets | 1 | 1 | < 50 |
+| W setsOfExerciseAllTime | 70 | 72 | reference |
+| W tickSet | 81 | 132 | < 100 |
+| W tickSetPersistIdb | 59 | 90 | < 100 |
+| W logRecentFood | 147 | 149 | < 100 |
+| W switchTabs | 78 | 98 | < 100 |
+| W openAddFood | 95 | 106 | < 100 |
+| W openNumberPad | 34 | 41 | < 100 |
+| A-cold firstCardPaintedMs | 5048.8 | 5141.4 | report only |
+| A-cold allCardsPaintedMs | 5271.4 | 5401.3 | report only |
+| B-cold firstCardPaintedMs | 4631.5 | 4664.4 | report only |
+| B-cold allCardsPaintedMs | 4673.9 | 4724.4 | report only |
+
+### Interpretation
+
+- The only batch 1× miss was desktop WebKit logRecentFood (147 vs base 149). Base also missed tickSet on
+  all projects, set persistence on C and I, and openAddFood on W. Both flagged iPhone warm startup.
+  At 4× only openNumberPad met the reference on batch, and none met it on base.
+- K96 qualifies for the quiet full-catalog run. The merged build used the official interaction runner on the
+  two-year profile (20,064 sets), 20 first saves, 5 ms polling, loads 1.16/2.13/4.38, all marked counted.
+  Set persistence p95 was 54.8/39/59 ms vs base 118.5/120/90 ms. All three batch maxima were also under 100 ms
+  (81.4/45/80). The 4× result is informational. Linux WebKit is not a physical iPhone.
+- Investigate the toast timeout and desktop WebKit food logging separately. These comparisons use the same
+  host and make no regression claim from older server timings. No budget, test timeout or sample count changed.
