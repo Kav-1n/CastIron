@@ -196,3 +196,56 @@ C = desktop Chromium, I = iPhone WebKit, W = desktop WebKit. The 4× and startup
   (81.4/45/80). The 4× result is informational. Linux WebKit is not a physical iPhone.
 - Investigate the toast timeout and desktop WebKit food logging separately. These comparisons use the same
   host and make no regression claim from older server timings. No budget, test timeout or sample count changed.
+
+## Follow-up: desktop WebKit ResizeObserver error and the Added toast (2026-12-22)
+
+Logs, traces and the throwaway probe are under `.shots/b20/ro/`. Port 4964, heavy runs through the shared queue.
+
+### Rate: batch against base
+
+`e2e/a11y/reflow.spec.ts`, desktop-webkit, `--repeat-each=12 --retries=0 --workers=2`, one build each, run back to
+back. Batch (5e30d806): 1 failed, 95 passed (`:447`). Base (90f587f0): 1 failed, 95 passed (`:251`). Same page error.
+So the error predates batch 20: it was seen on base directly. 1 against 1 cannot show whether the batch changes how
+often it happens. `MiniBarChart`, the cause below, was not changed by batch 20.
+
+### Cause
+
+- Route `/progress`, the readiness chart (`MiniBarChart`, multi-band, `edgeLabelsOnly="auto"`), seen at 320 px. Both
+  saved rate traces put the error on `/progress`.
+- The chart observed its own root to measure its width. It first renders at width 0 with a label under every column,
+  then re-renders with the first and last label only, which changes the root's height.
+- A probe (init script wrapping `ResizeObserver`, loading `/progress` 12 times in each of 30 tests) caught the error
+  in the frame of this observer's first delivery. In the run that compared exact sizes, all 10 captures showed the
+  same thing: the entry reported the root at 270 x 290.19 while the layout in the callback was already 308.19. That
+  leaves a change at the observer's own depth, which cannot be delivered in the same pass. Why WebKit reports the
+  older height is not established.
+- Probe runs before the fix: 15, 10, 20 and 7 captures in 360 loads each. A fifth run that read layout on every
+  animation frame caught none, so the probe itself can hide the error.
+
+### Fix
+
+`MiniBarChart` now observes a zero-height, absolutely positioned child as wide as the chart. Its size does not change
+when the chart's height does.
+
+- New `e2e/progress-chart-ro.spec.ts` grows the chart from inside a deeper ResizeObserver callback. Before the fix it
+  failed on all three projects with this error; after it, it passes on all three.
+- Same probe after the fix: 0 captures in 360 loads.
+- No page-error allowance or guard changed.
+
+After the fix, on a fresh build:
+
+- Reflow spec, desktop-webkit, 12 repeats: 96 passed, 0 failed. With 1 failure in 96 before, this alone is weak
+  evidence; the deterministic test and the probe counts carry the result.
+- `progress-chart-ro`, `progress-overview`, `charts`, `nutrition-diary`, `nutrition-layout`, `ui-refresh-today`,
+  `a11y/reflow`, `theme`, `journeys/training-session` and `journeys/progress-body` on all three projects: 262
+  passed, 35 skipped by the suite, 0 failed.
+- Typecheck and `LINT_BASE=90f587f0 npm run lint:changed` (87 files) passed. Vitest on `MiniBarChart`, progress
+  overview, Today card, nutrition diary and session comparison: 18 files, 136 passed.
+
+### The speed run's "Added" toast timeout
+
+From `.shots/b20/toast-failure` only. It points to the food not being saved, not to a slow toast. The test tapped `+`
+14 times; the diary at the end holds 13 new entries (Snacks 3,942 kcal, 13 rows of 303 kcal). The fourteenth tap had
+about 6 s (saves took under 100 ms in this run's other cases), no toast and no error message followed, and Playwright
+had clicked an enabled button. The trace cannot tell a tap the app ignored from a write that never finished. Seen
+once; not reproduced or investigated further here. Worth its own task.
