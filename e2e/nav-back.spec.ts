@@ -231,8 +231,8 @@ test.describe('NAV-B back goes where you came from', () => {
     // History opened from the hub names the hub, also after Back and Forward.
     await page
       .getByRole('main')
-      .getByRole('link', { name: /See all/ })
-      .first()
+      .getByRole('link', { name: 'See all', exact: true })
+      .and(page.locator('a[href="/train/history"]'))
       .click();
     await expect(page).toHaveURL(/\/train\/history/);
     await settle(page);

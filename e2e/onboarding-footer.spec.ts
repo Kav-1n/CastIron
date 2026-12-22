@@ -40,6 +40,9 @@ const VALID_DRAFT = {
 async function seedDraft(page: Page): Promise<void> {
   await page.addInitScript((draft) => {
     if (!window.sessionStorage.getItem('castiron.onboarding.draft')) {
+      // Match the tab and device epochs so boot accepts this draft as current.
+      window.localStorage.setItem('castiron.dataEpoch', 'e2e-epoch');
+      window.sessionStorage.setItem('castiron.dataEpoch.tab', 'e2e-epoch');
       window.sessionStorage.setItem('castiron.onboarding.draft', JSON.stringify(draft));
     }
   }, VALID_DRAFT);
