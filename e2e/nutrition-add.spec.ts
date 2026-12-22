@@ -79,7 +79,7 @@ test.describe('Add food', () => {
     await expect(toast(other, new RegExp(`^Added ${OATS.name} to `))).toBeVisible();
     // The recompute runs at idle; this is far longer than it takes with two entries.
     await page.waitForTimeout(1_500);
-    expect(await pressed?.evaluate((node) => node.isConnected)).toBe(true);
+    expect(await pressed.evaluate((node) => node.isConnected)).toBe(true);
     await page.mouse.up();
     await expect(toast(page, new RegExp(`^Added ${OATS.name} to `))).toBeVisible();
   });
