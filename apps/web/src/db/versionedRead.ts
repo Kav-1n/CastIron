@@ -9,8 +9,8 @@
  * `meta.tableVersions` entry, for {@link VERSIONED_READ_TTL_MS}: a recompute within that time whose history tables
  * still have the same versions joins the new catalog with the kept rows in memory.
  *
- * Every write to a synced table bumps its version (`write.ts`, sync pull, account wipe), so a kept read never serves a
- * table that changed: the next call sees a new version and reads again. The version is read before the rows, so a
+ * Changes to live rows bump the version. Purging tombstones needs no bump because listAll excludes them.
+ * The next call after a live change sees a new version and reads again. The version is read before the rows, so a
  * write that lands between the two only makes the kept rows newer than their version, never older.
  */
 import type { TableName, TableRecord } from '@castiron/core/schema';
@@ -23,6 +23,7 @@ import { listAll } from './read/records.ts';
 export const VERSIONED_READ_TTL_MS = 60_000;
 
 interface Kept {
+  readonly timer: ReturnType<typeof setTimeout>;
   readonly db: CastironDb;
   readonly version: number;
   readonly rows: Promise<readonly unknown[]>;
@@ -45,21 +46,29 @@ export async function listAllVersioned<T extends TableName>(
   if (hit?.db === db && hit.version === version) {
     return [...((await hit.rows) as readonly TableRecord<T>[])];
   }
-  const entry: Kept = { db, version, rows: read(table, db) };
-  kept.set(table, entry);
+  const rows = read(table, db);
+  if (hit) clearTimeout(hit.timer);
   const forget = (): void => {
     if (kept.get(table) === entry) kept.delete(table);
   };
-  setTimeout(forget, VERSIONED_READ_TTL_MS);
+  const entry: Kept = { db, version, rows, timer: setTimeout(forget, VERSIONED_READ_TTL_MS) };
+  kept.set(table, entry);
   try {
     return [...((await entry.rows) as readonly TableRecord<T>[])];
   } catch (error) {
+    clearTimeout(entry.timer);
     forget();
     throw error;
   }
 }
 
-/** Forgets every kept read. For tests. */
+/** Release both cache and timer references when device data is removed. */
 export function resetVersionedReads(): void {
+  for (const entry of kept.values()) clearTimeout(entry.timer);
   kept.clear();
+}
+
+/** For tests: observe eviction independently of database and version changes. */
+export function keptReadCount(): number {
+  return kept.size;
 }

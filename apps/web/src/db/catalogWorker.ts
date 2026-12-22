@@ -115,6 +115,7 @@ function workerPathAvailable(): boolean {
  */
 export function runCatalogLoadInWorker(
   factory?: CatalogWorkerFactory,
+  verifyCounts = false,
 ): Promise<CatalogLoadResult | null> {
   if (factory === undefined && !workerPathAvailable()) return Promise.resolve(null);
   const make = factory ?? defaultFactory;
@@ -194,7 +195,7 @@ export function runCatalogLoadInWorker(
       fail({ reason: 'timeout', phase: 'ready' });
     }, READY_TIMEOUT_MS);
     try {
-      worker.postMessage({ type: 'load' });
+      worker.postMessage(verifyCounts ? { type: 'load', verifyCounts } : { type: 'load' });
     } catch {
       fail({ reason: 'post' });
     }

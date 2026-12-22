@@ -84,6 +84,16 @@ const ENTRY: LogEntry = {
 };
 
 describe('runCatalogLoadInWorker', () => {
+  it('forwards the Diagnostics count check to the worker', async () => {
+    const worker = new FakeWorker((w) => {
+      queueMicrotask(() => {
+        w.reply({ type: 'done', result: 'unchanged' });
+      });
+    });
+    expect(await runCatalogLoadInWorker(() => worker, true)).toBe('unchanged');
+    expect(worker.posted).toEqual([{ type: 'load', verifyCounts: true }]);
+  });
+
   it('posts one load request and resolves with the worker result, then terminates it', async () => {
     const worker = new FakeWorker((w) => {
       queueMicrotask(() => {

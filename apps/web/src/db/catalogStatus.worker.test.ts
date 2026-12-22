@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resetLog, setLogSink, type LogEntry } from '../lib/log.ts';
-import { getCatalogLoadState, loadCatalog, resetCatalogLoadState } from './catalogStatus.ts';
+import {
+  getCatalogLoadState,
+  loadCatalog,
+  reloadCatalog,
+  resetCatalogLoadState,
+} from './catalogStatus.ts';
 
 // Which path a load takes (PERF-K99): the catalog worker first, the in-process loader when the worker gives no result.
 const worker = vi.hoisted(() => ({ run: vi.fn<() => Promise<string | null>>() }));
@@ -17,6 +22,14 @@ afterEach(() => {
 });
 
 describe('loadCatalog', () => {
+  it('requests verification in the worker and in its fallback for Diagnostics', async () => {
+    worker.run.mockResolvedValue(null);
+    loader.run.mockResolvedValue('unchanged');
+    expect(await reloadCatalog()).toBe('unchanged');
+    expect(worker.run).toHaveBeenCalledWith(undefined, true);
+    expect(loader.run).toHaveBeenCalledWith({ verifyCounts: true });
+  });
+
   it('runs a default load in the catalog worker and takes its result', async () => {
     worker.run.mockResolvedValue('updated');
     expect(await loadCatalog()).toBe('updated');

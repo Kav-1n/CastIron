@@ -92,9 +92,9 @@ export function loadCatalog(options: CatalogLoadOptions = {}): Promise<CatalogLo
  * is final: it is not run twice.
  */
 async function runLoad(options: CatalogLoadOptions): Promise<CatalogLoadResult> {
-  if (Object.keys(options).length === 0) {
+  if (Object.keys(options).every((key) => key === 'verifyCounts')) {
     const result = await import('./catalogWorker.ts')
-      .then((client) => client.runCatalogLoadInWorker())
+      .then((client) => client.runCatalogLoadInWorker(undefined, options.verifyCounts))
       .catch((err: unknown) => {
         log('warn', 'catalog', 'worker.failed', { reason: 'import', error: errorCode(err) });
         return null;
@@ -105,9 +105,10 @@ async function runLoad(options: CatalogLoadOptions): Promise<CatalogLoadResult> 
   return loader.runCatalogLoad(options);
 }
 
-/** B8's Diagnostics "Reload data bundles": runs the same load now. */
+/** B8's Diagnostics "Reload data bundles": waits for any startup load so it cannot skip verification. */
 export function reloadCatalog(options: CatalogLoadOptions = {}): Promise<CatalogLoadResult> {
-  return loadCatalog(options);
+  if (inflight !== null) return inflight.then(() => reloadCatalog(options));
+  return loadCatalog({ ...options, verifyCounts: true });
 }
 
 /** The status shown for a stored catalog row and this context's load state. Pure, for tests and the hook. */

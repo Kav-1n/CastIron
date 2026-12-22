@@ -1,3 +1,4 @@
+import { loadCatalog, reloadCatalog, resetCatalogLoadState } from './catalogStatus.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLogSink, type LogEntry } from '../lib/log.ts';
 import { runCatalogLoad, type CatalogLoadOptions } from './catalog.ts';
@@ -27,6 +28,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  resetCatalogLoadState();
   vi.restoreAllMocks();
   await resetDatabase();
 });
@@ -65,6 +67,28 @@ describe('catalog row counts on the first start after a load only (PERF-K96d)', 
     expect(await load(served)).toBe('unchanged');
     expect(foodCount).not.toHaveBeenCalled();
     expect(exerciseCount).not.toHaveBeenCalled();
+  });
+
+  it('repairs missing rows on manual reload even during a verified startup', async () => {
+    const served = await release({ foods: foods(FOODS) });
+    const options = { db, fetch: serve(served).fetch, pause: noPause };
+    await loadCatalog(options);
+    await loadCatalog(options);
+    expect((await getMeta(db, 'catalog'))?.countsVerified).toBe(true);
+    await db.catalogFoods.where(':id').aboveOrEqual('usda:100400').delete();
+    expect(await db.catalogFoods.count()).toBe(400);
+    const [foodCount, exerciseCount] = spyCounts();
+    expect(await loadCatalog(options)).toBe('unchanged');
+    expect(foodCount).not.toHaveBeenCalled();
+    expect(exerciseCount).not.toHaveBeenCalled();
+    const startup = loadCatalog(options);
+    const manual = reloadCatalog(options);
+    expect(await startup).toBe('unchanged');
+    expect(await manual).toBe('updated');
+    expect(foodCount).toHaveBeenCalledTimes(1);
+    expect(exerciseCount).toHaveBeenCalledTimes(1);
+    expect(await db.catalogFoods.count()).toBe(FOODS);
+    expect((await getMeta(db, 'catalog'))?.countsVerified).toBeUndefined();
   });
 
   it('clears the flag on a load that writes a bundle, so the next start counts again', async () => {

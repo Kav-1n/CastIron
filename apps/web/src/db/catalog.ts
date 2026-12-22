@@ -55,6 +55,8 @@ export const CATALOG_LOCK = 'castiron-catalog';
 export type CatalogLoadResult = 'unchanged' | 'updated' | 'failed';
 
 export interface CatalogLoadOptions {
+  /** Diagnostics verifies stored counts even after an earlier successful check. */
+  readonly verifyCounts?: boolean;
   readonly db?: CastironDb;
   /** Fetches a same-origin URL. Default: the global `fetch`. */
   readonly fetch?: (url: string) => Promise<Response>;
@@ -216,7 +218,7 @@ type ReloadReason = 'hash' | 'count';
 type StoredCounts = Partial<Record<CatalogBundleName, number>> | null;
 
 /**
- * Reads {@link StoredCounts}, none before the first load. The catalog writes are relaxed (`schema.ts`), so a crash can
+ * Diagnostics counts every store. Startup skips unneeded counts. The catalog writes are relaxed (`schema.ts`), so a crash can
  * keep the `meta.catalog` swap and lose a chunk written before it; a count that differs from the manifest heals that
  * on the next start instead of at the next data release. Once a start found every count matching
  * (`countsVerified`), later starts skip the reads (41–55 ms on iphone-webkit with the full catalog, PERF-K96c) until
@@ -226,12 +228,13 @@ async function storedCounts(
   db: CastironDb,
   manifest: CatalogManifest,
   current: CatalogMeta | null,
+  verifyCounts = false,
 ): Promise<StoredCounts> {
   const counts: Partial<Record<CatalogBundleName, number>> = {};
-  if (current === null) return counts;
-  if (current.countsVerified === true) return null;
+  if (current === null && !verifyCounts) return counts;
+  if (!verifyCounts && current?.countsVerified === true) return null;
   for (const name of CATALOG_BUNDLES) {
-    if (current.hashes[name] === manifest[name].sha256) {
+    if (verifyCounts || current?.hashes[name] === manifest[name].sha256) {
       counts[name] = await db.table(STORE_OF[name]).count();
     }
   }
@@ -262,14 +265,14 @@ async function loadUnlocked(options: CatalogLoadOptions): Promise<CatalogLoadRes
 
   const manifest = await fetchManifest(fetchFn);
   const current = (await getMeta(db, 'catalog')) ?? null;
-  const stored = await storedCounts(db, manifest, current);
+  const stored = await storedCounts(db, manifest, current, options.verifyCounts);
   const changed = changedBundles(manifest, current, stored);
   const sameRelease =
     current !== null &&
     current.release === manifest.upc.release &&
     current.source === manifest.source;
   if (changed.length === 0 && sameRelease) {
-    if (stored !== null) {
+    if (stored !== null && !current.countsVerified) {
       // Every count matched: record it so the next starts skip the reads. Default durability (`meta` is not a catalog
       // store, so `relaxedCatalogWrites` leaves it alone).
       await setMeta(db, 'catalog', { ...current, countsVerified: true });

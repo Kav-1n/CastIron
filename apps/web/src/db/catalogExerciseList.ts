@@ -8,6 +8,7 @@
  * is read once per mount.
  */
 import { useEffect, useState } from 'react';
+import { errorCode, log } from '../lib/log.ts';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getMeta, type CatalogMeta } from './meta.ts';
 import { getDb } from './open.ts';
@@ -67,6 +68,7 @@ export function useCatalogExercises(): readonly CatalogExerciseRow[] | undefined
   const catalog = useLiveQuery(async () => (await getMeta(getDb(), 'catalog')) ?? null, []);
   const key = catalog === undefined ? undefined : catalogVersionKey(catalog);
   const [rows, setRows] = useState<readonly CatalogExerciseRow[] | undefined>(undefined);
+  const [failure, setFailure] = useState<{ error: unknown }>();
   useEffect(() => {
     if (key === undefined) return;
     let active = true;
@@ -74,13 +76,16 @@ export function useCatalogExercises(): readonly CatalogExerciseRow[] | undefined
       (next) => {
         if (active) setRows(next);
       },
-      () => {
-        // Keep the last rows; the next catalog version (or the next mount) reads again.
+      (error: unknown) => {
+        if (!active) return;
+        log('error', 'catalog', 'exercises.read.failed', { error: errorCode(error) });
+        setFailure({ error });
       },
     );
     return () => {
       active = false;
     };
   }, [key]);
+  if (rows === undefined && failure) throw failure.error;
   return rows;
 }

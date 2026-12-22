@@ -20,6 +20,7 @@ import {
   type LocalStoreName,
   type OutboxRow,
 } from './schema.ts';
+import { resetVersionedReads } from './versionedRead.ts';
 import { resetPersistenceRequest } from './write.ts';
 
 export interface EnqueueAllOptions {
@@ -110,6 +111,7 @@ export async function wipeSyncedStores(
     for (const name of local) await db.table(name).clear();
     await bumpTableVersions(db, SYNCED_TABLES);
     afterCommit(() => {
+      resetVersionedReads();
       postData({ type: 'tables', tables: [...SYNCED_TABLES] });
     });
     if (!options.keepPhotos) await bumpLocalStores(db, ['photos']);
@@ -137,6 +139,7 @@ async function deleteUpcCaches(): Promise<void> {
  * banner. The next start creates a new `nodeId`. Rejects when the database delete fails (the caller shows the error).
  */
 export async function deleteDatabase(): Promise<void> {
+  resetVersionedReads();
   closeDb();
   await Dexie.delete(DB_NAME);
   // removeStorage swallows the error where localStorage is missing or locked down; the database is what matters.
