@@ -279,3 +279,30 @@ Low severity, test robustness. The new spec passed on all three projects. Its de
 chart during delivery, exercising the same height feedback mechanism as the intermittent error. It checks for two
 labels and no errors, but never verifies that the callback ran and increased chart height. A follow-up could
 assert that growth before removing the filler to guard against a false pass if timing or markup changes.
+
+## Final run with FOOD-TAP-LOST
+
+Merged `b8f17d0f` into `f9034667` without conflicts. Tested merge `0059ceb8` on 2026-12-22 UTC.
+Logs and trace in `.shots/b20/final2-0059ceb8/`. One production build, port 4964, private D-Bus,
+two workers, zero retries, suite-defined skips only. Strict speed was not repeated.
+
+Review of `68d456d8` found no blocker. The render-time reset updates the same component only when
+rows are absent and state is non-null. The next render sees null and stops. Effect cleanup prevents
+late resolutions from repopulating cleared state. The test checks the wipe and the pending replacement
+separately, then verifies the new food. It does not cover an outstanding request at wipe time.
+The held-press regression passed on all three projects.
+
+Passed format:check, check:case, lint, typecheck, test:coverage (355 files, 5,254 passed, 3 skipped),
+test:scripts (54/54), build, check:bundle, perf:chunks and audit (four moderate findings below the high threshold).
+
+| Project | Passed | Skipped | Failed | Flaky | Time |
+|---|---:|---:|---:|---:|---:|
+| desktop-chromium | 726 | 13 | 0 | 0 | 25.5 min |
+| iphone-webkit | 648 | 91 | 0 | 0 | 35.7 min |
+| desktop-webkit | 642 | 96 | 1 | 0 | 38.7 min |
+
+Desktop WebKit exited 1. At `e2e/a11y/semantics.spec.ts:456`, the immediate count after waiting for
+the first h1 returned zero instead of at least four. The trace shows four decimal inputs appearing in
+the Quick Add form in the snapshot after the count. Likely timing race. Consider waiting for the form
+before checking the count. All three isolated whole-spec runs passed (4 passed, 4 skipped each), so
+no base comparison was triggered. The table retains the original failure and Playwright's flaky count.
