@@ -2,14 +2,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   closeChannels,
   DATA_CHANNEL,
+  DEVICE_CHANNEL,
   isDataMessage,
+  isDeviceMessage,
   isSyncMessage,
   postData,
+  postDevice,
   postSync,
   subscribeData,
+  subscribeDevice,
   subscribeSync,
   SYNC_CHANNEL,
   type DataMessage,
+  type DeviceMessage,
   type SyncMessage,
 } from './broadcast.ts';
 
@@ -34,6 +39,8 @@ describe('message guards', () => {
     expect(isSyncMessage({ type: 'status', status: 'pushing' })).toBe(true);
     expect(isDataMessage({ type: 'tables', tables: ['diaryEntries', 'foodCache'] })).toBe(true);
     expect(isDataMessage({ type: 'tables', tables: [] })).toBe(true);
+    expect(isDeviceMessage({ type: 'sessionWipe' })).toBe(true);
+    expect(isDeviceMessage({ type: 'sessionWipe', source: 'tab_1' })).toBe(true);
   });
 
   it('rejects malformed messages', () => {
@@ -50,17 +57,27 @@ describe('message guards', () => {
       false,
     );
     expect(isDataMessage({ type: 'dirty', tables: [] })).toBe(false);
+    expect(isDeviceMessage(null)).toBe(false);
+    expect(isDeviceMessage('sessionWipe')).toBe(false);
+    expect(isDeviceMessage({ type: 'other' })).toBe(false);
+    expect(isDeviceMessage({ type: 'sessionWipe', source: 123 })).toBe(false);
+    expect(isDeviceMessage({ type: 'sessionWipe', source: '' })).toBe(false);
+    expect(isDeviceMessage({ type: 'sessionWipe', source: 'has space' })).toBe(false);
+    expect(isDeviceMessage({ type: 'sessionWipe', source: '1starts-with-digit' })).toBe(false);
   });
 });
 
 describe('channels', () => {
-  it('delivers data and sync messages to other channel instances', async () => {
+  it('delivers data, sync, and device messages to other channel instances', async () => {
     const data = next<DataMessage>(subscribeData);
     const sync = next<SyncMessage>(subscribeSync);
+    const device = next<DeviceMessage>(subscribeDevice);
     postData({ type: 'tables', tables: ['sets'] });
     postSync({ type: 'dirty' });
+    postDevice({ type: 'sessionWipe', source: 'tabA' });
     await expect(data).resolves.toEqual({ type: 'tables', tables: ['sets'] });
     await expect(sync).resolves.toEqual({ type: 'dirty' });
+    await expect(device).resolves.toEqual({ type: 'sessionWipe', source: 'tabA' });
   });
 
   it('ignores malformed messages from other contexts', async () => {
@@ -74,6 +91,18 @@ describe('channels', () => {
     });
     raw.close();
     stop();
+
+    const seenDevice: DeviceMessage[] = [];
+    const stopDevice = subscribeDevice((message) => seenDevice.push(message));
+    const rawDevice = new BroadcastChannel(DEVICE_CHANNEL);
+    rawDevice.postMessage({ type: 'other' });
+    rawDevice.postMessage({ type: 'sessionWipe', source: 'bad space' });
+    rawDevice.postMessage({ type: 'sessionWipe', source: 'tabB' });
+    await vi.waitFor(() => {
+      expect(seenDevice).toEqual([{ type: 'sessionWipe', source: 'tabB' }]);
+    });
+    rawDevice.close();
+    stopDevice();
   });
 
   it('uses one sender per channel name', () => {
@@ -91,17 +120,22 @@ describe('channels', () => {
     postSync({ type: 'dirty' });
     postSync({ type: 'status', status: 'idle' });
     postData({ type: 'tables', tables: [] });
-    expect(created).toEqual([SYNC_CHANNEL, DATA_CHANNEL]);
+    postDevice({ type: 'sessionWipe' });
+    postDevice({ type: 'sessionWipe', source: 'tabA' });
+    expect(created).toEqual([SYNC_CHANNEL, DATA_CHANNEL, DEVICE_CHANNEL]);
   });
 
   it('is a no-op without BroadcastChannel', () => {
     vi.stubGlobal('BroadcastChannel', undefined);
     expect(() => {
       postSync({ type: 'dirty' });
+      postDevice({ type: 'sessionWipe' });
     }).not.toThrow();
     const stop = subscribeData(() => undefined);
+    const stopDevice = subscribeDevice(() => undefined);
     expect(() => {
       stop();
+      stopDevice();
     }).not.toThrow();
   });
 

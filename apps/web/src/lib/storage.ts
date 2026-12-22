@@ -2,6 +2,7 @@
  * Safe, typed device-local `localStorage` helpers (never synced across devices).
  * Every device-local key is enumerated in `DEVICE_KEYS` so a typo fails typecheck.
  */
+import { postDevice, subscribeDevice } from './broadcast';
 
 export const DEVICE_KEYS = [
   'castiron.today.cards',
@@ -142,23 +143,20 @@ export const SESSION_KEYS = [
 export type SessionKey = (typeof SESSION_KEYS)[number];
 
 const sessionWipeListeners = new Set<() => void>();
+let unsubscribeSessionWipe: (() => void) | null = null;
 
-/**
- * Runs `listener` when this device's data is removed, so a module that keeps a {@link SessionKey} in memory (and
- * would write it back) drops that copy too. `app/` registers here because `features/` may not import from `app/`.
- */
-export function onDeviceSessionDataRemoved(listener: () => void): () => void {
-  sessionWipeListeners.add(listener);
-  return () => {
-    sessionWipeListeners.delete(listener);
-  };
+function createTabId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `t${crypto.randomUUID().replaceAll('-', '')}`;
+  }
+  return `t${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
 }
 
-/**
- * Removes every {@link SESSION_KEYS} entry from this tab's `sessionStorage` and tells the in-memory owners, as part
- * of "Sign out, remove data" and "Delete account" without a local copy.
- */
-export function removeDeviceSessionData(): void {
+/** Per-tab token sent with `sessionWipe` so this tab's own subscriber ignores its echo. */
+const SESSION_WIPE_SOURCE = createTabId();
+
+/** Runs registered owners and removes `SESSION_KEYS` in this tab only (never re-broadcasts). */
+function clearLocalDeviceSessionData(): void {
   for (const listener of sessionWipeListeners) listener();
   for (const key of SESSION_KEYS) {
     try {
@@ -167,4 +165,38 @@ export function removeDeviceSessionData(): void {
       // Blocked storage: nothing was kept there.
     }
   }
+}
+
+function ensureSessionWipeSubscription(): void {
+  if (unsubscribeSessionWipe !== null || typeof window === 'undefined') return;
+  unsubscribeSessionWipe = subscribeDevice((message) => {
+    if (message.source === SESSION_WIPE_SOURCE) return;
+    clearLocalDeviceSessionData();
+  });
+}
+
+/**
+ * Runs `listener` when this device's data is removed (in this tab or another open tab of the app), so a module that
+ * keeps a {@link SessionKey} in memory (and would write it back) drops that copy too. `app/` registers here because
+ * `features/` may not import from `app/`.
+ */
+export function onDeviceSessionDataRemoved(listener: () => void): () => void {
+  ensureSessionWipeSubscription();
+  sessionWipeListeners.add(listener);
+  return () => {
+    sessionWipeListeners.delete(listener);
+    if (sessionWipeListeners.size === 0 && unsubscribeSessionWipe !== null) {
+      unsubscribeSessionWipe();
+      unsubscribeSessionWipe = null;
+    }
+  };
+}
+
+/**
+ * Removes every {@link SESSION_KEYS} entry from this tab's `sessionStorage`, tells the in-memory owners, and notifies
+ * other open tabs on `castiron-device`, as part of "Sign out, remove data" and "Delete account" without a local copy.
+ */
+export function removeDeviceSessionData(): void {
+  clearLocalDeviceSessionData();
+  postDevice({ type: 'sessionWipe', source: SESSION_WIPE_SOURCE });
 }
