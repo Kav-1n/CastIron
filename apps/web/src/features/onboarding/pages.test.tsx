@@ -283,6 +283,14 @@ describe('OnboardingPage', () => {
     await expectNoAxe();
   });
 
+  it('(K120) keeps the default Activity level description on the profile step', async () => {
+    await renderAt('/onboarding/profile');
+    const group = await screen.findByRole('radiogroup', { name: 'Activity level' });
+    expect(group).toHaveAccessibleDescription(
+      'Includes your normal daily movement and planned workouts.',
+    );
+  });
+
   it('the goal step opens with the goal choices', async () => {
     await renderAt('/onboarding/goal');
     expect(await screen.findByRole('heading', { level: 1, name: 'Your goal' })).toBeInTheDocument();

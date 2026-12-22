@@ -140,6 +140,9 @@ test.describe('onboarding flow (ON-1, ON-2)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'About you' })).toBeFocused();
     await expect(page.getByRole('progressbar', { name: 'Step 3 of 6' })).toBeVisible();
     expect(await page.locator('[data-required-question]').count()).toBeLessThanOrEqual(4);
+    await expect(
+      page.getByRole('radiogroup', { name: 'Activity level' }),
+    ).toHaveAccessibleDescription('Includes your normal daily movement and planned workouts.');
     await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
     await answerProfileByKeyboard(page);
     await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeEnabled();
