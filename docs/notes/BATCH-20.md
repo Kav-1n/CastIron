@@ -249,3 +249,33 @@ From `.shots/b20/toast-failure` only. It points to the food not being saved, not
 about 6 s (saves took under 100 ms in this run's other cases), no toast and no error message followed, and Playwright
 had clicked an enabled button. The trace cannot tell a tap the app ignored from a write that never finished. Seen
 once; not reproduced or investigated further here. Worth its own task.
+
+## Final run
+
+Tested `97f27a73` on 2026-12-22 UTC. Logs are in `.shots/b20/final-97f27a73/`. Each step ran separately
+through the shared queue with a timeout and private D-Bus session. All three projects used the same production
+build on port 4964, with two workers and zero retries. No additional filters or skips. Strict speed was out of scope.
+
+- Passed format:check, check:case, lint, typecheck, test:coverage (355 files, 5,252 passed, 3 skipped),
+  test:scripts (54/54), build, check:bundle and perf:chunks.
+- Audit passed at the high threshold with four moderate findings.
+
+| Project | Passed | Skipped | Failed | Flaky | Time |
+|---|---:|---:|---:|---:|---:|
+| desktop-chromium | 725 | 13 | 0 | 0 | 26.4 min |
+| iphone-webkit | 647 | 91 | 0 | 0 | 36.1 min |
+| desktop-webkit | 642 | 96 | 0 | 0 | 32.8 min |
+
+No retry-only passes or failures requiring isolated runs or base comparisons.
+
+### Independent review of f2c79141
+
+No blocking findings. The relative wrapper anchors the absolute probe across its padding box, preserving the
+previous clientWidth measurement. Its zero height stays fixed during label changes and it contributes no flex
+gap. Width changes still trigger measurement, and root style and class changes still refresh font metrics.
+Existing absolute plot markers have nearer positioned ancestors. No current caller overrides wrapper positioning.
+
+Low severity, test robustness. The new spec passed on all three projects. Its deep observer changes the shallower
+chart during delivery, exercising the same height feedback mechanism as the intermittent error. It checks for two
+labels and no errors, but never verifies that the callback ran and increased chart height. A follow-up could
+assert that growth before removing the filler to guard against a false pass if timing or markup changes.
