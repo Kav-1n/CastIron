@@ -36,6 +36,7 @@ import {
   listByIndex,
   listCatalogExercises,
   useByIndex,
+  useCatalogExercises,
   useCatalogStatus,
   type CatalogExerciseRow,
 } from '@/db';
@@ -301,8 +302,8 @@ export function useAllExercises(): {
   readonly byId: ReadonlyMap<ExerciseId, ExerciseRecord>;
   readonly loading: boolean;
 } {
-  const catalogStatus = useCatalogStatus();
-  const catalog = useLiveQuery(() => listCatalogExercises(), [catalogStatus.status]);
+  // One read per catalog version, shared with the other catalog lists (PERF-K96d).
+  const catalog = useCatalogExercises();
   const custom = useLiveQuery(() => listAll('customExercises'), []);
 
   return useMemo(() => {

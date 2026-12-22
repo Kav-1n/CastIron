@@ -192,7 +192,7 @@ describe('Q3F-3d: History and hub rows, filters, single Resume, program not-foun
     );
 
     // Program filter: the program, then "No program" for the rest.
-    await user.click(screen.getByRole('button', { name: /Program/ }));
+    await user.click(await screen.findByRole('button', { name: /Program/ }));
     await user.click(await screen.findByRole('option', { name: 'Upper/Lower' }));
     await waitFor(() => {
       expect(rowNames()).toEqual(['Upper A']);

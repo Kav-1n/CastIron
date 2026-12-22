@@ -292,8 +292,8 @@ export default defineConfig(({ command }) => ({
                   'apps/web/src/ui/(?:Card|Banner|Progress|MiniBarChart|RadioGroup|' +
                     'ToggleButton)\\.tsx$',
                   'apps/web/src/lib/(?:format|install)\\.ts$',
-                  'apps/web/src/db/(?:derived|hooks|photos|readOnly|targets|write|' +
-                    'read/(?:catalog|records)|derived/.*)\\.ts$',
+                  'apps/web/src/db/(?:catalogExerciseList|derived|hooks|photos|readOnly|targets|' +
+                    'versionedRead|write|read/(?:catalog|records)|derived/.*)\\.ts$',
                   'apps/web/src/features/account/(?:data|kitCheck|' +
                     'today/KitCheckTodayCard)\\.[tj]sx?$',
                   'apps/web/src/features/nutrition/(?:components/(?:MacroSummary|NoBreakUnits)|' +

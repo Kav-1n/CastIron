@@ -132,6 +132,13 @@ export {
   listCatalogFoods,
 } from './read/catalog.ts';
 export {
+  catalogVersionKey,
+  listCatalogExercisesShared,
+  readCatalogExerciseList,
+  useCatalogExercises,
+} from './catalogExerciseList.ts';
+export { listAllVersioned, VERSIONED_READ_TTL_MS } from './versionedRead.ts';
+export {
   getDayTargets,
   getTargetsRange,
   TARGETS_RANGE_MAX_DAYS,

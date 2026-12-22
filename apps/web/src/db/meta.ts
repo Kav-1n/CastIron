@@ -18,6 +18,11 @@ export interface CatalogMeta {
   /** Bundle name (`foods`, `exercises`) → its SHA-256 from the manifest. */
   readonly hashes: Readonly<Record<string, string>>;
   readonly loadedAt: number;
+  /**
+   * True once an app start after this load found every stored bundle's row count equal to the manifest's, so later
+   * starts skip the count reads until the next load that writes a bundle (which leaves it out). Absent before that.
+   */
+  readonly countsVerified?: boolean;
 }
 
 /** The running rest timer (§3.6), restored after a reload by B6. */
