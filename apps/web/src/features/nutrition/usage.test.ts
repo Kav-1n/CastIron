@@ -199,4 +199,31 @@ describe('nutrition/usage', () => {
       expect(result.current).toEqual([]);
     });
   });
+
+  // A logged food changes the usage rows. While they resolve again the list must stay on screen: swapping it for the
+  // skeleton remounts every + button, and a tap in that moment is lost without a message.
+  it('keeps the last list while changed rows resolve', async () => {
+    vi.mocked(getCatalogFoods).mockResolvedValue([{ id: 'usda:1' }] as never);
+    const { result, rerender } = renderHook(
+      ({ input }: { input: readonly FoodUsage[] }) => useResolvedUsage(input),
+      { initialProps: { input: [row('usda:1')] as readonly FoodUsage[] } },
+    );
+    await waitFor(() => {
+      expect(result.current?.map((item) => item.food.name)).toEqual(['catalog usda:1']);
+    });
+
+    let finish: (value: never) => void = () => {};
+    vi.mocked(getCatalogFoods).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    rerender({ input: [row('usda:2')] });
+    expect(result.current?.map((item) => item.food.name)).toEqual(['catalog usda:1']);
+
+    finish([{ id: 'usda:2' }] as never);
+    await waitFor(() => {
+      expect(result.current?.map((item) => item.food.name)).toEqual(['catalog usda:2']);
+    });
+  });
 });

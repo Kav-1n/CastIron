@@ -150,7 +150,8 @@ export async function resolveUsage(
 
 /**
  * Resolves usage rows as they change, and again when a catalog becomes stored (so snapshot stand-ins for foods the
- * release dropped disappear); `undefined` while resolving.
+ * release dropped disappear); `undefined` until the first resolve. While changed rows resolve it returns the previous
+ * list: every log changes the rows, and dropping the list would remount the + buttons and lose a tap made then.
  */
 export function useResolvedUsage(
   rows: readonly FoodUsage[] | undefined,
@@ -175,7 +176,7 @@ export function useResolvedUsage(
     };
   }, [rows, catalogReady]);
   if (!rows) return undefined;
-  return state?.rows === rows ? state.resolved : undefined;
+  return state?.resolved;
 }
 
 export type { FoodUsage, FoodUsageMap };

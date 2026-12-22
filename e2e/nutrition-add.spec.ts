@@ -52,6 +52,38 @@ test.describe('Add food', () => {
     ).toBeVisible();
   });
 
+  // A log recomputes the Recent rows. A press that is down while that happens must still log: the list used to be
+  // swapped for a skeleton, which removed the pressed button and dropped the tap with no toast and no error.
+  test('logs a + press that is held while Recent refreshes', async ({ page, context }) => {
+    await seedRecords(page, {
+      diaryEntries: [diaryEntry(OATS, { day: shiftDay(today, -1), grams: 60 })],
+    });
+    const url = `/food/${today}/add?tab=recent`;
+    const plusName = new RegExp(`^Log 60 grams ${OATS.name}`);
+    await page.goto(url);
+    const plus = page.getByRole('list', { name: 'Recent foods' }).getByRole('button', {
+      name: plusName,
+    });
+    await expect(plus).toBeVisible({ timeout: 15_000 });
+    const other = await context.newPage();
+    await other.goto(url);
+    const otherList = other.getByRole('list', { name: 'Recent foods' });
+    await expect(otherList).toBeVisible({ timeout: 15_000 });
+
+    await page.bringToFront();
+    const pressed = await plus.elementHandle();
+    await plus.hover();
+    await page.mouse.down();
+    // The other tab logs the same food, so this tab's rows are recomputed under the press.
+    await otherList.getByRole('button', { name: plusName }).click();
+    await expect(toast(other, new RegExp(`^Added ${OATS.name} to `))).toBeVisible();
+    // The recompute runs at idle; this is far longer than it takes with two entries.
+    await page.waitForTimeout(1_500);
+    expect(await pressed?.evaluate((node) => node.isConnected)).toBe(true);
+    await page.mouse.up();
+    await expect(toast(page, new RegExp(`^Added ${OATS.name} to `))).toBeVisible();
+  });
+
   test('[FD-8] multi-add matches typed lines and takes a correction', async ({ page }) => {
     await page.goto(`/food/${today}/add`);
     await expect(page.getByRole('searchbox', { name: 'Search foods' })).toBeVisible({
