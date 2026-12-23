@@ -60,7 +60,23 @@ One earlier account-flows run with the fix had 4 failures: three from a wrong as
 pressed button's box, which is drawn at 0.985 scale; it now compares the card's), and one iphone-webkit [AC-2] at
 `e2e:259`, a 240 s timeout in `dismissToasts` (`e2e/support/account-nav.ts:20`): the toast it was clicking went away
 by itself and the next `click` waited for one that no longer existed. It passed in both later full runs of the spec.
-That helper is not changed here; it can fail again and deserves its own small fix.
+The helper is fixed in a follow-up commit (below).
+
+## Follow-up: `dismissToasts`
+
+The helper now clicks the button it saw (an element handle). If that click throws and the button is no longer in the
+page, the toast left by itself and counts as dismissed. At the end no dismiss button may remain (default expect
+timeout), so a toast that stays now fails the caller; before, the helper returned silently after three clicks.
+
+`e2e/dismiss-toasts.spec.ts` forces both orders with a stand-in button: one that never stops moving and removes itself
+during the click, and one that stays.
+
+| Check | Result |
+|---|---|
+| New spec with the old helper, three projects | 6 failed: `locator.click` test timeout (as in [AC-2]); stuck toast not reported |
+| `format:check`, `typecheck`, `lint` | pass |
+| `dismiss-toasts`, `account-flows`, `account-safety`, three projects, `--retries=0` | 39 passed |
+| [AC-2] second-context sign-in, iphone-webkit, `--repeat-each=10` | 10 passed |
 
 ## Left open (not changed)
 
