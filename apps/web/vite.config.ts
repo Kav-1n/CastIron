@@ -128,7 +128,7 @@ export const CODE_SPLITTING_GROUPS: readonly CodeSplittingGroupSpec[] = [
     patterns: [
       'node_modules/workbox-window/',
       'apps/web/src/app/(?:ErrorBoundary|Shell|PhoneAddMenu|commands|contributions|' +
-        'morePaths|navStack|pwa|registry|routeTitles)\\.[tj]sx?$',
+        'morePaths|navStack|preloadToday|pwa|registry|routeTitles)\\.[tj]sx?$',
       'apps/web/src/features/(?:account|body|nutrition|onboarding|progress|settings|' +
         'targets|today|training)/index\\.[tj]sx?$',
       'apps/web/src/features/(?:account|settings)/routes\\.ts$',

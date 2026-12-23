@@ -10,6 +10,8 @@ const LazyKitCheckTodayCard = retryableLazy(() =>
   })),
 );
 
+export const preloadKitCheckCard = LazyKitCheckTodayCard.preload;
+
 export function KitCheckTodayCardHost() {
   return (
     <Suspense fallback={null}>

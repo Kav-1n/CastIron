@@ -20,6 +20,7 @@ import {
   GymEquipmentChecklist,
   GymSwitcher,
   MuscleMap,
+  preloadTrainingTodayCard,
   TrainingSettingsHost,
   TrainingTodayCardHost,
 } from './hosts';
@@ -36,6 +37,7 @@ export const contributions: FeatureContributions = {
       title: "Today's workout",
       order: 30,
       Component: TrainingTodayCardHost,
+      preload: preloadTrainingTodayCard,
     },
   ],
   quickActions: [

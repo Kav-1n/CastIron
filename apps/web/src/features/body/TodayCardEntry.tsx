@@ -5,6 +5,8 @@ import { LoadingSkeleton } from '@/ui/Feedback';
 
 const LazyTodayWeightCard = retryableLazy(() => import('./TodayWeightCard'));
 
+export const preloadTodayWeightCard = LazyTodayWeightCard.preload;
+
 /**
  * The Today card's eager entry. It is only this wrapper: the card, its data hooks and the UI kit stay in a lazy
  * chunk, so the Today route does not pay for the Body feature (ARCHITECTURE §3, 200 KB initial budget).

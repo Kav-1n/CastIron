@@ -31,6 +31,8 @@ export interface TodayCardContribution {
   /** Below 20 is the notice tier, always shown first and never reordered by the user. */
   readonly order: number;
   readonly Component: ComponentType;
+  /** Fetches the card's chunk before Today first renders, so the card needs no fallback. Never rejects. */
+  readonly preload?: () => Promise<void>;
 }
 
 export interface QuickActionIconProps {

@@ -82,6 +82,8 @@ export function ActiveWorkoutSlotHost() {
   );
 }
 
+export const preloadTrainingTodayCard = LazyTrainingTodayCard.preload;
+
 export function TrainingTodayCardHost() {
   return (
     <Suspense

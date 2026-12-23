@@ -21,6 +21,10 @@
  *   failure counts as before. While the browser says it is offline at the end of the grace, the
  *   failure counts at once, so the card shows its error and "Try again" instead of a skeleton that
  *   waits for a network that may not come back.
+ * - `preload()` imports the chunk ahead of the first render (Today's cards, PERF-START). A component that mounts
+ *   after it finished renders in the same commit, with no Suspense fallback; React holds a lazy card back for up to
+ *   300 ms once a fallback has shown. A preload never rejects and reports nothing: when it fails or has not finished,
+ *   the component loads as described above.
  */
 import {
   Component,
@@ -29,6 +33,7 @@ import {
   lazy,
   useContext,
   useEffect,
+  useState,
   type ComponentType,
   type ReactNode,
 } from 'react';
@@ -142,6 +147,9 @@ class RelayedChunkError extends Error {
   }
 }
 
+/** A component whose chunk can be fetched before it first renders. */
+export type Preloadable<C> = C & { readonly preload: () => Promise<void> };
+
 /**
  * `React.lazy` for a chunk that can be retried: the import is wrapped in `quietChunk`, and a
  * failed chunk swaps in a fresh `React.lazy` so the host error boundary's "Try again" re-imports.
@@ -156,12 +164,13 @@ type LazyProps<M> = [M] extends [never]
 
 export function retryableLazy<M extends { readonly default: ComponentType<never> }>(
   load: () => Promise<M>,
-): ComponentType<LazyProps<M>> {
+): Preloadable<ComponentType<LazyProps<M>>> {
   type P = LazyProps<M>;
   const typedLoad = load as unknown as () => Promise<{ readonly default: ComponentType<P> }>;
   const create = () => lazy(quietChunk(typedLoad));
   type Lazy = ReturnType<typeof create>;
   let current = create();
+  let loaded: ComponentType<P> | null = null;
 
   // The failed lazy is swapped for a fresh one only after the failure has committed. React renders the
   // whole root again from its committed state when a concurrent render throws; a swap before that commit
@@ -217,9 +226,20 @@ export function retryableLazy<M extends { readonly default: ComponentType<never>
   }
 
   function RetryableLazy(props: P) {
+    // Chosen once per mount: a preload that finishes later must not swap the type under a mounted card.
+    const [ready] = useState(() => loaded);
+    if (ready) return createElement(ready, props);
     return createElement(ChunkBoundary, { props });
   }
-  return RetryableLazy;
+  return Object.assign(RetryableLazy, {
+    preload: (): Promise<void> =>
+      typedLoad().then(
+        (module) => {
+          loaded = module.default;
+        },
+        () => undefined,
+      ),
+  });
 }
 
 /** Test hook: forget unload state and held failures between tests. */

@@ -1,10 +1,16 @@
 import { createRoute, lazyRouteComponent } from '@tanstack/react-router';
 import { retryableLazy } from '@/lib/quietLazy';
 import type { CheckInInput } from '@castiron/core/nutrition';
-import { LowIntakeCard, TargetsSetupToday, WellbeingSection } from './lazyParts';
+import {
+  LowIntakeCard,
+  preloadLowIntakeCard,
+  preloadSetupCard,
+  TargetsSetupToday,
+  WellbeingSection,
+} from './lazyParts';
 import { checkinCommands } from './checkin/commands';
 import { checkinRoutes } from './checkin/routes';
-import { CheckInDueToday } from './checkin/lazyParts';
+import { CheckInDueToday, preloadCheckInDueCard } from './checkin/lazyParts';
 import type { FeatureContributions } from '@/app/contributions';
 
 export const contributions: FeatureContributions = {
@@ -22,18 +28,21 @@ export const contributions: FeatureContributions = {
       title: 'Checking in on your intake',
       order: 5,
       Component: LowIntakeCard,
+      preload: preloadLowIntakeCard,
     },
     {
       id: 'targets.setup',
       title: 'Finish setting up targets',
       order: 10,
       Component: TargetsSetupToday,
+      preload: preloadSetupCard,
     },
     {
       id: 'checkin.due',
       title: 'Your weekly check-in is ready',
       order: 10,
       Component: CheckInDueToday,
+      preload: preloadCheckInDueCard,
     },
   ],
   settingsSections: [

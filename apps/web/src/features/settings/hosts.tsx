@@ -29,6 +29,8 @@ const LazyInstallTodayCard = retryableLazy(() =>
   })),
 );
 
+export const preloadInstallTodayCard = LazyInstallTodayCard.preload;
+
 export function GeneralSettingsHost() {
   return (
     <Suspense fallback={null}>

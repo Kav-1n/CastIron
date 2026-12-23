@@ -11,15 +11,33 @@ import { todayDay } from '@/lib/dates';
 import { nutritionCommands } from './commands';
 import { libraryCommands } from './library/contributions';
 import { libraryRoutes } from './library/routes';
-import { DiarySettings, NutritionTodayCard, WaterTodayCard } from './lazy';
+import {
+  DiarySettings,
+  NutritionTodayCard,
+  preloadNutritionCard,
+  preloadWaterCard,
+  WaterTodayCard,
+} from './lazy';
 import { nutritionRoutes } from './routes';
 import { scanQuickAction } from './scan/contributions';
 
 export const contributions: FeatureContributions = {
   routes: (parent) => [...nutritionRoutes(parent), ...libraryRoutes(parent)],
   todayCards: [
-    { id: 'nutrition.today', title: 'Nutrition', order: 20, Component: NutritionTodayCard },
-    { id: 'nutrition.water', title: 'Water', order: 21, Component: WaterTodayCard },
+    {
+      id: 'nutrition.today',
+      title: 'Nutrition',
+      order: 20,
+      Component: NutritionTodayCard,
+      preload: preloadNutritionCard,
+    },
+    {
+      id: 'nutrition.water',
+      title: 'Water',
+      order: 21,
+      Component: WaterTodayCard,
+      preload: preloadWaterCard,
+    },
   ],
   quickActions: [
     {

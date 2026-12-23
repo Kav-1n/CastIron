@@ -11,6 +11,9 @@ const NutritionCardChunk = retryableLazy(() => import('./today/NutritionCard'));
 const WaterCardChunk = retryableLazy(() => import('./today/WaterCard'));
 const DiarySettingsChunk = retryableLazy(() => import('./settings/DiarySettingsSection'));
 
+export const preloadNutritionCard = NutritionCardChunk.preload;
+export const preloadWaterCard = WaterCardChunk.preload;
+
 export function NutritionTodayCard() {
   return (
     <Suspense

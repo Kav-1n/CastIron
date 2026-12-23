@@ -9,7 +9,7 @@ import type { ErrorCode } from '@castiron/core/sync';
 import type { FeatureContributions } from '@/app/contributions';
 import type { AccountFailure } from '@/sync';
 import type { UnauthorizedContext } from './errors';
-import { KitCheckTodayCardHost } from './hosts';
+import { KitCheckTodayCardHost, preloadKitCheckCard } from './hosts';
 import { createAccountRoutes } from './routes';
 
 export const contributions: FeatureContributions = {
@@ -20,6 +20,7 @@ export const contributions: FeatureContributions = {
       title: 'Recovery-kit check',
       order: 10,
       Component: KitCheckTodayCardHost,
+      preload: preloadKitCheckCard,
     },
   ],
 };

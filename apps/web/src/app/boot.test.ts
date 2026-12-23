@@ -430,3 +430,49 @@ describe('boot Today notice hints timeout and consumption', () => {
     }
   });
 });
+
+describe('boot Today preload (PERF-START)', () => {
+  async function bootAt(path: string, preloadToday: () => void): Promise<void> {
+    window.history.replaceState(null, '', path);
+    try {
+      const { idleDone, cancelIdle } = await boot({ appVersion: '1.0.0', preloadToday });
+      cancelIdle();
+      await idleDone;
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  }
+
+  it('starts the preload on / and /today only', async () => {
+    const preloadToday = vi.fn();
+    await bootAt('/body', preloadToday);
+    expect(preloadToday).not.toHaveBeenCalled();
+    await bootAt('/today', preloadToday);
+    await bootAt('/', preloadToday);
+    expect(preloadToday).toHaveBeenCalledTimes(2);
+  });
+
+  it('passes the predicted notices to a second preload', async () => {
+    const noticeHintsMod = await import('@/features/today/noticeHints');
+    const spy = vi
+      .spyOn(noticeHintsMod, 'computeTodayNoticeHints')
+      .mockResolvedValue(new Set(['targets.setup'] as const));
+    const preloadToday = vi.fn();
+    try {
+      await bootAt('/today', preloadToday);
+      expect(preloadToday.mock.calls).toEqual([[undefined], [new Set(['targets.setup'])]]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('boots when the preload throws, and logs its code', async () => {
+    await bootAt('/today', () => {
+      throw new TypeError('private detail');
+    });
+    await vi.waitFor(async () => {
+      expect(await codes()).toEqual(expect.arrayContaining(['boot:preload.failed', 'boot:ready']));
+    });
+    expect(JSON.stringify(await stored())).not.toContain('private detail');
+  });
+});

@@ -186,9 +186,22 @@ function buildLazyTodaySyncBadge(loader: TodayBadgeLoader) {
 
 let LazyTodaySyncBadge = buildLazyTodaySyncBadge(defaultTodayBadgeLoader);
 
+let readyTodaySyncBadge: (() => ReactNode) | null = null;
+
+/** Fetches the phone header's sync badge ahead of the first render (PERF-START). Never rejects. */
+export function preloadTodaySyncBadge(): Promise<void> {
+  return defaultTodayBadgeLoader().then(
+    (mod) => {
+      readyTodaySyncBadge = mod.TodaySyncBadge;
+    },
+    () => undefined,
+  );
+}
+
 /** Test hook: overrides the lazy TodaySyncBadge loader and resets the single-log guard. */
 export function setTodaySyncBadgeLoaderForTests(loader?: TodayBadgeLoader): void {
   todayBadgeFailedLogged = false;
+  readyTodaySyncBadge = null;
   LazyTodaySyncBadge = buildLazyTodaySyncBadge(loader ?? defaultTodayBadgeLoader);
 }
 
@@ -213,6 +226,7 @@ export function TodayPage({
   noticeHints,
 }: TodayPageProps) {
   const isDesktop = useIsDesktop();
+  const [TodaySyncBadge] = useState(() => readyTodaySyncBadge ?? LazyTodaySyncBadge);
   const isRail = useIsRail();
   const railHeadingId = useId();
   const [customizeOpen, setCustomizeOpen] = useState(false);
@@ -327,7 +341,7 @@ export function TodayPage({
   const headerStatus = isDesktop ? undefined : (
     <InertBadgeBoundary fallback={<TodaySyncBadgeFallback />}>
       <Suspense fallback={<TodaySyncBadgeFallback />}>
-        <LazyTodaySyncBadge />
+        <TodaySyncBadge />
       </Suspense>
     </InertBadgeBoundary>
   );

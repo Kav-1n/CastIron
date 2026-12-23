@@ -6,6 +6,7 @@ import type { FeatureContributions } from '@/app/contributions';
 import {
   GeneralSettingsHost,
   InstallTodayCardHost,
+  preloadInstallTodayCard,
   PrivacySettingsHost,
   StorageSettingsHost,
 } from './hosts';
@@ -39,6 +40,7 @@ export const contributions: FeatureContributions = {
       title: 'Add Castiron to your Home Screen',
       order: 10,
       Component: InstallTodayCardHost,
+      preload: preloadInstallTodayCard,
     },
   ],
   loadUpdateDeferral: () => import('./updateDeferral').then((mod) => mod.useWorkoutUpdateDeferral),

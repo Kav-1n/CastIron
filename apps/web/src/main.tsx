@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from '@tanstack/react-router';
 import { boot } from '@/app/boot';
+import { preloadToday } from '@/app/preloadToday';
 import { registerServiceWorker } from '@/app/pwa';
 import { router } from '@/app/router';
 // By file, not through the `@/db` barrel: the bundler moves into the entry chunk every module that the entry's static
@@ -37,6 +38,9 @@ async function start(): Promise<void> {
   try {
     await boot({
       appVersion: __APP_VERSION__,
+      preloadToday: (noticeHints) => {
+        preloadToday(noticeHints);
+      },
       loadCatalog: () => loadCatalog(),
       startSync: (appVersion) => startSync(appVersion),
     });

@@ -45,6 +45,12 @@ export interface BootOptions {
    * (sent as `X-Castiron-Client`). Omitted in tests.
    */
   readonly startSync?: (appVersion: string) => Promise<unknown>;
+  /**
+   * Starts fetching Today's card chunks (`app/preloadToday.ts`). On `/` and `/today` it is called first thing, and
+   * again with the predicted notice cards when there are any. Boot never waits for the chunks, and a throw is logged
+   * and ignored.
+   */
+  readonly preloadToday?: (noticeHints?: ReadonlySet<string>) => void;
   /** Longest wait for each idle step, in ms. Default 2,000. */
   readonly idleTimeout?: number;
 }
@@ -203,10 +209,16 @@ export async function boot(options: BootOptions): Promise<BootResult> {
     },
   });
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
-  const hintsModPromise =
-    pathname === '/' || pathname === '/today'
-      ? import('@/features/today/noticeHints').catch(() => null)
-      : null;
+  const onToday = pathname === '/' || pathname === '/today';
+  const preload = (noticeHints?: ReadonlySet<string>): void => {
+    try {
+      options.preloadToday?.(noticeHints);
+    } catch (err) {
+      log('warn', 'boot', 'preload.failed', { error: errorCode(err) });
+    }
+  };
+  if (onToday) preload();
+  const hintsModPromise = onToday ? import('@/features/today/noticeHints').catch(() => null) : null;
   let snapshot: BootSnapshot;
   try {
     await openDb();
@@ -225,6 +237,7 @@ export async function boot(options: BootOptions): Promise<BootResult> {
           },
         )
       : EMPTY_HINTS;
+    if (todayNoticeHints.size > 0) preload(todayNoticeHints);
   } catch (err) {
     log('error', 'boot', 'open.failed', { error: errorCode(err) });
     throw err;

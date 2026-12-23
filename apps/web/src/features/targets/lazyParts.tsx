@@ -85,6 +85,9 @@ class WellbeingSectionBoundary extends Component<
   }
 }
 
+export const preloadLowIntakeCard = LazyLowIntakeCard.preload;
+export const preloadSetupCard = LazySetupCard.preload;
+
 /** The WB-5 check-in card; the card renders nothing unless the intake has been low, so the fallback is empty. */
 export function LowIntakeCard() {
   return (

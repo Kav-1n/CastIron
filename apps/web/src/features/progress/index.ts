@@ -1,7 +1,7 @@
 import type { FeatureContributions } from '@/app/contributions';
 import { NAV_COPY } from './copy.nav';
 import { progressRoutes } from './routes';
-import { TodayCardEntry } from './TodayCardEntry';
+import { preloadProgressCard, TodayCardEntry } from './TodayCardEntry';
 
 // Metadata only: every screen, the data hooks and the UI kit load lazily per route (ARCHITECTURE §3).
 export const contributions: FeatureContributions = {
@@ -12,6 +12,7 @@ export const contributions: FeatureContributions = {
       title: NAV_COPY.todayCardTitle,
       order: 50,
       Component: TodayCardEntry,
+      preload: preloadProgressCard,
     },
   ],
   commands: [

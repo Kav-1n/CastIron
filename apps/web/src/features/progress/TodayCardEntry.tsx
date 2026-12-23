@@ -1,5 +1,12 @@
-// eslint-disable-next-line no-restricted-syntax -- the loader is already wrapped in quietChunk (K57), so a pagehide-time rejection never reaches a boundary
-import { Component, Suspense, lazy, useState, type ReactNode } from 'react';
+import {
+  Component,
+  Suspense,
+  // eslint-disable-next-line no-restricted-syntax -- the loader is already wrapped in quietChunk (K57), so a pagehide-time rejection never reaches a boundary
+  lazy,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import { Link } from '@tanstack/react-router';
 import { quietChunk } from '@/lib/quietLazy';
 import { ErrorState, LoadingSkeleton } from '@/ui/Feedback';
@@ -20,6 +27,18 @@ function currentLazy(): typeof TodayCardLazy {
     stale = false;
   }
   return TodayCardLazy;
+}
+
+// The loaded card after `preloadProgressCard`: a mount that follows renders it with no Suspense fallback.
+let ready: ComponentType | null = null;
+
+export function preloadProgressCard(): Promise<void> {
+  return import('./TodayCard').then(
+    (module) => {
+      ready = module.default;
+    },
+    () => undefined,
+  );
 }
 
 /**
@@ -79,7 +98,7 @@ export function TodayCardEntry() {
 }
 
 function Attempt({ onRetry }: { readonly onRetry: () => void }) {
-  const [Lazy] = useState(currentLazy);
+  const [Lazy] = useState(() => ready ?? currentLazy());
   return (
     <ChunkBoundary onRetry={onRetry}>
       <Suspense
