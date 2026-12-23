@@ -10,7 +10,7 @@ outside the queue still loaded the host, so load is given with every number.
 |---|---|---:|---|
 | iPhone WebKit warm start, 1,000 ms line | `perf:startup`, 10 warm visits: p50 1,188, p95 1,854 ms | 4.9 | real |
 | Desktop WebKit recent food, 100 ms | `perf:interactions`, 20 taps: p50 143, p95 181 ms | 6.6 | real |
-| Slow window after first start or a new catalog | probe, 5 fresh starts per browser: every phase p95 under 100 ms | 3.3 / 2.7 | **closed** |
+| Slow window after first start or a new catalog | probe, 5 fresh starts per browser: every phase p95 under 100 ms (set ticks only) | 3.3 / 2.7 | **closed for ticks** |
 
 Window probe: heavy profile, logger open, sets ticked from the first paint until 6 s after `meta.catalog` appeared.
 Tick to saved row, p95 / max in ms:
@@ -25,13 +25,15 @@ Tick to saved row, p95 / max in ms:
 
 ### Warm start: React holds the cards for 300 ms, about twice
 
-- Trace of a warm `/today` (IndexedDB transactions, resource timing, frame marks): the title paints at 155–170 ms and
-  every JS chunk has arrived by about 105 ms, but the cards' first reads start at 446–460 ms. The main thread shows no
-  frame gap between about 240 and 450 ms: it is idle. The Nutrition meter appears at 753–763 ms, 300 ms later.
+- Trace of a warm `/today` (IndexedDB transactions, resource timing, frame marks): the title paints at 155–170 ms, and
+  the chunks requested by the first render have arrived by about 105 ms (more card chunks are requested at 150–180 ms,
+  and `ReadinessBridge` at about 466 ms). The cards' first reads start at 446–460 ms, and the main thread shows no
+  frame gap between about 240 and 450 ms: that first wait is idle time. The Nutrition meter appears at 753–763 ms,
+  300 ms later. That second wait is not shown to be idle: there is a frame gap of about 300 ms from 455 to 755 ms.
 - `react-dom` 19.3.1 holds a Suspense retry until 300 ms after the latest fallback
   (`globalMostRecentFallbackTime + 300 - now()`). Every Today card is `React.lazy` behind its own fallback, so even a
   chunk that is ready at once waits.
-- Causal test: the same build with that constant set to 0 in the built file (measurement only, restored). 10 warm
+- Causal test (removes both waits, without showing what makes the second one): the same build with that constant set to 0 in the built file (measurement only, restored). 10 warm
   visits each:
 
 | Build | Meter in the DOM p50 / p95 | Harness-style time p50 / p95 | Load |

@@ -30,13 +30,15 @@ const numberFormats = new Map<string, Intl.NumberFormat>();
 
 /**
  * One `Intl.NumberFormat` per locale and options: constructing one costs far more than formatting with it, and a
- * screen formats hundreds of numbers per render. The device language is part of the key for calls without a locale.
+ * screen formats hundreds of numbers per render. A call without a locale keeps its own entries, keyed by the device
+ * language: `Intl`'s default can differ from that language, so it never shares a formatter with an explicit locale.
  */
 function numberFormat(
   locale: string | undefined,
   options: Intl.NumberFormatOptions,
 ): Intl.NumberFormat {
-  const language = locale ?? (typeof navigator === 'undefined' ? '' : navigator.language);
+  const language =
+    locale ?? `default ${typeof navigator === 'undefined' ? '' : navigator.language}`;
   const key = `${language}|${JSON.stringify(options)}`;
   let format = numberFormats.get(key);
   if (format === undefined) {

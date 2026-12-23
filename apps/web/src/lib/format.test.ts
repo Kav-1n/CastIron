@@ -35,6 +35,20 @@ describe('lib/format', () => {
     }
   });
 
+  it('never shares a formatter between an explicit locale and no locale', () => {
+    // The device's first language differs from the engine's default locale.
+    const language = vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
+    try {
+      const options = { maximumFractionDigits: 4 };
+      const byDefault = new Intl.NumberFormat(undefined, options).format(1.25);
+      expect(byDefault).toBe('1.25');
+      expect(formatNumber(1.25, { locale: 'de-DE', ...options })).toBe('1,25');
+      expect(formatNumber(1.25, options)).toBe(byDefault);
+    } finally {
+      language.mockRestore();
+    }
+  });
+
   it('uses typographic minus sign and handles -0 cleanly', () => {
     expect(formatNumber(-12.5, { locale: 'en-US' })).toBe(`${MINUS_SIGN}12.5`);
     expect(formatNumber(-0, { locale: 'en-US' })).toBe('0');
