@@ -674,6 +674,9 @@ test.describe('targets editor (TG-1, TG-4, TG-5, TG-6)', () => {
             }),
           )
           .toBeGreaterThanOrEqual(40);
+        // At this size the summary bar stops being sticky once its new height is observed. Reveal the cards after
+        // that: a card placed against the sticky bar stays there when the bar drops.
+        await expect(page.getByTestId('targets-mobile-summary')).toHaveCSS('position', 'static');
       }
 
       const view = `${String(width)}x${String(height)} @ ${String(fontPct)}%`;
