@@ -641,6 +641,57 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     await page.waitForLoadState('networkidle');
   });
 
+  test('ACCOUNT-SHIFT: the storage meter keeps one height before and after the answer, at 320 px and 200 % text', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await page.context().setExtraHTTPHeaders(clientIpHeaders(testInfo)(0));
+    await seedRecords(page, RETURNING_SETTINGS);
+    await createAccountViaUi(page, uniqueUsername('meter'), PASSPHRASE_A, 'iPhone');
+    await page.waitForLoadState('networkidle');
+
+    let gate = Promise.resolve();
+    await page.route('**/api/account', async (route) => {
+      await gate;
+      // A newer fetch or a navigation aborts a held one; then there is nothing left to answer.
+      try {
+        const response = await route.fetch();
+        const body = (await response.json()) as Record<string, unknown>;
+        await route.fulfill({
+          response,
+          // The longest text the 50 MB quota can produce.
+          json: { ...body, bytesUsed: 10_380_000, recordCount: 1_234_567 },
+        });
+      } catch {
+        await route.abort().catch(() => undefined);
+      }
+    });
+
+    for (const width of [320, 390, 1440]) {
+      for (const text of ['100%', '200%']) {
+        await page.setViewportSize({ width, height: 844 });
+        let release = (): void => undefined;
+        gate = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        await page.goto('/account');
+        await page.evaluate((size) => {
+          document.documentElement.style.fontSize = size;
+        }, text);
+        const meter = page.getByRole('meter', { name: 'Encrypted storage' });
+        await expect(meter).toHaveAttribute('aria-valuetext', 'Storage use not loaded yet');
+        const before = (await meter.boundingBox())?.height;
+        release();
+        await expect(meter).toHaveAttribute('aria-valuetext', /1,234,567 records$/);
+        const after = (await meter.boundingBox())?.height;
+        expect(after, `meter height at ${String(width)} px, ${text} text`).toBe(before);
+        // Nothing spills out sideways.
+        expect(await meter.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.waitForLoadState('networkidle');
+      }
+    }
+  });
+
   test.describe('deliberate HTTP 4xx/429 & offline error handling', () => {
     // Browser fetch logs intentional 4xx/429 responses from /api/auth/* as Failed to load resource,
     // and `context.setOffline(true)` can catch an idle boot chunk download in WebKit (`sync.spec.ts:32`).

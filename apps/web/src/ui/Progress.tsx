@@ -28,6 +28,11 @@ export interface MeterBarProps {
   readonly maxValue: number;
   readonly valueText: string;
   readonly subtext?: string;
+  /**
+   * Other texts the value can take, the longest one included. The value's box is then as large as the largest of them
+   * at every width and text size, so a value that changes while the page is open never changes the meter's height.
+   */
+  readonly reserveValueTexts?: readonly string[];
   readonly tone?: MacroTone;
   readonly className?: string;
 }
@@ -43,6 +48,7 @@ export function MeterBar({
   maxValue,
   valueText,
   subtext,
+  reserveValueTexts,
   tone = 'accent',
   className = '',
 }: MeterBarProps) {
@@ -50,6 +56,12 @@ export function MeterBar({
   const clamped = Math.max(0, Math.min(value, safeMax));
   const isOver = value > maxValue && maxValue > 0;
   const pct = Math.min(100, Math.max(0, (clamped / safeMax) * 100));
+  const shown = (
+    <>
+      {valueText}
+      {subtext ? <span className="ml-1.5 text-fg-muted">{subtext}</span> : null}
+    </>
+  );
 
   return (
     <Meter
@@ -66,10 +78,23 @@ export function MeterBar({
         >
           {label}
         </span>
-        <span className="text-fg">
-          {valueText}
-          {subtext ? <span className="ml-1.5 text-fg-muted">{subtext}</span> : null}
-        </span>
+        {reserveValueTexts === undefined ? (
+          <span className="text-fg">{shown}</span>
+        ) : (
+          // Every text in one grid cell; only the real one shows. The others are generated content, so they are not
+          // text in the page for a screen reader, a search or a test.
+          <span className="grid items-end text-fg tabular-nums sm:justify-items-end sm:text-right">
+            {reserveValueTexts.map((text) => (
+              <span
+                key={text}
+                aria-hidden="true"
+                data-reserve={text}
+                className="invisible col-start-1 row-start-1 before:content-[attr(data-reserve)]"
+              />
+            ))}
+            <span className="col-start-1 row-start-1">{shown}</span>
+          </span>
+        )}
       </div>
       <div
         data-ui="progress-track"

@@ -73,6 +73,21 @@ export function accountStatusLine(status: SyncStatus, offline: boolean, nowMs?: 
   }
 }
 
+/** The server's quota per account, assumed until the summary says otherwise. */
+const DEFAULT_QUOTA_BYTES = 50 * 1024 * 1024;
+const STORAGE_LOADING = 'Storage use not loaded yet';
+
+/** The longest storage text the quota can produce, for the meter to keep room for. */
+function longestSummaryText(quotaBytes: number): string {
+  return formatAccountSummaryText({
+    username: '',
+    createdAt: 0,
+    bytesUsed: 9.9 * 1024 * 1024,
+    quotaBytes,
+    recordCount: 9_999_999,
+  });
+}
+
 const BANNER_LINK =
   'inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] border border-line-control bg-surface-interactive px-3 text-[length:var(--text-sm)] font-semibold text-fg no-underline hover:bg-surface-interactive-hover motion-safe:transition-colors';
 
@@ -295,17 +310,18 @@ export function AccountPage() {
                 </div>
 
                 {offline ? null : (
-                  // Drawn before the summary arrives, two text lines high (a long value wraps), so the answer moves
-                  // nothing below: a card that moves under a finger loses the tap (LOST-CLICK).
+                  // Drawn before the summary arrives, with room for the longest value, so the answer moves nothing
+                  // below: a card that moves under a finger loses the tap (LOST-CLICK).
                   <div className="border-t border-line-subtle pt-3">
                     <MeterBar
                       label="Encrypted storage"
                       value={summary?.bytesUsed ?? 0}
                       maxValue={summary?.quotaBytes ?? 1}
-                      valueText={
-                        summary ? formatAccountSummaryText(summary) : 'Storage use not loaded yet'
-                      }
-                      className="[&>div:first-child]:min-h-[2lh] [&>div:first-child]:content-end"
+                      valueText={summary ? formatAccountSummaryText(summary) : STORAGE_LOADING}
+                      reserveValueTexts={[
+                        longestSummaryText(summary?.quotaBytes ?? DEFAULT_QUOTA_BYTES),
+                        STORAGE_LOADING,
+                      ]}
                     />
                   </div>
                 )}
