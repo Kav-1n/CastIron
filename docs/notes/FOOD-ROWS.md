@@ -84,6 +84,6 @@ Why the handler starts late was not established.
 
 ## Checks
 
-No code or test changed, so steps 2 to 5 (memo, tests, before and after, typecheck, lint, specs) were not run. Six
+No code or test changed, so steps 2 to 5 (memo, tests, before and after, typecheck, lint, specs) were not run. Five
 throwaway builds succeeded. Scripts and raw JSON are in the ignored `.shots/food-rows/` (`build.sh`, `patch.py`,
 `probe.perf.ts`, `job*.sh`, `an.py`, `tx.py`, `fr-*.json`). The source patches were restored after each build.
