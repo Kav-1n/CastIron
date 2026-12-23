@@ -3,7 +3,7 @@
  * cleanup helpers (`screens/account-settings-data.md` §3.8 & §3.9).
  */
 import { useLiveQuery } from 'dexie-react-hooks';
-import { getDb, onDbEvent, type SyncIdentity } from '@/db';
+import { getDb, getSettings, onDbEvent, type SettingsValue, type SyncIdentity } from '@/db';
 import { DEVICE_KEYS, removeDeviceSessionData, removeStorage } from '@/lib/storage';
 
 let databaseRemovedInTab = false;
@@ -69,6 +69,15 @@ export function useAccountIdentity(): SyncIdentity | null | undefined {
     [databaseRemovedInTab],
     databaseRemovedInTab ? null : undefined,
   );
+}
+
+/**
+ * The stored settings, `undefined` until read. Not `useSettings()`: it starts from the boot snapshot, which can be
+ * older than the row (a kit verified or a first sync since the boot), and what is drawn from it then changes.
+ */
+export function useStoredSettings(): SettingsValue | undefined {
+  // A removed database is not opened again.
+  return useLiveQuery(() => (databaseRemovedInTab ? undefined : getSettings()), []);
 }
 
 /**

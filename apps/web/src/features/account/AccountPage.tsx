@@ -5,8 +5,6 @@
 import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { KeyRound, Laptop, LogOut, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { getSettings } from '@/db';
 import { formatNumber } from '@/lib/format';
 import {
   fetchAccountSummary,
@@ -23,7 +21,7 @@ import { ReservedText } from '@/ui/ReservedText';
 import { MeterBar } from '@/ui/Progress';
 import { SyncBadge, getSyncBadgeCopy } from '@/ui/SyncBadge';
 import { ACCOUNT_COPY } from './copy';
-import { formatLastSynced, isDatabaseRemovedInTab, useAccountIdentity } from './data';
+import { formatLastSynced, useAccountIdentity, useStoredSettings } from './data';
 import { OFFLINE_FLOW_BANNER_COPY } from './errors';
 import { clearSignOutIntent, useSignOutIntent } from './signOutIntent';
 import { KitCheckCard } from './today/KitCheckTodayCard';
@@ -140,13 +138,8 @@ export function AccountPage() {
   const navigate = useNavigate();
   const syncStatus = useSyncStatus();
   const identity = useAccountIdentity();
-  // The stored settings, `undefined` until read. Not `useSettings()`: its boot-time stand-in can be out of date, which
-  // showed the wrong kit line for a moment and then pushed the rows below it down (ACCOUNT-SHIFT).
-  const settings = useLiveQuery(
-    // A removed database is not opened again (`data.ts`).
-    () => (isDatabaseRemovedInTab() ? undefined : getSettings()),
-    [],
-  );
+  // Read from the row: the boot snapshot showed the wrong kit line for a moment, then moved the rows (ACCOUNT-SHIFT).
+  const settings = useStoredSettings();
 
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,

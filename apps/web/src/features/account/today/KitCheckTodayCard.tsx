@@ -6,13 +6,12 @@
  */
 import { useState, useSyncExternalStore } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { useSettings } from '@/db';
 import { todayDay } from '@/lib/dates';
 import { useReleaseTodayNotice } from '@/lib/quietLazy';
 import { subscribeDeviceKey } from '@/lib/storage';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
-import { isDatabaseRemovedInTab, useAccountIdentity } from '../data';
+import { isDatabaseRemovedInTab, useAccountIdentity, useStoredSettings } from '../data';
 import {
   KIT_CHECK_SNOOZE_DAYS,
   KIT_CHECK_SNOOZE_KEY,
@@ -81,16 +80,13 @@ export function KitCheckCard({
   );
 }
 
-function SignedInKitCheckCard() {
-  const settings = useSettings();
-  return <KitCheckCard recoveryKitCheckedAt={settings.recoveryKitCheckedAt} />;
-}
-
 export function KitCheckTodayCard() {
   const identity = useAccountIdentity();
+  // Read beside the identity, so the card waits for no extra turn.
+  const settings = useStoredSettings();
   const settledEmpty =
     isDatabaseRemovedInTab() || (identity !== undefined && identity?.signedIn !== true);
   useReleaseTodayNotice(settledEmpty);
-  if (settledEmpty || identity?.signedIn !== true) return null;
-  return <SignedInKitCheckCard />;
+  if (settledEmpty || identity?.signedIn !== true || settings === undefined) return null;
+  return <KitCheckCard recoveryKitCheckedAt={settings.recoveryKitCheckedAt} />;
 }
