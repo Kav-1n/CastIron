@@ -438,6 +438,64 @@ test.describe('NAV-B back goes where you came from', () => {
     expect(await page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
   });
 
+  test.describe('before the restore code has loaded', () => {
+    // The route below has to see the chunk request, so no service worker.
+    test.use({ serviceWorkers: 'block' });
+
+    for (const action of ['focusing a field', 'scrolling with the keyboard'] as const) {
+      test(`[NAV-RACE] ${action} cancels a restore whose code is still loading`, async ({
+        page,
+      }, testInfo) => {
+        let release = (): void => undefined;
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let requested = false;
+        await page.route(/\/assets\/navRestore-[^/]+\.js$/, async (route) => {
+          requested = true;
+          await held;
+          await route.continue();
+        });
+        await startSession(page, { profile: 'seeded', theme: 'light' });
+        const { row, href: id } = await deepHistoryRow(page);
+        await openFromHistory(page, testInfo, row, id);
+        await page.goBack();
+        await expect(page).toHaveURL(new RegExp(`/train/history\\?.*program=${IDS.program}`));
+        await expect.poll(() => requested).toBe(true);
+        await expect(page.locator(HISTORY_ROW)).toHaveCount(48);
+        // The page is drawn and two frames old (focus is watched from then on).
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() =>
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => {
+                    resolve();
+                  }),
+                ),
+              );
+            }),
+        );
+        const field = page.locator('main input[type="search"]').first();
+        if (action === 'focusing a field') {
+          await field.focus();
+        } else {
+          await page.keyboard.press('Home');
+        }
+        await page.evaluate(() => {
+          window.scrollTo(0, 0);
+        });
+        const loaded = page.waitForResponse(/\/assets\/navRestore-/);
+        release();
+        await (await loaded).finished();
+        // Longer than the restore's 3 s deadline: a restore that was not cancelled has run by now.
+        await page.waitForTimeout(3_500);
+        expect(await page.evaluate(() => window.scrollY)).toBeLessThanOrEqual(2);
+        if (action === 'focusing a field') await expect(field).toBeFocused();
+      });
+    }
+  });
+
   test('[NAV-B m-1] a plain reload keeps the scroll position', async ({ page }) => {
     // Real clock: Playwright's fake clock replaces `performance`, so the page could not see that it was reloaded.
     await startSession(page, { profile: 'seeded', theme: 'light', realClock: true });

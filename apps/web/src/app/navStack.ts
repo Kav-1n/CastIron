@@ -34,6 +34,9 @@ const KEEP_AROUND = 30;
 const MAX_TITLE = 80;
 /** A click this recent (ms) is what started the navigation, so Back focuses that element again. */
 const CLICK_WINDOW_MS = 2000;
+/** User input that takes over from a pending restore: the user scrolls, taps, clicks or types. */
+const INPUT_EVENTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+export const MAIN = '#main-content';
 
 /** The element that opened the next page: a link by its href, or a button by its name, and its position. */
 export interface FocusMark {
@@ -89,6 +92,12 @@ export interface NavStack extends NavBackSource {
   /** The scroll and focus to put back for `key` after Back/Forward, if any. */
   readonly pendingRestore: () => PendingRestore | null;
   readonly clearRestore: () => void;
+  /**
+   * Also lets focus moved to a control cancel the pending restore. Separate from the other input, which counts from
+   * the moment the restore is set: until the destination is drawn, the app moves focus itself (autofocus, a closing
+   * dialog returning focus).
+   */
+  readonly watchRestoreFocus: () => void;
   /** Writes the stack to storage (with the current scroll position). */
   readonly persist: () => void;
   /**
@@ -211,6 +220,30 @@ function freshEntry(location: HistoryLocation): NavEntry {
   };
 }
 
+/** Focus that is not the user's: on nothing (`body`) or on `main` (the shell's own focus after a route change). */
+export function isPassiveFocus(target: EventTarget | null): boolean {
+  if (target === document.body || target === document.documentElement || target === null)
+    return true;
+  return target instanceof Element && target.matches(MAIN);
+}
+
+/** Calls `cancel` on user input until `stop`. `watchFocus` adds focus moved to a control. */
+function watchInput(cancel: () => void) {
+  const onFocus = (event: Event) => {
+    if (!isPassiveFocus(event.target)) cancel();
+  };
+  const target = typeof document === 'undefined' ? null : document;
+  for (const type of INPUT_EVENTS)
+    target?.addEventListener(type, cancel, { capture: true, passive: true });
+  return {
+    watchFocus: () => target?.addEventListener('focusin', onFocus, true),
+    stop: () => {
+      for (const type of INPUT_EVENTS) target?.removeEventListener(type, cancel, true);
+      target?.removeEventListener('focusin', onFocus, true);
+    },
+  };
+}
+
 /** Builds a stack on `history`. Every notification (push, replace, Back, Forward, Go) keeps it in step. */
 export function createNavStack(history: RouterHistory, options: NavStackOptions = {}): NavStack {
   const storage = options.storage ?? null;
@@ -222,6 +255,17 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
   let index = entryIndex(history.location);
   let lastActivation: { readonly mark: FocusMark; readonly at: number } | null = null;
   let restore: PendingRestore | null = null;
+  let watch: ReturnType<typeof watchInput> | null = null;
+  /** Every change of the pending restore goes through here, so its listeners exist exactly while it does. */
+  const setRestore = (next: PendingRestore | null) => {
+    watch?.stop();
+    restore = next;
+    watch = next
+      ? watchInput(() => {
+          setRestore(null);
+        })
+      : null;
+  };
 
   // After a reload the stored entries are kept only when the current one is the same history entry (one with a key:
   // an entry without `history.state` matches nothing).
@@ -234,7 +278,7 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
   const startEntry = entries.get(index);
   if (options.restoreOnStart && startEntry && startEntry.scrollY > 0) {
     const focus = options.restoreOnStart === true ? startEntry.focus : null;
-    restore = { key: startEntry.key, scrollY: startEntry.scrollY, focus };
+    setRestore({ key: startEntry.key, scrollY: startEntry.scrollY, focus });
   }
 
   const buildSnapshot = (): NavBackSnapshot => {
@@ -297,7 +341,7 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
         captureOutgoing(true);
         for (const at of [...entries.keys()]) if (at >= nextIndex) entries.delete(at);
         entries.set(nextIndex, freshEntry(location));
-        restore = null;
+        setRestore(null);
         break;
       }
       case 'REPLACE': {
@@ -308,7 +352,7 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
           captureOutgoing(false);
           entries.set(nextIndex, { ...freshEntry(location), focus: null });
         }
-        restore = null;
+        setRestore(null);
         break;
       }
       default: {
@@ -317,12 +361,12 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
         const known = entries.get(nextIndex);
         if (known?.key === key) {
           entries.set(nextIndex, { ...known, href: location.href });
-          restore = { key, scrollY: known.scrollY, focus: known.focus };
+          setRestore({ key, scrollY: known.scrollY, focus: known.focus });
         } else {
           // An entry this stack never saw (or saw before a reset): drop what it held before it, so no label lies.
           for (const at of [...entries.keys()]) if (at < nextIndex) entries.delete(at);
           entries.set(nextIndex, freshEntry(location));
-          restore = null;
+          setRestore(null);
         }
       }
     }
@@ -359,7 +403,10 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
     },
     pendingRestore: () => restore,
     clearRestore: () => {
-      restore = null;
+      setRestore(null);
+    },
+    watchRestoreFocus: () => {
+      watch?.watchFocus();
     },
     persist,
     clear: () => {
@@ -369,7 +416,7 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
       if (current)
         entries.set(index, { ...current, title: null, scrollY: 0, focus: null, state: {} });
       lastActivation = null;
-      restore = null;
+      setRestore(null);
       try {
         storage?.removeItem(NAV_STACK_STORAGE_KEY);
       } catch {
@@ -378,6 +425,7 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
       notify();
     },
     detach: () => {
+      setRestore(null);
       unsubscribe();
       listeners.clear();
     },
@@ -385,8 +433,6 @@ export function createNavStack(history: RouterHistory, options: NavStackOptions 
 }
 
 // --- Browser wiring -------------------------------------------------------------------------------------------------
-
-export const MAIN = '#main-content';
 
 function accessibleName(el: Element): string {
   return (el.getAttribute('aria-label') ?? el.textContent).replace(/\s+/g, ' ').trim();
@@ -503,6 +549,12 @@ export function attachNavStack(
     renderedKey = entryKey(event.toLocation);
     const pending = stack.pendingRestore();
     if (pending && pending.key === renderedKey) {
+      // Two frames on, the page's own effects (autofocus) have run; focus moved after that is the user's.
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (stack.pendingRestore() === pending) stack.watchRestoreFocus();
+        });
+      });
       // The restore code loads on first use (it is not needed for the first paint of a plain visit).
       import('./navRestore')
         .then(({ runRestore }) => {

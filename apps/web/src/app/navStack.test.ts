@@ -580,6 +580,28 @@ describe('runRestore (M-1)', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it.each(['wheel', 'touchstart', 'pointerdown', 'keydown'])(
+    'is cancelled by user input (%s) before the restore code has loaded',
+    (type) => {
+      const { stack, removed } = setup('pending');
+      document.querySelector('input')?.dispatchEvent(new Event(type, { bubbles: true }));
+      expect(stack.pendingRestore()).toBeNull();
+      expect(detachedAll(removed)).toBe(true);
+    },
+  );
+
+  it('counts focus moved to a control only once focus is watched', () => {
+    const { stack, pending, removed } = setup('pending');
+    const field = document.querySelector('input');
+    field?.focus(); // the app's own focus while the page is being drawn
+    expect(stack.pendingRestore()).toBe(pending);
+    field?.blur();
+    stack.watchRestoreFocus();
+    field?.focus();
+    expect(stack.pendingRestore()).toBeNull();
+    expect(detachedAll(removed)).toBe(true);
+  });
+
   it('detaches its listeners when a newer navigation replaces it', async () => {
     const { stack, pending, router, removed } = setup('pending');
     runRestore(router, stack, pending, () => true);
