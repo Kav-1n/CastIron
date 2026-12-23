@@ -895,7 +895,12 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
       }
       const flags =
         extra?.flags ?? (needsCheckLabel(food.source, food.per) ? { checkLabel: true } : undefined);
-      void log([{ snapshot, placement: placement(sectionId, flags ? { flags } : {}) }], sectionId);
+      // Not through `log`: its pending flag is only read by the serving picker and Quick add, and setting it would
+      // render the whole page before the write starts.
+      void logEntries(
+        [{ snapshot, placement: placement(sectionId, flags ? { flags } : {}) }],
+        toastWhere(sectionId),
+      );
     },
     onOpen: (food, choice, extra) => {
       const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -903,7 +908,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
     },
     onLogMeal: (name, items) => {
       const group = { id: crypto.randomUUID(), label: name };
-      void log(
+      void logEntries(
         items.map((snapshot) => ({
           snapshot,
           placement: placement(sectionId, {
@@ -913,7 +918,7 @@ export function AddFoodPage({ day, search, embedded = false }: AddFoodPageProps)
               : {}),
           }),
         })),
-        sectionId,
+        toastWhere(sectionId),
       );
     },
   };

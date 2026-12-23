@@ -214,6 +214,28 @@ afterEach(() => {
 });
 
 describe('nutrition/AddFoodPage search', () => {
+  it('logs from a row without rendering the page again before the write (PERF-START)', async () => {
+    const user = userEvent.setup();
+    render(<AddFoodPage day={DAY} search={{}} />);
+    await user.type(screen.getByRole('searchbox', { name: 'Search foods' }), 'chicken');
+    expect(await screen.findByText(foundText(2))).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Search results' });
+    // A write that stays open, so only what the tap itself causes is counted. `useSettings` runs on every page render.
+    const open = () => new Promise<never>(() => undefined);
+    vi.mocked(putMany).mockImplementationOnce(open).mockImplementationOnce(open);
+
+    for (const name of [/^Log 1 breast Chicken/, /^Log saved meal Usual breakfast/]) {
+      const button = within(list).getByRole('button', { name });
+      act(() => {
+        button.focus();
+      });
+      const renders = vi.mocked(useSettings).mock.calls.length;
+      await user.keyboard('{Enter}');
+      expect(vi.mocked(useSettings).mock.calls.length).toBe(renders);
+    }
+    expect(putMany).toHaveBeenCalledTimes(2);
+  });
+
   it('searches locally, announces the count and logs a food in one tap', async () => {
     const user = userEvent.setup();
     const { container } = render(
