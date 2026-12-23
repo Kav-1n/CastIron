@@ -306,3 +306,30 @@ the first h1 returned zero instead of at least four. The trace shows four decima
 the Quick Add form in the snapshot after the count. Likely timing race. Consider waiting for the form
 before checking the count. All three isolated whole-spec runs passed (4 passed, 4 skipped each), so
 no base comparison was triggered. The table retains the original failure and Playwright's flaky count.
+
+## Desktop WebKit Quick Add failure settled (b40cab96, 2026-12-22/23 UTC)
+
+Cause: a test race. `semantics.spec.ts` counted the Quick Add decimal inputs straight after the first `h1`, which on
+desktop can be the diary's, shown before the Add Food pane. b40cab96 waits for the Quick Add form and polls the count
+(still at least 4), and adds ready waits to the same test's route loop, the passphrase test and the landmark test.
+No retries, fixed sleeps or app changes. `git diff 0059ceb8 HEAD` outside `docs/` and `e2e/` is empty, so all runs
+below used the existing production build of 0059ceb8. Port 4964, 2 workers, 0 retries.
+
+Race proof (desktop-webkit, throwaway specs, not committed): an init script detached the Quick Add form for 1.8 s
+when it first appeared. The old check failed (expected at least 4, received 0); the new check passed with the same
+delay. Holding the `AddFoodPage` chunk for 2 s does not show the race (old and new both pass).
+
+| Run | Passed | Skipped | Failed | Flaky |
+|---|---:|---:|---:|---:|
+| semantics spec, desktop-chromium | 8 | 0 | 0 | 0 |
+| semantics spec, iphone-webkit | 4 | 4 | 0 | 0 |
+| semantics spec, desktop-webkit | 4 | 4 | 0 | 0 |
+| whole desktop-webkit suite (36.5 min) | 643 | 96 | 0 | 0 |
+
+The `✘` lines for `console-guard.spec.ts` in the suite log are its expected-failure self-tests and count as passes.
+With the desktop-chromium and iphone-webkit suites from the 0059ceb8 run above (both without failures), each project
+has now had a whole-suite run with 0 failures. Those two suites were not repeated after the spec edit; the edited spec
+was rerun on both. Logs: `.shots/b20/final3/claude/`.
+
+Possible follow-up, not changed here: the Label in Name test in the same file inspects controls straight after the
+`h1`. It cannot fail that way, but it could pass before the whole screen has loaded.
