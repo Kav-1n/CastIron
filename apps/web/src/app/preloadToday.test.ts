@@ -7,13 +7,19 @@ function desktop(matches: boolean): void {
   vi.stubGlobal('matchMedia', () => ({ matches }));
 }
 
+function serviceWorker(controller: object | null): void {
+  Object.defineProperty(navigator, 'serviceWorker', { value: { controller }, configurable: true });
+}
+
 beforeEach(() => {
   desktop(false);
+  serviceWorker({});
 });
 
 afterEach(() => {
   resetTodayCardsPreference();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, 'serviceWorker');
 });
 
 describe('app/preloadToday (PERF-START)', () => {
@@ -21,6 +27,21 @@ describe('app/preloadToday (PERF-START)', () => {
     expect(appRegistry.todayCards.length).toBeGreaterThan(0);
     const missing = appRegistry.todayCards.filter((card) => !card.preload).map((card) => card.id);
     expect(missing).toEqual([]);
+  });
+
+  it.each([
+    ['no worker controls the page yet (first visit)', () => serviceWorker(null)],
+    ['service workers are unsupported', () => Reflect.deleteProperty(navigator, 'serviceWorker')],
+  ])('preloads nothing when %s', (_name, arrange) => {
+    arrange();
+    const preload = vi.fn(() => Promise.resolve());
+    const registry = {
+      todayCards: [{ id: 'shown', title: 'shown', order: 20, Component: () => null, preload }],
+    } as unknown as AppRegistry;
+
+    preloadToday(undefined, registry);
+    preloadToday(new Set(['shown']), registry);
+    expect(preload).not.toHaveBeenCalled();
   });
 
   it('preloads the cards Today shows, then only the hinted notices', () => {

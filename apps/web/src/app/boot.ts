@@ -47,7 +47,8 @@ export interface BootOptions {
   readonly startSync?: (appVersion: string) => Promise<unknown>;
   /**
    * Starts fetching Today's card chunks (`app/preloadToday.ts`). On `/` and `/today` it is called first thing, and
-   * again with the predicted notice cards when there are any. Boot never waits for the chunks, and a throw is logged
+   * again with the predicted notice cards when there are any (the preload itself does nothing until a service worker
+   * controls the page). Boot never waits for the chunks, and a throw is logged
    * and ignored.
    */
   readonly preloadToday?: (noticeHints?: ReadonlySet<string>) => void;

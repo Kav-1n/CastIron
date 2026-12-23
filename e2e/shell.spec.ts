@@ -574,9 +574,7 @@ test.describe('app shell (PL-6, PL-7, TD-3)', () => {
         await route.continue();
       });
 
-      // Boot imports the badge chunk before the `load` event (PERF-START preload), and WebKit holds `load` until that
-      // import settles, so waiting for `load` here would wait for the chunk this test is holding.
-      await page.goto('/today', { waitUntil: 'domcontentloaded' });
+      await page.goto('/today');
       await heldPromise;
 
       const heading = page.getByRole('heading', { level: 1 });

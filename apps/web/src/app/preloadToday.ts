@@ -12,11 +12,16 @@ import { appRegistry, type AppRegistry } from './registry';
  * Without `noticeHints`: the cards below the notices and the phone header's sync badge. With them: the predicted
  * notice cards, since a notice without a hint renders nothing. Nothing waits for it and nothing here rejects; a chunk
  * that is not ready when its card mounts loads behind the card's own fallback as before.
+ *
+ * Does nothing unless a service worker already controls the page. WebKit holds `load` for a pending import and the
+ * worker registers after `load`, so on a first visit a card chunk that never answers would leave the app with no
+ * offline copy.
  */
 export function preloadToday(
   noticeHints?: ReadonlySet<string>,
   registry: AppRegistry = appRegistry,
 ): void {
+  if (!('serviceWorker' in navigator) || navigator.serviceWorker.controller === null) return;
   for (const { card, hidden } of resolveTodayCards(
     registry.todayCards,
     readTodayCardsPreference(),
