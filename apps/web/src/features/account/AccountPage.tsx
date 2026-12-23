@@ -76,6 +76,7 @@ export function accountStatusLine(status: SyncStatus, offline: boolean, nowMs?: 
 /** The server's quota per account, assumed until the summary says otherwise. */
 const DEFAULT_QUOTA_BYTES = 50 * 1024 * 1024;
 const STORAGE_LOADING = 'Storage use not loaded yet';
+const STORAGE_FAILED = "Storage use couldn't be loaded";
 
 /** The longest storage text the quota can produce, for the meter to keep room for. */
 function longestSummaryText(quotaBytes: number): string {
@@ -150,6 +151,7 @@ export function AccountPage() {
     typeof navigator === 'undefined' ? true : navigator.onLine,
   );
   const [summary, setSummary] = useState<AccountSummary | null>(null);
+  const [summaryFailed, setSummaryFailed] = useState(false);
   const [syncingNow, setSyncingNow] = useState(false);
 
   useEffect(() => {
@@ -187,12 +189,17 @@ export function AccountPage() {
     // Aborted in the cleanup (unmount, sign-out, a new fetch): a request left running would be cancelled by the next
     // document navigation, which WebKit reports as a console error (K42).
     const controller = new AbortController();
-    void fetchAccountSummary({ signal: controller.signal }).then((res) => {
-      if (controller.signal.aborted) return;
-      if (res.ok) {
-        setSummary(res.summary);
-      }
-    });
+    void fetchAccountSummary({ signal: controller.signal }).then(
+      (res) => {
+        if (controller.signal.aborted) return;
+        setSummaryFailed(!res.ok);
+        if (res.ok) setSummary(res.summary);
+      },
+      // The sync code itself could not be loaded.
+      () => {
+        if (!controller.signal.aborted) setSummaryFailed(true);
+      },
+    );
     // A document navigation (a reload, a typed address) cancels whatever is still running once the page goes away,
     // and WebKit reports that as a console error. Aborting first, while the page is being hidden, avoids it.
     const abort = () => {
@@ -317,10 +324,17 @@ export function AccountPage() {
                       label="Encrypted storage"
                       value={summary?.bytesUsed ?? 0}
                       maxValue={summary?.quotaBytes ?? 1}
-                      valueText={summary ? formatAccountSummaryText(summary) : STORAGE_LOADING}
+                      valueText={
+                        summary
+                          ? formatAccountSummaryText(summary)
+                          : summaryFailed
+                            ? STORAGE_FAILED
+                            : STORAGE_LOADING
+                      }
                       reserveValueTexts={[
                         longestSummaryText(summary?.quotaBytes ?? DEFAULT_QUOTA_BYTES),
                         STORAGE_LOADING,
+                        STORAGE_FAILED,
                       ]}
                     />
                   </div>

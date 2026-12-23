@@ -451,6 +451,38 @@ describe('/account states (Q3-1s)', () => {
     30_000,
   );
 
+  it.each([
+    {
+      name: 'an error result',
+      answer: () => Promise.resolve({ ok: false as const, error: 'offline' as const }),
+    },
+    {
+      name: 'a rejected request',
+      answer: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+    },
+  ])(
+    'ACCOUNT-SHIFT: $name says that storage use could not be loaded',
+    async ({ answer }) => {
+      await seed(true);
+      vi.spyOn(syncMod, 'fetchAccountSummary').mockImplementation(answer);
+      syncMod.setSyncStatus({
+        state: 'upToDate',
+        pending: 0,
+        lastSyncAt: Date.now(),
+        message: null,
+      });
+
+      render(<RouterProvider router={createTestRouter('/account')} />);
+      const meter = await screen.findByRole('meter', { name: 'Encrypted storage' });
+      await vi.waitFor(() => {
+        expect(meter).toHaveAttribute('aria-valuetext', "Storage use couldn't be loaded");
+      });
+      expect(within(meter).getByText("Storage use couldn't be loaded")).toBeInTheDocument();
+      expect(screen.queryByText('Storage use not loaded yet')).toBeNull();
+    },
+    30_000,
+  );
+
   it('accountStatusLine follows the state', () => {
     const now = Date.UTC(2026, 11, 9, 12, 0, 0);
     const base = { pending: 0, lastSyncAt: now - 4 * 60_000, message: null } as const;
