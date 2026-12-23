@@ -3,6 +3,10 @@
 Branch `Kav1n/warm-start` from `25c8cdb5`. The design is the "Not fixed: warm start" section of
 [PERF-START](PERF-START.md). **Kept:** warm start clearly improves and cold start is not worse.
 
+**After [review](WARM-START-review.md) (branch `Kav1n/warm-start-fix1`):** the preload runs only when a service worker
+already controls the page. **The cold start gain below is given up on purpose:** offline use must not depend on a card
+chunk. A first visit behaves as at `25c8cdb5`.
+
 ## What changed (`5f6b67db`)
 
 - `lib/quietLazy.ts`: `retryableLazy` components have `preload()`. A mount after it finished renders the kept
@@ -10,11 +14,22 @@ Branch `Kav1n/warm-start` from `25c8cdb5`. The design is the "Not fixed: warm st
   nothing and keeps nothing when it fails, so the card then does its own load, retry and Retry card (K36, K44, K57
   paths unchanged). `progress/TodayCardEntry.tsx` and the phone sync badge in `TodayPage.tsx` have their own version.
 - Today card contributions carry `preload`. `app/preloadToday.ts` starts them: cards the user has not hidden and, on
-  phones, the sync badge; then, once boot has predicted them, only the hinted notice cards.
+  phones, the sync badge; then, once boot has predicted them, only the hinted notice cards. It does nothing when no
+  service worker controls the page or the browser has none (`6adaa2b7`).
 - `app/boot.ts` calls it on `/` and `/today` and never waits. A throw is logged as `boot/preload.failed`.
 - `vite.config.ts`: `preloadToday` joins the `app-shell` chunk group.
 
 ## Measurements
+
+### With the gate (`perf:startup`, iphone-webkit, full catalog, one slot, base then the fix)
+
+| Build | Warm p50 / p95 | Cold p50 / p95 | Load at start |
+|---|---|---|---:|
+| base `25c8cdb5` | 1,147 / 1,278 | 1,827 / 1,902 | 1.0 |
+| gated fix | 581 / 715 | 1,844 / 1,931 | 4.1 |
+
+The warm gain is still there, and cold start is level with the base, as intended. The tables below were measured
+before the gate; their warm rows still describe a controlled page, their cold rows no longer apply.
 
 Full catalog, Linux Playwright, one heavy slot, base (`25c8cdb5` app code) then the change, ten visits each. Load is
 the 1-minute average. p50 / p95 in ms.
@@ -62,16 +77,25 @@ Two things to weigh:
 The LCP probe is not the budget's Lighthouse run (`perf:lcp` was not run). Cold start is no worse at p50 in any pair.
 p95 moved both ways in the iPhone pairs.
 
-## One behaviour difference in WebKit: the `load` event
+## WebKit and the `load` event (review findings 1 and 2)
 
-Boot now imports chunks before the window's `load` event, and WebKit holds `load` while a module import is pending
-(Chromium did not in this run). The app renders either way, since the entry module has already run. The effect is
-that a slow card or badge chunk now also delays `load`, and with it Safari's progress bar and the service worker
-registration (`workbox-window` waits for `load`). Nothing else in the app listens for it.
+WebKit holds `load` while a module import is pending, and `workbox-window` registers the service worker after `load`.
+Without the gate, a card chunk that never answered on a first visit left **no registration for as long as it hung**,
+with no bound set by the app. `e2e/first-visit-sw.spec.ts` holds the Nutrition chunk on a first visit: it failed on
+both WebKit projects before the gate (registration `none` after 30 s) and passes on all three now. Unit cases cover a
+controlled page, an uncontrolled one and a browser without service workers.
 
-It showed as one spec failing on both WebKit projects: `shell.spec.ts:549` holds the sync badge chunk and then waited
-for `load`. It now waits for `domcontentloaded` in that one `goto`. Its assertions are unchanged: the header boxes do
-not move when the held badge arrives, and the sidebar badge is never fetched.
+On a controlled page a pending preload still delays `load`. Chunks come from the precache there, and only Safari's
+progress bar and our "Update ready" check wait for it.
+
+The `goto` change in `shell.spec.ts` is reverted: that test blocks service workers, so it no longer preloads. For the
+same reason specs that block service workers do not run the preload path. It is covered by the unit tests, by specs
+with a controlling worker and by `perf:startup` warm visits. The review's other option (register after about 10 s) was
+not taken.
+
+**Back/forward cache: not verified.** A temporary probe left a controlled Today page and went back, with Chromium's
+`--disable-back-forward-cache` flag removed. All three projects loaded a fresh document, so Playwright did not produce
+a restore here. Today rendered its Nutrition card after going back. A real iPhone is needed for this check.
 
 ## Review points, one by one
 
@@ -84,11 +108,11 @@ not move when the held badge arrives, and the sidebar badge is never fetched.
    `null` fallbacks, which the "settled" mark cannot see. By React's rule the floating workout bar and the readiness
    bridge can still appear one hold after the cards, as before this change. Two or more gyms were not measured.
 4. Preloads end in a handled rejection. `chunk-unload`, `nutrition-today` and `sync` are in the browser run below; no
-   spec was changed for them. The one spec change is the `load` wait above.
+   spec was changed for them.
 5. Taken: hidden cards and unpredicted notices are skipped, and the badge is preloaded on phones only.
 
-A browser may remember a failed module import for the life of the page. A preload that fails would then make the
-card's own first load fail too, and the card shows Retry as it does for a failed first load today. Not seen or tested.
+The review aborted a preloaded chunk on iPhone WebKit: the card recovered, so the failed import was not remembered
+there. Real Safari was not tried.
 
 ## Diary row memo (optional, not done)
 
@@ -110,19 +134,31 @@ run against the old sources failed; `preloadToday.test.ts` cannot load there.
 
 ## Checks
 
+The gate, on `3abce65d` (later commits change only this note):
+
 | Check | Result |
 |---|---|
-| Prettier on the changed files and `apps/web/src`, `npm run typecheck` | pass |
-| `LINT_BASE=25c8cdb5 npm run lint:changed` | pass |
-| `vitest run apps/web/src/app apps/web/src/lib apps/web/src/features --maxWorkers=2` | 2,224 tests; see below |
-| `npm run build` (fixture catalog, restored), `check:bundle` | pass, 14.59 KB gzip headroom (14.97 before) |
-| `npm run perf:chunks` | exit 0; Today cards 5/6 lazy chunks, depth 3/4, no cycles |
-| `chunk-unload`, `chunk-recover`, `route-error`, `nutrition-today`, `sync`, `smoke`, `db-sw`, `journeys/offline`, `console-guard`, three projects | 116 passed, 4 skipped |
-| `ui-refresh-today`, `shell`, `page-header-stable`, `onboarding-install`, `checkin-states`, `nutrition-wellbeing`, `wellbeing-wellbeing`, `db-csp`, three projects | 185 passed, 14 skipped, 2 failed (`shell.spec.ts:549`, above) |
-| `shell.spec.ts` again after the `load` change, three projects | 78 passed |
+| `format:check`, `check:case`, `typecheck`, `lint` | pass (`lint` found one error in the new test, fixed in `3abce65d`) |
+| `vitest run` (all) | 358 files, 5,268 passed, 3 skipped |
+| `test:scripts` | 54 passed |
+| `npm run build` (fixture catalog), `check:bundle` | pass, 14.58 KB gzip headroom |
+| `perf:chunks` | exit 0; Today cards 5/6 lazy chunks, depth 3/4, no cycles |
+| `npm audit --audit-level=high` | exit 0; 1 low and 4 moderate, no dependency change on this branch |
+| Full browser suite, three projects | 2,220 tests: 2,019 passed, 200 skipped, **1 failed** |
 
-One unit run had one failure, `StrengthDetail.test.tsx` "gives the chart a text summary and a table toggle", with the
-host load near 8. The file passed alone (11 of 11) and two further runs of `apps/web/src/features` passed 1,898 of
-1,898. The test does not touch Today. Treated as a flake; its cause was not looked into.
+The suite ran as heavy jobs under 15 minutes, `--retries=0`: shards 1-3, 5, 6 and 8-10 of 10, with shard 4 as 7 and 8
+of 20 and shard 7 as 13 and 14 of 20. Shards 4 and 7 first ran over the job's time limit and were rerun in halves.
+The web server left by the first of those made shards 5-10 fail at startup once (no test ran), and the queue later
+refused shards 8-10 until the unfinished traces were removed (`/home` at 10 GB free).
 
-No budget, dependency, stored data or sync change. The full E2E suite, full CI and `perf:lcp` were not run.
+Failures, both iphone-webkit, each then repeated five times on the tip and on `6e8880af`:
+
+| Test | Where it failed | Tip | `6e8880af` |
+|---|---|---|---|
+| `nav-back.spec.ts:412` (focus lost while a scroll restore waits) | the 1 failure in the suite (shard 5) | 5 of 5 pass | 5 of 5 pass |
+| `targets-editor.spec.ts:650` (radio ring under the tab bar) | once in the shard 7 run that timed out; passed in the rerun | 5 of 5 pass | **2 of 5 fail** |
+
+`targets-editor` is a flake that predates this work (its error text from the timed-out run was not kept).
+`nav-back` did not reproduce on either commit, so whether it also fails on `6e8880af` is **not established**.
+
+`perf:lcp` was not run again.
