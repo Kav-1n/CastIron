@@ -8,7 +8,7 @@ old app code. Branch `Kav1n/account-shift-review` from `652c3464`, range `31fc93
 | # | Severity | Where | Finding |
 |---|---|---|---|
 | 1 | Low, cosmetic | `apps/web/src/ui/Progress.tsx:86` | `items-end` puts a short value at the bottom of the reserved box, so the blank space is **between "Encrypted storage" and the value**, not under the value as `docs/notes/ACCOUNT-SHIFT.md:20` says. At 320 px and 100 % text it reads as a stray empty line ("3 KB of 50 MB used" and "couldn't be loaded"). `items-start` would keep the value next to its label at the same height. Kavin's call on the look. |
-| 2 | Low | `apps/web/src/features/account/AccountPage.tsx:346` | On a direct load, the status card is sometimes painted one or two frames before the kit card and rows (12–78 ms; 6 of 18 quick loads in desktop Chromium, fewer in WebKit, on a loaded server). Old code: never in the same runs. In-app navigation: never. Nothing moves; the lower part appears. |
+| 2 | Low | `apps/web/src/features/account/AccountPage.tsx:346` | On a direct load, the status card is sometimes painted one or two frames before the kit card and rows (12–78 ms; in desktop Chromium 5 of 18 loads with a held summary and 3 of 6 quick loads, fewer in WebKit; on a loaded server). Old code: never in the same runs. In-app navigation: never. Nothing moves; the lower part appears. |
 | 3 | Low | `apps/web/src/features/account/AccountPage.tsx:346` | While another write holds `settings`, the page is the status card and nothing below: no rows, no Sign out, no loading sign. It filled in as soon as the write ended. Accepted in the author's note; recorded here as the one half-drawn state. |
 | 4 | Low, only with a non-default `QUOTA_BYTES` | `apps/web/src/features/account/AccountPage.tsx:77`, `:86` | The reserved text assumes 50 MB until the answer and always "9.9 MB" used. A larger quota has longer texts ("500 MB", "1,023 MB"), so the height could change where that crosses a line break. From the code, not measured. |
 | 5 | Note | `e2e/account-flows.spec.ts:663` | The height test only goes from "not loaded yet" to the longest value. A short value and the failed text are not asserted (the review probe measured both: no change). |
@@ -23,15 +23,16 @@ reads them). A held settings write gives finding 3. A settings read that throws 
 ("Page unavailable"), on the old code too. A failed summary request shows the new text. A closed database
 (`DatabaseClosedError`, which Dexie's live query swallows) would leave the lower part absent: from the code, not tried.
 
-**Focus, scroll restore, heading.** Back from "Delete account" put focus on that link and the same scroll offset as the
-old code did, at 320, 390 (100 and 200 %) and 1440 px on all three projects; reload restored the scroll position
-exactly. `nav-back` passes. The `h1` is drawn from the first render, and the focus-to-`main` code is untouched.
+**Focus, scroll restore, heading.** Back from "Delete account" put focus on that link and restored the scroll as the
+old code did (offsets differ only by the meter's new height), at 320, 390 (100 and 200 %) and 1440 px on all three
+projects; reload restored the scroll position exactly. The probe read the offset before Playwright's own
+scroll-to-click, so at 320 px and at 200 % an exact Back offset is not proven by it. `nav-back` passes. The `h1` is drawn from the first render, and the focus-to-`main` code is untouched.
 
 **Flash.** Finding 2.
 
 **Movement.** Measured every frame from first paint, on direct loads at 320, 390 and 1440 px, 100 and 200 % text, with
 a short, long and failed summary held back 900 ms, on three projects (54 loads), plus 18 loads with the kit card due.
-The meter's height never changed. The kit card, reminder and rows moved only together with the status line (finding 6).
+The meter's height never changed. The kit card, reminder and rows moved only together with the status line or the header (findings 6 and 7).
 No sideways overflow. Old code in the same probe: meter 53 → 74 px and 141 → 183 px with the rows pushed down. At
 1440 px and 100 % the meter is 32 px (53 before).
 
