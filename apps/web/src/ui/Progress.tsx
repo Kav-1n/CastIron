@@ -1,4 +1,5 @@
 import { Meter, ProgressBar as AriaProgressBar } from 'react-aria-components';
+import { ReservedText } from './ReservedText';
 
 export type MacroTone = 'energy' | 'protein' | 'carbs' | 'fat' | 'fiber' | 'water' | 'accent';
 
@@ -81,19 +82,12 @@ export function MeterBar({
         {reserveValueTexts === undefined ? (
           <span className="text-fg">{shown}</span>
         ) : (
-          // Every text in one grid cell; only the real one shows. The others are generated content, so they are not
-          // text in the page for a screen reader, a search or a test.
-          <span className="grid items-end text-fg tabular-nums sm:justify-items-end sm:text-right">
-            {reserveValueTexts.map((text) => (
-              <span
-                key={text}
-                aria-hidden="true"
-                data-reserve={text}
-                className="invisible col-start-1 row-start-1 before:content-[attr(data-reserve)]"
-              />
-            ))}
-            <span className="col-start-1 row-start-1">{shown}</span>
-          </span>
+          <ReservedText
+            reserve={reserveValueTexts}
+            className="text-fg tabular-nums sm:justify-items-end sm:text-right"
+          >
+            {shown}
+          </ReservedText>
         )}
       </div>
       <div

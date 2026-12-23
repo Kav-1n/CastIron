@@ -19,6 +19,7 @@ import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card, ListGroup, ListRowContent } from '@/ui/Card';
 import { PageHeader } from '@/ui/PageHeader';
+import { ReservedText } from '@/ui/ReservedText';
 import { MeterBar } from '@/ui/Progress';
 import { SyncBadge, getSyncBadgeCopy } from '@/ui/SyncBadge';
 import { ACCOUNT_COPY } from './copy';
@@ -283,9 +284,13 @@ export function AccountPage() {
               <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-[length:var(--text-sm)] text-fg-muted">
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-fg" data-testid="account-status-line">
-                      {accountStatusLine(syncStatus, offline)}
-                    </span>
+                    {/* Before the engine reports, the line reads "Waiting for first sync", which can wrap to more
+                        lines than what replaces it; its room is kept so nothing below moves up. */}
+                    <ReservedText reserve={[formatLastSynced(null)]} className="text-fg">
+                      <span data-testid="account-status-line">
+                        {accountStatusLine(syncStatus, offline)}
+                      </span>
+                    </ReservedText>
                     <span>
                       {syncStatus.pending > 0
                         ? `${formatNumber(syncStatus.pending)} local change${syncStatus.pending === 1 ? '' : 's'} queued`

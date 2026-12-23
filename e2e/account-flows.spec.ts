@@ -692,6 +692,56 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     }
   });
 
+  test('ACCOUNT-SHIFT: the status card keeps its height when the sync status arrives, at 320 px and 200 % text', async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(180_000);
+    await page.context().setExtraHTTPHeaders(clientIpHeaders(testInfo)(0));
+    await seedRecords(page, RETURNING_SETTINGS);
+    const username = uniqueUsername('line');
+    await createAccountViaUi(page, username, PASSPHRASE_A, 'iPhone');
+    await page.waitForLoadState('networkidle');
+
+    // Forced order: the sync engine's code is held, so the page is drawn with the default status first.
+    let gate = Promise.resolve();
+    await page.route('**/assets/lifecycle-*.js', async (route) => {
+      await gate;
+      await route.continue().catch(() => undefined);
+    });
+
+    for (const [width, text] of [
+      [320, '200%'],
+      [320, '100%'],
+      [390, '200%'],
+      [390, '100%'],
+    ] as const) {
+      await page.setViewportSize({ width, height: 844 });
+      let release = (): void => undefined;
+      gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.goto('/account', { waitUntil: 'domcontentloaded' });
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size;
+      }, text);
+      const card = page.getByRole('region', { name: `@${username}` });
+      const line = page.getByTestId('account-status-line');
+      await expect(line).toHaveText('Waiting for first sync');
+      await page.evaluate(() => document.fonts.ready);
+      const before = (await card.boundingBox())?.height;
+      release();
+      await expect(line).toHaveText('Synced just now');
+      await expect(page.getByRole('button', { name: 'Sync now' })).toBeEnabled();
+      await expect(page.getByRole('meter', { name: 'Encrypted storage' })).toHaveAttribute(
+        'aria-valuetext',
+        /of 50 MB used/,
+      );
+      const after = (await card.boundingBox())?.height;
+      expect(after, `card height at ${String(width)} px, ${text} text`).toBe(before);
+      await page.waitForLoadState('networkidle');
+    }
+  });
+
   test.describe('deliberate HTTP 4xx/429 & offline error handling', () => {
     // Browser fetch logs intentional 4xx/429 responses from /api/auth/* as Failed to load resource,
     // and `context.setOffline(true)` can catch an idle boot chunk download in WebKit (`sync.spec.ts:32`).
