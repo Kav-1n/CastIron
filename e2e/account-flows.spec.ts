@@ -597,12 +597,32 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
 
     // /account also shows the card; Verify my kit navigates to /account/kit and clears both
     await bottomNav.getByRole('link', { name: 'More', exact: true }).click();
+    // LOST-CLICK forced order: the storage summary (GET /api/account) answers while the button is held down. Nothing
+    // above the button may move then, or the release lands off it and the press is lost.
+    let releaseSummary = (): void => undefined;
+    const summaryGate = new Promise<void>((resolve) => {
+      releaseSummary = resolve;
+    });
+    await page.route('**/api/account', async (route) => {
+      await summaryGate;
+      // A newer fetch aborts the one held here; then there is nothing left to continue.
+      await route.continue().catch(() => undefined);
+    });
     await page
       .getByRole('main')
       .getByRole('link', { name: /Account & Sync/i })
       .click();
     await expect(page.getByText('Time for a quick recovery-kit check')).toBeVisible();
-    await page.getByRole('button', { name: 'Verify my kit' }).click();
+    const verify = page.getByRole('button', { name: 'Verify my kit' });
+    await verify.hover();
+    // The card, not the button: a pressed button is drawn slightly smaller.
+    const card = page.getByRole('region', { name: 'Recovery-kit check' });
+    const placed = await card.boundingBox();
+    await page.mouse.down();
+    releaseSummary();
+    await expect(page.getByText(/of 50 MB used/i)).toBeVisible();
+    expect(await card.boundingBox()).toEqual(placed);
+    await page.mouse.up();
 
     await expect(page.getByRole('heading', { level: 1, name: 'Recovery Kit' })).toBeVisible();
     await page.getByLabel('Saved recovery key', { exact: true }).fill(savedKit);

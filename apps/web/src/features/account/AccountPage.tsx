@@ -283,16 +283,21 @@ export function AccountPage() {
                   </div>
                 </div>
 
-                {!offline && summary ? (
+                {offline ? null : (
+                  // Drawn before the summary arrives, two text lines high (a long value wraps), so the answer moves
+                  // nothing below: a card that moves under a finger loses the tap (LOST-CLICK).
                   <div className="border-t border-line-subtle pt-3">
                     <MeterBar
                       label="Encrypted storage"
-                      value={summary.bytesUsed}
-                      maxValue={summary.quotaBytes}
-                      valueText={formatAccountSummaryText(summary)}
+                      value={summary?.bytesUsed ?? 0}
+                      maxValue={summary?.quotaBytes ?? 1}
+                      valueText={
+                        summary ? formatAccountSummaryText(summary) : 'Storage use not loaded yet'
+                      }
+                      className="[&>div:first-child]:min-h-[2lh] [&>div:first-child]:content-end"
                     />
                   </div>
-                ) : null}
+                )}
               </div>
             </Card>
 
