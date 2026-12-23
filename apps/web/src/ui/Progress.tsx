@@ -27,18 +27,25 @@ const LABEL_CLASSES: Readonly<Record<MacroTone, string>> = {
 export interface ReservedTextProps {
   /** Other texts the content can take. */
   readonly reserve: readonly string[];
+  /** Which edge of the box the content sits on; the spare room is on the other one. */
+  readonly align?: 'start' | 'end';
   readonly className?: string;
   readonly children: ReactNode;
 }
 
 /**
  * Text in a box as large as the largest of its content and the `reserve` texts, at every width and text size, so a
- * change from one of them to another moves nothing around it. All lie in one grid cell, at its bottom edge. The reserved
+ * change from one of them to another moves nothing around it. All lie in one grid cell. The reserved
  * ones are generated content, so they are not text in the page for a screen reader, a search or a test.
  */
-export function ReservedText({ reserve, className = '', children }: ReservedTextProps) {
+export function ReservedText({
+  reserve,
+  align = 'end',
+  className = '',
+  children,
+}: ReservedTextProps) {
   return (
-    <span className={`grid items-end ${className}`.trim()}>
+    <span className={`grid ${align === 'end' ? 'items-end' : 'items-start'} ${className}`.trim()}>
       {reserve.map((text) => (
         <span
           key={text}

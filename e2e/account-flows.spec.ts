@@ -692,7 +692,7 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     }
   });
 
-  test('ACCOUNT-SHIFT: the status card keeps its height when the sync status arrives, at 320 px and 200 % text', async ({
+  test('ACCOUNT-SHIFT: the status card keeps its height while the sync status loads, at 320 px and 200 % text', async ({
     page,
   }, testInfo) => {
     test.setTimeout(180_000);
@@ -702,42 +702,66 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     await createAccountViaUi(page, username, PASSPHRASE_A, 'iPhone');
     await page.waitForLoadState('networkidle');
 
-    // Forced order: the sync engine's code is held, so the page is drawn with the default status first.
-    let gate = Promise.resolve();
+    // Forced order: the sync engine's code is held, so the page is drawn with the default status; then the sync
+    // requests are held, so the engine stops at "syncing" with the change still queued.
+    let engine = Promise.resolve();
     await page.route('**/assets/lifecycle-*.js', async (route) => {
-      await gate;
+      await engine;
       await route.continue().catch(() => undefined);
     });
+    let server = Promise.resolve();
+    await page.route('**/api/sync/**', async (route) => {
+      await server;
+      await route.continue().catch(() => undefined);
+    });
+    const gate = () => {
+      let release = (): void => undefined;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return { held, release };
+    };
 
-    for (const [width, text] of [
+    const sizes = [
       [320, '200%'],
       [320, '100%'],
       [390, '200%'],
       [390, '100%'],
-    ] as const) {
+    ] as const;
+    for (const [index, [width, text]] of sizes.entries()) {
       await page.setViewportSize({ width, height: 844 });
-      let release = (): void => undefined;
-      gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      // Signed in, so the record is queued for upload.
+      await seedRecords(page, { waterLogs: [waterRecord(`70${String(index)}`, 250)] });
+      const engineGate = gate();
+      const serverGate = gate();
+      engine = engineGate.held;
+      server = serverGate.held;
       await page.goto('/account', { waitUntil: 'domcontentloaded' });
       await page.evaluate((size) => {
         document.documentElement.style.fontSize = size;
       }, text);
       const card = page.getByRole('region', { name: `@${username}` });
       const line = page.getByTestId('account-status-line');
+      const height = async () => {
+        await page.evaluate(() => document.fonts.ready);
+        return (await card.boundingBox())?.height;
+      };
+      const at = `at ${String(width)} px, ${text} text`;
+
       await expect(line).toHaveText('Waiting for first sync');
-      await page.evaluate(() => document.fonts.ready);
-      const before = (await card.boundingBox())?.height;
-      release();
+      const waiting = await height();
+      engineGate.release();
+      await expect(line).toHaveText('Syncing 1 change…');
+      await expect(card.getByText('1 local change queued')).toBeVisible();
+      expect.soft(await height(), `card height while syncing ${at}`).toBe(waiting);
+      serverGate.release();
       await expect(line).toHaveText('Synced just now');
-      await expect(page.getByRole('button', { name: 'Sync now' })).toBeEnabled();
+      await expect(card.getByText('Device: iPhone')).toBeVisible();
       await expect(page.getByRole('meter', { name: 'Encrypted storage' })).toHaveAttribute(
         'aria-valuetext',
         /of 50 MB used/,
       );
-      const after = (await card.boundingBox())?.height;
-      expect(after, `card height at ${String(width)} px, ${text} text`).toBe(before);
+      expect.soft(await height(), `card height when synced ${at}`).toBe(waiting);
       await page.waitForLoadState('networkidle');
     }
   });

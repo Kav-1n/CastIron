@@ -87,6 +87,13 @@ function longestSummaryText(quotaBytes: number): string {
   });
 }
 
+function queuedLine(pending: number): string {
+  return `${formatNumber(pending)} local change${pending === 1 ? '' : 's'} queued`;
+}
+
+/** What the status line can read before and during the first sync of a page load. */
+const LOADING_STATUS_LINES = [formatLastSynced(null), 'Syncing 99 changes…'];
+
 const BANNER_LINK =
   'inline-flex min-h-[44px] items-center rounded-[var(--radius-md)] border border-line-control bg-surface-interactive px-3 text-[length:var(--text-sm)] font-semibold text-fg no-underline hover:bg-surface-interactive-hover motion-safe:transition-colors';
 
@@ -275,19 +282,22 @@ export function AccountPage() {
             <Card title={`@${identity.username}`}>
               <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-[length:var(--text-sm)] text-fg-muted">
-                  <div className="flex flex-col gap-0.5">
-                    {/* Before the engine reports, the line reads "Waiting for first sync", which can wrap to more
-                        lines than what replaces it; its room is kept so nothing below moves up. */}
-                    <ReservedText reserve={[formatLastSynced(null)]} className="text-fg">
+                  {/* A width that does not follow the text, so "Sync now" stays where it is. Both lines keep the room of
+                      what they can read while the page loads, so nothing below moves. */}
+                  <div className="flex min-w-0 flex-1 basis-32 flex-col gap-0.5">
+                    <ReservedText reserve={LOADING_STATUS_LINES} className="text-fg">
                       <span data-testid="account-status-line">
                         {accountStatusLine(syncStatus, offline)}
                       </span>
                     </ReservedText>
-                    <span>
+                    <ReservedText
+                      reserve={[`Device: ${identity.deviceName}`, queuedLine(99)]}
+                      align="start"
+                    >
                       {syncStatus.pending > 0
-                        ? `${formatNumber(syncStatus.pending)} local change${syncStatus.pending === 1 ? '' : 's'} queued`
+                        ? queuedLine(syncStatus.pending)
                         : `Device: ${identity.deviceName}`}
-                    </span>
+                    </ReservedText>
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <Button
