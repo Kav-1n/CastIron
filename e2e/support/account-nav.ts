@@ -12,13 +12,23 @@ const FLOW_LINK: Readonly<Record<AccountFlowName, RegExp>> = {
   signout: /^Sign out/i,
 };
 
-/** Dismisses any visible notification toasts so they cannot intercept pointer clicks on small viewports. */
+/**
+ * Dismisses any visible notification toasts so they cannot intercept pointer clicks on small viewports. A toast that
+ * goes away by itself counts as dismissed; one that stays on screen fails the caller.
+ */
 export async function dismissToasts(page: Page): Promise<void> {
   const dismiss = page.getByRole('button', { name: 'Dismiss notification' });
   for (let i = 0; i < 3; i += 1) {
-    if (!(await dismiss.first().isVisible())) break;
-    await dismiss.first().click();
+    // A handle, not the locator: a locator click whose toast times itself out waits for another toast that may never come.
+    const [button] = await dismiss.elementHandles();
+    if (!button) break;
+    try {
+      await button.click();
+    } catch (error) {
+      if (await button.evaluate((el) => el.isConnected)) throw error;
+    }
   }
+  await expect(dismiss).toHaveCount(0);
 }
 
 /**
