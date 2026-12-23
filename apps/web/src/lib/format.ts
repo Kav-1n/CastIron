@@ -26,11 +26,31 @@ export interface FormatNumberOptions extends Intl.NumberFormatOptions {
   readonly locale?: string;
 }
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+/**
+ * One `Intl.NumberFormat` per locale and options: constructing one costs far more than formatting with it, and a
+ * screen formats hundreds of numbers per render. The device language is part of the key for calls without a locale.
+ */
+function numberFormat(
+  locale: string | undefined,
+  options: Intl.NumberFormatOptions,
+): Intl.NumberFormat {
+  const language = locale ?? (typeof navigator === 'undefined' ? '' : navigator.language);
+  const key = `${language}|${JSON.stringify(options)}`;
+  let format = numberFormats.get(key);
+  if (format === undefined) {
+    format = new Intl.NumberFormat(locale, options);
+    numberFormats.set(key, format);
+  }
+  return format;
+}
+
 /** Locale-aware number formatter using `Intl.NumberFormat` and true minus sign. */
 export function formatNumber(value: number, options: FormatNumberOptions = {}): string {
   const { locale, ...intlOptions } = options;
   const safe = Object.is(value, -0) ? 0 : value;
-  const formatted = new Intl.NumberFormat(locale, intlOptions).format(safe);
+  const formatted = numberFormat(locale, intlOptions).format(safe);
   return formatted.replace(/-/g, MINUS_SIGN);
 }
 

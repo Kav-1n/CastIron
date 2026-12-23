@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   MINUS_SIGN,
   PLUS_MINUS,
@@ -17,6 +17,24 @@ import {
 } from './format';
 
 describe('lib/format', () => {
+  it('constructs one number formatter per locale and options (PERF-START)', () => {
+    const constructed = vi.spyOn(Intl, 'NumberFormat');
+    try {
+      for (let value = 0; value < 50; value += 1) {
+        expect(formatNumber(value + 0.25, { locale: 'de-CH', maximumFractionDigits: 3 })).toBe(
+          `${String(value)}.25`,
+        );
+      }
+      expect(constructed).toHaveBeenCalledTimes(1);
+      // Other options and another locale each get their own formatter.
+      expect(formatNumber(1.26, { locale: 'de-CH', maximumFractionDigits: 1 })).toBe('1.3');
+      expect(formatNumber(1.25, { locale: 'de-DE', maximumFractionDigits: 3 })).toBe('1,25');
+      expect(constructed).toHaveBeenCalledTimes(3);
+    } finally {
+      constructed.mockRestore();
+    }
+  });
+
   it('uses typographic minus sign and handles -0 cleanly', () => {
     expect(formatNumber(-12.5, { locale: 'en-US' })).toBe(`${MINUS_SIGN}12.5`);
     expect(formatNumber(-0, { locale: 'en-US' })).toBe('0');
