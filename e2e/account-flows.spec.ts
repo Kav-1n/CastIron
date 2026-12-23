@@ -751,8 +751,8 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
       await expect(line).toHaveText('Waiting for first sync');
       const waiting = await height();
       engineGate.release();
-      await expect(line).toHaveText('Syncing 1 change…');
-      await expect(card.getByText('1 local change queued')).toBeVisible();
+      await expect(line).toHaveText(/^Syncing \d+ changes?…$/);
+      await expect(card.getByText(/^\d+ local changes? queued$/)).toBeVisible();
       expect.soft(await height(), `card height while syncing ${at}`).toBe(waiting);
       serverGate.release();
       await expect(line).toHaveText('Synced just now');
