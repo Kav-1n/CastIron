@@ -22,8 +22,18 @@ test.describe('dismissToasts', () => {
     await expect(page.getByRole('button')).toHaveCount(0);
   });
 
+  test('fails when the click does nothing, even if the toast later leaves by itself', async ({
+    page,
+  }) => {
+    await page.setContent(`
+      ${BUTTON}
+      <script>setTimeout(() => document.querySelector('button').remove(), 4000);</script>
+    `);
+    await expect(dismissToasts(page)).rejects.toThrow(/did not dismiss/);
+  });
+
   test('fails when a toast stays on screen', async ({ page }) => {
     await page.setContent(BUTTON);
-    await expect(dismissToasts(page)).rejects.toThrow(/toHaveCount/);
+    await expect(dismissToasts(page)).rejects.toThrow(/did not dismiss/);
   });
 });

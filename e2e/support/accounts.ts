@@ -198,7 +198,8 @@ export async function signInViaUi(
     await page.getByRole('button', { name: 'Continue & sync' }).click();
     await expect(accountHeading).toBeVisible({ timeout: 60_000 });
   }
-  await expect(page.getByText('Encrypted storage')).toBeVisible({ timeout: 30_000 });
+  // The figure, not the meter's label: the label is there before `GET /api/account` has answered.
+  await expect(page.getByText(/of 50 MB used/i)).toBeVisible({ timeout: 30_000 });
   await waitForOutboxDrained(page);
   await waitForSyncStatus(page, /^Sync status: Synced/, 30_000);
   await page.waitForLoadState('networkidle');

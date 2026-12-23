@@ -14,7 +14,7 @@ const FLOW_LINK: Readonly<Record<AccountFlowName, RegExp>> = {
 
 /**
  * Dismisses any visible notification toasts so they cannot intercept pointer clicks on small viewports. A toast that
- * goes away by itself counts as dismissed; one that stays on screen fails the caller.
+ * goes away by itself before the click lands counts as dismissed; a click that leaves it on screen fails the caller.
  */
 export async function dismissToasts(page: Page): Promise<void> {
   const dismiss = page.getByRole('button', { name: 'Dismiss notification' });
@@ -26,7 +26,14 @@ export async function dismissToasts(page: Page): Promise<void> {
       await button.click();
     } catch (error) {
       if (await button.evaluate((el) => el.isConnected)) throw error;
+      continue;
     }
+    // Checked at once, without waiting: the app removes a dismissed toast while it handles the click, and a toast that
+    // is still there now would only be leaving by its own timer.
+    expect(
+      await button.evaluate((el) => el.isConnected),
+      'the click did not dismiss the toast',
+    ).toBe(false);
   }
   await expect(dismiss).toHaveCount(0);
 }
