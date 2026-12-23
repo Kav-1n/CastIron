@@ -17,7 +17,7 @@ One small fix (finding 1). The one-tap log change (`bc210e65`) passes. The numbe
      most other screens pass none, often with the same options (`{}`, `{maximumFractionDigits: 0 or 1}`). It needs a
      device whose engine default differs from its first preferred language. Not tried on a real device.
    - Fix: give the no-locale case its own key space, for example
-     `const language = locale ?? `default ${navigator.language}``, and add the two-call case to `format.test.ts`.
+     ``const language = locale ?? `default ${navigator.language}` ``, and add the two-call case to `format.test.ts`.
 2. **Nit, `docs/notes/PERF-START.md:29`:** "every JS chunk has arrived by about 105 ms" is wrong. In the raw trace
    the card chunks (for example `NutritionCard`, `ActiveWorkoutSlot`) are requested at 150-180 ms and
    `ReadinessBridge` at about 466 ms. The conclusion for the first wait still holds.
