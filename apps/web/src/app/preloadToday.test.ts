@@ -30,8 +30,18 @@ describe('app/preloadToday (PERF-START)', () => {
   });
 
   it.each([
-    ['no worker controls the page yet (first visit)', () => serviceWorker(null)],
-    ['service workers are unsupported', () => Reflect.deleteProperty(navigator, 'serviceWorker')],
+    [
+      'no worker controls the page yet (first visit)',
+      () => {
+        serviceWorker(null);
+      },
+    ],
+    [
+      'service workers are unsupported',
+      () => {
+        Reflect.deleteProperty(navigator, 'serviceWorker');
+      },
+    ],
   ])('preloads nothing when %s', (_name, arrange) => {
     arrange();
     const preload = vi.fn(() => Promise.resolve());
