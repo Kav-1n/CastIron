@@ -708,7 +708,8 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
     const unverifiedRouter = createTestRouter('/account');
     const unverifiedView = render(<RouterProvider router={unverifiedRouter} />);
     expect(await screen.findByText('@lifter')).toBeInTheDocument();
-    expect(screen.getByText(ACCOUNT_COPY.unverifiedKitReminder)).toBeInTheDocument();
+    // Drawn once the settings are read, which can be after the username.
+    expect(await screen.findByText(ACCOUNT_COPY.unverifiedKitReminder)).toBeInTheDocument();
     const kitLink = screen.getByRole('link', { name: ACCOUNT_COPY.unverifiedKitLink });
     expect(kitLink).toHaveAttribute('href', '/account/kit');
 
@@ -722,7 +723,8 @@ describe('features/account unit helpers, route guards, kit check, and 9 account 
 
     const verifiedRouter = createTestRouter('/account');
     const verifiedView = render(<RouterProvider router={verifiedRouter} />);
-    expect(await screen.findByText('@lifter')).toBeInTheDocument();
+    // The rows below the reminder show that the settings are read.
+    expect(await screen.findByText('Active sessions & devices')).toBeInTheDocument();
     expect(screen.queryByText(ACCOUNT_COPY.unverifiedKitReminder)).not.toBeInTheDocument();
 
     const axeVerified = await axe.run(verifiedView.container);
