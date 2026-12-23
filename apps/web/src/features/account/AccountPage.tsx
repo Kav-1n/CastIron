@@ -5,7 +5,8 @@
 import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { KeyRound, Laptop, LogOut, RefreshCw, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
-import { useSettings } from '@/db';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { getSettings } from '@/db';
 import { formatNumber } from '@/lib/format';
 import {
   fetchAccountSummary,
@@ -21,10 +22,10 @@ import { PageHeader } from '@/ui/PageHeader';
 import { MeterBar } from '@/ui/Progress';
 import { SyncBadge, getSyncBadgeCopy } from '@/ui/SyncBadge';
 import { ACCOUNT_COPY } from './copy';
-import { formatLastSynced, useAccountIdentity } from './data';
+import { formatLastSynced, isDatabaseRemovedInTab, useAccountIdentity } from './data';
 import { OFFLINE_FLOW_BANNER_COPY } from './errors';
 import { clearSignOutIntent, useSignOutIntent } from './signOutIntent';
-import { KitCheckTodayCard } from './today/KitCheckTodayCard';
+import { KitCheckCard } from './today/KitCheckTodayCard';
 
 export function formatAccountMeterBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
@@ -98,9 +99,12 @@ function PrivacyPromiseCard() {
   );
 }
 
-function UnverifiedKitReminder() {
-  const settings = useSettings();
-  if (settings.recoveryKitCheckedAt !== null) return null;
+function UnverifiedKitReminder({
+  recoveryKitCheckedAt,
+}: {
+  readonly recoveryKitCheckedAt: number | null;
+}) {
+  if (recoveryKitCheckedAt !== null) return null;
   return (
     <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[length:var(--text-sm)] text-fg-muted">
       <span>{ACCOUNT_COPY.unverifiedKitReminder}</span>
@@ -119,6 +123,13 @@ export function AccountPage() {
   const navigate = useNavigate();
   const syncStatus = useSyncStatus();
   const identity = useAccountIdentity();
+  // The stored settings, `undefined` until read. Not `useSettings()`: its boot-time stand-in can be out of date, which
+  // showed the wrong kit line for a moment and then pushed the rows below it down (ACCOUNT-SHIFT).
+  const settings = useLiveQuery(
+    // A removed database is not opened again (`data.ts`).
+    () => (isDatabaseRemovedInTab() ? undefined : getSettings()),
+    [],
+  );
 
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine,
@@ -301,88 +312,93 @@ export function AccountPage() {
               </div>
             </Card>
 
-            <KitCheckTodayCard />
-            <UnverifiedKitReminder />
+            {/* Drawn in one go once the settings are known, so nothing from here down appears late and moves. */}
+            {settings === undefined ? null : (
+              <>
+                <KitCheckCard recoveryKitCheckedAt={settings.recoveryKitCheckedAt} />
+                <UnverifiedKitReminder recoveryKitCheckedAt={settings.recoveryKitCheckedAt} />
 
-            <ListGroup title="Account management">
-              <Link
-                to="/account/$flow"
-                params={{ flow: 'sessions' }}
-                className="block text-inherit no-underline hover:bg-surface-interactive"
-              >
-                <ListRowContent
-                  title="Active sessions & devices"
-                  subtitle="See signed-in devices and revoke lost ones"
-                  leadingIcon={<Laptop className="h-5 w-5" />}
-                  showChevron
-                />
-              </Link>
-              <Link
-                to="/account/$flow"
-                params={{ flow: 'passphrase' }}
-                className="block text-inherit no-underline hover:bg-surface-interactive"
-              >
-                <ListRowContent
-                  title="Change passphrase"
-                  subtitle="Re-wraps your encryption key and signs out other devices"
-                  leadingIcon={<KeyRound className="h-5 w-5" />}
-                  showChevron
-                />
-              </Link>
-              <Link
-                to="/account/$flow"
-                params={{ flow: 'kit' }}
-                className="block text-inherit no-underline hover:bg-surface-interactive"
-              >
-                <ListRowContent
-                  title="Verify or rotate recovery kit"
-                  subtitle="Check your saved 30-character key or generate a new one"
-                  leadingIcon={<ShieldCheck className="h-5 w-5" />}
-                  showChevron
-                />
-              </Link>
-              <Link
-                to="/account/$flow"
-                params={{ flow: 'signout' }}
-                className="block text-inherit no-underline hover:bg-surface-interactive"
-              >
-                <ListRowContent
-                  title="Sign out"
-                  subtitle="Keep your local logs or wipe this device"
-                  leadingIcon={<LogOut className="h-5 w-5" />}
-                  showChevron
-                />
-              </Link>
-            </ListGroup>
+                <ListGroup title="Account management">
+                  <Link
+                    to="/account/$flow"
+                    params={{ flow: 'sessions' }}
+                    className="block text-inherit no-underline hover:bg-surface-interactive"
+                  >
+                    <ListRowContent
+                      title="Active sessions & devices"
+                      subtitle="See signed-in devices and revoke lost ones"
+                      leadingIcon={<Laptop className="h-5 w-5" />}
+                      showChevron
+                    />
+                  </Link>
+                  <Link
+                    to="/account/$flow"
+                    params={{ flow: 'passphrase' }}
+                    className="block text-inherit no-underline hover:bg-surface-interactive"
+                  >
+                    <ListRowContent
+                      title="Change passphrase"
+                      subtitle="Re-wraps your encryption key and signs out other devices"
+                      leadingIcon={<KeyRound className="h-5 w-5" />}
+                      showChevron
+                    />
+                  </Link>
+                  <Link
+                    to="/account/$flow"
+                    params={{ flow: 'kit' }}
+                    className="block text-inherit no-underline hover:bg-surface-interactive"
+                  >
+                    <ListRowContent
+                      title="Verify or rotate recovery kit"
+                      subtitle="Check your saved 30-character key or generate a new one"
+                      leadingIcon={<ShieldCheck className="h-5 w-5" />}
+                      showChevron
+                    />
+                  </Link>
+                  <Link
+                    to="/account/$flow"
+                    params={{ flow: 'signout' }}
+                    className="block text-inherit no-underline hover:bg-surface-interactive"
+                  >
+                    <ListRowContent
+                      title="Sign out"
+                      subtitle="Keep your local logs or wipe this device"
+                      leadingIcon={<LogOut className="h-5 w-5" />}
+                      showChevron
+                    />
+                  </Link>
+                </ListGroup>
 
-            <ListGroup title="Danger zone">
-              <Link
-                to="/account/$flow"
-                params={{ flow: 'reset' }}
-                className="block text-inherit no-underline hover:bg-surface-interactive"
-              >
-                <ListRowContent
-                  title="Reset encrypted account"
-                  subtitle="Wipes cloud ciphertext, creates a new key and re-uploads this device"
-                  leadingIcon={<RotateCcw className="h-5 w-5 text-danger-text" />}
-                  showChevron
-                />
-              </Link>
-              <Link
-                to="/account/$flow"
-                params={{ flow: 'delete' }}
-                className="block text-inherit no-underline hover:bg-surface-interactive"
-              >
-                <ListRowContent
-                  title="Delete account"
-                  subtitle="Permanently deletes your username and all cloud records"
-                  leadingIcon={<Trash2 className="h-5 w-5 text-danger-text" />}
-                  showChevron
-                />
-              </Link>
-            </ListGroup>
+                <ListGroup title="Danger zone">
+                  <Link
+                    to="/account/$flow"
+                    params={{ flow: 'reset' }}
+                    className="block text-inherit no-underline hover:bg-surface-interactive"
+                  >
+                    <ListRowContent
+                      title="Reset encrypted account"
+                      subtitle="Wipes cloud ciphertext, creates a new key and re-uploads this device"
+                      leadingIcon={<RotateCcw className="h-5 w-5 text-danger-text" />}
+                      showChevron
+                    />
+                  </Link>
+                  <Link
+                    to="/account/$flow"
+                    params={{ flow: 'delete' }}
+                    className="block text-inherit no-underline hover:bg-surface-interactive"
+                  >
+                    <ListRowContent
+                      title="Delete account"
+                      subtitle="Permanently deletes your username and all cloud records"
+                      leadingIcon={<Trash2 className="h-5 w-5 text-danger-text" />}
+                      showChevron
+                    />
+                  </Link>
+                </ListGroup>
 
-            <PrivacyPromiseCard />
+                <PrivacyPromiseCard />
+              </>
+            )}
           </>
         ) : identity !== null ? (
           /* State C — Signed out (kept local data). A sign-out the user chose is calm news, with one "Sign in"; a

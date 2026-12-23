@@ -13,11 +13,13 @@ import {
 } from '@tanstack/react-router';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { SINGLETON_IDS } from '@castiron/core/schema';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deleteDatabase, ensureMeta, fillBootSnapshot, openDb } from '@/db';
 import * as syncMod from '@/sync';
 import { ToastRegion, resetToastsForTests } from '@/ui/Toast';
 import { accountStatusLine } from './AccountPage';
+import { ACCOUNT_COPY } from './copy';
 import { resetDatabaseRemovedForTests } from './data';
 import { OFFLINE_FLOW_BANNER_COPY } from './errors';
 import { createAccountRoutes } from './routes';
@@ -378,6 +380,76 @@ describe('/account states (Q3-1s)', () => {
       window.removeEventListener('unhandledrejection', onDomUnhandled);
     }
   }, 30_000);
+
+  // ACCOUNT-SHIFT: the settings read answers late, after the identity. A write transaction on `settings` that is kept
+  // open holds every read of it until released.
+  async function holdSettings(): Promise<() => Promise<void>> {
+    const db = await openDb();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held = (): void => undefined;
+    const holding = new Promise<void>((resolve) => {
+      held = resolve;
+    });
+    let released = false;
+    void gate.then(() => {
+      released = true;
+    });
+    const done = db.transaction('rw', db.settings, async () => {
+      await db.settings.count();
+      held();
+      // One request after another, so the transaction stays open.
+      while (!released) await db.settings.count();
+    });
+    await holding;
+    return async () => {
+      release();
+      await done;
+    };
+  }
+
+  it.each([
+    { name: 'an old kit check', checkedDaysAgo: 95, card: true },
+    { name: 'a recent kit check', checkedDaysAgo: 1, card: false },
+  ])(
+    'ACCOUNT-SHIFT: with $name, nothing from the kit card down is drawn before the settings are read',
+    async ({ checkedDaysAgo, card }) => {
+      // The boot snapshot says "never checked"; the stored row is newer than it.
+      await seed(true);
+      const db = await openDb();
+      await db.settings.put({
+        id: SINGLETON_IDS.settings,
+        recoveryKitCheckedAt: Date.now() - checkedDaysAgo * 24 * 60 * 60 * 1_000,
+      } as never);
+      mockSummary();
+      syncMod.setSyncStatus({
+        state: 'upToDate',
+        pending: 0,
+        lastSyncAt: Date.now(),
+        message: null,
+      });
+      const release = await holdSettings();
+
+      render(<RouterProvider router={createTestRouter('/account')} />);
+      expect(await screen.findByText('@lifter')).toBeInTheDocument();
+      // Long enough for every read that is not held to answer.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      });
+      expect(screen.queryByText(ACCOUNT_COPY.unverifiedKitReminder)).toBeNull();
+      expect(screen.queryByText('Recovery-kit check')).toBeNull();
+      expect(screen.queryByText('Active sessions & devices')).toBeNull();
+
+      await act(release);
+      expect(await screen.findByText('Active sessions & devices')).toBeInTheDocument();
+      // Already in place when the rows first appear, so it cannot push them down afterwards.
+      expect(screen.queryByText('Recovery-kit check') !== null).toBe(card);
+      expect(screen.queryByText(ACCOUNT_COPY.unverifiedKitReminder)).toBeNull();
+    },
+    30_000,
+  );
 
   it('accountStatusLine follows the state', () => {
     const now = Date.UTC(2026, 11, 9, 12, 0, 0);

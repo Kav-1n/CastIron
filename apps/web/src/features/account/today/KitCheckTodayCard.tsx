@@ -25,9 +25,13 @@ function subscribeKitCheckSnooze(listener: () => void): () => void {
   return subscribeDeviceKey(KIT_CHECK_SNOOZE_KEY, listener);
 }
 
-function SignedInKitCheckCard() {
+/** The card for a signed-in account, from a last kit check the caller has already read. */
+export function KitCheckCard({
+  recoveryKitCheckedAt,
+}: {
+  readonly recoveryKitCheckedAt: number | null;
+}) {
   const navigate = useNavigate();
-  const settings = useSettings();
   const [nowMs] = useState(() => Date.now());
   const snoozedUntil = useSyncExternalStore(
     subscribeKitCheckSnooze,
@@ -37,7 +41,7 @@ function SignedInKitCheckCard() {
 
   const due = isKitCheckDue({
     signedIn: true,
-    recoveryKitCheckedAt: settings.recoveryKitCheckedAt,
+    recoveryKitCheckedAt,
     snoozedUntil,
     today: todayDay(),
     nowMs,
@@ -75,6 +79,11 @@ function SignedInKitCheckCard() {
       </div>
     </Card>
   );
+}
+
+function SignedInKitCheckCard() {
+  const settings = useSettings();
+  return <KitCheckCard recoveryKitCheckedAt={settings.recoveryKitCheckedAt} />;
 }
 
 export function KitCheckTodayCard() {
