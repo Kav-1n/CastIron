@@ -19,7 +19,7 @@ export function NutritionCard() {
   const navigate = useNavigate();
   const today = useCurrentDay();
   const settings = useSettings();
-  const daily = useNutritionDaily(today, today);
+  const daily = useNutritionDaily(today, today, { firstAtOnce: true });
   const day = daily.value?.find((item) => item.day === today);
   const dayTargets = useDayTargets(today);
   // A quick indexed read, unlike the totals: it gives the loading card the shape the loaded one will have.

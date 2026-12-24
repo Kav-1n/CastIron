@@ -24,7 +24,9 @@ export function LowIntakeCard() {
   const settings = useSettings();
   const [today] = useState(() => todayDay());
   const snoozedUntil = useDeviceString('castiron.lowIntake.snoozedUntil');
-  const daily = useNutritionDaily(addDays(today, -(LOW_INTAKE_WINDOW_DAYS - 1)), today);
+  const daily = useNutritionDaily(addDays(today, -(LOW_INTAKE_WINDOW_DAYS - 1)), today, {
+    firstAtOnce: true,
+  });
   const days = daily.value;
   const settingsRead = useSettingsRead();
   const [resourcesOpen, setResourcesOpen] = useState(false);

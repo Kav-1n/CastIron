@@ -134,6 +134,11 @@ export interface UseDerivedOptions {
    * write doesn't re-read whole tables (K68). The value then stays `stale` until the next mount.
    */
   readonly revalidateOnWrite?: boolean;
+  /**
+   * `true`: the first compute of this mount starts at once, not at idle, because the screen waits for it before it
+   * shows (Today's cards, TODAY-STILL). Later writes still recompute at idle. Default `false`.
+   */
+  readonly firstAtOnce?: boolean;
 }
 
 /**
@@ -149,6 +154,7 @@ export function useDerived<V>(
   options: UseDerivedOptions = {},
 ): DerivedState<V> {
   const revalidateOnWrite = options.revalidateOnWrite ?? true;
+  const firstAtOnce = options.firstAtOnce ?? false;
   // The keys whose compute has started during this mount (not when it was only scheduled: a cancelled idle callback
   // must not count, or a write before idle would leave the value of an older mount for good). Kept per key, so a
   // `key` change (the logger's inspector follows the focused exercise) starts with the new key unset.
@@ -197,7 +203,14 @@ export function useDerived<V>(
     }
     let active = true;
     const tables = inputsKey === '' ? [] : inputsKey.split(',');
-    const cancel = runWhenIdle(() => {
+    const schedule =
+      firstAtOnce && !computedKeys.current.has(key)
+        ? (run: () => void) => {
+            run();
+            return () => {};
+          }
+        : runWhenIdle;
+    const cancel = schedule(() => {
       computedKeys.current.add(key);
       if (!revalidateOnWrite && !hasValue) awaitingKey.current = key;
       getDerived(key, tables, calcVersion, (db) => computeRef.current(db)).catch((err: unknown) => {
@@ -214,7 +227,7 @@ export function useDerived<V>(
       active = false;
       cancel();
     };
-  }, [sig, fresh, failed, key, calcVersion, inputsKey, revalidateOnWrite, hasValue]);
+  }, [sig, fresh, failed, key, calcVersion, inputsKey, revalidateOnWrite, hasValue, firstAtOnce]);
 
   if (state === undefined) return { value: undefined, status: 'loading', stale: true };
   // A value from another calcVersion may have another shape, so it is never shown.

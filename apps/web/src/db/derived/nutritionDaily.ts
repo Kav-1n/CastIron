@@ -33,7 +33,7 @@ import {
 } from '@castiron/core/nutrition';
 import { getDb } from '../open.ts';
 import type { CastironDb } from '../schema.ts';
-import { getDerived, useDerived, type DerivedState } from '../derived.ts';
+import { getDerived, useDerived, type DerivedState, type UseDerivedOptions } from '../derived.ts';
 
 /** The input tables of `nutritionDaily`. */
 export const NUTRITION_DAILY_INPUTS = ['diaryEntries', 'dayStatus', 'waterLogs'] as const;
@@ -295,8 +295,16 @@ export async function getNutritionDaily(
 }
 
 /** Stale-while-revalidate {@link getNutritionDaily} for React. */
-export function useNutritionDaily(from: string, to: string): DerivedState<NutritionDay[]> {
-  return useDerived(nutritionDailyKey(from, to), NUTRITION_DAILY_INPUTS, calcVersion, (db) =>
-    readNutritionDaily(from, to, db),
+export function useNutritionDaily(
+  from: string,
+  to: string,
+  options: UseDerivedOptions = {},
+): DerivedState<NutritionDay[]> {
+  return useDerived(
+    nutritionDailyKey(from, to),
+    NUTRITION_DAILY_INPUTS,
+    calcVersion,
+    (db) => readNutritionDaily(from, to, db),
+    options,
   );
 }
