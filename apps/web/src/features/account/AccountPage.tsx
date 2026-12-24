@@ -283,8 +283,9 @@ export function AccountPage() {
               <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-[length:var(--text-sm)] text-fg-muted">
                   {/* A width that does not follow the text, so "Sync now" stays where it is. Both lines keep the room of
-                      what they can read while the page loads, so nothing below moves. */}
-                  <div className="flex min-w-0 flex-1 basis-32 flex-col gap-0.5">
+                      what they can read while the page loads, so nothing below moves. A long device name with no space
+                      breaks inside the column rather than running under the button. */}
+                  <div className="flex min-w-0 flex-1 basis-32 flex-col gap-0.5 [overflow-wrap:anywhere]">
                     <ReservedText reserve={LOADING_STATUS_LINES} className="text-fg">
                       <span data-testid="account-status-line">
                         {accountStatusLine(syncStatus, offline)}

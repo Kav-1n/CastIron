@@ -699,7 +699,9 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     await page.context().setExtraHTTPHeaders(clientIpHeaders(testInfo)(0));
     await seedRecords(page, RETURNING_SETTINGS);
     const username = uniqueUsername('line');
-    await createAccountViaUi(page, username, PASSPHRASE_A, 'iPhone');
+    // Long and without a space, so it can only fit the column by breaking inside the word.
+    const device = 'KavinsIphoneFifteenProMax';
+    await createAccountViaUi(page, username, PASSPHRASE_A, device);
     await page.waitForLoadState('networkidle');
 
     // Forced order: the sync engine's code is held, so the page is drawn with the default status; then the sync
@@ -747,21 +749,46 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
         return (await card.boundingBox())?.height;
       };
       const at = `at ${String(width)} px, ${text} text`;
+      // Lines of text in the status column that leave it or reach under "Sync now".
+      const strayText = () =>
+        line.evaluate((status) => {
+          const column = status.closest('div');
+          const button = column?.parentElement?.querySelector('button')?.getBoundingClientRect();
+          if (!column || !button) return ['no column or button'];
+          const box = column.getBoundingClientRect();
+          const stray: string[] = [];
+          const walker = document.createTreeWalker(column, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const rect of range.getClientRects()) {
+              const under =
+                rect.right > button.left &&
+                rect.left < button.right &&
+                rect.bottom > button.top &&
+                rect.top < button.bottom;
+              if (under || rect.right > box.right + 0.5) stray.push(node.textContent ?? '');
+            }
+          }
+          return stray;
+        });
 
       await expect(line).toHaveText('Waiting for first sync');
       const waiting = await height();
+      expect.soft(await strayText(), `text outside the column while waiting ${at}`).toEqual([]);
       engineGate.release();
       await expect(line).toHaveText(/^Syncing \d+ changes?…$/);
       await expect(card.getByText(/^\d+ local changes? queued$/)).toBeVisible();
       expect.soft(await height(), `card height while syncing ${at}`).toBe(waiting);
       serverGate.release();
       await expect(line).toHaveText('Synced just now');
-      await expect(card.getByText('Device: iPhone')).toBeVisible();
+      await expect(card.getByText(`Device: ${device}`)).toBeVisible();
       await expect(page.getByRole('meter', { name: 'Encrypted storage' })).toHaveAttribute(
         'aria-valuetext',
         /of 50 MB used/,
       );
       expect.soft(await height(), `card height when synced ${at}`).toBe(waiting);
+      expect.soft(await strayText(), `text outside the column when synced ${at}`).toEqual([]);
       await page.waitForLoadState('networkidle');
     }
   });
