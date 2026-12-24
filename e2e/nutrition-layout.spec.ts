@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 import {
   OATS,
@@ -11,6 +12,64 @@ import {
 } from './fixtures/nutrition/records';
 import { defaultTargets, makeCheckIn } from './support/records';
 import { seedRecords } from './support/seed';
+
+/** Sets the root text size as soon as `<html>` exists, on every later load of `page`. */
+async function scaleText(page: Page, textScale: '100%' | '200%'): Promise<void> {
+  await page.addInitScript((scale) => {
+    if (scale === '100%') return;
+    const applyScale = () => {
+      const root = document.documentElement as HTMLElement | null;
+      if (root) {
+        root.style.fontSize = scale;
+        return true;
+      }
+      return false;
+    };
+    if (!applyScale()) {
+      const mo = new MutationObserver(() => {
+        if (applyScale()) mo.disconnect();
+      });
+      mo.observe(document, { childList: true });
+    }
+  }, textScale);
+}
+
+/**
+ * Makes every read of `store` wait until the returned function is called, by keeping a write transaction on it
+ * busy. The app must have started already (its start-up reads would wait too), so navigate inside it afterwards.
+ */
+async function holdReads(page: Page, store: string): Promise<() => Promise<void>> {
+  await page.evaluate(
+    (name) =>
+      new Promise<void>((held, failed) => {
+        const open = indexedDB.open('castiron');
+        open.onerror = () => {
+          failed(new Error(String(open.error)));
+        };
+        open.onsuccess = () => {
+          const transaction = open.result.transaction(name, 'readwrite');
+          let released = false;
+          (window as Window & { __release?: () => void }).__release = () => {
+            released = true;
+          };
+          // One request after another keeps the transaction open.
+          const next = () => {
+            transaction.objectStore(name).count().onsuccess = () => {
+              held();
+              if (!released) next();
+              else open.result.close();
+            };
+          };
+          next();
+        };
+      }),
+    store,
+  );
+  return () =>
+    page.evaluate(() => {
+      (window as Window & { __release?: () => void }).__release?.();
+    });
+}
 
 /**
  * Q3F-2 fix-round layout, scrolling, CLS, header, lazy-chunk and sheet-footer guards
@@ -455,42 +514,14 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
                 diaryEntries: richDiaryEntries(),
               };
         await seedRecords(page, records);
-        await page.addInitScript((scale) => {
-          if (scale !== '100%') {
-            const applyScale = () => {
-              const root = document.documentElement as HTMLElement | null;
-              if (root) {
-                root.style.fontSize = scale;
-                return true;
-              }
-              return false;
-            };
-            if (!applyScale()) {
-              const mo = new MutationObserver(() => {
-                if (applyScale()) mo.disconnect();
-              });
-              mo.observe(document, { childList: true });
-            }
-          }
+        await scaleText(page, textScale);
+        await page.addInitScript(() => {
           const w = window as Window & {
             __q3f2Cls?: number;
             __q3f2Shifts?: { value: number; sources: string[] }[];
-            __q3f2SkelH?: number;
           };
           w.__q3f2Cls = 0;
           w.__q3f2Shifts = [];
-          w.__q3f2SkelH = 0;
-          const recordSkeleton = () => {
-            const skel = document.querySelector<HTMLElement>(
-              '[aria-label="Loading this day\'s totals"]',
-            );
-            if (skel) {
-              const h = Math.round(skel.getBoundingClientRect().height);
-              if (h > 0) w.__q3f2SkelH = h;
-            }
-          };
-          const skelObs = new MutationObserver(recordSkeleton);
-          skelObs.observe(document, { childList: true, subtree: true });
           if (typeof PerformanceObserver !== 'undefined') {
             const obs = new PerformanceObserver((list) => {
               for (const entry of list.getEntries()) {
@@ -521,17 +552,16 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
             });
             obs.observe({ type: 'layout-shift', buffered: true });
           }
-        }, textScale);
+        });
 
         await page.goto(`/food/${today}`);
         await expect(page.getByTestId('macro-summary')).toBeVisible({ timeout: 20_000 });
         await expect(page.getByTestId('diary-week-strip')).toBeVisible({ timeout: 20_000 });
         await page.waitForTimeout(500);
-        const { cls, shifts, summaryH, stripH, skelH } = await page.evaluate(() => {
+        const { cls, shifts, summaryH, stripH } = await page.evaluate(() => {
           const w = window as Window & {
             __q3f2Cls?: number;
             __q3f2Shifts?: { value: number; sources: string[] }[];
-            __q3f2SkelH?: number;
           };
           const card = document
             .querySelector('[data-testid="macro-summary"]')
@@ -542,27 +572,71 @@ test.describe('Nutrition layout, scrolling, CLS and header guards (Q3F-2 fix rou
             shifts: w.__q3f2Shifts ?? [],
             summaryH: card ? Math.round(card.getBoundingClientRect().height) : 0,
             stripH: strip ? Math.round(strip.getBoundingClientRect().height) : 0,
-            skelH: w.__q3f2SkelH ?? 0,
           };
         });
         const clsMsg = [
           `390x844 ${textScale} CLS targets ${mode} (${cls.toFixed(4)}`,
-          `skel=${String(skelH)}px, card=${String(summaryH)}px, strip=${String(stripH)}px`,
+          `card=${String(summaryH)}px, strip=${String(stripH)}px`,
           `shifts=${JSON.stringify(shifts)}) < 0.1`,
         ].join(', ');
         expect(cls, clsMsg).toBeLessThan(0.1);
-        // B16 n2: at 200% text, the rem-sized skeleton stays within 15% of the loaded summary card.
-        if (textScale === '200%' && mode === 'on') {
-          expect(skelH, '200% targets-on: captured skeleton height before load').toBeGreaterThan(0);
-          const diffRatio = Math.abs(skelH - summaryH) / Math.max(summaryH, 1);
-          const skelMsg = [
-            `200% targets-on skeleton (${String(skelH)}px) within 15% of`,
-            `loaded card (${String(summaryH)}px, diff=${(diffRatio * 100).toFixed(1)}%)`,
-          ].join(' ');
-          expect(diffRatio, skelMsg).toBeLessThanOrEqual(0.15);
-        }
       });
     }
+  }
+
+  // FOOD-SKELETON: the targets and the day's totals are separate reads, so each order is forced by holding one of
+  // them: `derived` holds the day's totals, `checkIns` holds the targets.
+  for (const held of ['derived', 'checkIns'] as const) {
+    const last = held === 'derived' ? 'totals' : 'targets';
+    test(`[F3] /food at 390x844 (200% text): when the ${last} arrive last nothing above the placeholder moves`, async ({
+      page,
+    }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await seedRecords(page, {
+        targets: [defaultTargets({ mode: 'static' })],
+        checkIns: [makeCheckIn(shiftDay(today, -7), 2200)],
+        diaryEntries: richDiaryEntries(),
+      });
+      await scaleText(page, '200%');
+      await page.goto('/settings');
+      await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible({
+        timeout: 20_000,
+      });
+      const release = await holdReads(page, held);
+      await page.getByRole('link', { name: 'Food', exact: true }).click();
+
+      const skeleton = page.getByRole('status', { name: "Loading this day's totals" });
+      const height = async () => Math.round((await skeleton.boundingBox())?.height ?? 0);
+      await expect(skeleton).toBeVisible({ timeout: 20_000 });
+      // 536 px (16.75rem) is the height while the targets are unknown.
+      if (held === 'derived') await expect.poll(height).toBeGreaterThan(536);
+      else expect(await height()).toBe(536);
+
+      const header = page.getByTestId('diary-page').locator('> :first-child');
+      const headerBefore = await header.boundingBox();
+      const skeletonBefore = await skeleton.boundingBox();
+      // Nothing follows the placeholder, so its change of height moves no content.
+      expect(await skeleton.evaluate((el) => el.nextElementSibling === null)).toBe(true);
+
+      await release();
+      const card = page.locator('[data-ui="card"]', { has: page.getByTestId('macro-summary') });
+      await expect(card).toBeVisible({ timeout: 20_000 });
+      const cardAfter = await card.boundingBox();
+      expect(await header.boundingBox()).toEqual(headerBefore);
+      expect(cardAfter?.y).toBe(skeletonBefore?.y);
+
+      // B16 n2: with the targets known, the rem-sized placeholder stays within 15% of the loaded summary card.
+      if (held === 'derived') {
+        const cardH = Math.round(cardAfter?.height ?? 0);
+        const skelH = Math.round(skeletonBefore?.height ?? 0);
+        const diff = Math.abs(skelH - cardH) / Math.max(cardH, 1);
+        expect(
+          diff,
+          `placeholder (${String(skelH)}px) within 15% of loaded card (${String(cardH)}px)`,
+        ).toBeLessThanOrEqual(0.15);
+      }
+    });
   }
 
   test('[F7] EntryEditSheet sticky footer at 390x844 leaves no bleed gap below Delete/Save', async ({
