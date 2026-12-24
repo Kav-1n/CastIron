@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { TODAY_START_CARD_ID } from './layout';
 import type { ResolvedTodayCard } from './todayCardsStorage';
 
-export const TODAY_REVEAL_DEADLINE_MS = 2000;
+export const TODAY_REVEAL_DEADLINE_MS = 3000;
 
 export interface CardsReveal {
   /** The main column in the order to draw it. */

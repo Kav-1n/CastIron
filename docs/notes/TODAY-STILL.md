@@ -5,7 +5,7 @@ Branch `Kav1n/today-still`, from `db320826` (TODAY-LOST-CLICK and its review: M1
 ## The rule
 Today's main column is shown **in one frame**, once every card from the top down to "Today's workout" has done its
 first reads. Until then each card is a grey box of its own size (content hidden: not seen, heard or pressable). A card
-still reading after **2 s** (slow or failed read) takes its place **below** "Today's workout" for that visit and loads
+still reading after **3 s** (2 s at first; raised by the review, M1) (slow or failed read) takes its place **below** "Today's workout" for that visit and loads
 there; the next visit puts it back. A card that fails reports itself ready and keeps its place with its error card.
 
 No height is guessed, and the settled page has the same order and look.
@@ -47,7 +47,7 @@ the old "Start" was early but stood where it would not stay. Showing it early an
 card's height before its data, which can only be guessed. The temporary timing spec is not committed.
 
 ## A slow or failing read
-After 2 s "Start" is shown, and the unread cards follow it with their own loading boxes. In a run holding the totals
+After 3 s "Start" is shown, and the unread cards follow it with their own loading boxes. In a run holding the totals
 (iPhone, loaded profile), "Checking in on your intake" and "Nutrition" stood below "Today's workout", loading; when the
 read landed they filled in there. A failed read that reaches the card's error boundary counts as ready at once, so its
 error card keeps its normal place. Pictures (not committed): `.shots/TODAY-STILL/`.
@@ -71,7 +71,7 @@ would make that rarer and keep "Start" hidden longer.
 - No real iPhone, no real screen reader.
 - The guarantee covers a visit's loading. Data that changes later (a sync, another tab, the day turning at midnight)
   can still move cards.
-- A card read slower than 2 s lands below "Today's workout". How often that happens on a real old phone, or during a
+- A card read slower than 3 s lands below "Today's workout". How often that happens on a real old phone, or during a
   first sync that keeps totals stale, is not measured.
-- A card's lazy chunk that fails to load takes its grace period (over 2 s), so its error card appears below "Today's
+- A card's lazy chunk that fails to load takes its grace periods (about 3 s), so its error card appears below "Today's
   workout".
