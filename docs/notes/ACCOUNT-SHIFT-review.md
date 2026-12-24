@@ -1,5 +1,8 @@
 # ACCOUNT-SHIFT review
 
+**Current verdict (second round, tip `a451c6a3`): READY TO MERGE**, with one medium finding and a one-line fix to
+decide on. See [Second round](#second-round-a451c6a3). The text down to that heading is the first round.
+
 **Verdict: READY.** No finding blocks the merge. The three app fixes do what the note says, and their tests fail on the
 old app code. Branch `Kav1n/account-shift-review` from `652c3464`, range `31fc9331..652c3464`. No app code changed.
 
@@ -66,3 +69,80 @@ A real iPhone and Safari; VoiceOver; a slow real device (the flash in finding 2)
 database; a non-default quota; a freshly signed-in device whose first pull changes `recoveryKitCheckedAt` after the card
 is drawn (that would still add or remove the card); the toast helper under repeat loops; full `npm run ci`,
 `journeys/data-portability` and `q3-1s-signed-in.visual.ts` (not run here).
+
+## Second round (`a451c6a3`)
+
+**Verdict: READY TO MERGE.** No blocker or major fault. Range `24fbd9f9..a451c6a3`, reviewed on
+`Kav1n/account-shift-final`. No app code or test was changed. `git merge-tree --write-tree 31fc9331 a451c6a3`: clean;
+`31fc9331` is an ancestor, so the merged tree is the tip's tree (`b0cb8279`).
+
+### Findings
+
+| # | Severity | Where | Finding |
+|---|---|---|---|
+| R1 | **Medium, new in this round** | `apps/web/src/features/account/AccountPage.tsx:287` (the text column) | A long device name with no space or hyphen now runs **under "Sync now"** and is partly hidden. "Familienwohnzimmercomputer2026": 70-75 px hidden at 320 px and 8-13 px at 390 px, 100 % text. On `31fc9331` the button moved to its own row and the name showed in full. It needs about 19 or more unbroken characters at 320 px (18 fit). Adding `[overflow-wrap:anywhere]` to that column removed the overlap at all widths, and also an older sideways scroll at 200 % text (tried by injecting the style in the probe, not by a code change). Not blocking because such a name is unusual; it is a one-class fix if wanted before the merge. |
+| R2 | Low, look | same card | The reserved room shows as blank space. 320 px, 100 %: one blank line under "Device: iPhone" and one in the meter (card 180 -> 222 px). 390 and 1440 px, 100 %: none added. 320 px, 200 %: two wide blank bands, above "Synced just now" and under "Device" (card 493 -> 619 px in Chromium). My view: fine at 100 %, heavy but tolerable at 200 %. Kavin's call. |
+| R3 | Low | `AccountPage.tsx:95`, `LOADING_STATUS_LINES` | The room covers "Syncing 99 changes…". With 1,234 changes the card grows 21 px at 320 px and 42 px at 390 px / 200 %, for example on a large first upload. |
+| R4 | Low, older | same card | "Retrying", "Sync paused" and "Offline" lines can be one line longer (21-42 px). Offline also removes the meter: the card shrinks 82 px at 320 px / 100 % (4 px before, when a wrapped line made up the difference), 60 px at 390 px as before. These are changes of state, not loading. |
+| R5 | Theoretical | `apps/web/src/features/account/data.ts:80` | `useLiveQuery(..., [])` never reads again if it first ran while the database was marked removed. I found no path that keeps the same page mounted until a sign-in. `useAccountIdentity` passes the flag as a dependency; this could too. |
+| R6 | Flaky test, older | `e2e/journeys/training-session.spec.ts:183` | See the gate below. |
+
+First-round findings: 6 (status line 42 px) is fixed. 7 (header 48 px, web font) is decided: not fixed now, a follow-up
+for the interface refresh. 1 (gap above a short storage value) is unchanged in the app; the author's note now describes
+it correctly.
+
+### The questions
+
+**Status card.** Five names (6 to 30 characters), 320/390/1440 px, 100/200 % text, on old and new builds in three
+projects; each status text written into the real layout; synced, offline and back online driven for real. "Retrying"
+and "Sync paused" were measured only as written text: aborting the sync requests left the engine at "Offline". While
+loading, the card held its height in the new test. Offline and back returns every height. Findings R1-R4.
+
+**Today kit card.** In the browser, with the check old or recent both at boot and at read time, after a reload and after
+in-app navigation, on three projects: the card showed when due and no empty slot was left when not. In a temporary unit
+test: a rejected settings read reaches the card's error boundary; a removed database releases the slot at once; a
+`DatabaseClosedError` leaves it until the slot's 6 s safety timer. A slow read holds only this card's slot (each slot is
+separate; the committed test holds the read).
+
+**Start-up.** `perf:startup`, `31fc9331` and tip builds alternated, 3 rounds, nothing else heavy running:
+
+| Project | Old warm p50 | New warm p50 | Old cold p50 | New cold p50 |
+|---|---|---|---|---|
+| Desktop Chromium | 313, 524, 297 ms | 305, 316, 306 ms | 1055-1062 ms | 1054-1070 ms |
+| iPhone WebKit | 575, 566, 555 ms | 560, 560, 553 ms | 1470-1497 ms | 1451-1480 ms |
+
+No slowdown. Desktop Chromium has two warm speeds, as the author said. The perf data has no account.
+
+**ReservedText.** In Chromium and WebKit the reserved strings are absent from the card's accessibility snapshot
+(Chromium), `innerText`, `textContent` and a select-all of the card, and `window.find` does not find them. Copy uses the
+selection, which was checked; the clipboard itself was not. The meter's heights match the first round.
+
+**New tests on old code.** `KitCheckTodayCard.test.tsx`: 3 of 3 failed on `24fbd9f9` and `31fc9331` app code. The
+status card E2E test failed on the `24fbd9f9` build on all three projects (577 -> 619 px syncing, 577 -> 535 px synced),
+as the author reported.
+
+### Gate on `a451c6a3`
+
+| Check | Result |
+|---|---|
+| `format:check`, `check:case`, `typecheck`, `lint` | pass |
+| `vitest run` (all, `--maxWorkers=2`) | 359 files, 5,280 passed, 3 skipped |
+| `test:scripts` | 54 passed |
+| `npm run build`, `check:bundle` | pass, 14.34 KB gzip headroom |
+| `perf:chunks` | exit 0; Today cards 5/6 lazy chunks, depth 3/4, no cycles |
+| `npm audit` | exit 1: 1 low, 4 moderate; `--audit-level=high` exit 0 |
+| Full browser suite, three projects, `--retries=0` | 2,241 tests: **2,040 passed, 200 skipped, 1 failed** |
+
+16 shards, one heavy job each. My 2-hour background limit stopped the loop once, after shard 9; shard 10 was started
+again from the beginning. No finished shard was run twice.
+
+**The failure:** `[desktop-chromium] training-session.spec.ts:22`, step TD-1/TD-2 (shard 2). The click on "Start Upper
+Bench & Pull" on Today was performed and no readiness dialog opened. Repeated 20 times (`--repeat-each=20`, 40 tests):
+**on the tip 40 passed; on `31fc9331` 39 passed and 1 failed with the same error at the same line.** So it happens
+without this change. Cause not found; it looks like the lost clicks seen before and deserves its own task. Trace:
+`.shots/ACCOUNT-SHIFT-final/shards/2/` (not committed).
+
+### Unproven
+
+A real iPhone and Safari; VoiceOver; "Retrying" and "Sync paused" driven by the real engine; the clipboard; a non-default
+quota; `perf:lcp` and unit coverage (not run). Screenshots (not committed): `.shots/ACCOUNT-SHIFT-final/new/` and `old/`.
