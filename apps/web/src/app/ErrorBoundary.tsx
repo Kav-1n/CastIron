@@ -92,13 +92,13 @@ export interface CardErrorBoundaryProps {
   readonly children: ReactNode;
 }
 
-/** Local boundary wrapping each Today card so one failing card never breaks Today. */
 /** A card that failed has nothing more to read: Today need not wait for it. */
 function FailedCardReady() {
   useTodayCardReady(true);
   return null;
 }
 
+/** Local boundary wrapping each Today card so one failing card never breaks Today. */
 export class CardErrorBoundary extends Component<CardErrorBoundaryProps, ErrorBoundaryState> {
   override state: ErrorBoundaryState = { hasError: false };
 
