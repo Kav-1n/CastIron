@@ -27,9 +27,12 @@ export function LowIntakeCard() {
   const daily = useNutritionDaily(addDays(today, -(LOW_INTAKE_WINDOW_DAYS - 1)), today);
   const days = daily.value;
   const settingsRead = useSettingsRead();
+  // Totals that failed with nothing stored: there is nothing to show, so the card is done, like one with no notice.
   const settledEmpty =
     isSnoozed(snoozedUntil, today) ||
-    (days !== undefined && !isLowIntake(today, days, userFloorKcal(settings)));
+    (days === undefined
+      ? daily.status === 'error'
+      : !isLowIntake(today, days, userFloorKcal(settings)));
   useReleaseTodayNotice(settledEmpty);
   // A card that will show reports itself, once its own read is done.
   useTodayCardReady(

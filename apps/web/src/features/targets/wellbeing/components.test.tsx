@@ -14,9 +14,13 @@ import { deleteDatabase, ensureMeta, getSettings, openDb, put } from '@/db';
 import { SINGLETON_IDS } from '@castiron/core/schema';
 import { READ_ONLY_NOTICE } from '../copy';
 import { addDays, todayDay } from '@/lib/dates';
+import { TodayCardReadyContext } from '@/lib/quietLazy';
 import { readStorage } from '@/lib/storage';
 
-const nutrition = vi.hoisted((): { kcal: number | null } => ({ kcal: 900 }));
+const nutrition = vi.hoisted((): { kcal: number | null; failed: boolean } => ({
+  kcal: 900,
+  failed: false,
+}));
 
 vi.mock('@/db', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/db')>();
@@ -24,6 +28,7 @@ vi.mock('@/db', async (importOriginal) => {
   return {
     ...original,
     useNutritionDaily: (from: string, to: string) => {
+      if (nutrition.failed) return { value: undefined, status: 'error' };
       const rows = [];
       for (let day = from; day <= to; day = dates.addDays(day, 1)) {
         rows.push({
@@ -40,7 +45,7 @@ vi.mock('@/db', async (importOriginal) => {
 
 const { LowIntakeCard } = await import('./LowIntakeCard');
 const { WellbeingSettings } = await import('./WellbeingSettings');
-const { TargetsSetupCard } = await import('../TodayCards');
+const { LowIntakeCard: LowIntakeTodayCard, TargetsSetupCard } = await import('../TodayCards');
 
 async function renderPage(component: () => React.JSX.Element, path = '/page'): Promise<void> {
   const root = createRootRoute({ component: Outlet });
@@ -91,6 +96,24 @@ afterEach(async () => {
 });
 
 describe('LowIntakeCard', () => {
+  it('tells Today it is done when the totals fail with nothing stored (TODAY-STILL L1)', async () => {
+    nutrition.failed = true;
+    const report = vi.fn();
+    try {
+      await renderPage(() => (
+        <TodayCardReadyContext.Provider value={report}>
+          <LowIntakeTodayCard />
+        </TodayCardReadyContext.Provider>
+      ));
+      await waitFor(() => {
+        expect(report).toHaveBeenCalled();
+      });
+      expect(screen.queryByText('Checking in on your intake')).not.toBeInTheDocument();
+    } finally {
+      nutrition.failed = false;
+    }
+  });
+
   it('shows the user’s own floor, a way to pause numbers, and support resources', async () => {
     const user = userEvent.setup();
     await renderPage(() => <LowIntakeCard />);
