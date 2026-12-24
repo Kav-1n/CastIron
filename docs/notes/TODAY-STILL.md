@@ -46,13 +46,33 @@ So "start-up may not get slower" is **not met for "Start" on desktop** (+72 ms w
 the old "Start" was early but stood where it would not stay. Showing it early and in its final place would need each
 card's height before its data, which can only be guessed. The temporary timing spec is not committed.
 
+### Fix 1: computing the awaited totals at once (tried, taken out)
+The totals the gate waits for (today's, and the low-intake card's 28 days) were computed at once on a mount instead of
+at idle (`db/derived.ts`), then taken out again (commits `08b68961` and its revert). The bar was "Start" p50 at least
+50 ms sooner on desktop than `5e3023e7`; it was 12 ms later warm and 15 ms sooner cold. Three alternating rounds of 10
+cold and 10 warm visits per build and project, shared server (load 3.9 to 8.8); p50 / p95 in ms:
+
+| | `db320826` | `5e3023e7` | at once |
+|---|---|---|---|
+| Desktop Chromium warm, "Start" | 213 / 466 | 277 / 531 | 289 / 492 |
+| Desktop Chromium cold, "Start" | 501 / 698 | 644 / 681 | 629 / 663 |
+| iPhone WebKit warm, "Start" | 371 / 466 | 388 / 517 | 376 / 505 |
+| iPhone WebKit cold, "Start" | 1038 / 1106 | 986 / 1053 | 954 / 1037 |
+| First content, desktop warm / cold p50 | 172 / 182 | 169 / 174 | 172 / 179 |
+| First content, iPhone warm / cold p50 | 227 / 368 | 234 / 366 | 224 / 366 |
+| Water tap p50, desktop / iPhone | 43 / 768 | 43 / 764 | 43 / 773 |
+| Recent-food tap p50, desktop / iPhone | 50 / 42 | 51 / 42 | 51 / 43 |
+
+A tap is timed from pointer down to the frame after the water total changes or the toast shows. On a warm visit the
+totals are already stored and current, so nothing waits to be computed there.
+
 ## A slow or failing read
 After 3 s "Start" is shown, and the unread cards follow it with their own loading boxes. In a run holding the totals
 (iPhone, loaded profile), "Checking in on your intake" and "Nutrition" stood below "Today's workout", loading; when the
 read landed they filled in there. A failed read that reaches the card's error boundary counts as ready at once, so its
 error card keeps its normal place. Pictures (not committed): `.shots/TODAY-STILL/`.
 
-**This also happens without a forced hold on a busy server:** in 2 of 36 no-hold visits of one repeat run (load 6 to 8),
+**With the first 2 s limit this also happened without a forced hold on a busy server:** in 2 of 36 no-hold visits of one repeat run (load 6 to 8),
 Nutrition took 2.9 to 3.4 s and landed below "Today's workout". "Start" was still drawn in one place. A longer deadline
 would make that rarer and keep "Start" hidden longer.
 
@@ -66,6 +86,11 @@ would make that rarer and keep "Start" hidden longer.
   `targets-editor`, `checkin-flow`, `checkin-states`, `smoke`, `first-visit-sw`, `account-flows`, `nutrition-wellbeing`,
   `page-header`, `nav-headers`: 407 passed, 25 skipped (project skips), 0 failed. The rest of the browser suite (a11y
   included) was not run.
+
+Checks after fix 1 (review M1, L1, N1; L2 is K113): `format:check`, `check:case`, `typecheck`, `lint`, `build`,
+`check:bundle`, `perf:chunks`: pass. Unit tests: 360 files, 5286 passed, 3 skipped. `today-lost-click`,
+`ui-refresh-today`, `nutrition-today`, `journeys/training-session` on their projects: 213 passed, 6 skipped, 0 failed.
+The new low-intake test failed before the L1 fix.
 
 ## Stays unproven
 - No real iPhone, no real screen reader.
