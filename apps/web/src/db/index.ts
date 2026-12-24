@@ -153,7 +153,9 @@ export {
   usePhotos,
   useRecord,
   useSettings,
+  useSettingsRead,
   useTargets,
+  useTargetsRead,
 } from './hooks.ts';
 export { useDbEvent } from './dbEvents.ts';
 export { DbEventBanner, type DbEventBannerProps } from './DbEventBanner.tsx';

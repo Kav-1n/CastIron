@@ -32,7 +32,7 @@ import {
   createElement,
   lazy,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useState,
   type ComponentType,
   type ReactNode,
@@ -64,9 +64,24 @@ export const LazySlotReleaseContext = createContext<(() => void) | null>(null);
 /** Releases the enclosing reserved Today notice slot as soon as `settledEmpty` becomes true. */
 export function useReleaseTodayNotice(settledEmpty: boolean): void {
   const release = useContext(LazySlotReleaseContext);
-  useEffect(() => {
+  // A layout effect, so the slot closes in the same frame as Today shows its cards (`useTodayCardReady`).
+  useLayoutEffect(() => {
     if (settledEmpty) release?.();
   }, [release, settledEmpty]);
+}
+
+/** Provided by Today around a card it waits for before it shows its cards. */
+export const TodayCardReadyContext = createContext<(() => void) | null>(null);
+
+/**
+ * Tells Today that this card's first reads are done, so what it draws now keeps its height. A card that draws nothing
+ * is ready too.
+ */
+export function useTodayCardReady(ready: boolean): void {
+  const report = useContext(TodayCardReadyContext);
+  useLayoutEffect(() => {
+    if (ready) report?.();
+  }, [report, ready]);
 }
 
 /** How long a failed import waits for the page to unload before the failure counts. */

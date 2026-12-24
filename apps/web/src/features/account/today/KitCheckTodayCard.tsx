@@ -7,7 +7,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { todayDay } from '@/lib/dates';
-import { useReleaseTodayNotice } from '@/lib/quietLazy';
+import { useReleaseTodayNotice, useTodayCardReady } from '@/lib/quietLazy';
 import { subscribeDeviceKey } from '@/lib/storage';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -87,6 +87,7 @@ export function KitCheckTodayCard() {
   const settledEmpty =
     isDatabaseRemovedInTab() || (identity !== undefined && identity?.signedIn !== true);
   useReleaseTodayNotice(settledEmpty);
+  useTodayCardReady(settledEmpty || (identity?.signedIn === true && settings !== undefined));
   if (settledEmpty || identity?.signedIn !== true || settings === undefined) return null;
   return <KitCheckCard recoveryKitCheckedAt={settings.recoveryKitCheckedAt} />;
 }

@@ -36,6 +36,7 @@ export const contributions: FeatureContributions = {
       id: 'training',
       title: "Today's workout",
       order: 30,
+      awaitsData: true,
       Component: TrainingTodayCardHost,
       preload: preloadTrainingTodayCard,
     },

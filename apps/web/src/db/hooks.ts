@@ -97,6 +97,19 @@ export function useSettings(): SettingsValue {
   return useLiveQuery(() => getSettings(), [], getBootSnapshot().settings);
 }
 
+/**
+ * Whether the stored settings have been read. {@link useSettings} starts from the boot snapshot, which can be older
+ * than the row; call this after it, so its value is current once this is `true`.
+ */
+export function useSettingsRead(): boolean {
+  return useLiveQuery(async () => (await getSettings(), true), [], false);
+}
+
+/** Whether the stored targets have been read. Call it after {@link useTargets}, which starts from the defaults. */
+export function useTargetsRead(): boolean {
+  return useLiveQuery(async () => (await getTargets(), true), [], false);
+}
+
 /** Targets with defaults applied. The first render gets the defaults until the row is read. */
 export function useTargets(): TargetsValue {
   const [initial] = useState(defaultTargets);

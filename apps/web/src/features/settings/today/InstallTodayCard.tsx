@@ -8,7 +8,7 @@ import { SINGLETON_IDS } from '@castiron/core/schema';
 import { useRecord } from '@/db';
 import { todayDay } from '@/lib/dates';
 import { dismissInstall, installDismissedUntil, isIosSafari, isStandalone } from '@/lib/install';
-import { useReleaseTodayNotice } from '@/lib/quietLazy';
+import { useReleaseTodayNotice, useTodayCardReady } from '@/lib/quietLazy';
 import { subscribeDeviceKey } from '@/lib/storage';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -33,6 +33,7 @@ export function InstallTodayCard() {
       (settingsRow === null || settingsRow.onboardingCompletedAt === null)) ||
     (dismissedUntil !== null && dismissedUntil >= todayDay());
   useReleaseTodayNotice(settledEmpty);
+  useTodayCardReady(settledEmpty || settingsRow !== undefined);
 
   if (settledEmpty || !settingsRow) return null;
 

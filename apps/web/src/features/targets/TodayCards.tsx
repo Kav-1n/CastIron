@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useNutritionDaily, useSettings } from '@/db';
+import { useNutritionDaily, useSettings, useSettingsRead } from '@/db';
 import { addDays, todayDay } from '@/lib/dates';
-import { useReleaseTodayNotice } from '@/lib/quietLazy';
+import { useReleaseTodayNotice, useTodayCardReady } from '@/lib/quietLazy';
 import { writeStorage } from '@/lib/storage';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
@@ -24,11 +24,17 @@ export function LowIntakeCard() {
   const settings = useSettings();
   const [today] = useState(() => todayDay());
   const snoozedUntil = useDeviceString('castiron.lowIntake.snoozedUntil');
-  const days = useNutritionDaily(addDays(today, -(LOW_INTAKE_WINDOW_DAYS - 1)), today).value;
+  const daily = useNutritionDaily(addDays(today, -(LOW_INTAKE_WINDOW_DAYS - 1)), today);
+  const days = daily.value;
+  const settingsRead = useSettingsRead();
   const settledEmpty =
     isSnoozed(snoozedUntil, today) ||
     (days !== undefined && !isLowIntake(today, days, userFloorKcal(settings)));
   useReleaseTodayNotice(settledEmpty);
+  // A card that will show reports itself, once its own read is done.
+  useTodayCardReady(
+    settingsRead && settledEmpty && (isSnoozed(snoozedUntil, today) || daily.status !== 'stale'),
+  );
   return settledEmpty ? null : <InnerLowIntakeCard />;
 }
 
@@ -41,12 +47,14 @@ export function TargetsSetupCard() {
   const dismissed = useDeviceString('castiron.targetsSetup.dismissed');
   const goTo = useGoTo();
   const [hidden, setHidden] = useState(false);
+  const settingsRead = useSettingsRead();
   const empty =
     hidden ||
     dismissed !== null ||
     settings.profile.equationSex !== null ||
     settings.onboardingCompletedAt === null;
   useReleaseTodayNotice(empty);
+  useTodayCardReady(settingsRead);
   if (empty) return null;
   return (
     <Banner

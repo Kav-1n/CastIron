@@ -14,6 +14,7 @@ export const contributions: FeatureContributions = {
       id: 'body.weightTrend',
       title: 'Weight trend',
       order: 40,
+      awaitsData: true,
       Component: TodayCardEntry,
       preload: preloadTodayWeightCard,
     },

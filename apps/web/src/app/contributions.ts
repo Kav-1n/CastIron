@@ -33,6 +33,11 @@ export interface TodayCardContribution {
   readonly Component: ComponentType;
   /** Fetches the card's chunk before Today first renders, so the card needs no fallback. Never rejects. */
   readonly preload?: () => Promise<void>;
+  /**
+   * The card calls `useTodayCardReady` (`@/lib/quietLazy`) once its first reads are done. Today waits for it when it
+   * stands above "Today's workout", so that nothing moves that card once it is shown.
+   */
+  readonly awaitsData?: boolean;
 }
 
 export interface QuickActionIconProps {

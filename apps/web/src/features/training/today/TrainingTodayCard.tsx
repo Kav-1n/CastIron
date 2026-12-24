@@ -12,11 +12,11 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Play, Plus, SkipForward } from 'lucide-react';
 import type { TableRecord } from '@castiron/core/schema';
-import { isReadOnlyRecord, useSettings } from '@/db';
+import { isReadOnlyRecord, useSettings, useSettingsRead } from '@/db';
 import { formatDayHeading, todayDay } from '@/lib/dates';
 import { formatDuration } from '@/lib/format';
 import { runWhenIdle } from '@/lib/idle';
-import { isChunkLoadError, retryableLazy } from '@/lib/quietLazy';
+import { isChunkLoadError, retryableLazy, useTodayCardReady } from '@/lib/quietLazy';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -139,6 +139,8 @@ export function TrainingTodayCard() {
     completedWorkouts !== undefined &&
     activeProgram !== undefined &&
     routines !== undefined;
+  const settingsRead = useSettingsRead();
+  useTodayCardReady(dataReady && settingsRead);
   const hasScheduledRoutine = Boolean(
     dataReady && !activeWorkout && activeProgram && upNext && routinesById.get(upNext.routineId),
   );

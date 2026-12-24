@@ -39,6 +39,7 @@ export const contributions: FeatureContributions = {
       id: 'settings.install',
       title: 'Add Castiron to your Home Screen',
       order: 10,
+      awaitsData: true,
       Component: InstallTodayCardHost,
       preload: preloadInstallTodayCard,
     },

@@ -1,14 +1,15 @@
 import { useId, useMemo, useState } from 'react';
 import { Plus, Table as TableIcon } from 'lucide-react';
 import { kgToLb } from '@castiron/core/units';
-import { getBootSnapshot, useSettings } from '@/db';
+import { getBootSnapshot, useSettings, useSettingsRead } from '@/db';
 import { addDays, dateFromDay, diffDays } from '@/lib/dates';
 import { formatNumber } from '@/lib/format';
+import { useTodayCardReady } from '@/lib/quietLazy';
 import { Card } from '@/ui/Card';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { ToggleButton } from '@/ui/ToggleButton';
 import { LINK_BUTTON_CLASS, RouterLink } from './chrome';
-import { useWeightTrend, type TrendPoint } from './data';
+import { useWeightTrendState, type TrendPoint } from './data';
 import { deviceLocale } from './locale';
 import { Sparkline } from './Sparkline';
 import { trendSummary, weightText, type MassUnit } from './text';
@@ -66,7 +67,20 @@ function shortDate(day: string, locale: string | undefined): string {
  */
 export default function TodayWeightCard() {
   const settings = useSettings();
-  const trend = useWeightTrend();
+  const { trend: stored, status } = useWeightTrendState();
+  // A first compute that failed shows as no weigh-ins.
+  const trend = useMemo(
+    () =>
+      stored === undefined && status === 'error'
+        ? { points: [], latest: undefined, weeklyRateKg: null }
+        : stored,
+    [stored, status],
+  );
+  const settingsRead = useSettingsRead();
+  useTodayCardReady(
+    settingsRead &&
+      (settings.wellbeing.numbersLight || (trend !== undefined && status !== 'stale')),
+  );
   const locale = useMemo(() => deviceLocale(), []);
   const [showTable, setShowTable] = useState(false);
   const tableId = useId();

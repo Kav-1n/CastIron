@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import type { ResolvedTodayCard } from './todayCardsStorage';
 
+/** The card with "Start". Nothing may move it once it can be seen. */
+export const TODAY_START_CARD_ID = 'training';
+
 export type TodayCardRegion = 'main' | 'rail';
 
 /**

@@ -7,6 +7,7 @@ export const TODAY_COPY = {
   emptyHiddenDescription:
     'Show one or more cards to see your daily training and nutrition summary here.',
   emptyHiddenAction: 'Customize Today',
+  loadingCards: "Loading today's cards",
   emptyReadyTitle: 'Your daily hub is ready',
   emptyReadyDescription:
     'Your nutrition totals, scheduled workout, body weight trend, and weekly check-ins will appear here as you log locally on this device.',

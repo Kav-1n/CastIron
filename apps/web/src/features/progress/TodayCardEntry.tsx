@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Link } from '@tanstack/react-router';
-import { quietChunk } from '@/lib/quietLazy';
+import { quietChunk, useTodayCardReady } from '@/lib/quietLazy';
 import { ErrorState, LoadingSkeleton } from '@/ui/Feedback';
 import { NAV_COPY } from './copy.nav';
 
@@ -47,6 +47,7 @@ export function preloadProgressCard(): Promise<void> {
  * deploy), the card shows Retry and a diagnostics link instead of blanking Today.
  */
 function ChunkError({ onRetry }: { readonly onRetry: () => void }) {
+  useTodayCardReady(true);
   return (
     <div data-testid="progress-today-error">
       <ErrorState

@@ -14,7 +14,12 @@ import { SlidersHorizontal } from 'lucide-react';
 import type { QuickActionContribution, TodayCardContribution } from '@/app/contributions';
 import { formatDayHeading } from '@/lib/dates';
 import { errorCode, log } from '@/lib/log';
-import { LazySlotReleaseContext, quietChunk, retryableLazy } from '@/lib/quietLazy';
+import {
+  LazySlotReleaseContext,
+  quietChunk,
+  retryableLazy,
+  TodayCardReadyContext,
+} from '@/lib/quietLazy';
 import { useCurrentDay } from '@/lib/useCurrentDay';
 import { useIsDesktop } from '@/lib/useIsDesktop';
 import { Button } from '@/ui/Button';
@@ -33,6 +38,7 @@ import {
   writeTodayCardsPreference,
   type TodayCardsPreference,
 } from './todayCardsStorage';
+import { useCardsReveal } from './useCardsReveal';
 
 const LazyCustomizeTodaySheet = retryableLazy(() =>
   import('./CustomizeTodaySheet').then((mod) => ({ default: mod.CustomizeTodaySheet })),
@@ -42,12 +48,16 @@ const EMPTY_COLLAPSE_CLS = 'min-w-0 empty:hidden';
 const NOTICE_BASE_CLS = 'min-w-0 empty:rounded-[var(--radius-md)] empty:bg-surface-sunken';
 const LOW_INTAKE_SLOT_CLS = `${NOTICE_BASE_CLS} empty:min-h-[268px] lg:empty:min-h-[208px]`;
 const DEFAULT_NOTICE_SLOT_CLS = `${NOTICE_BASE_CLS} empty:min-h-[150px]`;
+/** A card not yet shown: a grey box of its own size, its content neither seen, heard nor pressed. */
+const UNSHOWN_CLS =
+  'motion-safe:animate-pulse rounded-[var(--radius-md)] bg-surface-sunken [&>*]:invisible';
 
 interface NoticeSlotProps {
   readonly id: string;
   readonly reserve: boolean;
   readonly slotClass: string;
   readonly onRelease: (id: string) => void;
+  readonly unshown: boolean;
   readonly children: ReactNode;
 }
 
@@ -57,7 +67,7 @@ interface NoticeSlotProps {
  * null-rendering cards release the reserved height at once (N7) while failed chunks hold the
  * reserve until `CardErrorBoundary` mounts the error card (N12).
  */
-function NoticeSlot({ id, reserve, slotClass, onRelease, children }: NoticeSlotProps) {
+function NoticeSlot({ id, reserve, slotClass, onRelease, unshown, children }: NoticeSlotProps) {
   const release = useCallback(() => {
     onRelease(id);
   }, [id, onRelease]);
@@ -91,7 +101,7 @@ function NoticeSlot({ id, reserve, slotClass, onRelease, children }: NoticeSlotP
   return (
     <div
       ref={reserve ? slotRef : undefined}
-      className={reserve ? slotClass : EMPTY_COLLAPSE_CLS}
+      className={`${reserve ? slotClass : EMPTY_COLLAPSE_CLS}${unshown ? ` ${UNSHOWN_CLS}` : ''}`}
       onClickCapture={reserve ? release : undefined}
     >
       <LazySlotReleaseContext.Provider value={reserve ? release : null}>
@@ -99,6 +109,22 @@ function NoticeSlot({ id, reserve, slotClass, onRelease, children }: NoticeSlotP
       </LazySlotReleaseContext.Provider>
     </div>
   );
+}
+
+/** Lets one card report to Today that its first reads are done. */
+function ReadyReporter({
+  id,
+  onReady,
+  children,
+}: {
+  readonly id: string;
+  readonly onReady: (id: string) => void;
+  readonly children: ReactNode;
+}) {
+  const report = useCallback(() => {
+    onReady(id);
+  }, [id, onReady]);
+  return <TodayCardReadyContext.Provider value={report}>{children}</TodayCardReadyContext.Provider>;
 }
 
 /** One Today quick action. Its own component so an action's `useLabel` hook runs once per button (Q3-1-9). */
@@ -271,6 +297,8 @@ export function TodayPage({
     [isRail, visibleCards],
   );
 
+  const reveal = useCardsReveal(mainCards);
+
   const currentOrder = useMemo(() => resolvedCards.map((entry) => entry.card.id), [resolvedCards]);
 
   const currentHidden = useMemo(
@@ -311,10 +339,14 @@ export function TodayPage({
     }
   };
 
-  const renderCardEntry = (card: TodayCardContribution) => {
+  const renderCardEntry = (card: TodayCardContribution, unshown: boolean) => {
     const CardComponent = card.Component;
     const element = <CardComponent />;
-    const wrapped = renderCardWrapper ? renderCardWrapper(card.id, element) : element;
+    const wrapped = (
+      <ReadyReporter id={card.id} onReady={reveal.onReady}>
+        {renderCardWrapper ? renderCardWrapper(card.id, element) : element}
+      </ReadyReporter>
+    );
     if (isTodayNoticeCard(card)) {
       const slotClass =
         card.id === 'targets.lowIntake' ? LOW_INTAKE_SLOT_CLS : DEFAULT_NOTICE_SLOT_CLS;
@@ -325,13 +357,14 @@ export function TodayPage({
           reserve={reserved?.has(card.id) === true}
           slotClass={slotClass}
           onRelease={releaseHint}
+          unshown={unshown}
         >
           {wrapped}
         </NoticeSlot>
       );
     }
     return (
-      <div key={card.id} className={EMPTY_COLLAPSE_CLS}>
+      <div key={card.id} className={`${EMPTY_COLLAPSE_CLS}${unshown ? ` ${UNSHOWN_CLS}` : ''}`}>
         {wrapped}
       </div>
     );
@@ -401,7 +434,10 @@ export function TodayPage({
           >
             {mainCards.length > 0 ? (
               <div className="flex min-w-0 flex-col gap-3 lg:gap-4">
-                {mainCards.map(({ card }) => renderCardEntry(card))}
+                {reveal.shown ? null : (
+                  <div role="status" aria-label={TODAY_COPY.loadingCards} className="sr-only" />
+                )}
+                {reveal.cards.map(({ card }) => renderCardEntry(card, !reveal.shown))}
               </div>
             ) : null}
             {railCards.length > 0 ? (
@@ -412,7 +448,7 @@ export function TodayPage({
                 <h2 id={railHeadingId} className="sr-only">
                   {TODAY_COPY.railHeading}
                 </h2>
-                {railCards.map(({ card }) => renderCardEntry(card))}
+                {railCards.map(({ card }) => renderCardEntry(card, false))}
               </aside>
             ) : null}
           </div>

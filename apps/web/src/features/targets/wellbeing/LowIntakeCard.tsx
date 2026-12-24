@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { getSettings, put, useNutritionDaily, useSettings } from '@/db';
+import { getSettings, put, useNutritionDaily, useSettings, useSettingsRead } from '@/db';
 import { addDays, todayDay } from '@/lib/dates';
+import { useTodayCardReady } from '@/lib/quietLazy';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { announcePolite } from '@/ui/Toast';
@@ -23,14 +24,20 @@ export function LowIntakeCard() {
   const settings = useSettings();
   const [today] = useState(() => todayDay());
   const snoozedUntil = useDeviceString('castiron.lowIntake.snoozedUntil');
-  const days = useNutritionDaily(addDays(today, -(LOW_INTAKE_WINDOW_DAYS - 1)), today).value;
+  const daily = useNutritionDaily(addDays(today, -(LOW_INTAKE_WINDOW_DAYS - 1)), today);
+  const days = daily.value;
+  const settingsRead = useSettingsRead();
   const [resourcesOpen, setResourcesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const resourcesId = useId();
   const numbersLight = settings.wellbeing.numbersLight;
+  const shown =
+    days !== undefined &&
+    !isSnoozed(snoozedUntil, today) &&
+    isLowIntake(today, days, userFloorKcal(settings));
+  useTodayCardReady(shown && daily.status !== 'stale' && settingsRead);
 
-  if (days === undefined || isSnoozed(snoozedUntil, today)) return null;
-  if (!isLowIntake(today, days, userFloorKcal(settings))) return null;
+  if (!shown) return null;
 
   const turnOnNumbersLight = async () => {
     setBusy(true);

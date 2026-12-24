@@ -6,6 +6,7 @@
  */
 import { useMemo } from 'react';
 import { startOfWeek } from '@/lib/dates';
+import { useTodayCardReady } from '@/lib/quietLazy';
 import { Card } from '@/ui/Card';
 import { LoadingSkeleton } from '@/ui/Feedback';
 import { MiniBarChart } from '@/ui/MiniBarChart';
@@ -31,6 +32,9 @@ function TodayCardBody() {
   const today = useToday();
   const locale = useLocale();
   const retry = useCardRetry();
+  useTodayCardReady(
+    [strength.status, volume.status].every((status) => status === 'fresh' || status === 'error'),
+  );
 
   const weekModel = useMemo(
     () =>

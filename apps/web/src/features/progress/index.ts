@@ -11,6 +11,7 @@ export const contributions: FeatureContributions = {
       id: 'progress-summary',
       title: NAV_COPY.todayCardTitle,
       order: 50,
+      awaitsData: true,
       Component: TodayCardEntry,
       preload: preloadProgressCard,
     },

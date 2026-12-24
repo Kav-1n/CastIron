@@ -1,3 +1,4 @@
+import { useTodayCardReady } from '@/lib/quietLazy';
 import { Component, type ReactNode } from 'react';
 import { ErrorState } from '@/ui/Feedback';
 
@@ -92,6 +93,12 @@ export interface CardErrorBoundaryProps {
 }
 
 /** Local boundary wrapping each Today card so one failing card never breaks Today. */
+/** A card that failed has nothing more to read: Today need not wait for it. */
+function FailedCardReady() {
+  useTodayCardReady(true);
+  return null;
+}
+
 export class CardErrorBoundary extends Component<CardErrorBoundaryProps, ErrorBoundaryState> {
   override state: ErrorBoundaryState = { hasError: false };
 
@@ -110,11 +117,14 @@ export class CardErrorBoundary extends Component<CardErrorBoundaryProps, ErrorBo
   override render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <ErrorState
-          title="Couldn't load this card"
-          description="Try reloading this card. Your other cards and local data are unaffected."
-          onRetry={this.handleRetry}
-        />
+        <>
+          <FailedCardReady />
+          <ErrorState
+            title="Couldn't load this card"
+            description="Try reloading this card. Your other cards and local data are unaffected."
+            onRetry={this.handleRetry}
+          />
+        </>
       );
     }
     return this.props.children;

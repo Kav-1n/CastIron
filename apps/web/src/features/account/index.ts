@@ -19,6 +19,7 @@ export const contributions: FeatureContributions = {
       id: 'account.kitCheck',
       title: 'Recovery-kit check',
       order: 10,
+      awaitsData: true,
       Component: KitCheckTodayCardHost,
       preload: preloadKitCheckCard,
     },

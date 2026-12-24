@@ -4,8 +4,9 @@
  * inside its own Suspense (index.ts).
  */
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useByDay, useDayTargets, useNutritionDaily, useSettings } from '@/db';
+import { useByDay, useDayTargets, useNutritionDaily, useSettings, useSettingsRead } from '@/db';
 import { formatEnergy, formatMacro } from '@/lib/format';
+import { useTodayCardReady } from '@/lib/quietLazy';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
 import { LoadingSkeleton } from '@/ui/Feedback';
@@ -24,6 +25,11 @@ export function NutritionCard() {
   // A quick indexed read, unlike the totals: it gives the loading card the shape the loaded one will have.
   const entries = useByDay('diaryEntries', today);
   const loading = day === undefined;
+  const settingsRead = useSettingsRead();
+  // Not while the totals are stale: the fresh ones can add a line.
+  useTodayCardReady(
+    !loading && daily.status !== 'stale' && dayTargets !== undefined && settingsRead,
+  );
   // While loading, a day without totals: it is laid out, hidden, to take the loaded card's height.
   const shown = day ?? { entryCount: entries?.length ?? 0, nutrients: {} };
   // A first derive that fails leaves no value and useDerived stops retrying, so hand it to the shell's card
@@ -49,12 +55,7 @@ export function NutritionCard() {
       }
     >
       <div className="relative" data-testid="nutrition-card">
-        {dayTargets === undefined ? (
-          <LoadingSkeleton
-            className="h-[192px] w-full lg:h-[196px]"
-            label="Loading today's nutrition"
-          />
-        ) : (
+        {dayTargets === undefined ? null : (
           // Anything below this card must not move when the totals arrive: a press on it would be lost.
           <div className={`flex flex-col gap-3 ${loading ? 'invisible' : ''}`.trim()}>
             {shown.entryCount === 0 && (dayTargets?.targets ?? null) === null ? (
@@ -117,8 +118,14 @@ export function NutritionCard() {
             </div>
           </div>
         )}
-        {loading && dayTargets !== undefined ? (
-          <LoadingSkeleton className="absolute inset-0" label="Loading today's nutrition" />
+        {/* One element for both waits, so a screen reader hears it once. */}
+        {loading || dayTargets === undefined ? (
+          <LoadingSkeleton
+            className={
+              dayTargets === undefined ? 'h-[192px] w-full lg:h-[196px]' : 'absolute inset-0'
+            }
+            label="Loading today's nutrition"
+          />
         ) : null}
       </div>
     </Card>

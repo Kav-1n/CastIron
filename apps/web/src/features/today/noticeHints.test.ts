@@ -44,6 +44,19 @@ const ALL_REGISTERED_TODAY_CARDS = [
 ].flatMap((contrib) => contrib.todayCards ?? []);
 
 describe('Today layout & notice-hint card IDs against feature registries', () => {
+  it('has every registered Today card report when it has read (TODAY-STILL)', () => {
+    const cards = [
+      accountContributions,
+      bodyContributions,
+      nutritionContributions,
+      progressContributions,
+      settingsContributions,
+      targetsContributions,
+      trainingContributions,
+    ].flatMap((feature) => feature.todayCards ?? []);
+    expect(cards.filter((card) => card.awaitsData !== true).map((card) => card.id)).toEqual([]);
+  });
+
   it('matches every notice hint ID and layout rail ID to a registered Today card', () => {
     const registeredById = new Map(ALL_REGISTERED_TODAY_CARDS.map((card) => [card.id, card]));
 
