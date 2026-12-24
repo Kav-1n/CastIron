@@ -4,6 +4,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
+import { SETTINGS_DEFAULTS } from '@castiron/core/schema';
 import {
   FIXTURE_OATS,
   defaultTargets,
@@ -25,7 +26,10 @@ async function seedPlan(
 ): Promise<void> {
   const routineId = randomUUID();
   await seedJourney(page, {
-    settings: [returningSettings()],
+    // With the readiness prompt on, as in the journey that lost the tap: "Start" opens a dialog.
+    settings: [
+      returningSettings({ training: { ...SETTINGS_DEFAULTS.training, readinessPrompt: true } }),
+    ],
     // Targets apply from a check-in.
     ...(options.targets
       ? { targets: [defaultTargets()], checkIns: [makeCheckIn('2026-12-01', 2200)] }
