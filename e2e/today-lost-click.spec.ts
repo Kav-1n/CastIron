@@ -136,6 +136,9 @@ for (const scene of [
   test(`a press on "Start" survives the nutrition totals arriving: ${scene.name}`, async ({
     page,
   }) => {
+    // Tall enough that nothing needs scrolling: on a page scrolled to its end, a card that shrinks above is made up for
+    // by the scroll, which hides the move.
+    await page.setViewportSize({ width: page.viewportSize()?.width ?? 1440, height: 1200 });
     await seedPlan(page, scene);
     await page.goto('/about');
     await expect(page.getByRole('heading', { level: 1, name: /About/ })).toBeVisible();
