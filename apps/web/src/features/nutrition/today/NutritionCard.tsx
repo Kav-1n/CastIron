@@ -4,7 +4,7 @@
  * inside its own Suspense (index.ts).
  */
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useDayTargets, useNutritionDaily, useSettings } from '@/db';
+import { useByDay, useDayTargets, useNutritionDaily, useSettings } from '@/db';
 import { formatEnergy, formatMacro } from '@/lib/format';
 import { Button } from '@/ui/Button';
 import { Card } from '@/ui/Card';
@@ -21,6 +21,11 @@ export function NutritionCard() {
   const daily = useNutritionDaily(today, today);
   const day = daily.value?.find((item) => item.day === today);
   const dayTargets = useDayTargets(today);
+  // A quick indexed read, unlike the totals: it gives the loading card the shape the loaded one will have.
+  const entries = useByDay('diaryEntries', today);
+  const loading = day === undefined;
+  // While loading, a day without totals: it is laid out, hidden, to take the loaded card's height.
+  const shown = day ?? { entryCount: entries?.length ?? 0, nutrients: {} };
   // A first derive that fails leaves no value and useDerived stops retrying, so hand it to the shell's card
   // boundary: its Try again remounts the card, which derives again.
   if (daily.status === 'error' && day === undefined) {
@@ -43,15 +48,16 @@ export function NutritionCard() {
         </Button>
       }
     >
-      <div className="flex flex-col gap-3" data-testid="nutrition-card">
-        {day === undefined || dayTargets === undefined ? (
+      <div className="relative" data-testid="nutrition-card">
+        {dayTargets === undefined ? (
           <LoadingSkeleton
             className="h-[192px] w-full lg:h-[196px]"
             label="Loading today's nutrition"
           />
         ) : (
-          <>
-            {day.entryCount === 0 && (dayTargets?.targets ?? null) === null ? (
+          // Anything below this card must not move when the totals arrive: a press on it would be lost.
+          <div className={`flex flex-col gap-3 ${loading ? 'invisible' : ''}`.trim()}>
+            {shown.entryCount === 0 && (dayTargets?.targets ?? null) === null ? (
               <div className="flex flex-col gap-1" data-testid="nutrition-card-empty">
                 <p className="m-0 text-[length:var(--text-lg)] font-semibold tabular-nums text-fg">
                   {settings.wellbeing.numbersLight
@@ -67,13 +73,15 @@ export function NutritionCard() {
               </div>
             ) : (
               <>
-                {day.entryCount === 0 && dayTargets?.targets && !settings.wellbeing.numbersLight ? (
+                {shown.entryCount === 0 &&
+                dayTargets?.targets &&
+                !settings.wellbeing.numbersLight ? (
                   <p className="m-0 text-[length:var(--text-sm)] font-medium tabular-nums text-fg-muted">
                     {`0 / ${formatEnergy(dayTargets.targets.energyKcal, settings.units.energy)}`}
                   </p>
                 ) : null}
                 <MacroSummary
-                  totals={daySummary(day)}
+                  totals={daySummary(shown)}
                   targets={dayTargets?.targets ?? null}
                   energyUnit={settings.units.energy}
                   numbersLight={settings.wellbeing.numbersLight}
@@ -94,9 +102,9 @@ export function NutritionCard() {
             )}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-subtle pt-3">
               <p className="m-0 text-[length:var(--text-sm)] tabular-nums text-fg-muted">
-                {day.entryCount === 0
+                {shown.entryCount === 0
                   ? 'Log your first meal to start tracking today'
-                  : `${foodCount(day.entryCount)} logged today.`}
+                  : `${foodCount(shown.entryCount)} logged today.`}
               </p>
               <Button
                 variant="secondary"
@@ -107,8 +115,11 @@ export function NutritionCard() {
                 Log food
               </Button>
             </div>
-          </>
+          </div>
         )}
+        {loading && dayTargets !== undefined ? (
+          <LoadingSkeleton className="absolute inset-0" label="Loading today's nutrition" />
+        ) : null}
       </div>
     </Card>
   );
