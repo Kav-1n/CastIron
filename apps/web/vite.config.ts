@@ -287,8 +287,8 @@ function chunkModules(): Plugin {
 
 /**
  * Fills the `__SYNC_DEPS_<name>__` placeholders of `sync/`'s lazy loaders (`importDepsFirst`, `sync/shared.ts`) with
- * the files `sync/<name>.ts`'s chunk imports statically, directly or not: levels separated by `,` (a level imports only
- * earlier ones), files by a space. Chunks of the initial route are already loaded and left out. The names still carry
+ * `sync/<name>.ts`'s chunk and the files it imports statically, directly or not: levels separated by `,` (a level
+ * imports only earlier ones), files by a space. Chunks of the initial route are already loaded and left out. The names still carry
  * Rolldown's hash placeholders here, which it replaces afterwards, so the loader's own hash covers them.
  */
 function syncChunkDeps(): Plugin {
@@ -327,7 +327,7 @@ function syncChunkDeps(): Plugin {
             found.add(file);
             meta.chunks[file]?.imports.forEach(visit);
           };
-          target.imports.forEach(visit);
+          visit(target.fileName);
           const byLevel: string[][] = [];
           for (const file of found) (byLevel[levelOf(file)] ??= []).push(`/${file}`);
           return byLevel.map((files) => files.join(' ')).join(',');

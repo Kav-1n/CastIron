@@ -125,16 +125,36 @@ describe('retryLoadLater', () => {
 });
 
 describe('importDepsFirst', () => {
-  it('loads the chunk after its dependencies', async () => {
-    const load = vi.fn(() => Promise.resolve('chunk'));
-    await expect(importDepsFirst('__SYNC_DEPS_engine__', load)).resolves.toBe('chunk');
-    await expect(importDepsFirst('', load)).resolves.toBe('chunk');
-    expect(load).toHaveBeenCalledTimes(2);
+  /** jsdom loads no links: answers each preload, failing the URLs in `missing`, and records them. */
+  function answerPreloads(missing: readonly string[] = []): string[] {
+    const asked: string[] = [];
+    vi.spyOn(document.head, 'append').mockImplementation((...nodes) => {
+      const link = nodes[0] as HTMLLinkElement;
+      const href = link.getAttribute('href') ?? '';
+      asked.push(href);
+      queueMicrotask(() => {
+        link.dispatchEvent(new Event(missing.includes(href) ? 'error' : 'load'));
+      });
+    });
+    return asked;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it('does not load the chunk when a dependency fails', async () => {
+  it('keeps the placeholder of dev and tests and just loads the chunk', async () => {
+    const asked = answerPreloads();
     const load = vi.fn(() => Promise.resolve('chunk'));
-    await expect(importDepsFirst('/no-such-chunk.js', load)).rejects.toThrow();
+    await expect(importDepsFirst('__SYNC_DEPS_engine__', load)).resolves.toBe('chunk');
+    expect(asked).toEqual([]);
+  });
+
+  it('preloads every file at once and imports none when one fails', async () => {
+    const asked = answerPreloads(['/b.js']);
+    const load = vi.fn(() => Promise.resolve('chunk'));
+    await expect(importDepsFirst('/a.js /b.js,/c.js', load)).rejects.toThrow('preload failed');
+    expect(asked).toEqual(['/a.js', '/b.js', '/c.js']);
     expect(load).not.toHaveBeenCalled();
   });
 });

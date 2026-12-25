@@ -110,19 +110,39 @@ export function retryLoadLater(attempt: number, retry: () => void): () => void {
 }
 
 /**
- * Loads a lazy sync chunk after the chunks it imports statically. WebKit keeps a failed *static* dependency for the
- * life of the page but fetches a failed `import()` again, so each dependency gets its own `import()`, leaves first;
- * a connection drop then costs one retry and not a reload. The build fills in `deps` (vite.config.ts
- * `syncChunkDeps`): levels separated by `,`, the files of a level by a space. Dev and unit tests keep the
- * placeholder, which loads nothing first.
+ * Loads a lazy sync chunk so that a connection drop costs one retry and not a reload: WebKit keeps a failed *static*
+ * dependency for the life of the page, but not a failed `modulepreload` link or `import()`. So all `files` (the chunk
+ * and what it imports) are preloaded at once, nothing is imported unless all arrived, and each gets its own
+ * `import()`, leaves first. The build fills in `files` (vite.config.ts `syncChunkDeps`): levels separated by `,`, the
+ * files of a level by a space. Dev and unit tests keep the placeholder, which loads nothing first.
  */
-export async function importDepsFirst<T>(deps: string, load: () => Promise<T>): Promise<T> {
-  if (deps.startsWith('/')) {
-    for (const level of deps.split(',')) {
-      await Promise.all(level.split(' ').map((url) => import(/* @vite-ignore */ url)));
+export async function importDepsFirst<T>(files: string, load: () => Promise<T>): Promise<T> {
+  if (files.startsWith('/')) {
+    const levels = files.split(',').map((level) => level.split(' '));
+    await Promise.all(levels.flat().map(preload));
+    for (const level of levels) {
+      await Promise.all(level.map((url) => import(/* @vite-ignore */ url)));
     }
   }
   return load();
+}
+
+/** Fetches a module into the module map without running it. */
+function preload(href: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const link = document.createElement('link');
+    link.rel = 'modulepreload';
+    link.href = href;
+    link.onload = () => {
+      link.remove();
+      resolve();
+    };
+    link.onerror = () => {
+      link.remove();
+      reject(new TypeError('Module preload failed.'));
+    };
+    document.head.append(link);
+  });
 }
 
 /** Test seam: drops the boot listeners and forgets the boot. */
