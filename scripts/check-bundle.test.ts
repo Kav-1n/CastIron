@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  checkSyncDepLists,
   FORBIDDEN_INITIAL_MODULES,
   MAX_INITIAL_PRELOAD_GZIP_BYTES,
   checkInitialPreloadLists,
@@ -448,5 +449,33 @@ void describe('shell-shared import cycle guard (K32 / P3)', () => {
       },
     ]);
     assert.deepEqual(cycles, []);
+  });
+});
+
+void describe('checkSyncDepLists', () => {
+  const chunk = (name: string, code = '') => ({ chunk: `assets/${name}-AAAAAAAA.js`, code });
+  const list = (name: string): string => `"/assets/dep-AAAAAAAA.js,/assets/${name}-AAAAAAAA.js"`;
+  const built = (code: string) => [
+    chunk('index', code),
+    ...['dep', 'lifecycle', 'engine', 'account'].map((name) => chunk(name)),
+  ];
+  const all = `a(${list('lifecycle')}),b(${list('engine')}),c(${list('account')})`;
+
+  void it('passes a build with the three lists', () => {
+    assert.deepEqual(checkSyncDepLists(built(all)), []);
+  });
+
+  void it('fails on a placeholder that is left, and on each missing list', () => {
+    const code = 'a("__SYNC_DEPS_lifecycle__"),b(""),c("__SYNC_DEPS_New-Chunk2__")';
+    const failures = checkSyncDepLists(built(code));
+    assert.equal(failures.length, 5);
+    assert.match(failures.join('\n'), /__SYNC_DEPS_New-Chunk2__/);
+  });
+
+  void it('fails on a list with only the chunk itself, or naming a file that was not emitted', () => {
+    const alone = all.replace(list('engine'), '"/assets/engine-AAAAAAAA.js"');
+    assert.match(checkSyncDepLists(built(alone)).join(), /engine chunk/);
+    const gone = all.replace('/assets/dep-', '/assets/gone-');
+    assert.match(checkSyncDepLists(built(gone)).join(), /gone-AAAAAAAA\.js, which was not emitted/);
   });
 });

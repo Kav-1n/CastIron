@@ -514,6 +514,41 @@ export function formatShellSharedCycleFailure(cycles: readonly ChunkImportCycle[
   return `FAIL: shell-shared chunk has a circular static import: ${chains} (K32; check build.rolldownOptions.output.codeSplitting in apps/web/vite.config.ts).`;
 }
 
+/** The lazy sync chunks whose loaders must list their files (`importDepsFirst`, apps/web/src/sync/shared.ts). */
+export const SYNC_DEP_CHUNKS = ['lifecycle', 'engine', 'account'] as const;
+
+/**
+ * The build's `syncChunkDeps` plugin (apps/web/vite.config.ts) must have filled every `__SYNC_DEPS_…__` placeholder,
+ * and each sync chunk needs a list that ends in that chunk, names at least one file it imports, and names only emitted
+ * files. Without the lists the app still works, so nothing else would notice. Returns the failures.
+ */
+export function checkSyncDepLists(
+  chunks: readonly { readonly chunk: string; readonly code: string }[],
+): string[] {
+  const failures: string[] = [];
+  const emitted = new Set(chunks.map((entry) => `/${entry.chunk}`));
+  const lists: string[][] = [];
+  for (const { chunk, code } of chunks) {
+    for (const placeholder of code.match(/__SYNC_DEPS_[A-Za-z0-9-]*?__/g) ?? []) {
+      failures.push(`${chunk} still holds the placeholder ${placeholder}.`);
+    }
+    const literal = /["'`](\/assets\/[\w./-]+\.js(?:[ ,]\/assets\/[\w./-]+\.js)*)["'`]/g;
+    for (const match of code.matchAll(literal)) lists.push((match[1] ?? '').split(/[ ,]/));
+  }
+  for (const name of SYNC_DEP_CHUNKS) {
+    const target = new RegExp(`^/assets/${name}-[\\w-]{8}\\.js$`);
+    const found = lists.filter((list) => target.test(list.at(-1) ?? ''));
+    if (!found.some((list) => list.length > 1)) {
+      failures.push(`No list of files for the ${name} chunk: its loader loads nothing first.`);
+    }
+    for (const file of new Set(found.flat())) {
+      if (!emitted.has(file))
+        failures.push(`The ${name} list names ${file}, which was not emitted.`);
+    }
+  }
+  return failures;
+}
+
 function formatKb(bytes: number): string {
   return `${(bytes / 1024).toFixed(2)} KB`;
 }
@@ -602,6 +637,11 @@ function main(): void {
     );
     failed = true;
   }
+
+  const syncDepFailures = checkSyncDepLists(allChunks);
+  for (const failure of syncDepFailures) console.error(`FAIL: ${failure}`);
+  if (syncDepFailures.length > 0) failed = true;
+  else console.log(`Sync chunk file lists: ${SYNC_DEP_CHUNKS.join(', ')} filled in`);
 
   const shellSharedCycles = checkShellSharedCycles(allChunks);
   if (shellSharedCycles.length > 0) {

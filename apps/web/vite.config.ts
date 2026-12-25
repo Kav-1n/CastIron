@@ -316,7 +316,7 @@ function syncChunkDeps(): Plugin {
         return level;
       };
       return {
-        code: code.replace(/__SYNC_DEPS_([a-z]+)__/g, (_match, name: string) => {
+        code: code.replace(/__SYNC_DEPS_([A-Za-z0-9-]+)__/g, (_match, name: string) => {
           const target = chunks.find((c) =>
             c.moduleIds.some((id) => id.replace(/\\/g, '/').endsWith(`/src/sync/${name}.ts`)),
           );
