@@ -366,7 +366,8 @@ commands in PowerShell from the repository root.
    `git fetch origin` then `git push origin <commit>~1:refs/heads/preview`
 4. **Connect the repository. (not tried)** **Workers & Pages** → `castiron-preview` → **Settings** → **Builds** →
    **Connect**. Authorize the **Cloudflare Workers and Pages** GitHub app and give it **Only select repositories** →
-   this one. Connect from `castiron-preview` only, never from `castiron`.
+   this one. Connect from `castiron-preview` only, never from `castiron`. Cloudflare's page says a push starts a build; if
+   one starts anyway before step 6 is saved, it fails, which is harmless: carry on.
 5. **Build settings. (not tried)**
 
    | Field | Value |
@@ -395,7 +396,7 @@ commands in PowerShell from the repository root.
    8½ minutes (2026-12-25); Cloudflare's machines may be slower. If it ends with `Build was timed out`, tell the
    coordinator.
 10. **Check the result. (not tried)** Repeat step 1: the health JSON must still be hidden. Under **Settings** →
-    **Domains & Routes**, the preview (Version) URLs are disabled. Then open the app on the iPhone and sign in: your
+    **Domains & Routes**, **Version URLs** is disabled. Then open the app on the iPhone and sign in: your
     account and data are still there.
 11. **From now on**, to update the preview: `git fetch origin` then `git push origin <commit>:preview`. A failed build
     changes nothing on Cloudflare; the last good version keeps running.
