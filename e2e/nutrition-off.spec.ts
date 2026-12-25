@@ -228,6 +228,15 @@ test.describe('Open Food Facts name search: failures and the shared throttle', (
     await page.getByRole('button', { name: 'Search foods' }).click();
     const box = page.getByRole('searchbox', { name: 'Search foods' });
     await expect(box).toBeVisible({ timeout: 20_000 });
+    // The new page reads the catalog's status again, and counts it as loading until the read answers. Type only then:
+    // an answer after the 120 ms debounce starts the search again on a timer the paused clock never runs. The answer
+    // itself needs the clock to move, so step it while waiting (well inside the 6 s throttle window).
+    await expect
+      .poll(async () => {
+        await page.clock.runFor(50);
+        return page.getByText('Food database is loading').isHidden();
+      })
+      .toBe(true);
     await box.fill('oats');
     await page.clock.runFor(1000);
     await waitForLocalFoodSearch(page);
