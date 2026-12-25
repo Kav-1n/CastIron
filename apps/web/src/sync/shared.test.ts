@@ -6,6 +6,7 @@ import {
   getClientVersion,
   hasBootListeners,
   holdBootListeners,
+  importDepsFirst,
   noteBoot,
   releaseBootListeners,
   resetBootForTests,
@@ -120,5 +121,20 @@ describe('retryLoadLater', () => {
     window.dispatchEvent(new Event('online'));
     vi.advanceTimersByTime(LOAD_RETRY_MAX_MS);
     expect(retry).not.toHaveBeenCalled();
+  });
+});
+
+describe('importDepsFirst', () => {
+  it('loads the chunk after its dependencies', async () => {
+    const load = vi.fn(() => Promise.resolve('chunk'));
+    await expect(importDepsFirst('__SYNC_DEPS_engine__', load)).resolves.toBe('chunk');
+    await expect(importDepsFirst('', load)).resolves.toBe('chunk');
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not load the chunk when a dependency fails', async () => {
+    const load = vi.fn(() => Promise.resolve('chunk'));
+    await expect(importDepsFirst('/no-such-chunk.js', load)).rejects.toThrow();
+    expect(load).not.toHaveBeenCalled();
   });
 });

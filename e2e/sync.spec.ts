@@ -441,6 +441,73 @@ test.describe('B4b sync', () => {
       );
     });
 
+    /**
+     * SYNC-LOAD: the connection drops after the engine chunk arrived but before chunks it statically imports did.
+     * WebKit keeps a failed static dependency for the life of the page, so only a loader that fetches each dependency
+     * by its own `import()` can finish once the connection is back.
+     */
+    test('the engine loads after the connection drops on its code, without a reload', async ({
+      page,
+      context,
+      browser,
+    }, testInfo) => {
+      test.setTimeout(480_000);
+      const ip = clientIpHeaders(testInfo);
+      await context.setExtraHTTPHeaders(ip(0));
+      const account = uniqueAccount('Phone');
+      const a1 = recordId();
+      await seedRecords(page, { waterLogs: [water(a1, 300)] });
+      await createAccount(page, account);
+      await openToday(page);
+      await expectSynced(page, [a1]);
+
+      // A second record waits in the outbox, then the app starts while the engine's own code can't download.
+      await goOffline(page);
+      const a2 = recordId();
+      await seedRecords(page, { waterLogs: [water(a2, 500)] });
+      const engineCode = /\/assets\/(transport|logical-keys)-[\w-]+\.js$/;
+      let cut = 0;
+      await page.route(engineCode, (route) => {
+        cut += 1;
+        return route.abort('internetdisconnected');
+      });
+      await openToday(page);
+      // Not zero: the pattern still names real chunks of the engine.
+      await expect.poll(() => cut, { timeout: SYNC_TIMEOUT }).toBeGreaterThan(0);
+      await page.waitForLoadState('networkidle');
+      expect(await outboxCount(page)).toBe(1);
+
+      // The connection is back. No reload from here on.
+      await page.unroute(engineCode);
+      let navigations = 0;
+      page.on('framenavigated', (frame) => {
+        if (frame === page.mainFrame()) navigations += 1;
+      });
+      await goOnline(context, page);
+      await expectSynced(page, [a1, a2]);
+      expect(navigations).toBe(0);
+
+      // The server holds both records, once each: a new empty device receives exactly them.
+      const { baseURL, viewport, userAgent, isMobile, hasTouch } = testInfo.project.use;
+      const contextB = await browser.newContext({
+        ...(baseURL === undefined ? {} : { baseURL }),
+        ...(viewport === undefined ? {} : { viewport }),
+        ...(userAgent === undefined ? {} : { userAgent }),
+        ...(isMobile === undefined ? {} : { isMobile }),
+        ...(hasTouch === undefined ? {} : { hasTouch }),
+        serviceWorkers: 'block',
+        extraHTTPHeaders: ip(1),
+      });
+      try {
+        const pageB = await contextB.newPage();
+        await signInMerge(pageB, { ...account, deviceName: 'Laptop' });
+        await openToday(pageB);
+        await expectSynced(pageB, [a1, a2]);
+      } finally {
+        await contextB.close();
+      }
+    });
+
     test('leaving the page resends the pending batch with keepalive (§19 #5)', async ({
       page,
       browserName,

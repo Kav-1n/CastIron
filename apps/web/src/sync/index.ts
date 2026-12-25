@@ -16,6 +16,7 @@ import { errorCode, log } from '../lib/log.ts';
 import type * as Account from './account.ts';
 import type { AccountResult } from './account.ts';
 import type * as Lifecycle from './lifecycle.ts';
+import { importDepsFirst } from './shared.ts';
 
 export type { ErrorCode } from '@castiron/core/sync';
 export type { PassphraseCheck, PassphraseReason } from '../workers/crypto.worker.ts';
@@ -55,15 +56,17 @@ function logLoadFailure(code: 'account.loadFailed' | 'lifecycle.loadFailed', err
 
 /*
  * The lazy loaders call `import()` on every call and keep no promise, so a rejected load is never cached here: the
- * next call asks the browser again (Chromium and WebKit both fetched the chunk again in E2E; a browser that keeps a
- * failed module, whatwg/html#6768, needs a reload). A load failure is logged and rethrown; the account wrappers below
- * turn it into a result, so no caller is left with a rejected promise it does not handle.
+ * next call asks the browser again. Their dependencies load first, each by its own `import()` (`importDepsFirst`),
+ * because WebKit keeps a failed static dependency until a reload. A load failure is logged and rethrown; the account
+ * wrappers below turn it into a result, so no caller is left with a rejected promise it does not handle.
  */
 function lifecycle(): Promise<typeof Lifecycle> {
-  return import('./lifecycle.ts').catch((err: unknown) => {
-    logLoadFailure('lifecycle.loadFailed', err);
-    throw err;
-  });
+  return importDepsFirst('__SYNC_DEPS_lifecycle__', () => import('./lifecycle.ts')).catch(
+    (err: unknown) => {
+      logLoadFailure('lifecycle.loadFailed', err);
+      throw err;
+    },
+  );
 }
 
 /**
@@ -76,10 +79,12 @@ export const syncNow: typeof Lifecycle.syncNow = async () => (await lifecycle())
 export { normalizeRecoveryKey } from '../db/keys.ts';
 
 function account(): Promise<typeof Account> {
-  return import('./account.ts').catch((err: unknown) => {
-    logLoadFailure('account.loadFailed', err);
-    throw err;
-  });
+  return importDepsFirst('__SYNC_DEPS_account__', () => import('./account.ts')).catch(
+    (err: unknown) => {
+      logLoadFailure('account.loadFailed', err);
+      throw err;
+    },
+  );
 }
 
 /**

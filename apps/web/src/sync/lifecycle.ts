@@ -31,6 +31,7 @@ import {
   DEFAULT_SYNC_STATUS,
   DELETING_STATUS,
   getSyncStatus,
+  importDepsFirst,
   releaseBootListeners,
   retryLoadLater,
   setClientVersion,
@@ -41,6 +42,8 @@ type EngineModule = typeof import('./engine.ts');
 
 export { DELETING_STATUS };
 
+export const ENGINE_LOAD_MESSAGE = 'Sync could not load. Close Castiron and open it again.';
+
 export interface LifecycleDeps {
   readonly db: () => CastironDb;
   readonly loadEngine: () => Promise<EngineModule>;
@@ -50,7 +53,7 @@ export interface LifecycleDeps {
 
 const defaultDeps: LifecycleDeps = {
   db: getDb,
-  loadEngine: () => import('./engine.ts'),
+  loadEngine: () => importDepsFirst('__SYNC_DEPS_engine__', () => import('./engine.ts')),
   locks: defaultLocks,
 };
 
@@ -137,7 +140,19 @@ async function evaluateNow(): Promise<void> {
   await refreshSyncStatus(db);
   if (engineKey === key) return;
   await stopLoadedEngine();
-  const loaded = await loadEngineModule();
+  const loaded = await loadEngineModule().catch(async (err: unknown) => {
+    // Failed again with the browser online: say so. A chunk the screens import too may stay failed until a reload
+    // (WebKit), and so does a file that a deploy removed. The retries go on.
+    if (engineLoadFailures > 1 && navigator.onLine) {
+      setSyncStatus({
+        state: 'needsAttention',
+        pending: await db.outbox.count(),
+        lastSyncAt: getSyncStatus().lastSyncAt,
+        message: ENGINE_LOAD_MESSAGE,
+      });
+    }
+    throw err;
+  });
   loaded.startEngine();
   // Registered here, synchronously with the start, so the boot's housekeeping step (which runs right after this
   // one) already finds it after an app update.

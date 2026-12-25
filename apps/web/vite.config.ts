@@ -285,6 +285,59 @@ function chunkModules(): Plugin {
   };
 }
 
+/**
+ * Fills the `__SYNC_DEPS_<name>__` placeholders of `sync/`'s lazy loaders (`importDepsFirst`, `sync/shared.ts`) with
+ * the files `sync/<name>.ts`'s chunk imports statically, directly or not: levels separated by `,` (a level imports only
+ * earlier ones), files by a space. Chunks of the initial route are already loaded and left out. The names still carry
+ * Rolldown's hash placeholders here, which it replaces afterwards, so the loader's own hash covers them.
+ */
+function syncChunkDeps(): Plugin {
+  return {
+    name: 'castiron:sync-chunk-deps',
+    apply: 'build',
+    renderChunk(code, _chunk, _options, meta) {
+      if (!code.includes('__SYNC_DEPS_')) return null;
+      const chunks = Object.values(meta.chunks);
+      const initial = new Set<string>();
+      const addInitial = (file: string): void => {
+        if (initial.has(file)) return;
+        initial.add(file);
+        meta.chunks[file]?.imports.forEach(addInitial);
+      };
+      for (const c of chunks) if (c.isEntry) addInitial(c.fileName);
+      const levels = new Map<string, number>();
+      const levelOf = (file: string): number => {
+        let level = levels.get(file);
+        if (level === undefined) {
+          const imports = meta.chunks[file]?.imports.filter((f) => !initial.has(f)) ?? [];
+          level = Math.max(0, ...imports.map((f) => levelOf(f) + 1));
+          levels.set(file, level);
+        }
+        return level;
+      };
+      return {
+        code: code.replace(/__SYNC_DEPS_([a-z]+)__/g, (_match, name: string) => {
+          const target = chunks.find((c) =>
+            c.moduleIds.some((id) => id.replace(/\\/g, '/').endsWith(`/src/sync/${name}.ts`)),
+          );
+          if (target === undefined) throw new Error(`No chunk holds sync/${name}.ts.`);
+          const found = new Set<string>();
+          const visit = (file: string): void => {
+            if (initial.has(file) || found.has(file)) return;
+            found.add(file);
+            meta.chunks[file]?.imports.forEach(visit);
+          };
+          target.imports.forEach(visit);
+          const byLevel: string[][] = [];
+          for (const file of found) (byLevel[levelOf(file)] ??= []).push(`/${file}`);
+          return byLevel.map((files) => files.join(' ')).join(',');
+        }),
+        map: null,
+      };
+    },
+  };
+}
+
 export default defineConfig(({ command }) => ({
   // Only the production build compiles the service worker; the dev server never reads the value.
   define: {
@@ -298,6 +351,7 @@ export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     tailwindcss(),
+    syncChunkDeps(),
     chunkModules(),
     VitePWA({
       strategies: 'injectManifest',

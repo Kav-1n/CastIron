@@ -109,6 +109,22 @@ export function retryLoadLater(attempt: number, retry: () => void): () => void {
   return cancel;
 }
 
+/**
+ * Loads a lazy sync chunk after the chunks it imports statically. WebKit keeps a failed *static* dependency for the
+ * life of the page but fetches a failed `import()` again, so each dependency gets its own `import()`, leaves first;
+ * a connection drop then costs one retry and not a reload. The build fills in `deps` (vite.config.ts
+ * `syncChunkDeps`): levels separated by `,`, the files of a level by a space. Dev and unit tests keep the
+ * placeholder, which loads nothing first.
+ */
+export async function importDepsFirst<T>(deps: string, load: () => Promise<T>): Promise<T> {
+  if (deps.startsWith('/')) {
+    for (const level of deps.split(',')) {
+      await Promise.all(level.split(' ').map((url) => import(/* @vite-ignore */ url)));
+    }
+  }
+  return load();
+}
+
 /** Test seam: drops the boot listeners and forgets the boot. */
 export function resetBootForTests(): void {
   releaseBootListeners();

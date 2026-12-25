@@ -12,6 +12,7 @@ import {
   DELETING_STATUS,
   hasBootListeners,
   holdBootListeners,
+  importDepsFirst,
   noteBoot,
   releaseBootListeners,
   resetBootForTests,
@@ -26,7 +27,8 @@ type LifecycleModule = typeof import('./lifecycle.ts');
  */
 export const IDENTITY_KEY = 'identity';
 
-const loadLifecycle = (): Promise<LifecycleModule> => import('./lifecycle.ts');
+const loadLifecycle = (): Promise<LifecycleModule> =>
+  importDepsFirst('__SYNC_DEPS_lifecycle__', () => import('./lifecycle.ts'));
 
 let load = loadLifecycle;
 /** Consecutive failed loads of the lifecycle chunk, and the pending retry after one. */
