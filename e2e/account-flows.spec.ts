@@ -705,11 +705,27 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
     await page.waitForLoadState('networkidle');
 
     // Forced order: the sync engine's code is held, so the page is drawn with the default status; then the sync
-    // requests are held, so the engine stops at "syncing" with the change still queued.
-    let engine = Promise.resolve();
-    await page.route('**/assets/lifecycle-*.js', async (route) => {
-      await engine;
-      await route.continue().catch(() => undefined);
+    // requests are held, so the engine stops at "syncing" with the change still queued. The app imports no sync code
+    // before its preload links load, so the link is what is held: WebKit can answer it from its memory cache, with no
+    // request for a route to hold.
+    await page.addInitScript(() => {
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- called below with the element as `this`.
+      const append = HTMLHeadElement.prototype.append;
+      const held = new Promise<void>((resolve) => {
+        (window as unknown as { releaseSyncCode: () => void }).releaseSyncCode = resolve;
+      });
+      HTMLHeadElement.prototype.append = function (...nodes: (Node | string)[]): void {
+        const sync = nodes.some(
+          (node) => node instanceof HTMLLinkElement && node.href.includes('/assets/lifecycle-'),
+        );
+        if (!sync) {
+          append.apply(this, nodes);
+          return;
+        }
+        void held.then(() => {
+          append.apply(this, nodes);
+        });
+      };
     });
     let server = Promise.resolve();
     await page.route('**/api/sync/**', async (route) => {
@@ -734,9 +750,7 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
       await page.setViewportSize({ width, height: 844 });
       // Signed in, so the record is queued for upload.
       await seedRecords(page, { waterLogs: [waterRecord(`70${String(index)}`, 250)] });
-      const engineGate = gate();
       const serverGate = gate();
-      engine = engineGate.held;
       server = serverGate.held;
       await page.goto('/account', { waitUntil: 'domcontentloaded' });
       await page.evaluate((size) => {
@@ -776,7 +790,9 @@ test.describe('account & sync flows (AC-1, AC-2, AC-3, AC-4, AC-5, AC-6)', () =>
       await expect(line).toHaveText('Waiting for first sync');
       const waiting = await height();
       expect.soft(await strayText(), `text outside the column while waiting ${at}`).toEqual([]);
-      engineGate.release();
+      await page.evaluate(() => {
+        (window as unknown as { releaseSyncCode: () => void }).releaseSyncCode();
+      });
       await expect(line).toHaveText(/^Syncing \d+ changes?…$/);
       await expect(card.getByText(/^\d+ local changes? queued$/)).toBeVisible();
       expect.soft(await height(), `card height while syncing ${at}`).toBe(waiting);
