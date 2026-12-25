@@ -282,6 +282,51 @@ async function goOnline(context: BrowserContext, page: Page): Promise<void> {
   await context.setOffline(false);
 }
 
+/** The `/api/` requests each page has in flight, counted from `trackApiRequests` on. */
+const apiRequests = new WeakMap<Page, Set<Request>>();
+
+function trackApiRequests(page: Page): void {
+  const open = new Set<Request>();
+  apiRequests.set(page, open);
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) open.add(request);
+  });
+  const done = (request: Request): void => {
+    open.delete(request);
+  };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+}
+
+/**
+ * Waits until this device has pushed `ids` and no API request is in flight. A navigation cancels a request in flight,
+ * and WebKit reports that as a page error (K42).
+ */
+async function settleSync(page: Page, ids: readonly string[]): Promise<void> {
+  await expectSynced(page, ids);
+  await expect
+    .poll(() => apiRequests.get(page)?.size, { timeout: 30_000, message: 'API still in flight' })
+    .toBe(0);
+}
+
+/**
+ * Waits until this document has downloaded the engine chunk, which loads after every chunk it imports. Before that,
+ * `goOnline`'s toggle can cut a static dependency of the engine, which WebKit then keeps failed until a reload.
+ */
+async function engineLoaded(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() =>
+          performance
+            .getEntriesByType('resource')
+            .some((entry) => /\/assets\/engine-[\w-]+\.js$/.test(entry.name)),
+        ),
+      { timeout: SYNC_TIMEOUT },
+    )
+    .toBe(true);
+}
+
 /**
  * Playwright can't see a request's `keepalive` flag, so an init script marks keepalive fetches with this header. It
  * is test instrumentation only: the route below strips it before the request reaches the server.
@@ -375,7 +420,9 @@ test.describe('B4b sync', () => {
       // Device A: local data, then a new account; the app pushes it.
       const a1 = recordId();
       await seedRecords(page, { waterLogs: [water(a1, 300)] });
+      trackApiRequests(page);
       await createAccount(page, account);
+      await settleSync(page, [a1]);
       await openToday(page);
       await expectSynced(page, [a1]);
 
@@ -398,7 +445,9 @@ test.describe('B4b sync', () => {
         const pageB = await contextB.newPage();
         const b1 = recordId();
         await seedRecords(pageB, { waterLogs: [water(b1, 400)] });
+        trackApiRequests(pageB);
         await signInMerge(pageB, { ...account, deviceName: 'Laptop' });
+        await settleSync(pageB, [a1, b1]);
         await openToday(pageB);
         await expectSynced(pageB, [a1, b1]);
 
@@ -417,6 +466,10 @@ test.describe('B4b sync', () => {
         await openToday(pageB);
         await expect.poll(() => outboxCount(page), { timeout: SYNC_TIMEOUT }).toBe(1);
         await expect.poll(() => outboxCount(pageB), { timeout: SYNC_TIMEOUT }).toBe(1);
+
+        // Both engines finish loading first: the toggle in `goOnline` must not cut their code.
+        await engineLoaded(page);
+        await engineLoaded(pageB);
 
         // Reconnect: A pushes first, then B pushes and pulls, then A pulls on its next trigger.
         await goOnline(context, page);
