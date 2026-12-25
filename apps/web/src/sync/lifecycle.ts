@@ -75,9 +75,11 @@ let cancelEngineRetry: (() => void) | null = null;
 /** Ends the account operation's hold on `castiron-sync` (K52); null when this tab holds none. */
 let releaseHold: (() => void) | null = null;
 
-function cancelEngineLoadRetry(): void {
+/** Cancels the pending load retry and forgets the failures: sync stops, or has no session to run for. */
+function forgetEngineLoadFailures(): void {
   cancelEngineRetry?.();
   cancelEngineRetry = null;
+  engineLoadFailures = 0;
 }
 
 /**
@@ -98,9 +100,24 @@ async function loadEngineModule(): Promise<EngineModule> {
     }
     throw err;
   }
-  engineLoadFailures = 0;
-  cancelEngineLoadRetry();
+  forgetEngineLoadFailures();
   return engineModule;
+}
+
+/**
+ * The status while the engine is not loaded after a failure. A second failure with the browser online says so: a chunk
+ * the screens import too may stay failed until a reload (WebKit), and so does a file that a deploy removed. Once said,
+ * it stays until the engine loads, so it is announced once. The retries go on.
+ */
+async function showEngineLoadFailure(db: CastironDb): Promise<void> {
+  const pending = await db.outbox.count();
+  const { lastSyncAt, message } = getSyncStatus();
+  const online = navigator.onLine;
+  if (message === ENGINE_LOAD_MESSAGE || (engineLoadFailures > 1 && online)) {
+    setSyncStatus({ state: 'needsAttention', pending, lastSyncAt, message: ENGINE_LOAD_MESSAGE });
+    return;
+  }
+  setSyncStatus({ state: online ? 'retrying' : 'offline', pending, lastSyncAt, message: null });
 }
 
 function enqueue(step: () => Promise<void>): Promise<void> {
@@ -121,11 +138,13 @@ async function evaluateNow(): Promise<void> {
   const db = deps.db();
   const identity = await getIdentity(db);
   if (identity === null) {
+    forgetEngineLoadFailures();
     await stopLoadedEngine();
     setSyncStatus(DEFAULT_SYNC_STATUS);
     return;
   }
   if (!identity.signedIn || !(await hasDek(db, identity.userId, identity.dekGen))) {
+    forgetEngineLoadFailures();
     await stopLoadedEngine();
     setSyncStatus({
       state: 'signedOut',
@@ -136,23 +155,18 @@ async function evaluateNow(): Promise<void> {
     return;
   }
   const key = `${identity.userId}:${String(identity.dekGen)}`;
-  // Until the leader publishes, show what it last persisted (TD-3).
-  await refreshSyncStatus(db);
+  // Until the leader publishes, show what it last persisted (TD-3). Not while the engine has failed to load: that row
+  // is another run's state, often "Synced".
+  const failedBefore = engineLoadFailures > 0;
+  if (!failedBefore) await refreshSyncStatus(db);
   if (engineKey === key) return;
   await stopLoadedEngine();
   const loaded = await loadEngineModule().catch(async (err: unknown) => {
-    // Failed again with the browser online: say so. A chunk the screens import too may stay failed until a reload
-    // (WebKit), and so does a file that a deploy removed. The retries go on.
-    if (engineLoadFailures > 1 && navigator.onLine) {
-      setSyncStatus({
-        state: 'needsAttention',
-        pending: await db.outbox.count(),
-        lastSyncAt: getSyncStatus().lastSyncAt,
-        message: ENGINE_LOAD_MESSAGE,
-      });
-    }
+    await showEngineLoadFailure(db);
     throw err;
   });
+  // It loads after all: back to the persisted status, once.
+  if (failedBefore) await refreshSyncStatus(db);
   loaded.startEngine();
   // Registered here, synchronously with the start, so the boot's housekeeping step (which runs right after this
   // one) already finds it after an app update.
@@ -171,7 +185,7 @@ export function evaluateSync(): Promise<void> {
 /** Stops for good in this tab: the database is closed or being deleted elsewhere. */
 function stopForClosedDb(): Promise<void> {
   closed = true;
-  cancelEngineLoadRetry();
+  forgetEngineLoadFailures();
   return enqueue(async () => {
     try {
       await stopLoadedEngine();
@@ -260,7 +274,7 @@ export function releaseSyncHold(): void {
  */
 export function stopSync(): Promise<void> {
   releaseBootListeners();
-  cancelEngineLoadRetry();
+  forgetEngineLoadFailures();
   unsubscribeAll();
   return enqueue(async () => {
     try {
@@ -310,7 +324,6 @@ export async function syncNow(): Promise<void> {
 export async function setLifecycleForTests(next: Partial<LifecycleDeps> | null): Promise<void> {
   await stopSync();
   releaseSyncHold();
-  engineLoadFailures = 0;
   engineModule = null;
   engineKey = null;
   paused = 0;

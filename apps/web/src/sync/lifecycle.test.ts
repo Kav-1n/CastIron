@@ -13,7 +13,6 @@ import { postSync } from '../lib/broadcast.ts';
 import type * as EngineModule from './engine.ts';
 import {
   DELETING_STATUS,
-  ENGINE_LOAD_MESSAGE,
   evaluateSync,
   isEngineLoaded,
   pauseSync,
@@ -32,6 +31,7 @@ import {
   getSyncStatus,
   resetSyncStatusForTests,
   setSyncStatus,
+  subscribeSyncStatus,
 } from './status.ts';
 import { getClientVersion, resetClientVersionForTests } from './shared.ts';
 import { createFakeLocks, type FakeLocks } from './test/locks.ts';
@@ -161,23 +161,33 @@ describe('lifecycle', () => {
     expect(loadEngine).toHaveBeenCalledTimes(2);
   });
 
-  it('says so when the engine fails to load again while online, and clears it once loaded', async () => {
+  it('never says synced while the engine is not loaded, and says it could not load once', async () => {
     await signIn();
     await storeKey();
-    loadEngine
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockRejectedValueOnce(new Error('offline'));
+    const synced = { state: 'upToDate', pending: 0, lastSyncAt: 1_000, message: null };
+    await getDb().syncState.put({ key: 'status', value: synced });
+    for (let i = 0; i < 5; i += 1) loadEngine.mockRejectedValueOnce(new Error('offline'));
+    const states: string[] = [];
+    const unsubscribe = subscribeSyncStatus(() => states.push(getSyncStatus().state));
+
     await startSync('1.0.0');
-    expect(getSyncStatus().state).not.toBe('needsAttention');
-    window.dispatchEvent(new Event('online'));
-    await vi.waitFor(() => {
-      expect(getSyncStatus().message).toBe(ENGINE_LOAD_MESSAGE);
-    });
-    expect(getSyncStatus().state).toBe('needsAttention');
+    for (let attempt = 2; attempt <= 5; attempt += 1) {
+      // A reconnect retries; a notice from the leader tab re-evaluates too.
+      window.dispatchEvent(new Event('online'));
+      await vi.waitFor(() => {
+        expect(loadEngine.mock.calls.length).toBeGreaterThanOrEqual(attempt);
+      });
+      postSync({ type: 'status', status: 'upToDate' });
+      await evaluateSync();
+      if (loadEngine.mock.calls.length >= 5) break;
+    }
     window.dispatchEvent(new Event('online'));
     await vi.waitFor(() => {
       expect(engine.startEngine).toHaveBeenCalledTimes(1);
     });
+    unsubscribe();
+    // The row once before the first attempt, then nothing but the outage, then the row once more.
+    expect(states).toEqual(['upToDate', 'retrying', 'needsAttention', 'upToDate']);
   });
 
   it('drops a pending engine load retry when sync stops', async () => {
