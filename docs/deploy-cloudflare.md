@@ -284,6 +284,8 @@ npx wrangler deploy -c wrangler.preview.jsonc
 A new schema migration needs `npx wrangler d1 migrations apply castiron-preview --remote -c wrangler.preview.jsonc`
 first.
 
+Section 1.9 replaces these steps with a `git push`.
+
 ### 1.6 Take the preview down
 
 Do these when the test is over, in this order. Each command asks you to confirm.
@@ -323,6 +325,107 @@ Nothing from the account side does. Storage, passkeys and push subscriptions are
 item 7), and the preview origin is `https://castiron-preview.<account>.workers.dev`, not the permanent one. After
 the real deploy you create a new account on the permanent origin; the preview's database is separate and goes away
 with section 1.6. Only the code, the build and the lessons carry over.
+
+### 1.9 Let the preview update itself from GitHub
+
+After this one setup, a push to the GitHub branch `preview` makes Cloudflare build the app with the full food data and
+deploy it to `castiron-preview` (Cloudflare **Workers Builds**). Section 1.5 then becomes one `git push`. It is for the
+preview only, on the Free plan, and needs no payment.
+
+**What you give away by doing this.** The token Cloudflare creates for the build can edit every Worker in your account,
+including the live one later, and the build runs whatever the pushed commit and its npm packages say
+([Configuration, API token][cf-builds-configuration], read 2026-12-25). So anyone who can push to `preview` can act on
+your account's Workers. Keep the repository's write access to yourself.
+
+**Nobody has tried the dashboard steps.** No agent has a Cloudflare login. Steps marked **(not tried)** follow
+Cloudflare's documentation as read on 2026-12-25; labels on screen may differ. The two build commands were run here
+without a login, up to a `wrangler deploy --dry-run`.
+
+Before you start: section 1.3 is done, and your own `apps\server\wrangler.preview.jsonc` is on your computer. Run the
+commands in PowerShell from the repository root.
+
+1. **Check that Access is on. (not tried)** Dashboard: **Workers & Pages** → `castiron-preview` → **Access** tab: the
+   Worker is protected for **All traffic**. Then `curl.exe -i https://castiron-preview.<account>.workers.dev/api/health`
+   must **not** print `{"ok":true`. If it does, fix that first (step 1.3.4).
+2. **Note your values.** Print your file with `Get-Content apps\server\wrangler.preview.jsonc` and write down:
+
+   | Build variable (step 6) | Copy from your file |
+   |---|---|
+   | `PREVIEW_D1_DATABASE_ID` | `d1_databases[0].database_id` |
+   | `PREVIEW_ORIGIN` | `vars.ORIGIN` |
+   | `PREVIEW_MAX_USERS` | `vars.MAX_USERS` |
+   | `PREVIEW_ALLOW_SIGNUP` | `vars.ALLOW_SIGNUP` |
+   | `PREVIEW_WORKERS_DEV` | `workers_dev` |
+   | `PREVIEW_PREVIEW_URLS` | `preview_urls` |
+
+   Type the values without quotes. The seventh, `PREVIEW_MIGRATION`, is the file name of the newest migration you have
+   applied to the preview database (`0001_init.sql` if you only ever ran step 1.3.3). If your file differs from step
+   1.3.2 in any other key, stop and tell the coordinator: the build would not carry that change.
+3. **Create the branch.** The coordinator gives you a commit that includes this section. Put `preview` one commit
+   behind it, so that step 8 has something to push:
+   `git fetch origin` then `git push origin <commit>~1:refs/heads/preview`
+4. **Connect the repository. (not tried)** **Workers & Pages** → `castiron-preview` → **Settings** → **Builds** →
+   **Connect**. Authorize the **Cloudflare Workers and Pages** GitHub app and give it **Only select repositories** →
+   this one. Connect from `castiron-preview` only, never from `castiron`.
+5. **Build settings. (not tried)**
+
+   | Field | Value |
+   |---|---|
+   | **Git branch** | `preview` |
+   | **Build command** | `npm run preview:build` |
+   | **Deploy command** | `npm run preview:deploy` |
+   | **Root directory** | leave empty (the repository root) |
+   | **API token** | **Create new token** |
+
+   Never leave the deploy command at `npx wrangler deploy`. If Cloudflare offers to open a pull request that
+   "configures" the project, do not merge it.
+6. **Build variables. (not tried)** **Settings** → **Build** → **Build variables and secrets**: add the seven names of
+   step 2 with their values, then **Save**. Do **not** add `PEPPER` or `WRAP_KEY` here or anywhere else: they are
+   already on the Worker, and a deploy keeps them
+   ([Wrangler configuration, source of truth][cf-workers-wrangler-configuration], read 2026-12-25: "Wrangler will not
+   delete your secrets … unless you run `wrangler secret delete <key>`").
+7. **Only one branch may build. (not tried)** **Settings** → **Build** → **Branch control**: the branch is `preview`,
+   and **Enable Preview Builds** (builds for other branches) is **unchecked**.
+8. **Start the first build.** `git push origin <commit>:preview`
+9. **Watch it. (not tried)** **Deployments** → **View build history**. A good build prints
+   `[preview-config] wrote …`, then `[data:check-dist] OK: source=full …` (twice: once in each command), then
+   Wrangler's upload and the URL. It has 20 minutes in all
+   ([Limits & pricing][cf-builds-limits], read 2026-12-25). Expect most of that to be the food data, which is
+   downloaded again on every build (about 485 MB). On 2 CPUs of the build server the install, data and build took about
+   8½ minutes (2026-12-25); Cloudflare's machines may be slower. If it ends with `Build was timed out`, tell the
+   coordinator.
+10. **Check the result. (not tried)** Repeat step 1: the health JSON must still be hidden. Under **Settings** →
+    **Domains & Routes**, the preview (Version) URLs are disabled. Then open the app on the iPhone and sign in: your
+    account and data are still there.
+11. **From now on**, to update the preview: `git fetch origin` then `git push origin <commit>:preview`. A failed build
+    changes nothing on Cloudflare; the last good version keeps running.
+
+**When the build stops.** `[preview-config]` names the variable that is missing or wrong. For **new database
+migration(s)**, apply them yourself before anything is deployed: check out that commit, then in `apps\server` run
+`npx wrangler d1 migrations apply castiron-preview --remote -c wrangler.preview.jsonc` (your hand-made file, after
+`npx wrangler login`), set `PREVIEW_MIGRATION` to the name in the message, and retry the build (**View build history**
+→ the build → **Retry build**). Nothing checks that you really applied it. A download error or `SHA-256 mismatch` is the
+food data source; retry later.
+
+**Who can start a build.** A push to `preview` in this repository, and **Retry build** by a member of your Cloudflare
+account. A fork or a pull request from a fork does not push to your `preview` branch; Cloudflare's pages do not say
+anything more about forks, so that part is an inference. Never merge a stranger's change into `preview` unread.
+
+**What other people can see.** Build logs are in your Cloudflare dashboard, kept 90 days. They show the Worker's name,
+the database id, the origin and your variables' non-secret values: none of these is a credential. On the public GitHub
+repository, the commit gets a check mark with the build's id and the Worker's name
+([GitHub integration][cf-builds-github], read 2026-12-25), and a commit that is on a pull request also gets a comment.
+
+**Going back.** **Workers & Pages** → `castiron-preview` → **Deployments** → the three dots on the earlier version →
+**Rollback** **(not tried)**, or `npx wrangler rollback -c wrangler.preview.jsonc` in `apps\server`. The next push to
+`preview` replaces it again. A rollback does not undo a database migration ([Rollbacks][cf-workers-versions-and-deployments-rollbacks],
+read 2026-12-25).
+
+**To stop it. (not tried)** **Settings** → **Builds** → **Disconnect**. Do this **before** you take the preview down
+(section 1.6). A Worker that is deleted and created again is new, and may not have the Access rule: check step 1 again.
+
+The live app is not covered. The same method could serve it later (a `release` branch connected to `castiron`), but it
+needs its own decision: branch protection first, because a push would then reach real users.
 
 ## 2. Before the real deploy
 
@@ -901,3 +1004,6 @@ step's timing and the share sheet cannot be tested anywhere else.
 [cf-d1-reference-time-travel]: https://developers.cloudflare.com/d1/reference/time-travel/
 [cf-d1-import-export]: https://developers.cloudflare.com/d1/best-practices/import-export-data/
 [cf-workers-versions-and-deployments-rollbacks]: https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/
+[cf-builds-configuration]: https://developers.cloudflare.com/workers/ci-cd/builds/configuration/
+[cf-builds-limits]: https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/
+[cf-builds-github]: https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/github-integration/

@@ -30,6 +30,8 @@
     "data:fixtures": "node tools/data/src/fixtures.ts",
     "data:ensure": "node tools/data/src/ensure.ts",
     "data:check-dist": "node tools/data/src/check-dist.ts",
+    "preview:build": "node scripts/preview-config.ts && npm run data:build && npm run build && npm run data:check-dist",
+    "preview:deploy": "node scripts/preview-config.ts && npm run data:check-dist && wrangler deploy -c apps/server/wrangler.preview.jsonc",
     "build": "npm run data:ensure && npm run build -w @castiron/web",
     "check:bundle": "node scripts/check-bundle.ts",
     "check:case": "node scripts/check-case-clash.ts",
