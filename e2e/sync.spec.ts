@@ -310,8 +310,8 @@ async function settleSync(page: Page, ids: readonly string[]): Promise<void> {
 }
 
 /**
- * Waits until this document has downloaded the engine chunk, which loads after every chunk it imports. Before that,
- * `goOnline`'s toggle can cut a static dependency of the engine, which WebKit then keeps failed until a reload.
+ * Waits until this document has asked for the engine's code (its chunk has arrived; the chunks it imports are asked
+ * for at the same time, and `goOnline` waits for any still downloading). `goOnline`'s toggle then cuts none of it.
  */
 async function engineLoaded(page: Page): Promise<void> {
   await expect
@@ -496,8 +496,8 @@ test.describe('B4b sync', () => {
 
     /**
      * SYNC-LOAD: the connection drops after the engine chunk arrived but before chunks it statically imports did.
-     * WebKit keeps a failed static dependency for the life of the page, so only a loader that fetches each dependency
-     * by its own `import()` can finish once the connection is back.
+     * WebKit keeps a failed static dependency of an `import()` for the life of the page, so only a loader that imports
+     * nothing until every file has arrived can finish once the connection is back.
      */
     test('the engine loads after the connection drops on its code, without a reload', async ({
       page,
