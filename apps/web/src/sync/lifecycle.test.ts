@@ -13,6 +13,7 @@ import { postSync } from '../lib/broadcast.ts';
 import type * as EngineModule from './engine.ts';
 import {
   DELETING_STATUS,
+  ENGINE_LOAD_MESSAGE,
   evaluateSync,
   isEngineLoaded,
   pauseSync,
@@ -166,28 +167,59 @@ describe('lifecycle', () => {
     await storeKey();
     const synced = { state: 'upToDate', pending: 0, lastSyncAt: 1_000, message: null };
     await getDb().syncState.put({ key: 'status', value: synced });
-    for (let i = 0; i < 5; i += 1) loadEngine.mockRejectedValueOnce(new Error('offline'));
+    loadEngine.mockRejectedValue(new Error('offline'));
+    let now = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
     const states: string[] = [];
     const unsubscribe = subscribeSyncStatus(() => states.push(getSyncStatus().state));
 
     await startSync('1.0.0');
-    for (let attempt = 2; attempt <= 5; attempt += 1) {
+    for (let retry = 1; retry <= 4; retry += 1) {
       // A reconnect retries; a notice from the leader tab re-evaluates too.
+      now += 4_000;
+      const loads = loadEngine.mock.calls.length;
       window.dispatchEvent(new Event('online'));
       await vi.waitFor(() => {
-        expect(loadEngine.mock.calls.length).toBeGreaterThanOrEqual(attempt);
+        expect(loadEngine.mock.calls.length).toBeGreaterThan(loads);
       });
       postSync({ type: 'status', status: 'upToDate' });
       await evaluateSync();
-      if (loadEngine.mock.calls.length >= 5) break;
     }
+    loadEngine.mockResolvedValue(engine as unknown as typeof EngineModule);
     window.dispatchEvent(new Event('online'));
     await vi.waitFor(() => {
       expect(engine.startEngine).toHaveBeenCalledTimes(1);
     });
     unsubscribe();
+    clock.mockRestore();
     // The row once before the first attempt, then nothing but the outage, then the row once more.
     expect(states).toEqual(['upToDate', 'retrying', 'needsAttention', 'upToDate']);
+  });
+
+  it('says it could not load only after three failures and ten seconds', async () => {
+    await signIn();
+    await storeKey();
+    loadEngine.mockRejectedValue(new Error('offline'));
+    let now = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const retryAt = async (time: number, attempt: number): Promise<void> => {
+      now = time;
+      window.dispatchEvent(new Event('online'));
+      await vi.waitFor(() => {
+        expect(loadEngine).toHaveBeenCalledTimes(attempt);
+      });
+      // Waits for the evaluation the retry queued (one more failed load, which is not counted).
+      await evaluateSync();
+      loadEngine.mock.calls.pop();
+    };
+    await startSync('1.0.0');
+    // Quick reconnects: the third failure is too soon after the first.
+    await retryAt(1_000, 2);
+    await retryAt(2_000, 3);
+    expect(getSyncStatus().state).toBe('retrying');
+    await retryAt(12_000, 4);
+    expect(getSyncStatus().message).toBe(ENGINE_LOAD_MESSAGE);
+    clock.mockRestore();
   });
 
   it('drops a pending engine load retry when sync stops', async () => {

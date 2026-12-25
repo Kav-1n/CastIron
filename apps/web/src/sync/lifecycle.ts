@@ -43,6 +43,9 @@ type EngineModule = typeof import('./engine.ts');
 export { DELETING_STATUS };
 
 export const ENGINE_LOAD_MESSAGE = 'Sync could not load. Close Castiron and open it again.';
+/** A short stall passes by itself: the message waits for this many failed loads and this long after the first. */
+const ENGINE_MESSAGE_FAILURES = 3;
+const ENGINE_MESSAGE_AFTER_MS = 10_000;
 
 export interface LifecycleDeps {
   readonly db: () => CastironDb;
@@ -71,6 +74,7 @@ let booted = false;
 let closed = false;
 /** Consecutive failed loads of the engine chunk, and the pending re-evaluation after one. */
 let engineLoadFailures = 0;
+let firstEngineFailureAt = 0;
 let cancelEngineRetry: (() => void) | null = null;
 /** Ends the account operation's hold on `castiron-sync` (K52); null when this tab holds none. */
 let releaseHold: (() => void) | null = null;
@@ -96,6 +100,7 @@ async function loadEngineModule(): Promise<EngineModule> {
         cancelEngineRetry = null;
         void evaluateSync();
       });
+      if (engineLoadFailures === 0) firstEngineFailureAt = Date.now();
       engineLoadFailures += 1;
     }
     throw err;
@@ -105,7 +110,7 @@ async function loadEngineModule(): Promise<EngineModule> {
 }
 
 /**
- * The status while the engine is not loaded after a failure. A second failure with the browser online says so: a chunk
+ * The status while the engine is not loaded after a failure. Repeated failures with the browser online say so: a chunk
  * the screens import too may stay failed until a reload (WebKit), and so does a file that a deploy removed. Once said,
  * it stays until the engine loads, so it is announced once. The retries go on.
  */
@@ -113,7 +118,10 @@ async function showEngineLoadFailure(db: CastironDb): Promise<void> {
   const pending = await db.outbox.count();
   const { lastSyncAt, message } = getSyncStatus();
   const online = navigator.onLine;
-  if (message === ENGINE_LOAD_MESSAGE || (engineLoadFailures > 1 && online)) {
+  const lasting =
+    engineLoadFailures >= ENGINE_MESSAGE_FAILURES &&
+    Date.now() - firstEngineFailureAt >= ENGINE_MESSAGE_AFTER_MS;
+  if (message === ENGINE_LOAD_MESSAGE || (lasting && online)) {
     setSyncStatus({ state: 'needsAttention', pending, lastSyncAt, message: ENGINE_LOAD_MESSAGE });
     return;
   }
